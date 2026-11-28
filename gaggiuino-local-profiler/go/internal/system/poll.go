@@ -3,6 +3,7 @@ package system
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"strings"
 	"sync"
@@ -258,6 +259,27 @@ func (t liveTarget) scope() int64 {
 		return 0
 	}
 	return t.id
+}
+
+// machineLogTag names a machine in a log line (#2254), in one form for every
+// live-polling, preheat, standby, power and post-brew sync line:
+// `machine <id> "<name>"`, or `machine <id>` when the name is unknown.
+func machineLogTag(id int64, name string) string {
+	if name == "" {
+		return fmt.Sprintf("machine %d", id)
+	}
+	return fmt.Sprintf("machine %d %q", id, name)
+}
+
+// machineTag is machineLogTag for a machine known only by its id: the name
+// comes from the registry, a machine that no longer exists is logged without
+// one.
+func (p *Poller) machineTag(id int64) string {
+	name := ""
+	if m, err := p.registry.GetMachine(id); err == nil && m != nil {
+		name = m.Name
+	}
+	return machineLogTag(id, name)
 }
 
 // defaultTarget resolves the configured default machine, with id 0 when the
@@ -676,13 +698,13 @@ func (p *Poller) checkAndApplyMachinePower(ctx context.Context) error {
 	}
 	p.runtime.SetMachineOn(*isOn)
 	if *isOn {
-		log.Printf("system: machine on -- live polling resumed")
+		log.Printf("system: %s: machine on -- live polling resumed", machineLogTag(machine.ID, machine.Name))
 		p.startLivePolling()
 		// #1153: pull right after the machine comes on instead of waiting for the
 		// next interval.
 		p.scheduleSyncSoonAfterPowerOn()
 	} else {
-		log.Printf("system: machine off -- live polling paused")
+		log.Printf("system: %s: machine off -- live polling paused", machineLogTag(machine.ID, machine.Name))
 		p.stopLivePolling()
 		p.state.mu.Lock()
 		p.state.preheatNotifiedFor = 0
@@ -742,16 +764,17 @@ func (p *Poller) startLivePolling() {
 		return
 	}
 	now := time.Now().UnixMilli()
+	def := p.defaultTarget()
 	snap := p.runtime.Get()
 	p.state.mu.Lock()
 	p.state.defaultRunFor = 0
 	p.state.mu.Unlock()
 	if snap.SwitchOnAt == nil || !p.runtime.IsStillWarm(now) {
-		p.beginPreheatSession(p.defaultTarget(), now)
+		p.beginPreheatSession(def, now)
 	} else {
 		p.runtime.ClearTempHistory()
 	}
-	log.Printf("system: live polling started")
+	log.Printf("system: %s: live polling started", p.machineTag(def.id))
 	ticker := time.NewTicker(pollInterval)
 	stop := make(chan struct{})
 	p.liveTicker = ticker
@@ -812,7 +835,7 @@ func (p *Poller) stopLivePolling() {
 			runFor = defaultID
 		}
 		p.endPreheatSession(liveTarget{id: runFor, isDefault: true}, time.Now().UnixMilli())
-		log.Printf("system: live polling stopped")
+		log.Printf("system: %s: live polling stopped", p.machineTag(runFor))
 	}
 	p.liveMu.Unlock()
 
@@ -859,10 +882,10 @@ func (p *Poller) applyStandbyTransition(t liveTarget, now int64, standby bool) {
 		// buildPreheatResponse would count down the ended session's stale clock.
 		rt.SetSwitchOnAt(nil)
 		p.savePreheatState()
-		log.Printf("system: machine standby -- preheat clock held")
+		log.Printf("system: %s: machine standby -- preheat clock held", p.machineTag(t.id))
 	} else {
 		p.beginPreheatSession(t, now)
-		log.Printf("system: machine left standby -- preheat session started")
+		log.Printf("system: %s: machine left standby -- preheat session started", p.machineTag(t.id))
 	}
 	p.liveMu.Unlock()
 	p.publishPreheat(t)
@@ -1029,7 +1052,7 @@ func (p *Poller) startOtherLivePolling(m *machines.Machine) {
 		rt.ClearTempHistory()
 	}
 	p.liveMu.Unlock()
-	log.Printf("system: live polling started for machine %d", m.ID)
+	log.Printf("system: %s: live polling started", machineLogTag(m.ID, m.Name))
 
 	id := m.ID
 	httputil.SafeGo("system: other machine live poll loop", func() {
@@ -1094,7 +1117,7 @@ func (p *Poller) stopOtherLivePolling(t liveTarget) {
 	p.runtimeFor(t).SetStandby(false)
 	p.endPreheatSession(t, time.Now().UnixMilli())
 	p.liveMu.Unlock()
-	log.Printf("system: live polling stopped for machine %d", t.id)
+	log.Printf("system: %s: live polling stopped", p.machineTag(t.id))
 	p.publishPreheat(t)
 	p.emitLiveSnapshotFor(t)
 }

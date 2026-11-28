@@ -113,12 +113,12 @@ func (p *Poller) scheduleSyncAfterBrew() {
 			prevMax, _ = p.shots.MaxNativeShotID(defaultID)
 		}
 		if err := p.syncOnce(ctx); err != nil {
-			log.Printf("system: post-brew sync failed: %v", err)
+			log.Printf("system: %s: post-brew sync failed: %v", p.machineTag(defaultID), err)
 			return
 		}
 		if haveDefault {
 			if newMax, _ := p.shots.MaxNativeShotID(defaultID); newMax > prevMax {
-				log.Printf("system: post-brew sync: caught up to new shot #%d", newMax)
+				log.Printf("system: %s: post-brew sync: caught up to new shot #%d", p.machineTag(defaultID), newMax)
 			}
 		}
 		// A shot just finished syncing, so the machine is definitely
@@ -150,7 +150,7 @@ func (p *Poller) scheduleOtherSyncAfterBrew(m *machines.Machine) {
 		}
 		defer p.endOtherMachineSync(machine.ID)
 		if err := p.syncOneOtherMachine(ctx, &machine); err != nil {
-			log.Printf("system: post-brew sync (%s) failed: %v", machine.Name, err)
+			log.Printf("system: %s: post-brew sync failed: %v", machineLogTag(machine.ID, machine.Name), err)
 		}
 	})
 }
@@ -172,7 +172,8 @@ func (p *Poller) scheduleSyncSoonAfterPowerOn() {
 			return
 		}
 		if err := p.syncOnce(ctx); err != nil {
-			log.Printf("system: power-on sync failed: %v", err)
+			defaultID, _ := p.defaultMachineID()
+			log.Printf("system: %s: power-on sync failed: %v", p.machineTag(defaultID), err)
 		}
 	})
 }
@@ -211,7 +212,7 @@ func (p *Poller) pushDirtyProfilesForDefaultMachine(ctx context.Context) {
 		return
 	}
 	if err := p.PushDirtyProfiles(ctx, machine.ID); err != nil {
-		log.Printf("system: post-brew profile sync failed: %v", err)
+		log.Printf("system: %s: post-brew profile sync failed: %v", machineLogTag(machine.ID, machine.Name), err)
 	}
 }
 

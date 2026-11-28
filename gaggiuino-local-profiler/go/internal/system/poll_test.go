@@ -1,9 +1,11 @@
 package system
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -1396,5 +1398,50 @@ func TestDefaultChange_NoStalePreheatRunID(t *testing.T) {
 	}
 	if !oldRunOpen() {
 		t.Error("the default machine has no open preheat run after the second default change")
+	}
+}
+
+// captureLog sends the standard logger to a buffer for the rest of the test.
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(prev) })
+	return &buf
+}
+
+// TestLogLines_PollerNamesTheMachine (#2254): the live poller's log lines
+// name the machine as `machine <id> "<name>"`; a machine that no longer
+// exists is named by its id alone.
+func TestLogLines_PollerNamesTheMachine(t *testing.T) {
+	buf := captureLog(t)
+	p, _, other, _, otherFake := newTwoMachinePoller(t)
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 6, 20, true, "Other Profile", 2), nil)
+
+	p.pollMachine(context.Background(), other)
+
+	want := fmt.Sprintf(`system: machine %d "Second": brew started: profile Other Profile`, other.ID)
+	if !strings.Contains(buf.String(), want) {
+		t.Errorf("log = %q, want a line containing %q", buf.String(), want)
+	}
+	if got := p.machineTag(9999); got != "machine 9999" {
+		t.Errorf("machineTag(unknown) = %q, want %q", got, "machine 9999")
+	}
+}
+
+// TestLogLines_ReadyBySwitchOnNamesTheMachine (#2254): the power automation's
+// ready-by switch-on line names the machine it switched on.
+func TestLogLines_ReadyBySwitchOnNamesTheMachine(t *testing.T) {
+	buf := captureLog(t)
+	p, _, _, other, _ := newTwoMachineHAHandlers(t, "", "switch.second")
+	target := time.Now().Add(time.Minute).UnixMilli()
+	p.SetReadyByTarget(targetOf(other), &target)
+
+	p.checkReadyByPreheatFor(context.Background(), targetOf(other))
+
+	want := fmt.Sprintf(`system: machine %d "Second": ready-by preheat: switch switch.second -> turn_on`, other.ID)
+	if !strings.Contains(buf.String(), want) {
+		t.Errorf("log = %q, want a line containing %q", buf.String(), want)
 	}
 }

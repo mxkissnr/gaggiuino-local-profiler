@@ -80,7 +80,7 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 		p.state.mu.Unlock()
 		// #1498: an unreachable machine is not in standby.
 		rt.SetStandby(false)
-		log.Printf("system: live poll error: %v", err)
+		log.Printf("system: %s: live poll error: %v", machineLogTag(machine.ID, machine.Name), err)
 		p.emitLiveSnapshotFor(t)
 		return
 	}
@@ -109,7 +109,7 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 	if ms.version == nil {
 		if ver := extractVersion(status.Raw); ver != "" {
 			ms.version = &ver
-			log.Printf("system: Gaggiuino firmware (from status): %s", ver)
+			log.Printf("system: %s: Gaggiuino firmware (from status): %s", machineLogTag(machine.ID, machine.Name), ver)
 		}
 	}
 	p.state.mu.Unlock()
@@ -183,7 +183,7 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 				rt.SetSwitchOnAt(&newOnAt)
 				rt.SetStabilityReady(true)
 				p.savePreheatState()
-				log.Printf("system: temperature stable -- preheat marked complete")
+				log.Printf("system: %s: temperature stable -- preheat marked complete", machineLogTag(machine.ID, machine.Name))
 				p.publishPreheat(t)
 			}
 		}
@@ -195,13 +195,13 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 	sl := p.state.slotsLocked(t)
 	if result.IsBrewing && sl.liveAccum == nil {
 		sl.liveAccum = &liveAccumState{startTime: now, profileName: result.ProfileName, prevWeight: derived.Weight}
-		log.Printf("system: brew started: profile %s", result.ProfileName)
+		log.Printf("system: %s: brew started: profile %s", machineLogTag(machine.ID, machine.Name), result.ProfileName)
 		debugLogf("Brew started detail: brewSwitchState=%v sensorBrewActive=%v upTime=%d",
 			rawStatus.Brewing, sensorSnap != nil && sensorSnap.BrewActive, rawStatus.UpTime)
 	}
 	brewJustFinished := false
 	if !result.IsBrewing && sl.liveAccum != nil {
-		log.Printf("system: brew finished")
+		log.Printf("system: %s: brew finished", machineLogTag(machine.ID, machine.Name))
 		debugLogf("Brew finished detail: brewSwitchState=%v sensorBrewActive=%v upTime=%d",
 			rawStatus.Brewing, sensorSnap != nil && sensorSnap.BrewActive, rawStatus.UpTime)
 		sl.liveAccum = nil
@@ -241,10 +241,10 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 
 	if effectiveSteaming && sl.steamAccum == nil {
 		sl.steamAccum = &modeAccumState{startTime: now}
-		log.Printf("system: steam started")
+		log.Printf("system: %s: steam started", machineLogTag(machine.ID, machine.Name))
 	}
 	if !effectiveSteaming && sl.steamAccum != nil {
-		log.Printf("system: steam finished")
+		log.Printf("system: %s: steam finished", machineLogTag(machine.ID, machine.Name))
 		sl.steamAccum = nil
 		sl.steamSeq++
 	}
@@ -257,10 +257,10 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 
 	if effectiveFlushing && sl.flushAccum == nil {
 		sl.flushAccum = &modeAccumState{startTime: now}
-		log.Printf("system: flush started")
+		log.Printf("system: %s: flush started", machineLogTag(machine.ID, machine.Name))
 	}
 	if !effectiveFlushing && sl.flushAccum != nil {
-		log.Printf("system: flush finished")
+		log.Printf("system: %s: flush finished", machineLogTag(machine.ID, machine.Name))
 		sl.flushAccum = nil
 		sl.flushSeq++
 	}
@@ -273,10 +273,10 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 
 	if effectiveDescaling && sl.descaleAccum == nil {
 		sl.descaleAccum = &modeAccumState{startTime: now}
-		log.Printf("system: descale started")
+		log.Printf("system: %s: descale started", machineLogTag(machine.ID, machine.Name))
 	}
 	if !effectiveDescaling && sl.descaleAccum != nil {
-		log.Printf("system: descale finished")
+		log.Printf("system: %s: descale finished", machineLogTag(machine.ID, machine.Name))
 		sl.descaleAccum = nil
 		sl.descaleSeq++
 	}
