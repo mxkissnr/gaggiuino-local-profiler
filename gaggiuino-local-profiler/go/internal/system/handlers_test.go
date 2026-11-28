@@ -543,7 +543,7 @@ func TestGetStatus_MachineIdProbe_GetAdapterFailureNoMismatch(t *testing.T) {
 // returned slice, so a test can see which machine's switch was turned on.
 func newTwoMachineHAHandlers(t *testing.T, defaultSwitch, otherSwitch string) (*Poller, *http.ServeMux, *machines.Machine, *machines.Machine, *[]string) {
 	t.Helper()
-	useTempPreheatStateFile(t)
+	useTempPreheatFiles(t)
 	entities := []string{}
 	haSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
@@ -571,6 +571,9 @@ func newTwoMachineHAHandlers(t *testing.T, defaultSwitch, otherSwitch string) (*
 		}
 	}
 	demo := NewDemoService(sqlDB, shots.NewRepository(sqlDB), library.NewRepository(sqlDB))
+	// #2253: a machineId read starts that machine's loop through its watch
+	// lease; stop it before the temp files are restored.
+	t.Cleanup(p.stopAllOtherLivePolling)
 	return p, newSystemMux(NewHandlers(p, demo, testAPIToken)), def, other, &entities
 }
 
@@ -626,5 +629,41 @@ func TestPostPreheatReadyBy_UsesRequestedMachine(t *testing.T) {
 	}
 	if rec := doPost(mux, "/api/preheat/ready-by?machineId=999", body); rec.Code != http.StatusNotFound {
 		t.Errorf("unknown machine status = %d, want 404", rec.Code)
+	}
+}
+
+// TestLiveRoutes_MachineIDTakesWatchLease (#2253): a REST read of a
+// non-default machine's live data or preheat status keeps that machine
+// polled while the lease lasts; a read without machineId (the default
+// machine) starts nothing.
+func TestLiveRoutes_MachineIDTakesWatchLease(t *testing.T) {
+	p, mux, _, other, _ := newTwoMachineHAHandlers(t, "", "")
+	orig := restWatchLease
+	restWatchLease = 100 * time.Millisecond
+	t.Cleanup(func() { restWatchLease = orig })
+	waitStopped := func(route string) {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Second)
+		for otherLoopActive(p, other) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: machine still polled after its lease ran out", route)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	for _, route := range []string{"/api/live/data", "/api/preheat"} {
+		if rec := doGet(mux, route); rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d", route, rec.Code)
+		}
+		if otherLoopActive(p, other) {
+			t.Fatalf("%s without machineId started the other machine's loop", route)
+		}
+		if rec := doGet(mux, fmt.Sprintf("%s?machineId=%d", route, other.ID)); rec.Code != http.StatusOK {
+			t.Fatalf("%s?machineId status = %d", route, rec.Code)
+		}
+		if !otherLoopActive(p, other) {
+			t.Fatalf("%s?machineId=%d did not start polling that machine", route, other.ID)
+		}
+		waitStopped(route)
 	}
 }

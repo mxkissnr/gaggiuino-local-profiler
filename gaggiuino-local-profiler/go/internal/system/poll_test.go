@@ -1218,6 +1218,53 @@ func TestHandleDefaultMachineChange_ReadyByStaysWithItsMachine(t *testing.T) {
 	}
 }
 
+// TestLeaseWatch_RenewalKeepsMachinePolled (#2253): a renewed REST watch
+// lease outlives its first expiry, and the machine's loop stops once the
+// renewed lease runs out.
+func TestLeaseWatch_RenewalKeepsMachinePolled(t *testing.T) {
+	useTempPreheatFiles(t)
+	p, _, other, _, otherFake := newTwoMachinePoller(t)
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 0, 0, false, "Other Profile", 2), nil)
+	t.Cleanup(p.stopAllOtherLivePolling)
+	orig := restWatchLease
+	restWatchLease = 500 * time.Millisecond
+	t.Cleanup(func() { restWatchLease = orig })
+
+	p.leaseWatch(targetOf(other))
+	if !otherLoopActive(p, other) {
+		t.Fatal("a watch lease did not start polling the machine")
+	}
+	time.Sleep(300 * time.Millisecond)
+	p.leaseWatch(targetOf(other))
+	time.Sleep(300 * time.Millisecond)
+	if !otherLoopActive(p, other) {
+		t.Fatal("machine no longer polled after its first expiry although the lease was renewed")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for otherLoopActive(p, other) {
+		if time.Now().After(deadline) {
+			t.Fatal("machine still polled after the renewed lease ran out")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestLeaseWatch_DefaultMachineTakesNoLease (#2253): reading the default
+// machine records no lease and starts no other-machine loop.
+func TestLeaseWatch_DefaultMachineTakesNoLease(t *testing.T) {
+	p, def, _, _, _ := newTwoMachinePoller(t)
+	p.leaseWatch(targetOf(def))
+	if got := p.leasedMachines(); len(got) != 0 {
+		t.Errorf("leasedMachines() = %v, want none for the default machine", got)
+	}
+	p.liveMu.Lock()
+	n := len(p.otherLoops)
+	p.liveMu.Unlock()
+	if n != 0 {
+		t.Errorf("%d other-machine loops running, want none", n)
+	}
+}
+
 // TestHandleDefaultMachineChange_ClosesOldDefaultsPreheatRun (#2256): the old
 // default's open preheat run ends at the default change instead of staying
 // open until that machine's next switch-on, and the new default gets its own

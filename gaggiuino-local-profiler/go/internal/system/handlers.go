@@ -121,22 +121,25 @@ func (h *Handlers) machineStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 // liveData serves GET /api/live/data for the ?machineId machine (#2247),
-// the default machine without one.
+// the default machine without one. A non-default machine's read renews its
+// REST watch lease (#2253), so the Live tab's polling fallback keeps it live.
 func (h *Handlers) liveData(w http.ResponseWriter, r *http.Request) {
 	t, ok := h.targetForRequest(w, r)
 	if !ok {
 		return
 	}
+	h.poller.leaseWatch(t)
 	writeJSON(w, http.StatusOK, h.poller.buildLiveDataResponseFor(t))
 }
 
 // getPreheat serves GET /api/preheat for the ?machineId machine (#2247), the
-// default machine without one.
+// default machine without one. Renews the REST watch lease like liveData.
 func (h *Handlers) getPreheat(w http.ResponseWriter, r *http.Request) {
 	t, ok := h.targetForRequest(w, r)
 	if !ok {
 		return
 	}
+	h.poller.leaseWatch(t)
 	writeJSON(w, http.StatusOK, h.poller.buildPreheatResponseFor(t))
 }
 
