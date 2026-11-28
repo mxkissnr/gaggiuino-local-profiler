@@ -1217,3 +1217,51 @@ func TestHandleDefaultMachineChange_ReadyByStaysWithItsMachine(t *testing.T) {
 		t.Error("readyByTargets() misses the old default's pending target")
 	}
 }
+
+// TestHandleDefaultMachineChange_ClosesOldDefaultsPreheatRun (#2256): the old
+// default's open preheat run ends at the default change instead of staying
+// open until that machine's next switch-on, and the new default gets its own
+// fresh run.
+func TestHandleDefaultMachineChange_ClosesOldDefaultsPreheatRun(t *testing.T) {
+	useTempPreheatFiles(t)
+	p, def, other, defFake, otherFake := newTwoMachinePoller(t)
+	defFake.setStatus(okStatus(t, `{}`, 93, 94, 0, 0, false, "Default Profile", 1), nil)
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 0, 0, false, "Other Profile", 2), nil)
+	t.Cleanup(p.stopLivePolling)
+	t.Cleanup(p.stopAllOtherLivePolling)
+	p.startLivePolling()
+	p.preheatHist.mu.Lock()
+	opened := p.preheatHist.open[def.ID] != nil
+	p.preheatHist.mu.Unlock()
+	if !opened {
+		t.Fatal("startLivePolling opened no preheat run for the default machine")
+	}
+	if _, err := p.registry.SetDefaultMachine(other.ID); err != nil {
+		t.Fatalf("SetDefaultMachine: %v", err)
+	}
+	before := time.Now().UnixMilli()
+
+	p.HandleDefaultMachineChange()
+	after := time.Now().UnixMilli()
+
+	p.preheatHist.mu.Lock()
+	_, stillOpen := p.preheatHist.open[def.ID]
+	var closed []PreheatRun
+	for _, r := range p.preheatHist.runs {
+		if r.MachineID == def.ID {
+			closed = append(closed, r)
+		}
+	}
+	p.preheatHist.mu.Unlock()
+	if stillOpen {
+		t.Error("the old default's preheat run is still open after the default change")
+	}
+	if len(closed) != 1 || closed[0].SwitchOffAt == nil || *closed[0].SwitchOffAt < before || *closed[0].SwitchOffAt > after {
+		t.Fatalf("old default's closed runs = %+v, want one run switched off at the change (%d..%d)", closed, before, after)
+	}
+
+	hist := p.PreheatHistory()
+	if len(hist) != 1 || hist[0].MachineID != other.ID || hist[0].SwitchOffAt != nil {
+		t.Errorf("new default's history = %+v, want only its own fresh open run", hist)
+	}
+}
