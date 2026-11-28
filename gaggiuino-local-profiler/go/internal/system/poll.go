@@ -403,6 +403,9 @@ type Poller struct {
 	// lock, see preheatHistoryStore's doc comment.
 	preheatHist preheatHistoryStore
 
+	// leases are the REST watch leases (#2253, watch_lease.go), own lock.
+	leases watchLeaseStore
+
 	// shots is the sync-target Repository, wired via SetShotsRepo (sync.go)
 	// rather than NewPoller so the existing NewPoller call sites stay
 	// unchanged. nil until cmd/server sets it — RunManualSync no-ops then.
@@ -929,7 +932,8 @@ func (p *Poller) handOverDefaultSlots(newDefaultID int64) {
 // reconcileOtherPolling starts or stops every non-default machine's live
 // loop (#2247): a machine is polled while it is enabled and configured and
 // either its own HA switch reads on (when it has one and HA is configured) or
-// at least one connection watches it. Nothing else polls another machine, so
+// at least one connection watches it or a REST read holds a watch lease on it
+// (#2253). Nothing else polls another machine, so
 // a machine nobody needs gets no request. Safe to call from any goroutine;
 // start and stop are idempotent.
 func (p *Poller) reconcileOtherPolling() {
@@ -938,6 +942,7 @@ func (p *Poller) reconcileOtherPolling() {
 		return
 	}
 	watched := p.hub.WatchedMachines()
+	leased := p.leasedMachines()
 	haOn := p.ha.Enabled()
 	known := map[int64]bool{}
 	for i := range list {
@@ -947,7 +952,7 @@ func (p *Poller) reconcileOtherPolling() {
 		}
 		known[m.ID] = true
 		t := targetOf(m)
-		need := watched[m.ID]
+		need := watched[m.ID] || leased[m.ID]
 		if t.switchEntity != "" && haOn {
 			need = p.runtimeFor(t).Get().MachineOn
 		}
