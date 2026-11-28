@@ -7358,7 +7358,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description #2247: the machine whose preheat to read; omitted = the default machine. 400 when not a number, 404 for an unknown machine */
+                    /** @description #2247: the machine whose preheat to read; omitted = the default machine. 400 when not a number, 404 for an unknown machine. #2253: a read of a non-default machine keeps it polled for about 10 s, like an /api/events?machineId watcher */
                     machineId?: number;
                 };
                 header?: never;
@@ -7470,7 +7470,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description #2247: the machine whose live data to read; omitted = the default machine. 400 when not a number, 404 for an unknown machine */
+                    /** @description #2247: the machine whose live data to read; omitted = the default machine. 400 when not a number, 404 for an unknown machine. #2253: a read of a non-default machine keeps it polled for about 10 s, like an /api/events?machineId watcher */
                     machineId?: number;
                 };
                 header?: never;
@@ -7507,7 +7507,7 @@ export interface paths {
         };
         /**
          * Server-Sent Events stream multiplexing every push event type over one connection (#735/#736)
-         * @description text/event-stream. Event types: `sync-progress`, `sync-complete`, `live-snapshot` (LiveData), `preheat-update` (PreheatStatus), `data-changed` (payload `{kind, rev, epoch, id?, src?}` — one write bumped a data kind's revision). A newly connected client is primed with the current in-flight sync-progress (if any), plus one live-snapshot and one preheat-update, so it isn't waiting for the next natural trigger. A `:ping` comment line is sent every 20s as a keepalive; a leading padding comment (2048 spaces) forces an initial flush past HA Ingress buffering (#740). Existing polling endpoints (/api/status, /api/live/data, /api/preheat) stay available unchanged — the frontend falls back to polling them if this stream doesn't work. Not exposed in the OpenAPI response schemas below since this is a raw multiplexed text stream, not JSON. Auth: accepts either the usual `X-GLP-Token` header or, only on this route, a short-lived single-use `?ticket=` from `POST /api/events/ticket` (#1626) — EventSource can't set custom headers, so this is the one exception to header-only auth. The long-lived token is never accepted in the query. `?machineId` (#2247) names one more machine the connection watches: GLP then polls that machine while the connection is open and sends its live-snapshot and preheat-update events (each payload carries `machineId`) to this connection only. The default machine's events reach every connection, with or without it.
+         * @description text/event-stream. Event types: `sync-progress`, `sync-complete`, `live-snapshot` (LiveData), `preheat-update` (PreheatStatus), `data-changed` (payload `{kind, rev, epoch, id?, src?}` — one write bumped a data kind's revision). A newly connected client is primed with the current in-flight sync-progress (if any), plus one live-snapshot and one preheat-update, so it isn't waiting for the next natural trigger. A `:ping` comment line is sent every 20s as a keepalive; a leading padding comment (2048 spaces) forces an initial flush past HA Ingress buffering (#740). Existing polling endpoints (/api/status, /api/live/data, /api/preheat) stay available unchanged — the frontend falls back to polling them if this stream doesn't work. Not exposed in the OpenAPI response schemas below since this is a raw multiplexed text stream, not JSON. Auth: accepts either the usual `X-GLP-Token` header or, only on this route, a short-lived single-use `?ticket=` from `POST /api/events/ticket` (#1626) — EventSource can't set custom headers, so this is the one exception to header-only auth. The long-lived token is never accepted in the query. `?machineId` (#2247) names one more machine the connection watches: GLP then polls that machine while the connection is open and sends its live-snapshot and preheat-update events (each payload carries `machineId`) to this connection only. The default machine's events reach every connection, with or without it. A client that falls back to polling GET /api/live/data or GET /api/preheat with `?machineId` keeps that machine polled the same way for about 10 s after each read (#2253).
          */
         get: {
             parameters: {

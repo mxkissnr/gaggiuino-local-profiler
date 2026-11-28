@@ -4025,7 +4025,7 @@ paths:
       tags: [System]
       summary: Preheat progress and current boiler temperature
       parameters:
-        - { name: machineId, in: query, schema: { type: integer }, description: "#2247: the machine whose preheat to read; omitted = the default machine. 400 when not a number, 404 for an unknown machine" }
+        - { name: machineId, in: query, schema: { type: integer }, description: "#2247: the machine whose preheat to read; omitted = the default machine. 400 when not a number, 404 for an unknown machine. #2253: a read of a non-default machine keeps it polled for about 10 s, like an /api/events?machineId watcher" }
       responses:
         "200":
           description: Preheat status
@@ -4071,7 +4071,7 @@ paths:
       summary: Live brew data (updated during active shot)
       description: Poll this endpoint during a shot to get real-time data. Check `seq` to detect updates.
       parameters:
-        - { name: machineId, in: query, schema: { type: integer }, description: "#2247: the machine whose live data to read; omitted = the default machine. 400 when not a number, 404 for an unknown machine" }
+        - { name: machineId, in: query, schema: { type: integer }, description: "#2247: the machine whose live data to read; omitted = the default machine. 400 when not a number, 404 for an unknown machine. #2253: a read of a non-default machine keeps it polled for about 10 s, like an /api/events?machineId watcher" }
       responses:
         "200":
           description: Live data
@@ -4106,7 +4106,9 @@ paths:
         machine while the connection is open and sends its live-snapshot and
         preheat-update events (each payload carries `machineId`) to this
         connection only. The default machine's events reach every
-        connection, with or without it.
+        connection, with or without it. A client that falls back to polling
+        GET /api/live/data or GET /api/preheat with `?machineId` keeps that
+        machine polled the same way for about 10 s after each read (#2253).
       parameters:
         - { name: machineId, in: query, schema: { type: integer }, description: "#2247: a non-default machine this connection watches; omitted or invalid = none" }
       security:
