@@ -235,15 +235,15 @@ func (p *Poller) checkReadyByPreheatFor(ctx context.Context, t liveTarget) {
 		return
 	}
 	if readyByExpired(*readyByTargetAt, now) {
-		log.Printf("system: discarded stale ready-by target from %s", time.UnixMilli(*readyByTargetAt).Format(time.RFC3339))
+		log.Printf("system: %s: discarded stale ready-by target from %s", p.machineTag(t.id), time.UnixMilli(*readyByTargetAt).Format(time.RFC3339))
 		p.clearReadyByTarget(t)
 		return
 	}
 	if entity := t.switchEntity; entity != "" {
 		if err := p.ha.CallHaService(ctx, "switch", "turn_on", map[string]any{"entity_id": entity}); err != nil {
-			log.Printf("system: ready-by preheat switch-on failed: %v", err)
+			log.Printf("system: %s: ready-by preheat switch-on failed: %v", p.machineTag(t.id), err)
 		} else {
-			log.Printf("system: ready-by preheat: switch %s -> turn_on", entity)
+			log.Printf("system: %s: ready-by preheat: switch %s -> turn_on", p.machineTag(t.id), entity)
 		}
 	}
 	// Remember the pair right before clearing it, so the run this turn-on is
@@ -476,7 +476,7 @@ func (p *Poller) loadPreheatState() {
 	}
 	if s.ReadyByTargetAt != nil && s.PlannedSwitchOnAt != nil {
 		if readyByExpired(*s.ReadyByTargetAt, time.Now()) {
-			log.Printf("system: discarded stale ready-by target from %s", time.UnixMilli(*s.ReadyByTargetAt).Format(time.RFC3339))
+			log.Printf("system: %s: discarded stale ready-by target from %s", p.machineTag(p.defaultTarget().id), time.UnixMilli(*s.ReadyByTargetAt).Format(time.RFC3339))
 			// The in-memory pair is left nil; persist that so the stale target
 			// is not reconsidered on the next restart.
 			p.savePreheatState()
@@ -490,6 +490,6 @@ func (p *Poller) loadPreheatState() {
 		}
 	}
 	if snap := p.runtime.Get(); snap.SwitchOnAt != nil {
-		log.Printf("system: preheat state restored: started %d min ago", (now-*snap.SwitchOnAt)/60000)
+		log.Printf("system: %s: preheat state restored: started %d min ago", p.machineTag(p.defaultTarget().id), (now-*snap.SwitchOnAt)/60000)
 	}
 }
