@@ -149,6 +149,13 @@ type pollGlobalState struct {
 	// that machine's own slots.
 	readyByFor int64
 
+	// defaultRunFor is the machine id the default loop's current preheat run
+	// was opened for (#2256). stopLivePolling closes that run, not the run of
+	// whatever machine is the default by then: after a default-machine change
+	// the registry already names the new default, and the old default's run
+	// would stay open until that machine's next switch-on.
+	defaultRunFor int64
+
 	// Manual-sync (POST /api/sync) progress. lastManualSync backs the 30s
 	// cooldown; lastSyncTime/lastSyncError are reported by GET /api/status.
 	// defaultSyncInFlight is the #773 single-run guard.
@@ -705,6 +712,11 @@ func (p *Poller) beginPreheatSession(t liveTarget, now int64) {
 	rt := p.runtimeFor(t)
 	rt.SetSwitchOnAt(&now)
 	p.openPreheatRun(t.id, now)
+	if t.isDefault {
+		p.state.mu.Lock()
+		p.state.defaultRunFor = t.id
+		p.state.mu.Unlock()
+	}
 	rt.ClearTempHistory()
 	p.savePreheatState()
 }
@@ -763,6 +775,7 @@ func (p *Poller) stopLivePolling() {
 		close(p.liveStop)
 		p.liveTicker = nil
 		p.state.mu.Lock()
+		runFor := p.state.defaultRunFor
 		p.state.liveAccum = nil
 		// #902/#983: a powered-off machine can't be mid-steam/flush/descale
 		// either.
@@ -776,7 +789,12 @@ func (p *Poller) stopLivePolling() {
 		p.state.mu.Unlock()
 		// #1498: a switched-off machine is not in standby.
 		p.runtime.SetStandby(false)
-		p.endPreheatSession(liveTarget{id: defaultID, isDefault: true}, time.Now().UnixMilli())
+		// #2256: close the run the default loop opened, which belongs to the
+		// previous default when this runs for a default-machine change.
+		if runFor == 0 {
+			runFor = defaultID
+		}
+		p.endPreheatSession(liveTarget{id: runFor, isDefault: true}, time.Now().UnixMilli())
 		log.Printf("system: live polling stopped")
 	}
 	p.liveMu.Unlock()
