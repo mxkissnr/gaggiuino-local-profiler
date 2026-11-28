@@ -1265,3 +1265,89 @@ func TestHandleDefaultMachineChange_ClosesOldDefaultsPreheatRun(t *testing.T) {
 		t.Errorf("new default's history = %+v, want only its own fresh open run", hist)
 	}
 }
+
+// TestDefaultChange_NoStalePreheatRunID (#2256): the id of the default loop's
+// run is consumed when the run closes and cleared when the loop starts without
+// opening one, so a later stopLivePolling can never end another machine's run.
+func TestDefaultChange_NoStalePreheatRunID(t *testing.T) {
+	useTempPreheatFiles(t)
+	haClient := fakeHA(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/states/switch.a":
+			fmt.Fprint(w, `{"state":"on"}`)
+		case "/api/states/switch.b":
+			fmt.Fprint(w, `{"state":"off"}`)
+		default:
+			t.Errorf("unexpected HA call: %s %s", r.Method, r.URL.Path)
+		}
+	})
+	p, def, other, defFake, otherFake := newTwoMachinePoller(t)
+	p.ha = haClient
+	swA, swB := "switch.a", "switch.b"
+	if _, err := p.registry.UpdateMachine(def.ID, machines.MachineInput{SwitchEntity: &swA}, nil); err != nil {
+		t.Fatalf("UpdateMachine(%d): %v", def.ID, err)
+	}
+	other, err := p.registry.UpdateMachine(other.ID, machines.MachineInput{SwitchEntity: &swB}, nil)
+	if err != nil {
+		t.Fatalf("UpdateMachine(%d): %v", other.ID, err)
+	}
+	defFake.setStatus(okStatus(t, `{}`, 93, 94, 0, 0, false, "Default Profile", 1), nil)
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 0, 0, false, "Other Profile", 2), nil)
+	t.Cleanup(p.stopLivePolling)
+	t.Cleanup(p.stopAllOtherLivePolling)
+	runFor := func() int64 {
+		p.state.mu.Lock()
+		defer p.state.mu.Unlock()
+		return p.state.defaultRunFor
+	}
+	oldRunOpen := func() bool {
+		p.preheatHist.mu.Lock()
+		defer p.preheatHist.mu.Unlock()
+		return p.preheatHist.open[def.ID] != nil
+	}
+
+	p.startLivePolling()
+	if got := runFor(); got != def.ID {
+		t.Fatalf("defaultRunFor after the default loop started = %d, want %d", got, def.ID)
+	}
+
+	// The new default's switch is off: the default loop and its session stop.
+	if _, err := p.registry.SetDefaultMachine(other.ID); err != nil {
+		t.Fatalf("SetDefaultMachine(%d): %v", other.ID, err)
+	}
+	p.HandleDefaultMachineChange()
+	if got := runFor(); got != 0 {
+		t.Errorf("defaultRunFor after the default change = %d, want 0 (the run is closed)", got)
+	}
+	// The old default is still on, its own loop opens a fresh run.
+	if !oldRunOpen() {
+		t.Fatal("the old default's other-machine loop opened no fresh preheat run")
+	}
+
+	// The new default's loop starts on a warm runtime, so it opens no session:
+	// no run id may be left behind from the previous default.
+	now := time.Now().UnixMilli()
+	p.runtime.SetSwitchOnAt(&now)
+	p.runtime.SetMachineOn(true)
+	p.startLivePolling()
+	if got := runFor(); got != 0 {
+		t.Fatalf("defaultRunFor after a session-less loop start = %d, want 0", got)
+	}
+	p.stopLivePolling()
+	if !oldRunOpen() {
+		t.Error("stopLivePolling closed the old default's own run with a stale run id")
+	}
+
+	// A second default change, back to the old default, still closes the right
+	// runs and starts a fresh default session.
+	if _, err := p.registry.SetDefaultMachine(def.ID); err != nil {
+		t.Fatalf("SetDefaultMachine(%d): %v", def.ID, err)
+	}
+	p.HandleDefaultMachineChange()
+	if got := runFor(); got != def.ID {
+		t.Errorf("defaultRunFor after the second default change = %d, want %d", got, def.ID)
+	}
+	if !oldRunOpen() {
+		t.Error("the default machine has no open preheat run after the second default change")
+	}
+}
