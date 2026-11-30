@@ -330,14 +330,14 @@ Image decoding, scaling and text drawing for photos, charts and the shot card; i
 - Source: https://github.com/golang/image
 - Licence: https://pkg.go.dev/golang.org/x/image@v0.48.0?tab=licenses
 
-### golang.org/x/net v0.62.0
+### golang.org/x/net v0.63.0
 
 HTML parsing for the bean-page importer.
 
 - Copyright 2009 The Go Authors.
 - Licensed under the BSD 3-Clause License.
 - Source: https://github.com/golang/net
-- Licence: https://pkg.go.dev/golang.org/x/net@v0.62.0?tab=licenses
+- Licence: https://pkg.go.dev/golang.org/x/net@v0.63.0?tab=licenses
 
 ### golang.org/x/oauth2 v0.35.0
 
@@ -423,14 +423,14 @@ Memory allocator for the SQLite runtime.
 - Source: https://gitlab.com/cznic/memory
 - Licence: https://pkg.go.dev/modernc.org/memory@v1.12.1?tab=licenses
 
-### modernc.org/sqlite v1.62.0
+### modernc.org/sqlite v1.63.0
 
 The SQLite database that stores all app data, without CGo. It contains SQLite 3.54.1, which is in the public domain.
 
 - Copyright (c) 2017 The Sqlite Authors.
 - Licensed under the BSD 3-Clause License.
 - Source: https://gitlab.com/cznic/sqlite
-- Licence: https://pkg.go.dev/modernc.org/sqlite@v1.62.0?tab=licenses
+- Licence: https://pkg.go.dev/modernc.org/sqlite@v1.63.0?tab=licenses
 
 ## Full licence texts
 
