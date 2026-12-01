@@ -61,6 +61,12 @@ func MarkTaskDone(repo *Repository, shotsRepo *shots.Repository, libRepo *librar
 	return ComputeMaintenanceStats(shotsRepo, libRepo, maint, machineID)
 }
 
+// autoSyncNote is the notes text of every log entry ApplyMachineServiceLog
+// writes. The maintenance view matches it to show the entry as auto-synced,
+// and the db package's DedupeAutoSyncedMaintenanceLog matches it in SQL, so
+// it must not change.
+const autoSyncNote = "Auto-synced from machine"
+
 // ApplyMachineServiceLog applies one machine-recorded service event (#1639) to
 // a maintenance task: task must be "descaling" or "backflush", and at is the
 // machine's own timestamp for that event. The task's machineSyncedAt guards
@@ -70,6 +76,11 @@ func MarkTaskDone(repo *Repository, shotsRepo *shots.Repository, libRepo *librar
 // only when that is later than the stored lastDate — so a newer manual "done"
 // is never overwritten and lastDate never moves backwards. Returns whether
 // the task was marked done.
+//
+// The firmware stamps lastBackflushTimestamp anew for every backflush cycle
+// of one cleaning session, so several newer stamps can arrive with no shot
+// in between (#2271). Each still advances lastDate and machineSyncedAt, but
+// the log keeps one auto-sync entry per machine, task and shot count.
 func ApplyMachineServiceLog(repo *Repository, shotsRepo *shots.Repository, registry *machines.Registry, machineID int64, task string, at time.Time) (bool, error) {
 	if task != "descaling" && task != "backflush" {
 		return false, ErrUnknownTask
@@ -107,8 +118,15 @@ func ApplyMachineServiceLog(repo *Repository, shotsRepo *shots.Repository, regis
 		return false, err
 	}
 	if marked {
-		if _, err := repo.AddMaintenanceLogEntry(task, "Auto-synced from machine", machineHostname(registry), ShotCountFor(shotsRepo, task, machineID), machineID, at); err != nil {
+		shotCount := ShotCountFor(shotsRepo, task, machineID)
+		logged, err := repo.hasAutoSyncEntry(machineID, task, shotCount)
+		if err != nil {
 			return false, err
+		}
+		if !logged {
+			if _, err := repo.AddMaintenanceLogEntry(task, autoSyncNote, machineHostname(registry), shotCount, machineID, at); err != nil {
+				return false, err
+			}
 		}
 	}
 	return marked, nil

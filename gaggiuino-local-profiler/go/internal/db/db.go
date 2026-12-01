@@ -100,6 +100,10 @@ func Open(path string) (*sql.DB, error) {
 		sqlDB.Close()
 		return nil, err
 	}
+	if err := DedupeAutoSyncedMaintenanceLog(sqlDB); err != nil {
+		sqlDB.Close()
+		return nil, err
+	}
 	if _, err := EnsureInstallID(sqlDB); err != nil {
 		sqlDB.Close()
 		return nil, err
@@ -563,6 +567,28 @@ func BackfillShotProfileNames(sqlDB *sql.DB) error {
 		   AND json_extract(data, '$.profile.name') <> ''
 	`); err != nil {
 		return fmt.Errorf("db: backfilling shots.profile_name: %w", err)
+	}
+	return nil
+}
+
+// DedupeAutoSyncedMaintenanceLog collapses repeated machine auto-sync rows
+// in maintenance_log (#2271). Before the fix, every backflush cycle of one
+// cleaning session added its own "Auto-synced from machine" row at the same
+// shot count. This keeps the oldest row (lowest id) per machine, task and
+// shot count and deletes the rest. Manual entries (any other notes text) are
+// never touched, and once no duplicates are left re-running it on every
+// start is a no-op. The notes text must match the maintenance package's
+// autoSyncNote.
+func DedupeAutoSyncedMaintenanceLog(sqlDB *sql.DB) error {
+	if _, err := sqlDB.Exec(`
+		DELETE FROM maintenance_log
+		 WHERE notes = 'Auto-synced from machine'
+		   AND id NOT IN (
+		       SELECT MIN(id) FROM maintenance_log
+		        WHERE notes = 'Auto-synced from machine'
+		        GROUP BY machine_id, task, shot_count)
+	`); err != nil {
+		return fmt.Errorf("db: collapsing duplicate auto-synced maintenance log rows: %w", err)
 	}
 	return nil
 }
