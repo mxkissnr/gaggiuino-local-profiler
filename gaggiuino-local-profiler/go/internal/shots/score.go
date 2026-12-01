@@ -9,7 +9,8 @@ import (
 // This file computes the canonical shot score (0-100): the weights (pressure
 // 25, temp stability+accuracy 20, duration 20, brew ratio 20, extraction yield
 // 20, channeling 15), thresholds and rounding are the agreed scoring
-// definition, shared with the frontend.
+// definition. It is the only scorer: the frontend shows the score the shot
+// responses serve and never computes one itself (#2310).
 
 // scoreVersion tags every shot_score_cache fingerprint (see pageColumns in
 // paging.go), so changing it invalidates every cached score at once. Bump it
@@ -214,6 +215,20 @@ func noWaterMoved(ss scoreSeries) bool {
 	return true
 }
 
+// noExtraction reports a shot in which nothing was extracted (#2248): fewer
+// than 4 pressure samples above 0 bar (#1538), or a pump that never ran
+// (#2242). Such a shot gets no score, and GET /api/shots/{id} serves the same
+// rule as noExtraction so the shot page's grind advice agrees (#2310).
+func noExtraction(ss scoreSeries) bool {
+	nonzero := 0
+	for _, v := range ss.pressure {
+		if v > 0 {
+			nonzero++
+		}
+	}
+	return nonzero < 4 || noWaterMoved(ss)
+}
+
 // CalcShotScoreTargets scores a shot, operating on the Shot map hydrateRow
 // produces (a shot's "datapoints"/"duration"/"annotation" fields).
 //
@@ -233,11 +248,7 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 
 	p := divAll(ss.pressure, 10)
 	var pVals []float64
-	nonzero := 0
 	for _, v := range p {
-		if v > 0 {
-			nonzero++
-		}
 		if v >= 5 {
 			pVals = append(pVals, v)
 		}
@@ -249,7 +260,7 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 	// out when it doesn't. Any shot with >=4 samples at/above 5 bar takes the
 	// unchanged fixed-band path below, byte-for-byte as before #1538.
 	// #2242: a shot in which no water moved is not scored either.
-	if nonzero < 4 || noWaterMoved(ss) {
+	if noExtraction(ss) {
 		return ScoreDetail{}
 	}
 

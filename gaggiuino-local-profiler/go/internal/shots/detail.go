@@ -14,8 +14,8 @@ package shots
 // Yield/Ratio/EY come from the shared shotYield rule (annotated totalWeight,
 // else annotated yield, else the maximum scale-weight sample) — the same rule
 // the share card uses. CalcShotScoreDetail (score.go) deliberately still
-// scores ratio/EY off the maximum scale weight alone, keeping parity with
-// public-src/shared/score.ts; see score.go.
+// scores ratio/EY off the maximum scale weight alone, so stored scores do not
+// change; see score.go.
 type ShotMetrics struct {
 	HasDose bool
 	DoseG   float64
@@ -97,9 +97,9 @@ func detectPhases(times, pressures []float64) (preinfusion, extraction float64, 
 // ComputeShotMetrics: the shot's annotated totalWeight, else its annotated
 // yield (each only when > 0), else the maximum scale-weight sample — shotWeight
 // falling back to weight, with the same truthiness quirk CalcShotScoreDetail
-// (score.go) and public-src/shared/score.ts apply. score.go itself still scores
-// ratio/EY off the maximum scale weight alone, a deliberate divergence kept in
-// parity with the frontend scorer.
+// (score.go) applies. score.go itself still scores ratio/EY off the maximum
+// scale weight alone, a deliberate divergence that keeps stored scores
+// unchanged.
 func shotYield(shot Shot) (float64, bool) {
 	if shot == nil {
 		return 0, false
