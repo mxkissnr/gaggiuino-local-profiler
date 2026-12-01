@@ -196,6 +196,87 @@ func TestApplyMachineServiceLog_SameTimestampIsIdempotent(t *testing.T) {
 	}
 }
 
+// TestApplyMachineServiceLog_NewerStampSameShotCountLogsOnce (#2271): the
+// firmware stamps every backflush cycle of one cleaning session, so newer
+// stamps arrive with no shot in between. Each one advances lastDate and
+// machineSyncedAt, but the log keeps a single auto-sync entry.
+func TestApplyMachineServiceLog_NewerStampSameShotCountLogsOnce(t *testing.T) {
+	_, repo, _, sqlDB := newTestHandlers(t)
+	shotsRepo := shots.NewRepository(sqlDB)
+	registry := machines.NewRegistry(sqlDB)
+
+	first := time.Date(2026, 11, 21, 13, 43, 0, 0, time.UTC)
+	stamps := []time.Time{first, first.Add(6 * time.Minute), first.Add(7 * time.Minute)}
+	for i, at := range stamps {
+		marked, err := ApplyMachineServiceLog(repo, shotsRepo, registry, 1, "backflush", at)
+		if err != nil {
+			t.Fatalf("apply %d: %v", i, err)
+		}
+		if !marked {
+			t.Errorf("apply %d marked = false, want true (newer machine stamp)", i)
+		}
+	}
+
+	newest := stamps[len(stamps)-1]
+	got, err := repo.GetMaintenance(1)
+	if err != nil {
+		t.Fatalf("GetMaintenance: %v", err)
+	}
+	if lastDate, _ := got["backflush"]["lastDate"].(string); lastDate != isoTS(newest) {
+		t.Errorf("backflush lastDate = %q, want the newest stamp %q", lastDate, isoTS(newest))
+	}
+	if ms, ok := jsPositiveInt(got["backflush"]["machineSyncedAt"]); !ok || ms != newest.UnixMilli() {
+		t.Errorf("backflush machineSyncedAt = %v, want %d", got["backflush"]["machineSyncedAt"], newest.UnixMilli())
+	}
+	log, err := repo.GetMaintenanceLog(1)
+	if err != nil {
+		t.Fatalf("GetMaintenanceLog: %v", err)
+	}
+	if len(log) != 1 {
+		t.Fatalf("log entries = %d, want 1 (one per shot count): %+v", len(log), log)
+	}
+	if log[0].TS != first.Unix() || log[0].Notes != "Auto-synced from machine" {
+		t.Errorf("log entry = %+v, want the first stamp with the auto-sync note", log[0])
+	}
+}
+
+// TestApplyMachineServiceLog_NewShotCountLogsAgain (#2271): a backflush after
+// a new shot is a new event and gets its own log entry; a manual entry at the
+// same shot count does not suppress the auto-sync entry.
+func TestApplyMachineServiceLog_NewShotCountLogsAgain(t *testing.T) {
+	_, repo, _, sqlDB := newTestHandlers(t)
+	shotsRepo := shots.NewRepository(sqlDB)
+	registry := machines.NewRegistry(sqlDB)
+
+	if _, err := repo.AddMaintenanceLogEntry("backflush", "manual", "", 0, 1, time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("AddMaintenanceLogEntry: %v", err)
+	}
+	first := time.Date(2026, 11, 21, 13, 43, 0, 0, time.UTC)
+	if _, err := ApplyMachineServiceLog(repo, shotsRepo, registry, 1, "backflush", first); err != nil {
+		t.Fatalf("first apply: %v", err)
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, machine_id, data) VALUES (1, 1, 1, '{}')`); err != nil {
+		t.Fatalf("seeding shot: %v", err)
+	}
+	if _, err := ApplyMachineServiceLog(repo, shotsRepo, registry, 1, "backflush", first.Add(24*time.Hour)); err != nil {
+		t.Fatalf("second apply: %v", err)
+	}
+
+	log, err := repo.GetMaintenanceLog(1)
+	if err != nil {
+		t.Fatalf("GetMaintenanceLog: %v", err)
+	}
+	auto := 0
+	for _, e := range log {
+		if e.Notes == "Auto-synced from machine" {
+			auto++
+		}
+	}
+	if len(log) != 3 || auto != 2 {
+		t.Errorf("log = %d entries (%d auto-synced), want 3 (2 auto-synced): %+v", len(log), auto, log)
+	}
+}
+
 // TestApplyMachineServiceLog_DoesNotMoveLaterLastDateBackwards (#1639): a machine
 // stamp older than a later manual "done" still advances machineSyncedAt (so it
 // is not re-applied) but must leave lastDate untouched and add no log entry.
@@ -279,86 +360,5 @@ func TestApplyMachineServiceLog_RejectsTasksWithNoMachineCounterpart(t *testing.
 
 	if _, err := ApplyMachineServiceLog(repo, shotsRepo, registry, 1, "grouphead", time.Now()); !errors.Is(err, ErrUnknownTask) {
 		t.Errorf("err = %v, want ErrUnknownTask", err)
-	}
-}
-
-// TestApplyMachineServiceLog_NewerStampSameShotCountLogsOnce (#2271): the
-// firmware stamps every backflush cycle of one cleaning session, so newer
-// stamps arrive with no shot in between. Each one advances lastDate and
-// machineSyncedAt, but the log keeps a single auto-sync entry.
-func TestApplyMachineServiceLog_NewerStampSameShotCountLogsOnce(t *testing.T) {
-	_, repo, _, sqlDB := newTestHandlers(t)
-	shotsRepo := shots.NewRepository(sqlDB)
-	registry := machines.NewRegistry(sqlDB)
-
-	first := time.Date(2026, 11, 21, 13, 43, 0, 0, time.UTC)
-	stamps := []time.Time{first, first.Add(6 * time.Minute), first.Add(7 * time.Minute)}
-	for i, at := range stamps {
-		marked, err := ApplyMachineServiceLog(repo, shotsRepo, registry, 1, "backflush", at)
-		if err != nil {
-			t.Fatalf("apply %d: %v", i, err)
-		}
-		if !marked {
-			t.Errorf("apply %d marked = false, want true (newer machine stamp)", i)
-		}
-	}
-
-	newest := stamps[len(stamps)-1]
-	got, err := repo.GetMaintenance(1)
-	if err != nil {
-		t.Fatalf("GetMaintenance: %v", err)
-	}
-	if lastDate, _ := got["backflush"]["lastDate"].(string); lastDate != isoTS(newest) {
-		t.Errorf("backflush lastDate = %q, want the newest stamp %q", lastDate, isoTS(newest))
-	}
-	if ms, ok := jsPositiveInt(got["backflush"]["machineSyncedAt"]); !ok || ms != newest.UnixMilli() {
-		t.Errorf("backflush machineSyncedAt = %v, want %d", got["backflush"]["machineSyncedAt"], newest.UnixMilli())
-	}
-	log, err := repo.GetMaintenanceLog(1)
-	if err != nil {
-		t.Fatalf("GetMaintenanceLog: %v", err)
-	}
-	if len(log) != 1 {
-		t.Fatalf("log entries = %d, want 1 (one per shot count): %+v", len(log), log)
-	}
-	if log[0].TS != first.Unix() || log[0].Notes != "Auto-synced from machine" {
-		t.Errorf("log entry = %+v, want the first stamp with the auto-sync note", log[0])
-	}
-}
-
-// TestApplyMachineServiceLog_NewShotCountLogsAgain (#2271): a backflush after
-// a new shot is a new event and gets its own log entry; a manual entry at the
-// same shot count does not suppress the auto-sync entry.
-func TestApplyMachineServiceLog_NewShotCountLogsAgain(t *testing.T) {
-	_, repo, _, sqlDB := newTestHandlers(t)
-	shotsRepo := shots.NewRepository(sqlDB)
-	registry := machines.NewRegistry(sqlDB)
-
-	if _, err := repo.AddMaintenanceLogEntry("backflush", "manual", "", 0, 1, time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)); err != nil {
-		t.Fatalf("AddMaintenanceLogEntry: %v", err)
-	}
-	first := time.Date(2026, 11, 21, 13, 43, 0, 0, time.UTC)
-	if _, err := ApplyMachineServiceLog(repo, shotsRepo, registry, 1, "backflush", first); err != nil {
-		t.Fatalf("first apply: %v", err)
-	}
-	if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, machine_id, data) VALUES (1, 1, 1, '{}')`); err != nil {
-		t.Fatalf("seeding shot: %v", err)
-	}
-	if _, err := ApplyMachineServiceLog(repo, shotsRepo, registry, 1, "backflush", first.Add(24*time.Hour)); err != nil {
-		t.Fatalf("second apply: %v", err)
-	}
-
-	log, err := repo.GetMaintenanceLog(1)
-	if err != nil {
-		t.Fatalf("GetMaintenanceLog: %v", err)
-	}
-	auto := 0
-	for _, e := range log {
-		if e.Notes == "Auto-synced from machine" {
-			auto++
-		}
-	}
-	if len(log) != 3 || auto != 2 {
-		t.Errorf("log = %d entries (%d auto-synced), want 3 (2 auto-synced): %+v", len(log), auto, log)
 	}
 }
