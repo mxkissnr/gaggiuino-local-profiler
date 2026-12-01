@@ -355,6 +355,24 @@ func (r *Repository) AddMaintenanceLogEntry(task, notes, machine string, shotCou
 	return entry, nil
 }
 
+// hasAutoSyncEntry reports whether the log already holds a machine auto-sync
+// entry for this machine, task and shot count (#2271). Manual entries never
+// count, since only auto-sync rows carry autoSyncNote.
+func (r *Repository) hasAutoSyncEntry(machineID int64, task string, shotCount int64) (bool, error) {
+	var one int
+	err := r.db.QueryRow(
+		`SELECT 1 FROM maintenance_log WHERE machine_id = ? AND task = ? AND shot_count = ? AND notes = ? LIMIT 1`,
+		machineID, task, shotCount, autoSyncNote,
+	).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("maintenance: checking auto-sync log entry: %w", err)
+	}
+	return true, nil
+}
+
 // DeleteMaintenanceLog removes a log entry by id and reports how many rows it
 // deleted, so a caller can 404 on an unknown id without loading the whole log
 // just to check existence.

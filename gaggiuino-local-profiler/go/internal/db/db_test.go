@@ -47,6 +47,71 @@ func TestOpen_CreatesDataDirAndIsIdempotent(t *testing.T) {
 	}
 }
 
+// TestDedupeAutoSyncedMaintenanceLog collapses repeated machine auto-sync
+// rows to the oldest one per machine, task and shot count (#2271) and leaves
+// manual rows and distinct auto-sync rows alone.
+func TestDedupeAutoSyncedMaintenanceLog(t *testing.T) {
+	sqlDB, err := Open(filepath.Join(t.TempDir(), "glp.db"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { sqlDB.Close() })
+
+	const auto = "Auto-synced from machine"
+	rows := []struct {
+		id        int64
+		task      string
+		shotCount int64
+		notes     string
+		machineID int64
+	}{
+		{100, "backflush", 287, auto, 1},     // oldest duplicate: kept
+		{400, "backflush", 287, auto, 1},     // duplicate: deleted
+		{460, "backflush", 287, auto, 1},     // duplicate: deleted
+		{500, "backflush", 287, "manual", 1}, // manual at the same count: kept
+		{600, "backflush", 287, "manual", 1}, // second manual: kept
+		{700, "backflush", 300, auto, 1},     // new shot count: kept
+		{800, "descaling", 287, auto, 1},     // other task: kept
+		{900, "backflush", 287, auto, 2},     // other machine: kept
+	}
+	for _, r := range rows {
+		if _, err := sqlDB.Exec(
+			`INSERT INTO maintenance_log (id, ts, date, task, machine, shot_count, notes, machine_id) VALUES (?, ?, '2026-11-21', ?, 'gaggiuino', ?, ?, ?)`,
+			r.id, r.id, r.task, r.shotCount, r.notes, r.machineID); err != nil {
+			t.Fatalf("seeding log row %d: %v", r.id, err)
+		}
+	}
+
+	for run := 1; run <= 2; run++ { // second run must be a no-op
+		if err := DedupeAutoSyncedMaintenanceLog(sqlDB); err != nil {
+			t.Fatalf("DedupeAutoSyncedMaintenanceLog run %d: %v", run, err)
+		}
+	}
+
+	got, err := sqlDB.Query(`SELECT id FROM maintenance_log ORDER BY id`)
+	if err != nil {
+		t.Fatalf("reading log: %v", err)
+	}
+	defer got.Close()
+	var ids []int64
+	for got.Next() {
+		var id int64
+		if err := got.Scan(&id); err != nil {
+			t.Fatalf("scanning id: %v", err)
+		}
+		ids = append(ids, id)
+	}
+	want := []int64{100, 500, 600, 700, 800, 900}
+	if len(ids) != len(want) {
+		t.Fatalf("log ids = %v, want %v", ids, want)
+	}
+	for i := range want {
+		if ids[i] != want[i] {
+			t.Fatalf("log ids = %v, want %v", ids, want)
+		}
+	}
+}
+
 var uuidV4Pattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 func TestEnsureInstallID_StableAcrossCalls(t *testing.T) {
