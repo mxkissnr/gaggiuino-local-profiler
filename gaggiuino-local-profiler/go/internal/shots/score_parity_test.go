@@ -1,11 +1,10 @@
 package shots
 
-// #1622: the shot score is computed twice — here (CalcShotScoreDetail) and in
-// TypeScript (public-src/shared/score.ts, calcShotScore). Nothing checked that
-// the two agree, so they could drift silently. This test and its TypeScript
-// twin (test/score-parity.test.ts) both load the same synthetic fixture
-// (test/fixtures/score-parity.json) and assert the same expected total, so any
-// divergence fails both CI jobs.
+// Golden test for the shot score: every case in the synthetic fixture
+// (test/fixtures/score-parity.json) must score exactly its expected total.
+// The fixture started as the shared check between this scorer and a
+// TypeScript copy (#1622); since #2310 Go is the only scorer and the fixture
+// is a plain golden file. score_version_test.go pins its expected scores.
 
 import (
 	"encoding/json"
@@ -30,11 +29,6 @@ type parityCase struct {
 	Bean       *parityBean       `json:"bean"`
 	TimeTarget *parityTimeTarget `json:"timeTarget"`
 	Expected   *int              `json:"expected"`
-	// KnownDivergence is set only when the Go and TypeScript scorers genuinely
-	// disagree on a case: "expected" is then the Go value and both tests skip
-	// the case with the reason, keeping the divergence visible without failing
-	// CI. Empty for every agreed case.
-	KnownDivergence string `json:"knownDivergence"`
 }
 
 func loadScoreParityCases(t *testing.T) []parityCase {
@@ -73,8 +67,8 @@ var noWaterParityCases = []string{
 	"pump flow series missing keeps today's score (#2242)",
 }
 
-// TestScoreParityFixture scores every fixture case with the same expectations
-// its TypeScript twin uses, including the per-profile time window (#1504).
+// TestScoreParityFixture scores every fixture case against its expected
+// total, including the per-profile time window (#1504).
 func TestScoreParityFixture(t *testing.T) {
 	cases := loadScoreParityCases(t)
 	seen := make(map[string]bool, len(cases))
@@ -94,9 +88,6 @@ func TestScoreParityFixture(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
-			if c.KnownDivergence != "" {
-				t.Skipf("known Go/TS score divergence: %s", c.KnownDivergence)
-			}
 			var bean *Bean
 			if c.Bean != nil {
 				bean = &Bean{BrewTempC: c.Bean.BrewTempC, BrewRatio: c.Bean.BrewRatio}
@@ -117,5 +108,48 @@ func TestScoreParityFixture(t *testing.T) {
 				t.Errorf("score = %d, want %d", *detail.Score, *c.Expected)
 			}
 		})
+	}
+}
+
+// TestNoExtractionMatchesParityFixture: over every fixture case a shot has no
+// extraction exactly when it has no score (#2248), the rule GET
+// /api/shots/{id} serves as noExtraction (#2310).
+func TestNoExtractionMatchesParityFixture(t *testing.T) {
+	var unscored []string
+	for _, c := range loadScoreParityCases(t) {
+		got := noExtraction(extractScoreSeries(c.Shot["datapoints"]))
+		if got != (c.Expected == nil) {
+			t.Errorf("%s: noExtraction = %v, want %v", c.Name, got, c.Expected == nil)
+		}
+		if c.Expected == nil {
+			unscored = append(unscored, c.Name)
+		}
+	}
+	if len(unscored) != 2 || unscored[0] != "too little data" || unscored[1] != "pump never ran (#2242)" {
+		t.Errorf("unscored fixture cases = %q, want [too little data, pump never ran (#2242)]", unscored)
+	}
+}
+
+// TestNoExtraction_Rules: 4 pressure samples above 0 are needed, and a pump
+// that ran when a pump-flow series is recorded (#1538, #2242).
+func TestNoExtraction_Rules(t *testing.T) {
+	pressure := []any{40.0, 40.0, 40.0, 40.0}
+	zeros := []any{0.0, 0.0, 0.0, 0.0}
+	cases := []struct {
+		name string
+		dp   any
+		want bool
+	}{
+		{"no datapoints", nil, true},
+		{"three pressure samples", map[string]any{"pressure": []any{40.0, 40.0, 40.0}}, true},
+		{"four pressure samples", map[string]any{"pressure": pressure}, false},
+		{"pump never ran", map[string]any{"pressure": pressure, "pumpFlow": zeros, "waterPumped": zeros}, true},
+		{"weight rose", map[string]any{"pressure": pressure, "pumpFlow": zeros, "shotWeight": []any{0.0, 0.0, 0.0, 12.0}}, false},
+		{"pump ran once", map[string]any{"pressure": pressure, "pumpFlow": []any{0.0, 5.0, 0.0, 0.0}}, false},
+	}
+	for _, c := range cases {
+		if got := noExtraction(extractScoreSeries(c.dp)); got != c.want {
+			t.Errorf("%s: noExtraction = %v, want %v", c.name, got, c.want)
+		}
 	}
 }
