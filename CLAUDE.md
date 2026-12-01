@@ -186,6 +186,8 @@ README.md                     ← Repo root README (English)
   backend backed the invariant with an ESLint `no-restricted-syntax` rule;
   Go's typed `Machine.Host` field plus review is the substitute, see
   `go/internal/machines/doc.go`) — full writeup in `CHANGELOG.md`.
+- **Single source of domain logic**: score, grind advice/verdict, shot metrics, maintenance due and statistics are computed only in Go; the frontend renders the server fields. Before adding logic, check the other layer for an existing implementation and use or move it. A second copy kept in line by a parity/mirror test is not an acceptable end state (#2310, #2311, #2312), and a port is only done when the old implementation is deleted.
+- **Machine behaviour is verified, not assumed**: assumptions about firmware behaviour (timestamps, counters, stop reasons, units) are backed by a real device response, added as a test fixture (#2271: one backflush session sets several timestamps).
 - `shot.timestamp` is Unix seconds, `shot.duration / 10` = seconds
 - `shot.profile?.name || shot.profileName` for profile name
 - `shot.annotation?.coffee` etc. — annotation fields are optional
