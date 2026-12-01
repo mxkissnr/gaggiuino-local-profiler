@@ -167,11 +167,12 @@ components:
 
     AnnotateResult:
       type: object
-      required: [ok, annotation, score]
+      required: [ok, annotation, score, usedBeanTarget]
       properties:
         ok:         { type: boolean, example: true }
         annotation: { $ref: '#/components/schemas/Annotation' }
         score:      { type: integer, nullable: true, description: "Computed 0-100 score after the change; null when the shot has too little data to score" }
+        usedBeanTarget: { type: boolean, description: "Whether that score used the bean's own brewTempC/brewRatio target (#2310)" }
 
     Shot:
       type: object
@@ -227,6 +228,8 @@ components:
             hasChartData:     { type: boolean, description: "GET /api/shots rows only: whether the shot has a non-empty pressure/time curve series" }
             tempStabilityDev: { type: number, nullable: true, description: "GET /api/shots rows only: mean absolute deviation of the temperature series from target, in °C" }
             previousShotId:   { type: integer, nullable: true, description: "GET /api/shots/{id} only: id of the previous same-profile shot (null if none)" }
+            pressureNote:     { type: string, nullable: true, enum: [profile, omitted], description: "GET /api/shots/{id} and its previousShot only (#2310): for a shot that never reached 5 bar, whether the pressure part was scored against the profile's own target (profile) or left out (omitted); null otherwise" }
+            noExtraction:     { type: boolean, description: "GET /api/shots/{id} and its previousShot only (#2310): true when nothing was extracted (fewer than 4 pressure samples above 0 bar, or the pump never ran); such a shot has no score" }
             timeTarget:
               type: object
               nullable: true
