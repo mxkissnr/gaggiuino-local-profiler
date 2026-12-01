@@ -282,7 +282,6 @@ func TestApplyMachineServiceLog_RejectsTasksWithNoMachineCounterpart(t *testing.
 	}
 }
 
-
 // TestApplyMachineServiceLog_NewerStampSameShotCountLogsOnce (#2271): the
 // firmware stamps every backflush cycle of one cleaning session, so newer
 // stamps arrive with no shot in between. Each one advances lastDate and

@@ -326,7 +326,6 @@ func TestBackfillShotProfileNames(t *testing.T) {
 	}
 }
 
-
 // TestDedupeAutoSyncedMaintenanceLog collapses repeated machine auto-sync
 // rows to the oldest one per machine, task and shot count (#2271) and leaves
 // manual rows and distinct auto-sync rows alone.
