@@ -449,6 +449,19 @@ export function shouldShowFreshBadge(stock_g: number | null | undefined, remaini
 }
 
 // ── Brew ratio ────────────────────────────────────────────────────────────
+// "1:2.4" -> 2.4, the bean form's own brewRatio convention. Anything that does
+// not match (empty, freeform notes, old data predating the field) yields null
+// so callers fall back cleanly. The single brew-ratio parser (#1622) of the
+// profile suggestion and the dial-in wizard; it reads like Go's
+// parseBrewRatioTarget (go/internal/shots/score.go), which scores the bean
+// ratio target.
+export function parseBrewRatio(brewRatio: string | number | null | undefined): number | null {
+  if (!brewRatio) return null;
+  const m = String(brewRatio).match(/^\s*1\s*:\s*(\d+(?:\.\d+)?)\s*$/);
+  const captured = m?.[1];
+  return captured !== undefined ? parseFloat(captured) : null;
+}
+
 // Final weight / annotated dose; null when either side is missing or absurd.
 export function calcBrewRatio(
   shot: { annotation?: { dose?: string | number | null } | null } | null | undefined,

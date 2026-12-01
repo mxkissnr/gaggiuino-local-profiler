@@ -238,7 +238,10 @@ async function _performAnnotationSave(): Promise<void> {
         const entry = S.shots[idx];
         if (entry) {
           entry.annotation = next;
-          if (saved) entry.score = saved.score;
+          if (saved) {
+            entry.score = saved.score;
+            entry.usedBeanTarget = saved.usedBeanTarget;
+          }
         }
       }
       if (_stockFieldsChanged(prev, next)) void window.loadLibrary?.();
@@ -310,7 +313,10 @@ export async function quickRateShot(id: number, field: 'rating' | 'tasteTag', va
     const entry = _shots().find(s => s.id === id);
     if (entry) {
       entry.annotation = saved?.annotation ?? { ...entry.annotation, ...patch };
-      if (saved) entry.score = saved.score;
+      if (saved) {
+        entry.score = saved.score;
+        entry.usedBeanTarget = saved.usedBeanTarget;
+      }
     }
     // #1957: a new tag changes the grind advice of the open shot.
     if ('tasteTag' in patch && S.primaryShotId === id && _autoSaveTimer === null) window.updateView?.();

@@ -1,9 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import type { GrindShot, GrindAdvice } from '../public-src/views/shots/grind.js';
-import type { ShotSeries, ShotDatapoints } from '../public-src/utils.js';
+import type { ShotSeries } from '../public-src/utils.js';
 
 // Taste tags (#1957, slice 3): a shot's own tag steers the two pieces of
 // advice in the shot view — the single-shot time advice and the comparative
@@ -13,13 +10,13 @@ import type { ShotSeries, ShotDatapoints } from '../public-src/utils.js';
 type GrindModule = typeof import('../public-src/views/shots/grind.js');
 type I18nModule = typeof import('../public-src/i18n.js');
 type StateModule = typeof import('../public-src/state/index.js');
-type UtilsModule = typeof import('../public-src/utils.js');
+type CurvesModule = typeof import('../public-src/shot-curves.js');
 
 let tasteTagOf: GrindModule['tasteTagOf'];
 let calcGrindAdvice: GrindModule['calcGrindAdvice'];
 let calcComparativeGrindAdvice: GrindModule['calcComparativeGrindAdvice'];
 let shotHasNoExtraction: GrindModule['shotHasNoExtraction'];
-let mapShotDatapoints: UtilsModule['mapShotDatapoints'];
+let curves: CurvesModule;
 let TASTE_TAGS: GrindModule['TASTE_TAGS'];
 let t: I18nModule['t'];
 let S: StateModule['S'];
@@ -44,7 +41,7 @@ beforeAll(async () => {
   });
   ({ tasteTagOf, calcGrindAdvice, calcComparativeGrindAdvice, shotHasNoExtraction, TASTE_TAGS } =
     await import('../public-src/views/shots/grind.js'));
-  ({ mapShotDatapoints } = await import('../public-src/utils.js'));
+  curves = await import('../public-src/shot-curves.js');
   ({ t } = await import('../public-src/i18n.js'));
   ({ S } = await import('../public-src/state/index.js'));
 });
@@ -374,63 +371,43 @@ describe('the advice edges follow the profile window (#1504)', () => {
 });
 
 // #2248: a shot in which nothing was extracted has no score, so it gets no
-// grind verdict either. The shared parity fixture holds a 27 s shot in which
-// the pump never ran and two shots whose pump did run.
-type GrindParityCase = { name: string; shot: { duration: number; datapoints: ShotDatapoints }; expected: number | null };
-
+// grind verdict either. Since #2310 the server serves that rule as
+// noExtraction with the shot's curve, and the curve cache keeps it.
 describe('no grind verdict without an extraction (#2248)', () => {
-  const fixture = JSON.parse(readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'score-parity.json'), 'utf8',
-  )) as GrindParityCase[];
-  const fixtureCase = (name: string): GrindParityCase => {
-    const c = fixture.find(x => x.name === name);
-    if (!c) throw new Error(`missing fixture case ${name}`);
-    return c;
-  };
-  // withCurve false: the same shot before its curve is loaded.
-  const fixtureShot = (name: string, withCurve = true): GrindShot => {
-    const { duration, datapoints } = fixtureCase(name).shot;
-    return withCurve ? { duration, datapoints, annotation: {} } : { duration, annotation: {} };
-  };
-  const NEVER_RAN = 'pump never ran (#2242)';
-  const TOO_LITTLE = 'too little data';
+  const none = { pressureNote: null, noExtraction: true };
+  const extracted = { pressureNote: null, noExtraction: false };
+  const zeros = Array.from({ length: 27 }, () => 0);
 
-  it('gives no advice for a shot in which the pump never ran, with or without a tag', () => {
-    const shot = fixtureShot(NEVER_RAN);
-    expect(shotHasNoExtraction(shot)).toBe(true);
-    expect(calcGrindAdvice(shot, mapShotDatapoints(shot.datapoints))).toBeNull();
-    for (const tag of TAGS) {
-      const tagged = { ...shot, annotation: { tasteTag: tag } };
-      expect(calcGrindAdvice(tagged, mapShotDatapoints(shot.datapoints)), tag).toBeNull();
-    }
-  });
+  beforeEach(() => { curves.__resetCurveCacheForTests(); });
+  afterEach(() => { curves.__resetCurveCacheForTests(); });
 
-  it('gives no advice for a shot without pressure above 0 bar', () => {
-    const zeros = Array.from({ length: 27 }, () => 0);
-    const shot: GrindShot = { duration: 270, datapoints: { pressure: zeros }, annotation: {} };
+  it('gives no advice for a shot the server marks as no extraction, with or without a tag', () => {
+    const shot: GrindShot = { id: 901, duration: 270, annotation: {} };
+    curves.primeCurve(901, { pressure: zeros }, none);
     expect(shotHasNoExtraction(shot)).toBe(true);
     expect(calcGrindAdvice(shot, series([], zeros))).toBeNull();
-  });
-
-  it('gives no advice for the too-little-data fixture shot, timed like a good one', () => {
-    // 30 s would read "Grind setting is good" under the duration rules alone.
-    const shot = fixtureShot(TOO_LITTLE);
-    expect(shotHasNoExtraction(shot)).toBe(true);
-    expect(calcGrindAdvice(shot, mapShotDatapoints(shot.datapoints))).toBeNull();
-  });
-
-  it('keeps the advice of every fixture shot that has a score', () => {
-    const scored = fixture.filter(c => c.expected !== null);
-    expect(scored.map(c => c.name)).toContain('residual pressure but the pump ran (#2242)');
-    expect(scored.length).toBe(fixture.length - 2);
-    for (const c of scored) {
-      const shot = fixtureShot(c.name);
-      const data = mapShotDatapoints(shot.datapoints);
-      expect(shotHasNoExtraction(shot), c.name).toBe(false);
-      expect(calcGrindAdvice(shot, data), c.name).toEqual(calcGrindAdvice(fixtureShot(c.name, false), data));
+    for (const tag of TAGS) {
+      expect(calcGrindAdvice({ ...shot, annotation: { tasteTag: tag } }, series([], zeros)), tag).toBeNull();
     }
-    const ran = fixtureShot('residual pressure but the pump ran (#2242)');
-    expect(calcGrindAdvice(ran, mapShotDatapoints(ran.datapoints))).not.toBeNull();
+  });
+
+  it('gives no advice for a shot in which the pump never ran, with or without a tag', () => {
+    // 27 s of flat-zero pressure: the pump never ran, so the server marks the
+    // shot as no extraction (the Go rule, #2242/#2248).
+    const shot: GrindShot = { id: 902, duration: 270, annotation: {} };
+    curves.primeCurve(902, { pressure: zeros }, none);
+    expect(shotHasNoExtraction(shot)).toBe(true);
+    expect(calcGrindAdvice(shot, series([], zeros))).toBeNull();
+    for (const tag of TAGS) {
+      const tagged: GrindShot = { ...shot, annotation: { tasteTag: tag } };
+      expect(calcGrindAdvice(tagged, series([], zeros)), tag).toBeNull();
+    }
+  });
+
+  it('keeps the advice of a shot the server marks as extracted', () => {
+    curves.primeCurve(1, {}, extracted);
+    expect(shotHasNoExtraction(singleShot(300))).toBe(false);
+    expectAdvice(calcGrindAdvice(singleShot(300), series()), { type: 'ok', text: 'Grind setting is good – 30 s, 9.0 bar Ø' });
   });
 
   it('judges a shot whose curve is not loaded by its duration, as before', () => {
@@ -439,8 +416,9 @@ describe('no grind verdict without an extraction (#2248)', () => {
   });
 
   it('gives no similar-shots advice for a viewed shot without an extraction', () => {
-    expect(calcComparativeGrindAdvice(viewed('24'), siblings())).not.toBeNull();
-    const shot: GrindShot = { ...viewed('24'), datapoints: fixtureCase(NEVER_RAN).shot.datapoints };
+    const shot = viewed('24');
+    expect(calcComparativeGrindAdvice(shot, siblings())).not.toBeNull();
+    curves.primeCurve(shot.id, {}, none);
     expect(shotHasNoExtraction(shot)).toBe(true);
     expect(calcComparativeGrindAdvice(shot, siblings())).toBeNull();
   });

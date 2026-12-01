@@ -388,6 +388,30 @@ describe('quick rating save (#2226)', () => {
     expect(el('annTasteTag').value).toBe('bitter');
   });
 
+  it('quick rating takes the score and the bean-target flag from the response (#2310)', async () => {
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ annotation: { rating: 4 }, score: 71, usedBeanTarget: true }),
+    } as unknown as Response);
+    await quickRateShot(5, 'rating', '4');
+    const row = S.shots.find(s => s.id === 5);
+    expect(row?.score).toBe(71);
+    expect(row?.usedBeanTarget).toBe(true);
+  });
+
+  it('autosave takes the bean-target flag from the response (#2310)', async () => {
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ annotation: {}, score: 64, usedBeanTarget: true }),
+    } as unknown as Response);
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+    const row = S.shots.find(s => s.id === 1);
+    expect(row?.score).toBe(64);
+    expect(row?.usedBeanTarget).toBe(true);
+  });
+
   it('quick rating reports a failed save', async () => {
     fetchSpy.mockResolvedValueOnce({ ok: false, status: 500 } as unknown as Response);
     await quickRateShot(5, 'rating', '2');

@@ -866,7 +866,7 @@ export async function updateView(): Promise<void> {
     // #1538/#1628: a sub-5-bar shot's pressure scored against the profile's
     // own target (or left out) shares the same icon — one icon, every
     // applicable reason in its tooltip, never two identical icons side by side.
-    const pressureNote = shotPressureNote(shotA, rawA);
+    const pressureNote = shotPressureNote(shotA);
     const hintTitles = [
       shotUsedBeanTarget(shotA) ? t('verdict_bean_target_hint') : '',
       pressureNote ? t(pressureNote === 'profile' ? 'verdict_pressure_profile_hint' : 'verdict_pressure_omitted_hint') : '',

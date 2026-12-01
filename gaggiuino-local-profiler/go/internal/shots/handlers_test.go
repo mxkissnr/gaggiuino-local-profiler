@@ -393,6 +393,73 @@ func TestGetShot_IncludesPreviousShotOnSameProfile(t *testing.T) {
 	}
 }
 
+// TestGetShot_ServesScoreHints pins the two score facts the shot page reads
+// from the detail response (#2310): pressureNote and noExtraction, on the shot
+// and on its previousShot, and keeps them off /shots.json.
+func TestGetShot_ServesScoreHints(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+
+	dur := int64(300)
+	// Shot 1: three pressure samples, nothing extracted, no score.
+	insertShot(t, sqlDB, 1, 1000, &dur, "Lever", map[string]any{"datapoints": map[string]any{
+		"pressure":   []any{40.0, 40.0, 40.0},
+		"timeInShot": []any{0.0, 10.0, 20.0},
+	}}, nil)
+	// Shot 2: ten samples at 3 bar and no profile phases, so the pressure
+	// part is left out ("omitted").
+	low := make([]any, 10)
+	times := make([]any, 10)
+	for i := range low {
+		low[i] = 30.0
+		times[i] = float64(i) * 10
+	}
+	insertShot(t, sqlDB, 2, 2000, &dur, "Lever", map[string]any{"datapoints": map[string]any{
+		"pressure":   low,
+		"timeInShot": times,
+	}}, nil)
+	// Shot 3: a normal 8-bar shot on another profile.
+	insertShot(t, sqlDB, 3, 3000, &dur, "V60", map[string]any{"datapoints": fullScoreShot(300)["datapoints"]}, nil)
+
+	body := decodeBody(t, doJSON(t, mux, http.MethodGet, "/api/shots/2", nil).Body.Bytes())
+	if body["pressureNote"] != PressureNoteOmitted || body["noExtraction"] != false {
+		t.Errorf("shot 2: pressureNote=%v noExtraction=%v, want omitted/false", body["pressureNote"], body["noExtraction"])
+	}
+	if body["score"] == nil {
+		t.Error("shot 2: expected a score")
+	}
+	prev, ok := body["previousShot"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected previousShot object, got %+v", body["previousShot"])
+	}
+	if v, has := prev["pressureNote"]; !has || v != nil {
+		t.Errorf("previousShot: pressureNote = %v (present %v), want null", v, has)
+	}
+	if prev["noExtraction"] != true || prev["score"] != nil {
+		t.Errorf("previousShot: noExtraction=%v score=%v, want true/null", prev["noExtraction"], prev["score"])
+	}
+
+	full := decodeBody(t, doJSON(t, mux, http.MethodGet, "/api/shots/3", nil).Body.Bytes())
+	if v, has := full["pressureNote"]; !has || v != nil {
+		t.Errorf("shot 3: pressureNote = %v (present %v), want null", v, has)
+	}
+	if full["noExtraction"] != false {
+		t.Errorf("shot 3: noExtraction = %v, want false", full["noExtraction"])
+	}
+
+	var list []map[string]any
+	if err := json.Unmarshal(doJSON(t, mux, http.MethodGet, "/shots.json", nil).Body.Bytes(), &list); err != nil {
+		t.Fatalf("decoding /shots.json: %v", err)
+	}
+	for _, row := range list {
+		for _, key := range []string{"pressureNote", "noExtraction"} {
+			if _, has := row[key]; has {
+				t.Errorf("/shots.json row %v carries %q; its shape is fixed for the HA integration", row["id"], key)
+			}
+		}
+	}
+}
+
 // TestGetShot_ResolvesDemoRangeID guards the #1034 fix: demo-seed shots get
 // ids in the demoIDBase..demoIDMax band (far above MaxShotID), and GET
 // /api/shots/{id} has to reach them — otherwise demo mode's shot detail
@@ -492,6 +559,35 @@ func TestAnnotate_HappyPathAndPersists(t *testing.T) {
 	annotation := toMap(ann["annotation"])
 	if annotation["coffee"] != "Bean" {
 		t.Errorf("expected persisted annotation.coffee = Bean, got %+v", annotation)
+	}
+}
+
+// TestAnnotate_ReturnsUsedBeanTarget pins that the annotate response carries
+// usedBeanTarget next to the recomputed score (#2310), so the bean-target hint
+// updates without a reload.
+func TestAnnotate_ReturnsUsedBeanTarget(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+
+	dur := int64(300)
+	insertShot(t, sqlDB, 1, 1000, &dur, "V60", map[string]any{"datapoints": fullScoreShot(300)["datapoints"]}, nil)
+
+	body := decodeBody(t, doJSON(t, mux, http.MethodPost, "/api/shots/1/annotate", []byte(`{"rating":4}`)).Body.Bytes())
+	if v, has := body["usedBeanTarget"]; !has || v != false {
+		t.Errorf("without a bean source: usedBeanTarget = %v (present %v), want false", v, has)
+	}
+
+	withFakeBeanSource(t, func() (func(Shot) *Bean, error) {
+		temp := 80.0
+		bean := &Bean{BrewTempC: &temp}
+		return func(Shot) *Bean { return bean }, nil
+	})
+	body = decodeBody(t, doJSON(t, mux, http.MethodPost, "/api/shots/1/annotate", []byte(`{"rating":5}`)).Body.Bytes())
+	if body["usedBeanTarget"] != true {
+		t.Errorf("with a bean target: usedBeanTarget = %v, want true", body["usedBeanTarget"])
+	}
+	if body["score"] == nil {
+		t.Error("expected a recomputed score")
 	}
 }
 

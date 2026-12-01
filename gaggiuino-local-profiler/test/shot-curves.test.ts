@@ -94,4 +94,22 @@ describe('shot-curves cache (#957)', () => {
     await curves.getShotCurve(19);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps the score hints of the detail response and its previousShot (#2310)', async () => {
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({
+        id: 30, datapoints: dp(30), pressureNote: 'omitted', noExtraction: false,
+        previousShot: { id: 29, datapoints: dp(29), pressureNote: null, noExtraction: true },
+      }),
+    } as unknown as Response);
+    expect(curves.getScoreHints(30)).toBeNull();
+    await curves.getShotCurve(30);
+    expect(curves.getScoreHints(30)).toEqual({ pressureNote: 'omitted', noExtraction: false });
+    expect(curves.getScoreHints(29)).toEqual({ pressureNote: null, noExtraction: true });
+    curves.evictCurve(30);
+    expect(curves.getScoreHints(30)).toBeNull();
+    curves.primeCurve(29, dp(29));
+    expect(curves.getScoreHints(29)).toBeNull();
+  });
 });

@@ -116,6 +116,22 @@ func withScore(shot Shot, detail ScoreDetail) Shot {
 	return out
 }
 
+// withScoreHints adds the two score facts the shot page reads (#2310):
+// pressureNote, why the pressure part of a sub-5-bar shot was scored against
+// the profile's own target ("profile") or left out ("omitted"), else null; and
+// noExtraction, whether nothing was extracted (the rule that leaves a shot
+// without a score). Only GET /api/shots/{id} and its previousShot carry them;
+// /shots.json keeps its shape for the HA integration.
+func withScoreHints(out Shot, detail ScoreDetail) Shot {
+	if detail.PressureNote == "" {
+		out["pressureNote"] = nil
+	} else {
+		out["pressureNote"] = detail.PressureNote
+	}
+	out["noExtraction"] = noExtraction(extractScoreSeries(out["datapoints"]))
+	return out
+}
+
 // withTimeTarget adds the shot's resolved profile time window (#1504), or
 // null. Never used by /shots.json, whose shape is fixed for the HA
 // integration.
@@ -393,11 +409,11 @@ func (h *Handlers) getShot(w http.ResponseWriter, r *http.Request) {
 
 	detail := h.service.DetailScorer()
 	shotDetail := detail(shot)
-	resp := withTimeTarget(withScore(shot, shotDetail), shotDetail.TimeTarget)
+	resp := withScoreHints(withTimeTarget(withScore(shot, shotDetail), shotDetail.TimeTarget), shotDetail)
 	if previous != nil {
 		prevDetail := detail(previous)
 		resp["previousShotId"] = previous["id"]
-		resp["previousShot"] = withTimeTarget(withScore(previous, prevDetail), prevDetail.TimeTarget)
+		resp["previousShot"] = withScoreHints(withTimeTarget(withScore(previous, prevDetail), prevDetail.TimeTarget), prevDetail)
 	} else {
 		resp["previousShotId"] = nil
 		resp["previousShot"] = nil
@@ -524,8 +540,9 @@ func SetAnnotationSavedHook(fn func(shotID int64)) {
 // booked back and the new one booked out, via the hook PatchAnnotation runs
 // under its lock.
 //
-// The response carries the merged annotation and the shot's recomputed score
-// (null when there is too little data to score); ok is kept for existing
+// The response carries the merged annotation, the shot's recomputed score
+// (null when there is too little data to score) and usedBeanTarget, whether
+// that score used the bean's own target (#2310); ok is kept for existing
 // callers. A failed score lookup leaves the saved annotation in place and must
 // not turn the response into a 500.
 //
@@ -566,10 +583,12 @@ func (h *Handlers) annotate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var score *int
+	usedBeanTarget := false
 	if shot, gerr := h.service.GetByID(id); gerr == nil && shot != nil {
-		score = h.service.ComputeScore(shot)
+		d := h.service.ComputeScoreDetail(shot)
+		score, usedBeanTarget = d.Score, d.UsedBeanTarget
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "annotation": ann, "score": score})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "annotation": ann, "score": score, "usedBeanTarget": usedBeanTarget})
 	if hook := annotationSavedHook.Load(); hook != nil {
 		httputil.SafeGo("shots: low-stock notification", func() { (*hook)(id) })
 	}

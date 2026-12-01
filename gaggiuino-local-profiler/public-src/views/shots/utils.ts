@@ -1,8 +1,8 @@
 import { S }                    from '../../state/index.js';
 import { mapShotDatapoints, roastAgeDays, frozenPortionAgeDays, resolveBeanForAnnotation as _resolveBeanForAnnotation, freshnessOverrideFrom, normalizeRoastLevel } from '../../utils.js';
 import type { ShotDatapoints, ShotSeries, FreshnessOverride, RoastLevel } from '../../utils.js';
-import { calcShotScore as _calcShotScore, calcShotScoreDetail as _calcShotScoreDetail } from '../../shared/score.js';
-import type { PressureNote, TimeWindow } from '../../shared/score.js';
+import { getScoreHints } from '../../shot-curves.js';
+import type { ScoreHints } from '../../shot-curves.js';
 import { isBeanMix } from '../../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../../shared/bean-mix.js';
 
@@ -28,7 +28,7 @@ export interface ShotLike {
   profile?: { name?: string | null; phases?: unknown[] } | null;
   annotation?: ShotAnnotationLike | null;
   /** Server-resolved profile duration window in seconds (#1504). */
-  timeTarget?: TimeWindow | null;
+  timeTarget?: { minS: number; maxS: number } | null;
 }
 
 interface BeanBag {
@@ -194,39 +194,27 @@ export function getShotData(shot: { datapoints?: ShotDatapoints } | null | undef
   return mapShotDatapoints(shot.datapoints);
 }
 
-// Prefer the server-computed score; only recompute locally for synthetic data
-// (server-computed shots always already carry .score, bean-aware per #450).
+// The score the server computed (#2310: the Go backend is the only scorer,
+// bean-aware per #450). A row without one has no score. `_data` stays for the
+// callers that still pass the shot's curve.
 export function calcShotScore(shot: ShotLike | null | undefined, _data?: unknown): number | null {
-  if (shot && shot.score !== undefined) return shot.score;
-  const bean = resolveBeanForAnnotation(shot?.annotation);
-  return _calcShotScore(shot, bean, shot?.timeTarget ?? null);
+  return shot?.score ?? null;
 }
 
 // #457: whether the bean's own brewTempC/brewRatio recommendation was
 // actually used for this shot's score, powering the verdict header's hint.
-// Prefers the server-computed flag (server-computed shots always carry
-// .usedBeanTarget alongside .score, per #450/#457); only recomputes locally
-// for synthetic data, mirroring calcShotScore above.
+// The server serves it next to .score on every row and annotate response.
 export function shotUsedBeanTarget(shot: ShotLike | null | undefined): boolean {
-  if (shot && shot.usedBeanTarget !== undefined) return !!shot.usedBeanTarget;
-  const bean = resolveBeanForAnnotation(shot?.annotation);
-  return _calcShotScoreDetail(shot, bean).usedBeanTarget;
+  return !!shot?.usedBeanTarget;
 }
 
 // #1538: why the pressure part was scored the way it was for a sub-5-bar shot
 // ('profile' when scored against the profile's own target, 'omitted' when left
-// out), or null for a normal >=5-bar shot. `data` is the raw datapoints object
-// (a metadata-only list row doesn't carry it; the detail view passes the curve
-// it fetched), falling back to the shot's own datapoints for synthetic/live
-// rows. Powers the verdict header's pressure hint, mirroring shotUsedBeanTarget.
-export function shotPressureNote(
-  shot: ShotLike | null | undefined,
-  data?: ShotDatapoints | null,
-): PressureNote | null {
-  if (!shot) return null;
-  const datapoints = data && Object.keys(data).length ? data : shot.datapoints;
-  if (!datapoints) return null;
-  return _calcShotScoreDetail({ ...shot, datapoints }).pressureNote;
+// out), or null for a normal >=5-bar shot. The server serves it with the
+// shot's curve (#2310), so it is null until that is loaded. Powers the
+// verdict header's pressure hint, next to shotUsedBeanTarget.
+export function shotPressureNote(shot: ShotLike | null | undefined): ScoreHints['pressureNote'] {
+  return getScoreHints(shot?.id)?.pressureNote ?? null;
 }
 
 // ── Same-profile auto-compare (#402) ────────────────────────────────────────

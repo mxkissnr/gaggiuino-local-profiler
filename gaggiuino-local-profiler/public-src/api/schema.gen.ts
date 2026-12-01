@@ -8697,6 +8697,8 @@ export interface components {
             annotation: components["schemas"]["Annotation"];
             /** @description Computed 0-100 score after the change; null when the shot has too little data to score */
             score: number | null;
+            /** @description Whether that score used the bean's own brewTempC/brewRatio target (#2310) */
+            usedBeanTarget: boolean;
         };
         /** @description Raw shot record from the Gaggiuino machine, enriched with annotation and trash metadata by the app. */
         Shot: {
@@ -8744,6 +8746,13 @@ export interface components {
             tempStabilityDev?: number | null;
             /** @description GET /api/shots/{id} only: id of the previous same-profile shot (null if none) */
             previousShotId?: number | null;
+            /**
+             * @description GET /api/shots/{id} and its previousShot only (#2310): for a shot that never reached 5 bar, whether the pressure part was scored against the profile's own target (profile) or left out (omitted); null otherwise
+             * @enum {string|null}
+             */
+            pressureNote?: "profile" | "omitted" | null;
+            /** @description GET /api/shots/{id} and its previousShot only (#2310): true when nothing was extracted (fewer than 4 pressure samples above 0 bar, or the pump never ran); such a shot has no score */
+            noExtraction?: boolean;
             /** @description The profile's target time window (#1504) the duration part was scored against, or null. GET /api/shots, /api/shots/{id} and /api/shots/last only; never on /shots.json. */
             timeTarget?: {
                 minS?: number;
