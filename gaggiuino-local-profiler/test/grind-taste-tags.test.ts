@@ -391,6 +391,19 @@ describe('no grind verdict without an extraction (#2248)', () => {
     }
   });
 
+  it('gives no advice for a shot in which the pump never ran, with or without a tag', () => {
+    // 27 s of flat-zero pressure: the pump never ran, so the server marks the
+    // shot as no extraction (the Go rule, #2242/#2248).
+    const shot: GrindShot = { id: 902, duration: 270, annotation: {} };
+    curves.primeCurve(902, { pressure: zeros }, none);
+    expect(shotHasNoExtraction(shot)).toBe(true);
+    expect(calcGrindAdvice(shot, series([], zeros))).toBeNull();
+    for (const tag of TAGS) {
+      const tagged: GrindShot = { ...shot, annotation: { tasteTag: tag } };
+      expect(calcGrindAdvice(tagged, series([], zeros)), tag).toBeNull();
+    }
+  });
+
   it('keeps the advice of a shot the server marks as extracted', () => {
     curves.primeCurve(1, {}, extracted);
     expect(shotHasNoExtraction(singleShot(300))).toBe(false);
