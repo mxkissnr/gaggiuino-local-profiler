@@ -4,13 +4,12 @@ import { detectChanneling, calcBrewRatio, esc, html, joinHtml } from '../../util
 import type { ShotSeries, Html } from '../../utils.js';
 import { calcShotScore }                   from './utils.js';
 import type { ShotLike }                   from './utils.js';
-import { getRawCurve }                     from '../../shot-curves.js';
+import { getRawCurve, getScoreHints }      from '../../shot-curves.js';
 import { normalizeGrindToNow }             from '../../grind-zero.js';
 import { formatGrind, grindOnTarget, grindPosition, inGrindRange, prefillGrind, scaleForGrinder, snapGrind } from '../../grind-scale.js';
 import type { GrindScale } from '../../grind-scale.js';
 import { LIGHTNING_ICON_SVG, SCALE_ICON_SVG, BAR_CHART_ICON_SVG } from '../../icons.js';
 import { isBeanMix } from '../../shared/bean-mix.js';
-import { hasNoExtraction } from '../../shared/score.js';
 import type { BeanMixPartInput } from '../../shared/bean-mix.js';
 
 interface GrindAnnotation {
@@ -231,11 +230,11 @@ function _timeGrindAdvice(shot: GrindShot, data: ShotSeries): GrindAdvice | null
 }
 
 // #2248: a shot in which nothing was extracted (the score's rule, so a shot
-// without a score gets no grind verdict either). Judged only once the shot's
-// curve is known; without one the advice keeps its duration rules.
+// without a score gets no grind verdict either). The server serves the rule as
+// noExtraction with the shot's curve (#2310); until that is loaded the advice
+// keeps its duration rules.
 export function shotHasNoExtraction(shot: GrindShot): boolean {
-  const raw = getRawCurve(shot.id) || shot.datapoints;
-  return !!raw && hasNoExtraction(raw);
+  return getScoreHints(shot.id)?.noExtraction === true;
 }
 
 export function calcGrindAdvice(shot: GrindShot, data: ShotSeries): GrindAdvice | null {
