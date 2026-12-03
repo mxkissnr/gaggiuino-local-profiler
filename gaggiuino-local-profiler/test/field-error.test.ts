@@ -2,9 +2,11 @@
 // and focused, and it clears on the next input. The node test env has no DOM,
 // so this fake stands in for the few methods the helper touches.
 import { describe, it, expect } from 'vitest';
-import { markFieldInvalid } from '../public-src/components/field-error.js';
+import { clearFieldInvalid, markFieldInvalid } from '../public-src/components/field-error.js';
 
 class FakeInput {
+  id = '';
+  inserted: Array<{ where: string; el: FakeNote }> = [];
   readonly style: Record<string, string> = {};
   readonly attrs: Record<string, string> = {};
   focusCount = 0;
@@ -18,11 +20,32 @@ class FakeInput {
   removeEventListener(type: string, fn: () => void): void {
     if (type === 'input') this.listeners = this.listeners.filter(l => l !== fn);
   }
+  insertAdjacentElement(where: string, el: FakeNote): void { this.inserted.push({ where, el }); }
   fire(): void { for (const fn of [...this.listeners]) fn(); }
   get listenerCount(): number { return this.listeners.length; }
 }
 
 const asField = (input: FakeInput): HTMLElement => input as unknown as HTMLElement;
+
+// #2279: the message element markFieldInvalid creates below the field.
+class FakeNote {
+  id = '';
+  className = '';
+  textContent = '';
+  hidden = true;
+  readonly attrs: Record<string, string> = {};
+  setAttribute(name: string, value: string): void { this.attrs[name] = value; }
+}
+
+// A document that knows only the notes created through it.
+function installNoteDocument(): { created: FakeNote[] } {
+  const created: FakeNote[] = [];
+  (globalThis as unknown as Record<string, unknown>).document = {
+    getElementById: (id: string) => created.find(n => n.id === id) ?? null,
+    createElement: () => { const note = new FakeNote(); created.push(note); return note; },
+  };
+  return { created };
+}
 
 describe('markFieldInvalid (#1962)', () => {
   it('marks the field invalid and focuses it', () => {
@@ -53,5 +76,55 @@ describe('markFieldInvalid (#1962)', () => {
 
   it('does nothing without a field', () => {
     expect(() => markFieldInvalid(null)).not.toThrow();
+  });
+
+  it('shows the message below the field and links it with aria-describedby (#2279)', () => {
+    const { created } = installNoteDocument();
+    const input = new FakeInput();
+    input.id = 'machineFormHost';
+
+    markFieldInvalid(asField(input), 'Enter a host');
+
+    expect(created).toHaveLength(1);
+    const note = created[0]!;
+    expect(note.id).toBe('machineFormHostError');
+    expect(note.className).toBe('bf-error');
+    expect(note.attrs['role']).toBe('alert');
+    expect(note.textContent).toBe('Enter a host');
+    expect(note.hidden).toBe(false);
+    expect(input.inserted).toEqual([{ where: 'afterend', el: note }]);
+    expect(input.attrs['aria-describedby']).toBe('machineFormHostError');
+  });
+
+  it('hides the message on the next input and reuses it for a second mark (#2279)', () => {
+    const { created } = installNoteDocument();
+    const input = new FakeInput();
+    input.id = 'machineFormName';
+    markFieldInvalid(asField(input), 'Enter a name');
+
+    input.fire();
+
+    expect(created[0]!.hidden).toBe(true);
+    expect(created[0]!.textContent).toBe('');
+
+    markFieldInvalid(asField(input), 'Enter a name');
+
+    expect(created).toHaveLength(1);
+    expect(created[0]!.hidden).toBe(false);
+  });
+
+  it('clearFieldInvalid clears a marked field and leaves an unmarked one alone (#2279)', () => {
+    const marked = new FakeInput();
+    markFieldInvalid(asField(marked));
+
+    clearFieldInvalid(asField(marked));
+
+    expect(marked.attrs['aria-invalid']).toBeUndefined();
+    expect(marked.listenerCount).toBe(0);
+
+    const untouched = new FakeInput();
+    clearFieldInvalid(asField(untouched));
+    clearFieldInvalid(null);
+    expect(untouched.removed).toBe(0);
   });
 });
