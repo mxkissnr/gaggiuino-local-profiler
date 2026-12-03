@@ -8824,13 +8824,18 @@ export interface components {
             comparative: components["schemas"]["ShotComparativeAdvice"] | null;
         };
         ShotGrindVerdict: {
+            /** @enum {string} */
             type: "finer" | "coarser" | "ok" | "warning" | "none";
-            /** @description Symbol name; the page maps it to its arrow or SVG */
+            /**
+             * @description Symbol name; the page maps it to its arrow or SVG
+             * @enum {string}
+             */
             icon: "finer" | "coarser" | "ok" | "conflict" | "channeling" | "ratio" | "none";
             /** @description The verdict sentence in the requested language */
             text: string;
         };
         ShotComparativeAdvice: {
+            /** @enum {string} */
             type: "finer" | "coarser" | "ok";
             /** @description The comparative advice sentence in the requested language */
             text: string;
