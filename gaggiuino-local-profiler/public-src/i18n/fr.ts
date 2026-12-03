@@ -950,7 +950,6 @@ const fr: Partial<Translations> = {
     profile_preview_label_pressure:'Pression (bar)', profile_preview_label_flow:'Débit (ml/s)', profile_preview_x_axis:'Temps (s)', profile_preview_y_axis:'Pression / Débit',
     // First-run setup wizard (#744)
     setup_wizard_title:'Bienvenue sur GLP',
-    setup_wizard_welcome_title:'Bienvenue sur Gaggiuino Local Profiler',
     setup_wizard_welcome_body:'GLP enregistre chaque shot de votre machine Gaggiuino (ou GaggiMate), vous aide à régler cafés et mouture, et tient une bibliothèque de cafés, un journal d\'entretien et plus — le tout en local, sans cloud.',
     setup_wizard_get_started:'Commencer',
     setup_wizard_later:'Plus tard',
