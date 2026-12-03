@@ -279,6 +279,7 @@ describe('score refresh (#2310)', () => {
     // …then a fresh edit arrives before the response lands.
     scheduleAutoSave();
     await drain();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(updateView).not.toHaveBeenCalled();
     // Let that debounce fire so its timer does not outlive the test.
     vi.advanceTimersByTime(1000);
