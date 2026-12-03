@@ -834,7 +834,7 @@ export async function updateView(): Promise<void> {
   const verdictHeader = _el('verdictHeader');
   if (!shotB) {
     const advice = calcGrindAdvice(shotA, dA);
-    const sc     = calcShotScore(shotA, dA);
+    const sc     = calcShotScore(shotA);
     // #813, #2152: the score is the verdict's big number, in the score colour
     // (the shared score classes, like the dial-in verdict).
     const ringVal  = _el('verdictRingVal');
