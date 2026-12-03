@@ -621,14 +621,24 @@ export function retryAfterMs(header: string | null): number {
     return Math.min(Math.max(seconds * 1000, 1000), 65000);
 }
 
-async function fetchWithTimeout(baseUrl: string, apiToken: string, urlPath: string): Promise<Response> {
+interface FetchOutcome extends RecordedEntry {
+    retryAfter: string | null;
+}
+
+async function fetchWithTimeout(baseUrl: string, apiToken: string, urlPath: string): Promise<FetchOutcome> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
-        return await fetch(baseUrl + urlPath, {
+        const response = await fetch(baseUrl + urlPath, {
             headers: { 'x-glp-token': apiToken },
             signal: controller.signal,
         });
+        return {
+            status: response.status,
+            contentType: response.headers.get('content-type') || '',
+            body: Buffer.from(await response.arrayBuffer()),
+            retryAfter: response.headers.get('retry-after'),
+        };
     } finally {
         clearTimeout(timer);
     }
@@ -636,22 +646,19 @@ async function fetchWithTimeout(baseUrl: string, apiToken: string, urlPath: stri
 
 async function tryFetch(baseUrl: string, apiToken: string, urlPath: string): Promise<RecordedEntry | null> {
     try {
-        let response = await fetchWithTimeout(baseUrl, apiToken, urlPath);
-        if (response.status === 429) {
+        let outcome = await fetchWithTimeout(baseUrl, apiToken, urlPath);
+        if (outcome.status === 429) {
             await new Promise<void>(resolve => {
-                setTimeout(resolve, retryAfterMs(response.headers.get('retry-after')));
+                setTimeout(resolve, retryAfterMs(outcome.retryAfter));
             });
-            response = await fetchWithTimeout(baseUrl, apiToken, urlPath);
-            if (response.status === 429) {
+            outcome = await fetchWithTimeout(baseUrl, apiToken, urlPath);
+            if (outcome.status === 429) {
                 console.warn(`demo-fixtures: GET ${urlPath} rate-limited, not recorded`);
                 return null;
             }
         }
-        return {
-            status: response.status,
-            contentType: response.headers.get('content-type') || '',
-            body: Buffer.from(await response.arrayBuffer()),
-        };
+        const { status, contentType, body } = outcome;
+        return { status, contentType, body };
     } catch (err) {
         console.warn(`demo-fixtures: GET ${urlPath} failed: ${(err as Error).message}`);
         return null;
