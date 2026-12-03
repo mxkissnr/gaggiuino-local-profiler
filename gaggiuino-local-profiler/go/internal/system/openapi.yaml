@@ -258,14 +258,6 @@ components:
           allOf:
             - $ref: '#/components/schemas/ShotComparativeAdvice'
 
-    ShotGrindVerdict:
-      type: object
-      required: [type, icon, text]
-      properties:
-        type: { type: string, enum: [finer, coarser, ok, warning, none] }
-        icon: { type: string, enum: [finer, coarser, ok, conflict, channeling, ratio, none], description: "Symbol name; the page maps it to its arrow or SVG" }
-        text: { type: string, description: "The verdict sentence in the requested language" }
-
     ShotComparativeAdvice:
       type: object
       required: [type, text, sampleCount, siblings]
@@ -283,6 +275,14 @@ components:
               shotId: { type: integer }
               grind: { type: string, description: "The setting on today's zero point, as the grinder scale writes it" }
               score: { type: integer }
+
+    ShotGrindVerdict:
+      type: object
+      required: [type, icon, text]
+      properties:
+        type: { type: string, enum: [finer, coarser, ok, warning, none] }
+        icon: { type: string, enum: [finer, coarser, ok, conflict, channeling, ratio, none], description: "Symbol name; the page maps it to its arrow or SVG" }
+        text: { type: string, description: "The verdict sentence in the requested language" }
 
     # ── Library ────────────────────────────────────────────────────────────
 

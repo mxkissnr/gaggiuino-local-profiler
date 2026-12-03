@@ -8823,17 +8823,6 @@ export interface components {
             verdict: components["schemas"]["ShotGrindVerdict"] | null;
             comparative: components["schemas"]["ShotComparativeAdvice"] | null;
         };
-        ShotGrindVerdict: {
-            /** @enum {string} */
-            type: "finer" | "coarser" | "ok" | "warning" | "none";
-            /**
-             * @description Symbol name; the page maps it to its arrow or SVG
-             * @enum {string}
-             */
-            icon: "finer" | "coarser" | "ok" | "conflict" | "channeling" | "ratio" | "none";
-            /** @description The verdict sentence in the requested language */
-            text: string;
-        };
         ShotComparativeAdvice: {
             /** @enum {string} */
             type: "finer" | "coarser" | "ok";
@@ -8848,6 +8837,17 @@ export interface components {
                 grind: string;
                 score: number;
             }[];
+        };
+        ShotGrindVerdict: {
+            /** @enum {string} */
+            type: "finer" | "coarser" | "ok" | "warning" | "none";
+            /**
+             * @description Symbol name; the page maps it to its arrow or SVG
+             * @enum {string}
+             */
+            icon: "finer" | "coarser" | "ok" | "conflict" | "channeling" | "ratio" | "none";
+            /** @description The verdict sentence in the requested language */
+            text: string;
         };
         /** @description The rectangle a library photo was cropped to, as fractions of the uncropped original's width and height — so it survives any later downscale. (#1845) An entity carries `imageCrop` exactly when its uncropped original is stored, i.e. when `GET .../image?original=1` and a re-crop are available. */
         ImageCrop: {
