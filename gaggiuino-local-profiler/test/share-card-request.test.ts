@@ -12,7 +12,7 @@ beforeEach(() => {
   g.fetch = fetchMock;
 });
 
-const { getShotCard } = await import('../public-src/api/shots.js');
+const { getShotCard, getShotAdvice } = await import('../public-src/api/shots.js');
 
 function sentUrl(): string {
   return fetchMock.mock.calls[0]?.[0] as string;
@@ -59,5 +59,18 @@ describe('share card request (#2166)', () => {
   it('drops a null delta', async () => {
     await getShotCard(3, { format: 'square', accent: 'amber-americano', theme: 'dark', lang: 'en', delta: null });
     expect(sentParams().has('delta')).toBe(false);
+  });
+});
+
+// #2311: the shot page reads its verdict and comparison from this route.
+describe('shot advice request (#2311)', () => {
+  it('getShotAdvice asks for the advice in the UI language', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve({
+      ok: true, json: () => Promise.resolve({ verdict: null, comparative: null }),
+    }));
+    await getShotAdvice(7, 'de');
+    expect(sentUrl()).toBe('api/shots/7/advice?lang=de');
+    expect(sentParams().get('lang')).toBe('de');
+    expect([...sentParams().keys()]).toEqual(['lang']);
   });
 });

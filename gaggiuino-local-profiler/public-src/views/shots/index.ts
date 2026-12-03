@@ -3,7 +3,7 @@ import { S, filterShotsByMachine }                            from '../../state/
 import * as chartRegistry                                     from '../../state/charts.js';
 import { t, tHtml }                                           from '../../i18n.js';
 import { isApiPortBlocked }                                   from '../../api/transport.js';
-import { listShots, sendShotToTrash, restoreShotFromTrash, deleteShotPermanently, getShot } from '../../api/shots.js';
+import { listShots, sendShotToTrash, restoreShotFromTrash, deleteShotPermanently, getShot, getShotAdvice } from '../../api/shots.js';
 import { fetchMachineProfilesResponse, fetchMachineProfileResponse } from '../../api/machines.js';
 import { localeFor, phasePlugin, corsairPlugin, clearChartOnTouchEnd, buildGmPhaseRanges, buildRecordedGmPhaseRanges, exitReasonKey } from '../../constants.js';
 import {
@@ -18,13 +18,13 @@ import type { ShotLike } from './utils.js';
 import { formatTimeWindow } from '../library/profile-time-target.js';
 import { mapShotDatapoints } from '../../utils.js';
 import { ensureCurves, getRawCurve, getCachedShotData, evictCurve } from '../../shot-curves.js';
-import { calcGrindAdvice, calcComparativeGrindAdvice, shotHasNoExtraction, _miniShotChart } from './grind.js';
+import { shotHasNoExtraction, _miniShotChart } from './grind.js';
 import { renderAnnotationPanel, annotationBusy, _applyShotDefaults } from './annotation.js';
 import { markDirty }                                          from '../../live-sync.js';
 import { updatePQChart }                                      from './charts.js';
 import { processGroupHtml, similarShotsTitle, syncShotCompareButton, verdictComparisonText, showCoffeeRow, rememberShotVerdict } from './detail-page.js';
 import { updateMachineBanner, updateOnboardingPanel }          from '../../components/onboarding.js';
-import { GEAR_ICON_SVG, COFFEE_ICON_SVG, TARGET_ICON_SVG }    from '../../icons.js';
+import { GEAR_ICON_SVG, COFFEE_ICON_SVG, TARGET_ICON_SVG, LIGHTNING_ICON_SVG, SCALE_ICON_SVG, BAR_CHART_ICON_SVG } from '../../icons.js';
 import { loadShotImageBlobUrl, invalidateShotImage }          from '../../bean-image.js';
 import { openLightbox }                                       from '../../components/lightbox.js';
 import { showToast }                                          from '../../components/toast.js';
@@ -585,6 +585,17 @@ export async function permanentDeleteShot(id: number): Promise<void> {
 
 let _updateViewToken = 0;
 
+// #2311: the server names the verdict's symbol; the page only draws it.
+const ADVICE_ICONS: Partial<Record<string, Html>> = {
+  finer: html`↓`, coarser: html`↑`, ok: html`✓`, conflict: html`↕`,
+  channeling: LIGHTNING_ICON_SVG, ratio: SCALE_ICON_SVG,
+};
+
+function _adviceHtml(advice: { icon: string; text: string }): Html {
+  const icon = ADVICE_ICONS[advice.icon];
+  return icon ? html`${icon} ${esc(advice.text)}` : html`${esc(advice.text)}`;
+}
+
 // Language the shot detail was last fully rendered in (#1760). updateView()
 // builds the detail imperatively (Chart.js legend, phase tags, stop-reason
 // line), so nothing else re-translates it; mode.ts compares this against
@@ -620,6 +631,10 @@ export async function updateView(): Promise<void> {
   // call supersedes this one via the token guard.
   const token = ++_updateViewToken;
   await ensureCurves([shotA.id, shotB && shotB.id, previousShot && previousShot.id].filter(Boolean));
+  if (token !== _updateViewToken) return;
+  // #2311: the grind verdict and the comparison come from the server in the
+  // UI language, fetched on every render; null when the request failed.
+  const shotAdvice = !shotB ? await getShotAdvice(shotA.id, S.currentLang) : null;
   if (token !== _updateViewToken) return;
   // Captured after the await: the language this synchronous render body will
   // actually use, even if setLang() runs before it finishes.
@@ -833,7 +848,7 @@ export async function updateView(): Promise<void> {
   // line (#816: de-boxed — was a score badge beside a boxed advice line).
   const verdictHeader = _el('verdictHeader');
   if (!shotB) {
-    const advice = calcGrindAdvice(shotA, dA);
+    const advice = shotAdvice?.verdict ?? null;
     const sc     = calcShotScore(shotA);
     // #813, #2152: the score is the verdict's big number, in the score colour
     // (the shared score classes, like the dial-in verdict).
@@ -877,7 +892,7 @@ export async function updateView(): Promise<void> {
     // verdict; the header and the share card say so instead.
     const noExtraction = shotHasNoExtraction(shotA);
     const fallbackText = noExtraction ? t('verdict_no_extraction') : t('verdict_no_data');
-    _el('verdictHeadline').innerHTML = html`${advice ? html`${advice.icon} ${esc(advice.text)}` : esc(fallbackText)}${scoreHint}`;
+    _el('verdictHeadline').innerHTML = html`${advice ? _adviceHtml(advice) : esc(fallbackText)}${scoreHint}`;
     // #2166: the share card draws this same verdict.
     rememberShotVerdict(shotA.id, {
       type: advice?.type ?? '',
@@ -902,25 +917,27 @@ export async function updateView(): Promise<void> {
   // title counts the shots, its sub line is the advice, and opening it shows
   // the thumbnails.
   const compEl  = _el('grindAdviceComparative');
-  const compAdv = !shotB ? calcComparativeGrindAdvice(shotA, _shots()) : null;
+  const compAdv = shotAdvice?.comparative ?? null;
   if (compAdv) {
-    _el('grindAdviceComparativeIcon').innerHTML = compAdv.icon;
-    _el('grindAdviceComparativeTitle').textContent = similarShotsTitle(compAdv.shots.length);
+    _el('grindAdviceComparativeIcon').innerHTML = BAR_CHART_ICON_SVG;
+    _el('grindAdviceComparativeTitle').textContent = similarShotsTitle(compAdv.siblings.length);
     _el('grindAdviceComparativeText').textContent = compAdv.text;
 
     // #957: the comparative thumbnails each need their shot's curve — fetch
     // the handful (typically 1-8) before rendering; _miniShotChart falls
     // back to a no-data placeholder for any that are still missing.
-    await ensureCurves(compAdv.shots.map(x => x.shot.id));
+    await ensureCurves(compAdv.siblings.map(x => x.shotId));
     if (token !== _updateViewToken) return;
 
     const locale   = localeFor(S.currentLang);
-    const listHtml = joinHtml(compAdv.shots.map(({ shot: s, grind, score }) => {
-      const date  = new Date((s.timestamp as number) * 1000).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' });
-      const dur   = s.duration ? `${(s.duration / 10).toFixed(0)}s` : '';
+    const rows     = new Map<number, ShotRow>(_shots().map(r => [r.id, r] as const));
+    const listHtml = joinHtml(compAdv.siblings.map(({ shotId, grind, score }) => {
+      const s     = rows.get(shotId);
+      const date  = s?.timestamp != null ? new Date((s.timestamp as number) * 1000).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' }) : '';
+      const dur   = s?.duration ? `${(s.duration / 10).toFixed(0)}s` : '';
       const cls   = scoreClass(score);
-      const chart = _miniShotChart(s);
-      return html`<div class="comp-thumb" role="button" tabindex="0" data-action="goto-shot" data-id="${esc(s.id)}" title="Shot ${esc(s.id)} — ${esc(date)}">
+      const chart = _miniShotChart(s ?? { id: shotId });
+      return html`<div class="comp-thumb" role="button" tabindex="0" data-action="goto-shot" data-id="${esc(shotId)}" title="Shot ${esc(shotId)} — ${esc(date)}">
         <div class="comp-thumb-chart">${chart}</div>
         <div class="comp-thumb-meta">
           <span class="comp-shot-date">${esc(date)}</span>

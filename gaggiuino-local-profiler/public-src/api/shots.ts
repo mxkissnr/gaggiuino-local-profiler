@@ -47,6 +47,19 @@ export async function getShot(id: number): Promise<HydratedShot | null> {
   return r.ok ? ((await r.json()) as HydratedShot) : null;
 }
 
+/** The grind advice GET /api/shots/{id}/advice serves (#2311). */
+export type ShotAdvice = components['schemas']['ShotAdvice'];
+
+/**
+ * GET /api/shots/{id}/advice — the shot's grind verdict and comparative
+ * advice in `lang`. Resolves to null on any failure, so the page shows its
+ * "no verdict yet" text instead.
+ */
+export async function getShotAdvice(id: number, lang: string): Promise<ShotAdvice | null> {
+  const r = await apiFetch(`api/shots/${pathSeg(id)}/advice?${new URLSearchParams({ lang })}`);
+  return r.ok ? ((await r.json()) as ShotAdvice) : null;
+}
+
 /**
  * URL of the stored shot photo (GET /api/shots/{id}/image). The route is
  * token-gated, so callers fetch it as a blob rather than using it as an

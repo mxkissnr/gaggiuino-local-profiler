@@ -332,6 +332,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/shots/{id}/advice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Grind advice for one shot
+         * @description The shot's own grind verdict and its comparative advice against the machine's comparable shots, in the requested language (#2311). The shot page renders both as served.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description UI language (de, en, es, fr, it, nl); anything else falls back to English */
+                    lang?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The shot's verdict and comparative advice; either may be null */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShotAdvice"];
+                    };
+                };
+                /** @description Invalid shot ID */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Shot not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/shots/{id}/chart.png": {
         parameters: {
             query?: never;
@@ -8759,6 +8817,32 @@ export interface components {
                 maxS?: number;
             } | null;
             previousShot?: components["schemas"]["HydratedShot"] | null;
+        };
+        /** @description The grind advice GET /api/shots/{id}/advice serves (#2311): the shot's own verdict and its comparative advice. Either may be null. */
+        ShotAdvice: {
+            verdict: components["schemas"]["ShotGrindVerdict"] | null;
+            comparative: components["schemas"]["ShotComparativeAdvice"] | null;
+        };
+        ShotGrindVerdict: {
+            type: "finer" | "coarser" | "ok" | "warning" | "none";
+            /** @description Symbol name; the page maps it to its arrow or SVG */
+            icon: "finer" | "coarser" | "ok" | "conflict" | "channeling" | "ratio" | "none";
+            /** @description The verdict sentence in the requested language */
+            text: string;
+        };
+        ShotComparativeAdvice: {
+            type: "finer" | "coarser" | "ok";
+            /** @description The comparative advice sentence in the requested language */
+            text: string;
+            /** @description How many comparable shots the advice is based on */
+            sampleCount: number;
+            /** @description The comparable shots the advice is based on */
+            siblings: {
+                shotId: number;
+                /** @description The setting on today's zero point, as the grinder scale writes it */
+                grind: string;
+                score: number;
+            }[];
         };
         /** @description The rectangle a library photo was cropped to, as fractions of the uncropped original's width and height — so it survives any later downscale. (#1845) An entity carries `imageCrop` exactly when its uncropped original is stored, i.e. when `GET .../image?original=1` and a re-crop are available. */
         ImageCrop: {
