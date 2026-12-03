@@ -79,17 +79,32 @@ func IsFromSupervisor(r *http.Request) bool {
 }
 
 // IngressPath returns the ingress path HA Core sent with r and the name of
-// the header it came from: X-Forwarded-Prefix first, X-Ingress-Path only
-// when X-Forwarded-Prefix is absent or empty (HA before 2026.12). It
-// returns exactly one value and never combines the two headers — HA sends
-// the same path in both, so applying both would add the path twice. A
-// wrong X-Forwarded-Prefix is returned as it is; it never falls back to
-// X-Ingress-Path. Both results are empty when neither header is set.
+// the header it came from. A value counts only when it starts with
+// HAIngressPrefix. X-Forwarded-Prefix is searched first: every header line
+// and every comma-separated element, from the last to the first, because a
+// reverse proxy in front of HA may append its own prefix and HA's value then
+// comes last. X-Ingress-Path (HA before 2026.12, removed in 2027.12) is the
+// fallback. Values without the prefix (a proxy's own `/homeassistant`) never
+// hide a valid one. Exactly one value is returned, never a combination.
 //
+// If no value has the prefix, the raw X-Forwarded-Prefix (else
+// X-Ingress-Path) is returned for diagnostics; IsIngressRequest rejects it.
 // The value alone proves nothing: any LAN client can send these headers.
 // Only IsIngressRequest, which adds the Supervisor source check, may be
 // used to trust a request.
 func IngressPath(r *http.Request) (path, header string) {
+	lines := r.Header.Values(forwardedPrefixHeader)
+	for i := len(lines) - 1; i >= 0; i-- {
+		parts := strings.Split(lines[i], ",")
+		for j := len(parts) - 1; j >= 0; j-- {
+			if p := strings.TrimSpace(parts[j]); strings.HasPrefix(p, HAIngressPrefix) {
+				return p, forwardedPrefixHeader
+			}
+		}
+	}
+	if v := strings.TrimSpace(r.Header.Get(ingressPathHeader)); strings.HasPrefix(v, HAIngressPrefix) {
+		return v, ingressPathHeader
+	}
 	if v := r.Header.Get(forwardedPrefixHeader); v != "" {
 		return v, forwardedPrefixHeader
 	}

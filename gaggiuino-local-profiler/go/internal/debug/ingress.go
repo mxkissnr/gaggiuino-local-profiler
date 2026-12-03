@@ -124,7 +124,11 @@ func (h *Handlers) buildIngressReport(r *http.Request) ingressReport {
 	if host == "" {
 		host = r.Host
 	}
-	probeURL := scheme + "://" + host + strings.TrimRight(ingressPath, "/") + "/api/debug/ingress/sse-probe"
+	probeBase := ""
+	if isIngress {
+		probeBase = strings.TrimRight(ingressPath, "/")
+	}
+	probeURL := scheme + "://" + host + probeBase + "/api/debug/ingress/sse-probe"
 
 	return ingressReport{
 		RemoteAddr:           r.RemoteAddr,
