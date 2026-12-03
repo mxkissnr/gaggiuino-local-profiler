@@ -73,4 +73,10 @@ describe('shot advice request (#2311)', () => {
     expect(sentParams().get('lang')).toBe('de');
     expect([...sentParams().keys()]).toEqual(['lang']);
   });
+
+  it('passes a regional language tag through for the server to normalise', async () => {
+    await getShotAdvice(7, 'de-DE');
+    expect(sentUrl()).toBe('api/shots/7/advice?lang=de-DE');
+    expect(sentParams().get('lang')).toBe('de-DE');
+  });
 });

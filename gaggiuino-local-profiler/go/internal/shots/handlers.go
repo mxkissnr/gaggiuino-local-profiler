@@ -425,7 +425,9 @@ func (h *Handlers) getShot(w http.ResponseWriter, r *http.Request) {
 // getAdvice serves GET /api/shots/{id}/advice (#2311): the shot's own grind
 // verdict (ShotGrindAdvice) and its comparative advice against the machine's
 // comparable shots, phrased in ?lang= (English for anything unknown). The
-// shot page renders both as served; nothing is cached.
+// shot page renders both as served; nothing is cached. The response is
+// marked no-cache so neither a proxy nor an HTTP cache can serve a stale
+// verdict after a taste tag, a grind edit or a language switch.
 func (h *Handlers) getAdvice(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseID(r.PathValue("id"))
 	if !ok {
@@ -452,6 +454,7 @@ func (h *Handlers) getAdvice(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
+	w.Header().Set("Cache-Control", "private, no-cache")
 	if comp != nil {
 		siblings := make([]map[string]any, len(comp.Siblings))
 		for i, s := range comp.Siblings {

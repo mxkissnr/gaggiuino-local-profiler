@@ -497,6 +497,18 @@ func TestGetShotAdvice_ServesVerdictInRequestedLanguage(t *testing.T) {
 	if body["comparative"] != nil {
 		t.Errorf("comparative = %+v, want null", body["comparative"])
 	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "private, no-cache" {
+		t.Errorf("Cache-Control = %q, want private, no-cache", cc)
+	}
+
+	// #2311/D3: a regional tag falls back to its base language.
+	rec = doJSON(t, mux, http.MethodGet, "/api/shots/1/advice?lang=de-DE", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("de-DE status = %d, want 200", rec.Code)
+	}
+	if v, _ := decodeBody(t, rec.Body.Bytes())["verdict"].(map[string]any); v["text"] != "Bezug zu kurz (15 s) – feiner mahlen" {
+		t.Errorf("de-DE text = %v", v["text"])
+	}
 }
 
 // TestGetShotAdvice_UnknownShot pins the route's error statuses: an unknown

@@ -1,4 +1,4 @@
-import { apiFetch, pathSeg } from './fetch.js';
+import { apiFetch, jsonOrNull, pathSeg } from './fetch.js';
 import type { components } from './schema.gen.js';
 import type { HydratedShot, ShotAnnotationInput, ShotDefaults } from './types.js';
 
@@ -57,8 +57,9 @@ export type ShotAdvice = components['schemas']['ShotAdvice'];
  */
 export async function getShotAdvice(id: number, lang: string): Promise<ShotAdvice | null> {
   try {
-    const r = await apiFetch(`api/shots/${pathSeg(id)}/advice?lang=${encodeURIComponent(lang)}`);
-    return r.ok ? ((await r.json()) as ShotAdvice) : null;
+    // The lang is encoded inline: the #1747 path guard accepts only
+    // pathSeg/encodeURIComponent interpolations in an api/ template literal.
+    return await jsonOrNull<ShotAdvice>(await apiFetch(`api/shots/${pathSeg(id)}/advice?lang=${encodeURIComponent(lang)}`));
   } catch {
     // Network error or unreadable body: the page shows its "no verdict yet" text.
     return null;
