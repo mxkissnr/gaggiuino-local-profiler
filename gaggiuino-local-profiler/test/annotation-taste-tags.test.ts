@@ -211,7 +211,7 @@ describe('taste tag refresh (#1957)', () => {
   it('leaves updateView alone when the tag did not change', async () => {
     const updateView = vi.fn();
     (g.window as { updateView?: () => void }).updateView = updateView;
-    S.shots = [{ id: 1, timestamp: 1700000000, annotation: { tasteTag: 'sour' } }];
+    S.shots = [{ id: 1, timestamp: 1700000000, annotation: { tasteTag: 'sour' }, score: 50 }];
     fakeAnnotationDom('sour');
     await saveWith({ tasteTag: 'sour' });
     expect(updateView).not.toHaveBeenCalled();
@@ -232,6 +232,39 @@ describe('taste tag refresh (#1957)', () => {
     // Let that debounce fire so its timer does not outlive the test.
     vi.advanceTimersByTime(1000);
     await drain();
+  });
+});
+
+describe('score refresh (#2310)', () => {
+  function saveWithResponse(response: Record<string, unknown>): Promise<void> {
+    fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(response) } as unknown as Response);
+    scheduleAutoSave();
+    flushAutoSave();
+    return drain();
+  }
+
+  it('reruns updateView when the server score changes without a tag change', async () => {
+    const updateView = vi.fn();
+    (g.window as { updateView?: () => void }).updateView = updateView;
+    S.shots = [{ id: 1, timestamp: 1700000000, annotation: {}, score: 40 }];
+    await saveWithResponse({ annotation: {}, score: 50 });
+    expect(updateView).toHaveBeenCalledTimes(1);
+  });
+
+  it('reruns updateView when usedBeanTarget flips', async () => {
+    const updateView = vi.fn();
+    (g.window as { updateView?: () => void }).updateView = updateView;
+    S.shots = [{ id: 1, timestamp: 1700000000, annotation: {}, score: 50 }];
+    await saveWithResponse({ annotation: {}, score: 50, usedBeanTarget: true });
+    expect(updateView).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves updateView alone when score and bean target are unchanged', async () => {
+    const updateView = vi.fn();
+    (g.window as { updateView?: () => void }).updateView = updateView;
+    S.shots = [{ id: 1, timestamp: 1700000000, annotation: {}, score: 50 }];
+    await saveWithResponse({ annotation: {}, score: 50 });
+    expect(updateView).not.toHaveBeenCalled();
   });
 });
 
