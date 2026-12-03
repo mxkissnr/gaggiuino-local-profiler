@@ -266,6 +266,23 @@ describe('score refresh (#2310)', () => {
     await saveWithResponse({ annotation: {}, score: 50 });
     expect(updateView).not.toHaveBeenCalled();
   });
+
+  it('does not rerun updateView while another autosave is pending', async () => {
+    const updateView = vi.fn();
+    (g.window as { updateView?: () => void }).updateView = updateView;
+    S.shots = [{ id: 1, timestamp: 1700000000, annotation: {}, score: 40 }];
+    const response = { ok: true, json: () => Promise.resolve({ annotation: {}, score: 50 }) } as unknown as Response;
+    fetchSpy.mockResolvedValueOnce(response);
+    // Starts the save with the debounce already flushed…
+    flushAutoSave();
+    // …then a fresh edit arrives before the response lands.
+    scheduleAutoSave();
+    await drain();
+    expect(updateView).not.toHaveBeenCalled();
+    // Let that debounce fire so its timer does not outlive the test.
+    vi.advanceTimersByTime(1000);
+    await drain();
+  });
 });
 
 describe('taste tag wiring sources (#1957)', () => {
