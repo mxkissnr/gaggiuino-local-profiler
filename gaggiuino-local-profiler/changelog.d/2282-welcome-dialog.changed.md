@@ -1,0 +1,2 @@
+- **The first-run welcome dialog behaves like a real dialog now: focus starts on "Get started", Tab stays inside it and Escape closes it like the X, and it is only as tall as its step instead of leaving a large empty area.** Part of #2282
+- **The welcome step offers "Restore backup" as a third option, opening the same restore dialog as Settings → Data, so moving an existing setup to a new install no longer has to be found in the settings first.** Part of #2282

@@ -950,7 +950,6 @@ const en: Translations = {
     profile_preview_label_pressure:'Pressure (bar)', profile_preview_label_flow:'Flow (ml/s)', profile_preview_x_axis:'Time (s)', profile_preview_y_axis:'Pressure / Flow',
     // First-run setup wizard (#744)
     setup_wizard_title:'Welcome to GLP',
-    setup_wizard_welcome_title:'Welcome to Gaggiuino Local Profiler',
     setup_wizard_welcome_body:'GLP tracks every shot your Gaggiuino (or GaggiMate) machine pulls, helps you dial in beans and grind settings, and keeps a coffee library, maintenance log and more — all running locally, no cloud required.',
     setup_wizard_get_started:'Get started',
     setup_wizard_later:'Later',

@@ -2769,6 +2769,8 @@
            pattern as .profile-editor-modal, but narrower (it's a linear
            step flow, not a dense multi-column form). */
         .dialin-wizard-modal { max-width:min(480px, 96vw); height:min(620px, 88dvh); max-height:88dvh; overflow-y:hidden; }
+        /* #2301: the setup wizard is as tall as its step; max-height and the scrolling .dw-body still come from the dial-in wizard rules above. */
+        .setup-wizard-modal { height: auto; }
         .dw-body { flex:1 1 auto; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap: var(--sp-3); }
         .dw-setup { display:flex; flex-direction:column; gap: var(--sp-3); }
         .dw-round-label { font-size: var(--fs-1); color:var(--gray-500); font-weight:700; }
