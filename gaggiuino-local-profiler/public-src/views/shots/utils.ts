@@ -195,9 +195,8 @@ export function getShotData(shot: { datapoints?: ShotDatapoints } | null | undef
 }
 
 // The score the server computed (#2310: the Go backend is the only scorer,
-// bean-aware per #450). A row without one has no score. `_data` stays for the
-// callers that still pass the shot's curve.
-export function calcShotScore(shot: ShotLike | null | undefined, _data?: unknown): number | null {
+// bean-aware per #450). A row without one has no score.
+export function calcShotScore(shot: ShotLike | null | undefined): number | null {
   return shot?.score ?? null;
 }
 
