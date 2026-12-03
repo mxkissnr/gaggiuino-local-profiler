@@ -11,7 +11,7 @@ const { deleteMilkById } = await import('../public-src/api/library.js');
 const { deleteMachine } = await import('../public-src/api/machines.js');
 const { deleteMaintenanceLogEntry } = await import('../public-src/api/maintenance.js');
 const { postOrderAccept } = await import('../public-src/api/orders.js');
-const { sendShotToTrash } = await import('../public-src/api/shots.js');
+const { sendShotToTrash, getShotAdvice } = await import('../public-src/api/shots.js');
 
 const hostile = '../1?x=';
 const encoded = '..%2F1%3Fx%3D';
@@ -80,5 +80,27 @@ describe('API clients encode ids (#1747)', () => {
     fetchMock.mockClear();
     await sendShotToTrash(3);
     expect(sentUrl()).toBe('api/shots/3/trash');
+  });
+});
+
+describe('getShotAdvice resolves to null on failure (#2311)', () => {
+  it('returns null when fetch rejects', async () => {
+    fetchMock.mockImplementationOnce(() => Promise.reject(new TypeError('network down')));
+    await expect(getShotAdvice(1, 'en')).resolves.toBeNull();
+  });
+
+  it('returns null when the body is not JSON', async () => {
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve({ ok: true, json: () => Promise.reject(new SyntaxError('bad')) }),
+    );
+    await expect(getShotAdvice(1, 'en')).resolves.toBeNull();
+  });
+
+  it('returns the advice on success', async () => {
+    const advice = { verdict: null, comparative: null };
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve(advice) }),
+    );
+    await expect(getShotAdvice(1, 'en')).resolves.toEqual(advice);
   });
 });
