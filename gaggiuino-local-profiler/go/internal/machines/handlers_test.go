@@ -18,8 +18,9 @@ func TestHandlers_MachinesCRUD(t *testing.T) {
 		t.Fatalf("GET /api/machines status = %d, body = %s", rec.Code, rec.Body)
 	}
 
-	// POST create — empty host is valid (#718 "not configured yet").
-	rec = doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machines", strings.NewReader(`{"name":"Kitchen","type":"gaggimate","host":""}`)))
+	// POST create. A bare private-LAN IP literal needs no DNS lookup and is
+	// never dialled by a save; a blank host is refused since #2279.
+	rec = doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machines", strings.NewReader(`{"name":"Kitchen","type":"gaggimate","host":"192.168.1.50"}`)))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("POST /api/machines status = %d, body = %s", rec.Code, rec.Body)
 	}
@@ -73,9 +74,9 @@ func TestHandlers_CreateMachineValidation(t *testing.T) {
 		name string
 		body string
 	}{
-		{"missing name", `{"type":"gaggiuino","host":""}`},
-		{"invalid type", `{"name":"X","type":"other","host":""}`},
-		{"name too long", `{"name":"` + strings.Repeat("x", 101) + `","type":"gaggiuino","host":""}`},
+		{"missing name", `{"type":"gaggiuino","host":"192.168.1.50"}`},
+		{"invalid type", `{"name":"X","type":"other","host":"192.168.1.50"}`},
+		{"name too long", `{"name":"` + strings.Repeat("x", 101) + `","type":"gaggiuino","host":"192.168.1.50"}`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -88,15 +89,13 @@ func TestHandlers_CreateMachineValidation(t *testing.T) {
 }
 
 func TestHandlers_SetDefaultAndTestMachine(t *testing.T) {
-	h, _, _ := newTestHandlers(t)
+	h, registry, _ := newTestHandlers(t)
 	mux := newMux(h)
 
 	doRequest(mux, httptest.NewRequest(http.MethodGet, "/api/machines", nil)) // seed default
-	rec := doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machines", strings.NewReader(`{"name":"B","type":"gaggimate","host":""}`)))
-	created := decodeBody(t, rec.Body.Bytes())
-	id := int64(created["id"].(float64))
+	id := createUnconfiguredMachine(t, registry, "B", "gaggimate")
 
-	rec = doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machines/"+strconv.FormatInt(id, 10)+"/default", nil))
+	rec := doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machines/"+strconv.FormatInt(id, 10)+"/default", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("set default status = %d, body = %s", rec.Code, rec.Body)
 	}
@@ -122,15 +121,13 @@ func TestHandlers_SetDefaultAndTestMachine(t *testing.T) {
 }
 
 func TestHandlers_SettingsProxy_CapabilityGating(t *testing.T) {
-	h, _, _ := newTestHandlers(t)
+	h, registry, _ := newTestHandlers(t)
 	mux := newMux(h)
 
 	doRequest(mux, httptest.NewRequest(http.MethodGet, "/api/machines", nil)) // seed default (gaggiuino)
-	rec := doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machines", strings.NewReader(`{"name":"GM","type":"gaggimate","host":""}`)))
-	created := decodeBody(t, rec.Body.Bytes())
-	id := int64(created["id"].(float64))
+	id := createUnconfiguredMachine(t, registry, "GM", "gaggimate")
 
-	rec = doRequest(mux, httptest.NewRequest(http.MethodGet, "/api/machine/settings?machineId="+strconv.FormatInt(id, 10), nil))
+	rec := doRequest(mux, httptest.NewRequest(http.MethodGet, "/api/machine/settings?machineId="+strconv.FormatInt(id, 10), nil))
 	if rec.Code != http.StatusNotImplemented {
 		t.Fatalf("GaggiMate settings status = %d, want 501, body = %s", rec.Code, rec.Body)
 	}
@@ -209,16 +206,14 @@ type fakeNoProfileEditAdapter struct{ fakePanicAdapter }
 func (fakeNoProfileEditAdapter) Capabilities() Capabilities { return Capabilities{} }
 
 func TestHandlers_MachineProfileCreate_RequiresProfileEditSupport(t *testing.T) {
-	h, _, _ := newTestHandlers(t)
+	h, registry, _ := newTestHandlers(t)
 	h.gaggimate = fakeNoProfileEditAdapter{}
 	mux := newMux(h)
 
-	rec := doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machines", strings.NewReader(`{"name":"GM","type":"gaggimate","host":""}`)))
-	created := decodeBody(t, rec.Body.Bytes())
-	id := int64(created["id"].(float64))
+	id := createUnconfiguredMachine(t, registry, "GM", "gaggimate")
 
 	body := `{"name":"P","phases":[{"type":"PRESSURE"}],"machineId":` + strconv.FormatInt(id, 10) + `}`
-	rec = doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machine/profile", strings.NewReader(body)))
+	rec := doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machine/profile", strings.NewReader(body)))
 	if rec.Code != http.StatusNotImplemented {
 		t.Fatalf("create profile on GaggiMate status = %d, want 501, body = %s", rec.Code, rec.Body)
 	}
@@ -478,5 +473,71 @@ func TestHandlers_MachineProfileSavedCallback_NotOnFailure(t *testing.T) {
 
 	if len(actions) != 0 {
 		t.Fatalf("callback fired on failed create/update: %v", actions)
+	}
+}
+
+// createUnconfiguredMachine adds a machine with an empty host straight through
+// the registry: the API refuses a blank host since #2279, but an unconfigured
+// machine (#718) is still a valid registry row, and it keeps these tests from
+// dialling anything.
+func createUnconfiguredMachine(t *testing.T, registry *Registry, name, typ string) int64 {
+	t.Helper()
+	m, err := registry.CreateMachine(MachineInput{Name: strPtr(name), Type: strPtr(typ), Host: strPtr("")})
+	if err != nil {
+		t.Fatalf("CreateMachine: %v", err)
+	}
+	return m.ID
+}
+
+// #2279: a blank name or host sent through POST/PUT is refused with a code
+// the machine form shows at that field.
+func TestHandlers_MachineSaveRequiresNameAndHost(t *testing.T) {
+	h, _, _ := newTestHandlers(t)
+	mux := newMux(h)
+	doRequest(mux, httptest.NewRequest(http.MethodGet, "/api/machines", nil)) // seed the unconfigured default (#718)
+
+	cases := []struct {
+		name, method, path, body, code string
+	}{
+		{"create without host", http.MethodPost, "/api/machines", `{"name":"Kitchen","type":"gaggimate","host":""}`, "host_required"},
+		{"create with blank host", http.MethodPost, "/api/machines", `{"name":"Kitchen","type":"gaggimate","host":"   "}`, "host_required"},
+		{"create with blank name", http.MethodPost, "/api/machines", `{"name":" ","type":"gaggiuino","host":"192.168.1.50"}`, "name_required"},
+		{"create without name and host", http.MethodPost, "/api/machines", `{"name":"","type":"gaggiuino","host":""}`, "name_required"},
+		{"update with empty host", http.MethodPut, "/api/machines/1", `{"name":"Gaggiuino","type":"gaggimate","host":""}`, "host_required"},
+		{"update with empty name", http.MethodPut, "/api/machines/1", `{"name":""}`, "name_required"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rec := doRequest(mux, httptest.NewRequest(c.method, c.path, strings.NewReader(c.body)))
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400, body = %s", rec.Code, rec.Body)
+			}
+			body := decodeBody(t, rec.Body.Bytes())
+			if body["code"] != c.code || body["error"] == "" {
+				t.Fatalf("body = %+v, want code %q and an error message", body, c.code)
+			}
+		})
+	}
+
+	// A rejection that no field shows keeps the plain {error} body.
+	rec := doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machines", strings.NewReader(`{"name":"X","type":"other","host":"192.168.1.50"}`)))
+	if body := decodeBody(t, rec.Body.Bytes()); rec.Code != http.StatusBadRequest || body["code"] != nil {
+		t.Fatalf("invalid type: status = %d, body = %+v, want 400 without code", rec.Code, body)
+	}
+}
+
+// #2279/#718: a PUT that leaves host out keeps the seeded machine's empty
+// host, so an unconfigured machine can still be renamed.
+func TestHandlers_PartialUpdateKeepsUnconfiguredHost(t *testing.T) {
+	h, _, _ := newTestHandlers(t)
+	mux := newMux(h)
+	doRequest(mux, httptest.NewRequest(http.MethodGet, "/api/machines", nil)) // seed the unconfigured default (#718)
+
+	rec := doRequest(mux, httptest.NewRequest(http.MethodPut, "/api/machines/1", strings.NewReader(`{"name":"Renamed"}`)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT status = %d, body = %s", rec.Code, rec.Body)
+	}
+	if body := decodeBody(t, rec.Body.Bytes()); body["name"] != "Renamed" || body["host"] != "" {
+		t.Fatalf("PUT result = %+v, want name Renamed and an empty host", body)
 	}
 }
