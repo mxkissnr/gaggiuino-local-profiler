@@ -10,6 +10,8 @@ const es: Partial<Translations> = {
     no_sync:'sin sync', btn_sync:'↻ Sync',
     empty_title:'Sin shots',
     empty_desc:'Asegúrate de que el controlador Gaggiuino sea accesible en la URL configurada y pulsa ↻ Sync.',
+    empty_desc_no_machine:'Todavía no hay ninguna máquina configurada. Introduce la dirección de tu máquina y sus shots aparecerán aquí tras la próxima sincronización.',
+    empty_setup_machine_btn:'Configurar máquina',
     loading:'Cargando shots …', btn_reload:'↻ Recargar',
     meta_profile:'Perfil',
     meta_duration:'Duración',

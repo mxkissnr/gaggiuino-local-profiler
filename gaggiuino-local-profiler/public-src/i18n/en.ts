@@ -10,6 +10,8 @@ const en: Translations = {
     no_sync:'no sync', btn_sync:'↻ Sync',
     empty_title:'No shots yet',
     empty_desc:'Make sure the Gaggiuino controller is reachable at the configured URL and tap ↻ Sync.',
+    empty_desc_no_machine:"No machine is set up yet. Enter your machine's address and its shots appear here after the next sync.",
+    empty_setup_machine_btn:'Set up machine',
     loading:'Loading shots …', btn_reload:'↻ Reload',
     meta_profile:'Profile',
     meta_duration:'Duration',
