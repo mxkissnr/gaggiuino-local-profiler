@@ -472,7 +472,7 @@ This first version deliberately doesn't parse the phase data embedded on a shot 
 
 ### Guided setup wizard (v2.32.0)
 
-A first-time install with **zero machines configured** opens a guided 3-step modal automatically, instead of landing directly on the empty Shots view: a **welcome** step explaining what GLP does ("Get started" / "Later"), a **connect your first machine** step that reuses the exact same add-machine form and test-connect logic as Settings → Machines (not a separate copy), and a **done** step pointing to Settings → Machines for adding more machines later.
+A first-time install with **zero machines configured** opens a guided 3-step modal automatically, instead of landing directly on the empty Shots view: a **welcome** step explaining what GLP does ("Get started" / "Restore backup" / "Later"; "Restore backup" opens the same restore dialog as Settings → Data, for moving to a new install), a **connect your first machine** step that reuses the exact same add-machine form and test-connect logic as Settings → Machines (not a separate copy), and a **done** step pointing to Settings → Machines for adding more machines later.
 
 Clicking "Later" — or closing the wizard at any point before the done step — does **not** mark it complete, so it reopens automatically on the next launch until either a machine gets successfully added or the wizard is seen through to the end. The connect step also offers an **"I don't have a machine yet, show me demo data"** link that seeds the same demo dataset described below and skips straight to the done step. **"Restart setup tour"** in the Settings page's ⋯ menu reopens the wizard on demand at any time, without affecting the completion state.
 
