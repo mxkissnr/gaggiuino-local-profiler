@@ -917,7 +917,9 @@ export async function updateView(): Promise<void> {
   // title counts the shots, its sub line is the advice, and opening it shows
   // the thumbnails.
   const compEl  = _el('grindAdviceComparative');
-  const compAdv = shotAdvice?.comparative ?? null;
+  // #2311: the fold row only exists while the server names comparable shots;
+  // an empty sibling list would otherwise show a titled row with no thumbs.
+  const compAdv = shotAdvice?.comparative?.siblings.length ? shotAdvice.comparative : null;
   if (compAdv) {
     _el('grindAdviceComparativeIcon').innerHTML = BAR_CHART_ICON_SVG;
     _el('grindAdviceComparativeTitle').textContent = similarShotsTitle(compAdv.siblings.length);
