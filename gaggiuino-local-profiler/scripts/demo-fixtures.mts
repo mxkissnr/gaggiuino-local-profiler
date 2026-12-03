@@ -40,13 +40,16 @@ const REQUEST_TIMEOUT_MS = 15000;
 
 // Cap the ids a single {id} path is expanded to, so a large restored backup
 // cannot turn phase B into hundreds of requests — the shot-card endpoint is
-// rate-limited to 30/min (#999) and the list is unbounded.
+// rate-limited to 30/min (#999) and the list is unbounded. The advice route is
+// capped as well, because six languages per shot would exceed the app-wide
+// request backstop; older shots show the page's "no verdict yet" text in the
+// demo.
 const MAX_IDS_PER_PATH = 20;
 
 // Path templates exempt from that cap: the JSON shot detail is small and the
 // demo needs every shot, while the ~220 KB binary card/image endpoints stay
-// capped. The advice JSON is small too, and every shot page requests it.
-const UNCAPPED_PARAM_PATHS = new Set(['/api/shots/{id}', '/api/shots/{id}/advice']);
+// capped.
+const UNCAPPED_PARAM_PATHS = new Set(['/api/shots/{id}']);
 
 // OpenAPI GET operations deliberately not fetched in phase B, each with the
 // reason it cannot or must not be replayed as a static fixture.
@@ -606,14 +609,42 @@ function expandIds(kind: IdKind): FixtureId[] {
     return idsFromEntry(recordedGet(source.listPath), source.pick);
 }
 
-async function tryFetch(baseUrl: string, apiToken: string, urlPath: string): Promise<RecordedEntry | null> {
+// A 429 means the recorder itself tripped the app-wide request backstop, so the
+// response must never become a fixture. Retry-After is in seconds; a missing or
+// unparsable value falls back to a minute, and the wait is clamped to 1..65 s so
+// an absurd header cannot stall the run.
+export function retryAfterMs(header: string | null): number {
+    const text = (header ?? '').trim();
+    if (!text) return 60000;
+    const seconds = Number(text);
+    if (!Number.isFinite(seconds)) return 60000;
+    return Math.min(Math.max(seconds * 1000, 1000), 65000);
+}
+
+async function fetchWithTimeout(baseUrl: string, apiToken: string, urlPath: string): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
-        const response = await fetch(baseUrl + urlPath, {
+        return await fetch(baseUrl + urlPath, {
             headers: { 'x-glp-token': apiToken },
             signal: controller.signal,
         });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function tryFetch(baseUrl: string, apiToken: string, urlPath: string): Promise<RecordedEntry | null> {
+    try {
+        let response = await fetchWithTimeout(baseUrl, apiToken, urlPath);
+        if (response.status === 429) {
+            await new Promise(resolve => setTimeout(resolve, retryAfterMs(response.headers.get('retry-after'))));
+            response = await fetchWithTimeout(baseUrl, apiToken, urlPath);
+            if (response.status === 429) {
+                console.warn(`demo-fixtures: GET ${urlPath} rate-limited, not recorded`);
+                return null;
+            }
+        }
         return {
             status: response.status,
             contentType: response.headers.get('content-type') || '',
@@ -622,8 +653,6 @@ async function tryFetch(baseUrl: string, apiToken: string, urlPath: string): Pro
     } catch (err) {
         console.warn(`demo-fixtures: GET ${urlPath} failed: ${(err as Error).message}`);
         return null;
-    } finally {
-        clearTimeout(timer);
     }
 }
 

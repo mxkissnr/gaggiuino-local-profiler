@@ -6,6 +6,7 @@ import {
     findLeaks,
     parseOpenApiGetPaths,
     QUERY_VARIANTS,
+    retryAfterMs,
     shotIdsInListBody,
     mergeShotIds,
 } from '../scripts/demo-fixtures.mts';
@@ -178,6 +179,16 @@ describe('demo-fixtures shot advice query variants (#2311)', () => {
 
         expect(GLPDemo.route('GET', `${SCOPE}api/shots/249/advice?lang=en`, SCOPE, { entries: {} }))
             .toEqual({ kind: 'missing', key: 'GET /api/shots/249/advice?lang=en' });
+    });
+});
+
+describe('demo-fixtures rate limit (#2311)', () => {
+    it('parses Retry-After and clamps it', () => {
+        expect(retryAfterMs(null)).toBe(60000);
+        expect(retryAfterMs('5')).toBe(5000);
+        expect(retryAfterMs('0')).toBe(1000);
+        expect(retryAfterMs('600')).toBe(65000);
+        expect(retryAfterMs('abc')).toBe(60000);
     });
 });
 
