@@ -274,6 +274,7 @@ describe('score refresh (#2310)', () => {
     const response = { ok: true, json: () => Promise.resolve({ annotation: {}, score: 50 }) } as unknown as Response;
     fetchSpy.mockResolvedValueOnce(response);
     // Starts the save with the debounce already flushed…
+    scheduleAutoSave();
     flushAutoSave();
     // …then a fresh edit arrives before the response lands.
     scheduleAutoSave();
