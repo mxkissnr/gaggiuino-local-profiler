@@ -233,12 +233,14 @@ async function _performAnnotationSave(): Promise<void> {
     if (r.ok) {
       const saved = await r.json().catch(() => null) as AnnotateResult | null;
       const next = (saved?.annotation ?? payload) as AnnotationData;
+      let scoreChanged = false;
       const idx = S.shots.findIndex(s => s.id === id);
       if (idx !== -1) {
         const entry = S.shots[idx];
         if (entry) {
           entry.annotation = next;
           if (saved) {
+            scoreChanged = (entry.score ?? null) !== (saved.score ?? null) || (entry.usedBeanTarget ?? null) !== (saved.usedBeanTarget ?? null);
             entry.score = saved.score;
             entry.usedBeanTarget = saved.usedBeanTarget;
           }
@@ -247,7 +249,9 @@ async function _performAnnotationSave(): Promise<void> {
       if (_stockFieldsChanged(prev, next)) void window.loadLibrary?.();
       // #1957: the advice is built by updateView, so a new tag must rerun it. It
       // re-renders this panel from the saved values, so never while an edit waits.
-      if ((prev?.tasteTag ?? null) !== (next.tasteTag ?? null) && _autoSaveTimer === null) window.updateView?.();
+      // A new server score or bean-target hint changes the verdict header too (#2310).
+      const tagChanged = (prev?.tasteTag ?? null) !== (next.tasteTag ?? null);
+      if ((tagChanged || scoreChanged) && _autoSaveTimer === null) window.updateView?.();
       renderSidebar();
       updateSidebarHighlighting();
       _setAutoSaveStatus('saved');
@@ -310,16 +314,18 @@ export async function quickRateShot(id: number, field: 'rating' | 'tasteTag', va
     const r = await annotateShot(id, patch);
     if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
     const saved = await r.json().catch(() => null) as AnnotateResult | null;
+    let scoreChanged = false;
     const entry = _shots().find(s => s.id === id);
     if (entry) {
       entry.annotation = saved?.annotation ?? { ...entry.annotation, ...patch };
       if (saved) {
+        scoreChanged = (entry.score ?? null) !== (saved.score ?? null) || (entry.usedBeanTarget ?? null) !== (saved.usedBeanTarget ?? null);
         entry.score = saved.score;
         entry.usedBeanTarget = saved.usedBeanTarget;
       }
     }
     // #1957: a new tag changes the grind advice of the open shot.
-    if ('tasteTag' in patch && S.primaryShotId === id && _autoSaveTimer === null) window.updateView?.();
+    if (('tasteTag' in patch || scoreChanged) && S.primaryShotId === id && _autoSaveTimer === null) window.updateView?.();
     renderSidebar();
     updateSidebarHighlighting();
   } catch {
