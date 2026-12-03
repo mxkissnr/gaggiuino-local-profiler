@@ -572,6 +572,7 @@ const de: Partial<Translations> = {
     maint_never_done:'Noch nie erledigt',
     maint_auto_synced:'Auto', maint_auto_synced_hint:'Automatisch von der Maschine erkannt',
     maint_ok:'OK', maint_done_btn:'Jetzt erledigt',
+    dialin_curves_newest:'Neuester Shot', dialin_curves_older:'Frühere Shots',
     dialin_all_beans:'Alle Bohnen', dialin_verdict_dialled:'Eingestellt', dialin_verdict_close:'Fast da', dialin_verdict_off:'Noch nicht da', dialin_verdict_last:(n)=>n === 1 ? 'Letzter Shot' : `Letzte ${n} Shots`, dialin_verdict_seq:(seq, n)=>`${seq} in den letzten ${n} Shots`,
     degas_too_fresh:(d)=>`${d} Tage seit Röstung – noch zu frisch`,
     degas_almost:(d)=>`${d} Tage seit Röstung – fast bereit`,

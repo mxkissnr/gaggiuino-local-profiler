@@ -434,6 +434,49 @@ describe('desktop pressure curves (#1465)', () => {
     expect(_dialinCurvesHtml(shots3)).toBeNull();
   });
 
+  it('labels the time and pressure axes and draws a grid line per pressure tick', () => {
+    const pressure: Record<number, { x: number; y: number }[]> = {
+      3: [{ x: 0, y: 1 }, { x: 12, y: 9 }, { x: 25, y: 8 }],
+      2: [{ x: 0.5, y: 2 }, { x: 10, y: 7 }, { x: 20, y: 6 }],
+    };
+    (g.window as Record<string, unknown>).getShotDataById = (id: number) => ({ pressure: pressure[id] ?? [] });
+
+    const markup = _dialinCurvesHtml([shot(3), shot(2)]) ?? '';
+
+    const xLabels = [...markup.matchAll(/<span style="left:([\d.]+)%">([^<]+)<\/span>/g)]
+      .map(m => ({ left: m[1], text: m[2] }));
+    expect(xLabels.map(l => l.text)).toEqual(['00:00', '00:10', '00:20']);
+    expect(xLabels[0]?.left).toBe('1.3');
+    expect(xLabels[1]?.left).toBe('40.3');
+    expect(xLabels[2]?.left).toBe('79.2');
+
+    const yLabels = [...markup.matchAll(/<span style="top:([\d.]+)%">([^<]+)<\/span>/g)]
+      .map(m => ({ top: m[1], text: m[2] }));
+    expect(yLabels.map(l => l.text)).toEqual(['0', '3', '6', '9']);
+    expect(yLabels[3]?.top).toBe('3.3');
+    expect(yLabels[0]?.top).toBe('96.7');
+
+    expect(markup.match(/<line class="dialin-curves-grid"/g) ?? []).toHaveLength(4);
+    expect(markup.match(/<polyline/g) ?? []).toHaveLength(2);
+  });
+
+  it('shows the earlier-shots legend entry only when more than one curve is drawn', () => {
+    S.currentLang = 'en';
+    const both: Record<number, { x: number; y: number }[]> = {
+      3: [{ x: 0, y: 1 }, { x: 12, y: 9 }, { x: 25, y: 8 }],
+      2: [{ x: 0.5, y: 2 }, { x: 10, y: 7 }, { x: 20, y: 6 }],
+    };
+    (g.window as Record<string, unknown>).getShotDataById = (id: number) => ({ pressure: both[id] ?? [] });
+    const twoCurves = _dialinCurvesHtml([shot(3), shot(2)]) ?? '';
+    expect(twoCurves).toContain('Newest shot');
+    expect(twoCurves).toContain('Earlier shots');
+
+    (g.window as Record<string, unknown>).getShotDataById = (id: number) => ({ pressure: id === 3 ? both[3] : [] });
+    const oneCurve = _dialinCurvesHtml([shot(3), shot(2)]) ?? '';
+    expect(oneCurve).toContain('Newest shot');
+    expect(oneCurve).not.toContain('Earlier shots');
+  });
+
   it('shows the curves section with the chart, and hides it without shots', async () => {
     S.coffeeLibrary = { beans } as unknown as typeof S.coffeeLibrary;
     S.shots = [shot(3, { annotation: { beanId: 1, coffee: 'Bean A' } })];

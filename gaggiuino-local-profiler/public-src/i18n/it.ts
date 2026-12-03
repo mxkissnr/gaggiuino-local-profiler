@@ -583,6 +583,7 @@ const it: Partial<Translations> = {
     maint_auto_synced:'Auto', maint_auto_synced_hint:'Rilevato automaticamente dalla macchina',
     maint_ok:'OK',
     maint_done_btn:'Fatto ora',
+    dialin_curves_newest:'Shot più recente', dialin_curves_older:'Shot precedenti',
     dialin_all_beans:'Tutti i caffè', dialin_verdict_dialled:'Calibrato', dialin_verdict_close:'Quasi calibrato', dialin_verdict_off:'Non ancora', dialin_verdict_last:(n)=>n === 1 ? 'Ultimo shot' : `Ultimi ${n} shot`, dialin_verdict_seq:(seq, n)=>`${seq} negli ultimi ${n} shot`,
     degas_too_fresh:(d)=>`${d} giorni dalla torrefazione — ancora troppo fresco`,
     degas_almost:(d)=>`${d} giorni dalla torrefazione — quasi pronto`,

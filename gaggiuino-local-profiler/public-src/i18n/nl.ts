@@ -583,6 +583,7 @@ const nl: Partial<Translations> = {
     maint_auto_synced:'Auto', maint_auto_synced_hint:'Automatisch gedetecteerd door de machine',
     maint_ok:'OK',
     maint_done_btn:'Nu gedaan',
+    dialin_curves_newest:'Nieuwste shot', dialin_curves_older:'Eerdere shots',
     dialin_all_beans:'Alle bonen', dialin_verdict_dialled:'Ingeregeld', dialin_verdict_close:'Bijna ingeregeld', dialin_verdict_off:'Nog niet', dialin_verdict_last:(n)=>n === 1 ? 'Laatste shot' : `Laatste ${n} shots`, dialin_verdict_seq:(seq, n)=>`${seq} in de laatste ${n} shots`,
     degas_too_fresh:(d)=>`${d} dagen na roosten — nog te vers`,
     degas_almost:(d)=>`${d} dagen na roosten — bijna klaar`,

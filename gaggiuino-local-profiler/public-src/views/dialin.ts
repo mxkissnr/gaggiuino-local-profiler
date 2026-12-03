@@ -8,7 +8,7 @@
 import { S } from '../state/index.js';
 import { t, tHtml } from '../i18n.js';
 import { localeFor } from '../constants.js';
-import { avgActive, esc, formatDate, formatDelta, html, joinHtml, scoreClass, SCORE_STEPS } from '../utils.js';
+import { avgActive, esc, formatDate, formatDelta, formatTimeLabel, html, joinHtml, scoreClass, SCORE_STEPS } from '../utils.js';
 import type { Html } from '../utils.js';
 import { safeLocalStorage } from '../storage.js';
 import { openDetailSheet } from '../components/detail-sheet.js';
@@ -169,6 +169,13 @@ function _sharedValue(values: string[]): string {
   return first && values.every(v => v === first) ? first : '';
 }
 
+// #2295: tick values 0, step, 2·step … up to max.
+function _dialinTicks(max: number, step: number): number[] {
+  const ticks: number[] = [];
+  for (let v = 0; v <= max; v += step) ticks.push(v);
+  return ticks;
+}
+
 // #1465: the desktop overlay of the shown shots' pressure curves — one small
 // inline SVG, no chart instance to dispose. Shots are newest first; the newest
 // is drawn last so it lies on top and gets the accent colour from CSS.
@@ -194,7 +201,26 @@ export function _dialinCurvesHtml(shots: ShotRow[]): Html | null {
     return html`<polyline class="dialin-curve${i === 0 ? html` dialin-curve-newest` : html``}" points="${esc(pts)}" stroke-opacity="${esc(opacity)}"/>`;
   }).reverse();
 
-  return html`<svg class="dialin-curves-svg" viewBox="0 0 ${esc(W)} ${esc(H)}" preserveAspectRatio="none" role="img" aria-label="${tHtml('chart_pressure_unit')}">${joinHtml(lines)}</svg>`;
+  // #2295: axes and legend. The SVG stretches (preserveAspectRatio="none"), so
+  // the tick labels are HTML placed in percent of the plot, not SVG text. The
+  // section title already names the unit (bar), so the y ticks are bare numbers.
+  const pct = (v: number, of: number): string => (v / of * 100).toFixed(1);
+  const yTicks = _dialinTicks(yMax, 3);
+  const xTicks = _dialinTicks(xMax, xMax > 60 ? 20 : 10);
+  const grid = yTicks.map(v => {
+    const y = py(v).toFixed(1);
+    return html`<line class="dialin-curves-grid" x1="${esc(pad)}" x2="${esc(W - pad)}" y1="${esc(y)}" y2="${esc(y)}"/>`;
+  });
+
+  return html`<div class="dialin-curves-plot">
+      <div class="dialin-curves-y" aria-hidden="true">${joinHtml(yTicks.map(v => html`<span style="top:${esc(pct(py(v), H))}%">${esc(v)}</span>`))}</div>
+      <svg class="dialin-curves-svg" viewBox="0 0 ${esc(W)} ${esc(H)}" preserveAspectRatio="none" role="img" aria-label="${tHtml('chart_pressure_unit')}">${joinHtml(grid)}${joinHtml(lines)}</svg>
+      <div class="dialin-curves-x" aria-hidden="true">${joinHtml(xTicks.map(s => html`<span style="left:${esc(pct(px(s), W))}%">${esc(formatTimeLabel(s))}</span>`))}</div>
+    </div>
+    <div class="dialin-curves-legend">
+      <span class="dialin-curves-key dialin-curves-key--newest"><i aria-hidden="true"></i>${tHtml('dialin_curves_newest')}</span>
+      ${kept.length > 1 ? html`<span class="dialin-curves-key"><i aria-hidden="true"></i>${tHtml('dialin_curves_older')}</span>` : html``}
+    </div>`;
 }
 
 export async function renderDialin(): Promise<void> {
