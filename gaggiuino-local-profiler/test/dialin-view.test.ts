@@ -456,7 +456,15 @@ describe('desktop pressure curves (#1465)', () => {
     expect(yLabels[3]?.top).toBe('3.3');
     expect(yLabels[0]?.top).toBe('96.7');
 
-    expect(markup.match(/<line class="dialin-curves-grid"/g) ?? []).toHaveLength(4);
+    const gridLines = markup.match(/<line class="dialin-curves-grid"[^>]*>/g) ?? [];
+    expect(gridLines).toHaveLength(4);
+    // Each pressure tick gets one horizontal line spanning the padded plot.
+    for (const line of gridLines) {
+      const y1 = /y1="([\d.]+)"/.exec(line)?.[1];
+      const y2 = /y2="([\d.]+)"/.exec(line)?.[1];
+      expect(y1).toBe(y2);
+      expect(line).toContain('x1="4" x2="296"');
+    }
     expect(markup.match(/<polyline/g) ?? []).toHaveLength(2);
   });
 
@@ -470,11 +478,14 @@ describe('desktop pressure curves (#1465)', () => {
     const twoCurves = _dialinCurvesHtml([shot(3), shot(2)]) ?? '';
     expect(twoCurves).toContain('Newest shot');
     expect(twoCurves).toContain('Earlier shots');
+    expect(twoCurves).toContain('dialin-curves-key dialin-curves-key--newest');
+    expect(twoCurves.match(/class="dialin-curves-key(?: dialin-curves-key--newest)?"/g) ?? []).toHaveLength(2);
 
     (g.window as Record<string, unknown>).getShotDataById = (id: number) => ({ pressure: id === 3 ? both[3] : [] });
     const oneCurve = _dialinCurvesHtml([shot(3), shot(2)]) ?? '';
     expect(oneCurve).toContain('Newest shot');
     expect(oneCurve).not.toContain('Earlier shots');
+    expect(oneCurve.match(/class="dialin-curves-key(?: dialin-curves-key--newest)?"/g) ?? []).toHaveLength(1);
   });
 
   it('shows the curves section with the chart, and hides it without shots', async () => {
