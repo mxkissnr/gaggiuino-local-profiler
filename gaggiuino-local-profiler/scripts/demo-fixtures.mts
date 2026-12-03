@@ -638,7 +638,9 @@ async function tryFetch(baseUrl: string, apiToken: string, urlPath: string): Pro
     try {
         let response = await fetchWithTimeout(baseUrl, apiToken, urlPath);
         if (response.status === 429) {
-            await new Promise(resolve => setTimeout(resolve, retryAfterMs(response.headers.get('retry-after'))));
+            await new Promise<void>(resolve => {
+                setTimeout(resolve, retryAfterMs(response.headers.get('retry-after')));
+            });
             response = await fetchWithTimeout(baseUrl, apiToken, urlPath);
             if (response.status === 429) {
                 console.warn(`demo-fixtures: GET ${urlPath} rate-limited, not recorded`);
