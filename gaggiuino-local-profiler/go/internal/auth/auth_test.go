@@ -313,6 +313,122 @@ func TestIsIngressRequest(t *testing.T) {
 	}
 }
 
+// ingressHeaders builds a request with the given source address and only the
+// listed ingress headers (an entry with an empty value is set as an empty
+// header, which counts as absent).
+func ingressHeaders(remoteAddr string, headers map[string]string) *http.Request {
+	r := httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	r.RemoteAddr = remoteAddr
+	for k, v := range headers {
+		r.Header.Set(k, v)
+	}
+	return r
+}
+
+// TestIngressPath pins the one reader of the ingress path (#2334):
+// X-Forwarded-Prefix first, X-Ingress-Path only when X-Forwarded-Prefix is
+// absent or empty, and never a combination of both.
+func TestIngressPath(t *testing.T) {
+	cases := []struct {
+		name       string
+		headers    map[string]string
+		wantPath   string
+		wantHeader string
+	}{
+		{"no header", nil, "", ""},
+		{"X-Ingress-Path only", map[string]string{"X-Ingress-Path": "/api/hassio_ingress/old"}, "/api/hassio_ingress/old", "X-Ingress-Path"},
+		{"X-Forwarded-Prefix only", map[string]string{"X-Forwarded-Prefix": "/api/hassio_ingress/new"}, "/api/hassio_ingress/new", "X-Forwarded-Prefix"},
+		{"both, same value", map[string]string{"X-Forwarded-Prefix": "/api/hassio_ingress/tok", "X-Ingress-Path": "/api/hassio_ingress/tok"}, "/api/hassio_ingress/tok", "X-Forwarded-Prefix"},
+		{"both, different values", map[string]string{"X-Forwarded-Prefix": "/api/hassio_ingress/new", "X-Ingress-Path": "/api/hassio_ingress/old"}, "/api/hassio_ingress/new", "X-Forwarded-Prefix"},
+		{"wrong X-Forwarded-Prefix does not fall back", map[string]string{"X-Forwarded-Prefix": "/nope", "X-Ingress-Path": "/api/hassio_ingress/old"}, "/nope", "X-Forwarded-Prefix"},
+		{"empty X-Forwarded-Prefix counts as absent", map[string]string{"X-Forwarded-Prefix": "", "X-Ingress-Path": "/api/hassio_ingress/old"}, "/api/hassio_ingress/old", "X-Ingress-Path"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			path, header := IngressPath(ingressHeaders("172.30.32.2:1234", c.headers))
+			if path != c.wantPath || header != c.wantHeader {
+				t.Errorf("IngressPath() = (%q, %q), want (%q, %q)", path, header, c.wantPath, c.wantHeader)
+			}
+		})
+	}
+}
+
+// TestIsIngressRequest_EachHeader proves the trust rule holds for each
+// ingress header on its own (#2334): the expected prefix AND the Supervisor
+// source address; a wrong prefix or any other source is rejected.
+func TestIsIngressRequest_EachHeader(t *testing.T) {
+	for _, header := range []string{"X-Forwarded-Prefix", "X-Ingress-Path"} {
+		cases := []struct {
+			name       string
+			remoteAddr string
+			value      string
+			want       bool
+		}{
+			{"genuine ingress", "172.30.32.2:1234", "/api/hassio_ingress/abc123", true},
+			{"IPv4-mapped supervisor address", "[::ffff:172.30.32.2]:1234", "/api/hassio_ingress/abc123", true},
+			{"supervisor IP, wrong prefix", "172.30.32.2:1234", "/not/the/right/prefix", false},
+			{"supervisor IP, prefix without slash", "172.30.32.2:1234", "/api/hassio_ingress", false},
+			{"spoofed header from LAN client", "192.168.1.50:1234", "/api/hassio_ingress/abc123", false},
+			{"spoofed header from arbitrary WAN IP", "8.8.8.8:1234", "/api/hassio_ingress/abc123", false},
+			{"other host on supervisor net", "172.30.32.1:1234", "/api/hassio_ingress/abc123", false},
+		}
+		for _, c := range cases {
+			t.Run(header+"/"+c.name, func(t *testing.T) {
+				r := ingressHeaders(c.remoteAddr, map[string]string{header: c.value})
+				if got := IsIngressRequest(r); got != c.want {
+					t.Errorf("IsIngressRequest() = %v, want %v", got, c.want)
+				}
+			})
+		}
+	}
+}
+
+// TestIsIngressRequest_BothHeaders covers HA 2026.12+, which sends both
+// headers: the decision follows X-Forwarded-Prefix alone (#2334).
+func TestIsIngressRequest_BothHeaders(t *testing.T) {
+	cases := []struct {
+		name            string
+		remoteAddr      string
+		forwardedPrefix string
+		ingressPath     string
+		want            bool
+	}{
+		{"both valid from supervisor", "172.30.32.2:1234", "/api/hassio_ingress/abc123", "/api/hassio_ingress/abc123", true},
+		{"wrong X-Forwarded-Prefix, valid X-Ingress-Path", "172.30.32.2:1234", "/nope", "/api/hassio_ingress/abc123", false},
+		{"both valid from LAN client", "192.168.1.50:1234", "/api/hassio_ingress/abc123", "/api/hassio_ingress/abc123", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := ingressHeaders(c.remoteAddr, map[string]string{"X-Forwarded-Prefix": c.forwardedPrefix, "X-Ingress-Path": c.ingressPath})
+			if got := IsIngressRequest(r); got != c.want {
+				t.Errorf("IsIngressRequest() = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestRequireToken_ForwardedPrefixIngressBypass(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/api/shots", nil)
+	req.RemoteAddr = "172.30.32.2:1234"
+	req.Header.Set("X-Forwarded-Prefix", "/api/hassio_ingress/abc123")
+	rec := httptest.NewRecorder()
+	newAuthedHandler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected an X-Forwarded-Prefix-only Ingress request to bypass auth, got %d", rec.Code)
+	}
+}
+
+func TestRequireToken_SpoofedForwardedPrefixFromLANRejected(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/api/shots", nil)
+	req.RemoteAddr = "192.168.1.50:1234"
+	req.Header.Set("X-Forwarded-Prefix", "/api/hassio_ingress/abc123")
+	rec := httptest.NewRecorder()
+	newAuthedHandler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected a spoofed X-Forwarded-Prefix from a LAN client to be rejected, got %d", rec.Code)
+	}
+}
+
 func TestIsTokenValid(t *testing.T) {
 	const real = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd"
 
