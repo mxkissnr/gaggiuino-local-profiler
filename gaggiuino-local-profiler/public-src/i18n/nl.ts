@@ -446,6 +446,7 @@ const nl: Partial<Translations> = {
     settings_machine_type_gaggimate:'GaggiMate',
     settings_machine_shot_count:(n)=>`${n} shot${n === 1 ? '' : 's'}`,
     settings_machine_save_error:(msg)=>`Fout: ${msg}`,
+    settings_machine_name_required:'Vul een naam voor de machine in.', settings_machine_host_required:'Vul de hostnaam of het IP-adres van de machine in.',
     settings_machine_release_channel:'Releasekanaal', settings_machine_release_channel_stable:'Stable', settings_machine_release_channel_test:'Test', settings_machine_release_channel_debug:'Debug',
     settings_machine_firmware_checking:'Firmwareversie wordt gecontroleerd…', settings_machine_firmware_check_failed:'Firmwareversie kon niet worden gecontroleerd.',
     settings_machine_firmware_installed:(v)=>`Geïnstalleerd: ${v}`, settings_machine_firmware_unknown:'Firmwareversie onbekend',

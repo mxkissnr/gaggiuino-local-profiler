@@ -17,6 +17,7 @@ import { migrateLegacyAccent } from '../theme.js';
 import { machineIconSvg, machineIconMiniSvg } from '../machine-icon.js';
 import { renderTopbarMachineIcon } from './topbar-machine-icon.js';
 import { confirmDialog } from './confirm-dialog.js';
+import { clearFieldInvalid, markFieldInvalid } from './field-error.js';
 import { confirmUpdateWithoutBackup, machineBackupsButtonHtml, openMachineBackups } from './machine-backups.js';
 import { openDetailSheet, requestCloseDetailSheet } from './detail-sheet.js';
 import { esc as escapeHtml, html, joinHtml, safeHttpUrl } from '../utils.js';
@@ -1073,6 +1074,8 @@ export function openMachineForm(machine?: MachineView | null, opts: { inline?: b
   (document.getElementById('machineFormName') as HTMLInputElement).value = machine?.name || '';
   (document.getElementById('machineFormType') as HTMLSelectElement).value = machine?.type || 'gaggiuino';
   (document.getElementById('machineFormHost') as HTMLInputElement).value = machine?.host || '';
+  clearFieldInvalid(document.getElementById('machineFormName'));
+  clearFieldInvalid(document.getElementById('machineFormHost'));
   (document.getElementById('machineFormSwitch') as HTMLInputElement).value = machine?.switchEntity || '';
   (document.getElementById('machineFormWaterSensor') as HTMLInputElement).checked = machine?.hasWaterSensor || false;
   (document.getElementById('machineFormTestResult') as HTMLElement).textContent = '';
@@ -1137,13 +1140,19 @@ function themeForSave(theme: ThemeSelection | null): NonNullable<MachineSaveInpu
   return out;
 }
 
+// #2279: Go refuses a blank name or host with a code; the form shows that
+// answer at the field it names instead of in the result line.
+const MACHINE_FIELD_ERRORS: Record<string, { field: string; key: string }> = {
+  name_required: { field: 'machineFormName', key: 'settings_machine_name_required' },
+  host_required: { field: 'machineFormHost', key: 'settings_machine_host_required' },
+};
+
 // #727: shared by saveMachineForm() and testMachineForm() so the
 // payload-building/fetch logic (and the SSRF-guard error surfacing from
 // #336) lives in exactly one place. Returns the saved machine's id on
 // success (the form field's existing value when editing, the server's
-// newly-assigned id when creating), or null on failure/validation no-op —
-// callers that need to distinguish "failed" from "nothing to save" can
-// inspect the DOM themselves, neither existing caller needs to.
+// newly-assigned id when creating), or null when the save failed; the form
+// then already shows why (#2279: Go's name/host verdict at the field).
 //
 // #731: no machine save starts a shot-history sync, the poller's regular
 // sync picks the machine up -- so both callers save the same way.
@@ -1158,7 +1167,6 @@ async function _saveMachine(): Promise<string | number | null> {
     theme: themeForSave(_selectedTheme),
     hasWaterSensor: type === 'gaggimate' ? ((document.getElementById('machineFormWaterSensor') as HTMLInputElement | null)?.checked || false) : false,
   };
-  if (!payload.name || !payload.host) return null;
   const resultEl = document.getElementById('machineFormTestResult');
   const r = await machinesApi.saveMachine(id || null, payload);
   if (r.ok) {
@@ -1168,7 +1176,13 @@ async function _saveMachine(): Promise<string | number | null> {
   // #336: used to fail silently here (no visible error at all), which made
   // the SSRF-guard-blocks-LAN-hosts bug far harder to diagnose than it
   // needed to be — always surface the server's actual error now.
-  const data = await r.json().catch(() => ({})) as { error?: string; id?: number; reachable?: boolean };
+  const data = await r.json().catch(() => ({})) as { error?: string; code?: string };
+  const fieldError = data.code ? MACHINE_FIELD_ERRORS[data.code] : undefined;
+  if (fieldError) {
+    if (resultEl) resultEl.textContent = '';
+    markFieldInvalid(document.getElementById(fieldError.field), t(fieldError.key));
+    return null;
+  }
   if (resultEl) resultEl.textContent = t('settings_machine_save_error', data.error || r.status);
   return null;
 }
