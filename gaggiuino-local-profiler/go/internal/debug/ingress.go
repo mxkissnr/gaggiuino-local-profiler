@@ -17,7 +17,7 @@
 // Gating matches GET /api/debug/machine exactly: registered only when
 // GLP_DEV_BUILD is set (h.devBuild), and — like every /api/debug/*
 // route — it sits behind auth.RequireToken, so a genuine ingress request
-// (Supervisor-network source IP + X-Ingress-Path) bypasses the token and a
+// (Supervisor-network source IP + ingress path header) bypasses the token and a
 // bare-port request needs one. No new gating is invented here.
 package debug
 
@@ -36,7 +36,7 @@ import (
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 )
 
-// ingressPathRE is the shape HA Core sets X-Ingress-Path to:
+// ingressPathRE is the shape HA Core sets the ingress path to:
 // /api/hassio_ingress/<per-session token>, the token being
 // secrets.token_hex(...) output (hex, install- and session-specific — see
 // auth.HAIngressPrefix's doc comment).
@@ -66,7 +66,9 @@ type ingressVerdicts struct {
 type ingressReport struct {
 	RemoteAddr           string          `json:"remote_addr"`
 	IsSupervisorIP       bool            `json:"is_supervisor_ip"`
+	XForwardedPrefix     string          `json:"x_forwarded_prefix"`
 	XIngressPath         string          `json:"x_ingress_path"`
+	IngressHeader        string          `json:"ingress_header"`
 	XForwardedProto      string          `json:"x_forwarded_proto"`
 	XForwardedHost       string          `json:"x_forwarded_host"`
 	XForwardedFor        string          `json:"x_forwarded_for"`
@@ -84,9 +86,11 @@ type ingressReport struct {
 // buildIngressReport reports what the app actually received and computed for
 // r — every field is read straight off the request or through the SAME
 // auth helpers the rest of the app uses (auth.IsIngressRequest,
-// auth.IsFromSupervisor), never a re-implementation.
+// auth.IsFromSupervisor, auth.IngressPath), never a re-implementation. The
+// two raw header fields are shown as received; everything the report
+// computes uses the one path auth.IngressPath picked.
 func (h *Handlers) buildIngressReport(r *http.Request) ingressReport {
-	xIngressPath := r.Header.Get("X-Ingress-Path")
+	ingressPath, ingressHeader := auth.IngressPath(r)
 	xForwardedProto := r.Header.Get("X-Forwarded-Proto")
 	xForwardedHost := r.Header.Get("X-Forwarded-Host")
 
@@ -104,12 +108,12 @@ func (h *Handlers) buildIngressReport(r *http.Request) ingressReport {
 	// href/src/action it emits is relative (the SPA's relative-path
 	// assets, see internal/webapp), so the browser resolves them
 	// against whatever prefix it loaded the page under. The only meaningful
-	// "external base" for this request is therefore the X-Ingress-Path the
+	// "external base" for this request is therefore the ingress path the
 	// browser is actually sitting behind, and only when this is a genuine
 	// ingress request.
 	computedExternalBase := ""
 	if isIngress {
-		computedExternalBase = strings.TrimRight(xIngressPath, "/")
+		computedExternalBase = strings.TrimRight(ingressPath, "/")
 	}
 
 	scheme := "http"
@@ -120,12 +124,14 @@ func (h *Handlers) buildIngressReport(r *http.Request) ingressReport {
 	if host == "" {
 		host = r.Host
 	}
-	probeURL := scheme + "://" + host + strings.TrimRight(xIngressPath, "/") + "/api/debug/ingress/sse-probe"
+	probeURL := scheme + "://" + host + strings.TrimRight(ingressPath, "/") + "/api/debug/ingress/sse-probe"
 
 	return ingressReport{
 		RemoteAddr:           r.RemoteAddr,
 		IsSupervisorIP:       auth.IsFromSupervisor(r),
-		XIngressPath:         xIngressPath,
+		XForwardedPrefix:     r.Header.Get("X-Forwarded-Prefix"),
+		XIngressPath:         r.Header.Get("X-Ingress-Path"),
+		IngressHeader:        ingressHeader,
 		XForwardedProto:      xForwardedProto,
 		XForwardedHost:       xForwardedHost,
 		XForwardedFor:        r.Header.Get("X-Forwarded-For"),
@@ -137,7 +143,7 @@ func (h *Handlers) buildIngressReport(r *http.Request) ingressReport {
 		AuthResult:           authResult,
 		ComputedExternalBase: computedExternalBase,
 		Verdicts: ingressVerdicts{
-			PathPrefix:   pathPrefixVerdict(xIngressPath),
+			PathPrefix:   pathPrefixVerdict(ingressPath, ingressHeader),
 			TokenFlow:    tokenFlowVerdict(isIngress, authResult),
 			SSEBuffering: ingressVerdict{"unknown", "run the probe — the HTML view does this automatically with EventSource; a curl user runs sse_probe_hint and watches whether the 5 ticks arrive staggered (~200ms apart) or batched."},
 		},
@@ -145,24 +151,29 @@ func (h *Handlers) buildIngressReport(r *http.Request) ingressReport {
 	}
 }
 
-func pathPrefixVerdict(xIngressPath string) ingressVerdict {
+// pathPrefixVerdict judges the path auth.IngressPath picked; header is the
+// name of the header it came from ("" when neither was set).
+func pathPrefixVerdict(ingressPath, header string) ingressVerdict {
 	const invariant = " All internal references the app emits are relative (design invariant), so prefix handling happens entirely browser-side."
 	switch {
-	case xIngressPath == "":
-		return ingressVerdict{"warn", "no X-Ingress-Path header on this request — either it did not arrive through HA ingress, or the Supervisor did not set the header." + invariant}
-	case strings.HasPrefix(xIngressPath, auth.HAIngressPrefix):
+	case ingressPath == "":
+		return ingressVerdict{"warn", "no X-Forwarded-Prefix or X-Ingress-Path header on this request — either it did not arrive through HA ingress, or the Supervisor did not set the header." + invariant}
+	case strings.HasPrefix(ingressPath, auth.HAIngressPrefix):
 		// Same check auth.IsIngressRequest makes — the per-session token
 		// after the prefix is opaque (HA has used both hex and URL-safe
 		// base64 tokens across versions), so its exact charset is not
 		// something to warn about. ingressPathRE stays as the "textbook
 		// shape" note only.
-		msg := fmt.Sprintf("X-Ingress-Path %q has the expected %s… prefix.", xIngressPath, auth.HAIngressPrefix)
-		if !ingressPathRE.MatchString(xIngressPath) {
+		msg := fmt.Sprintf("%s %q has the expected %s… prefix.", header, ingressPath, auth.HAIngressPrefix)
+		if !ingressPathRE.MatchString(ingressPath) {
 			msg += " (token segment is not classic hex, which is fine — newer HA uses URL-safe tokens.)"
+		}
+		if header == "X-Ingress-Path" {
+			msg += " Read from X-Ingress-Path because X-Forwarded-Prefix is missing (Home Assistant older than 2026.12); X-Ingress-Path goes away in Home Assistant 2027.12."
 		}
 		return ingressVerdict{"ok", msg + invariant}
 	default:
-		return ingressVerdict{"warn", fmt.Sprintf("X-Ingress-Path %q is present but does not start with %s — double-check the proxy chain.", xIngressPath, auth.HAIngressPrefix) + invariant}
+		return ingressVerdict{"warn", fmt.Sprintf("%s %q is present but does not start with %s — double-check the proxy chain.", header, ingressPath, auth.HAIngressPrefix) + invariant}
 	}
 }
 
