@@ -165,6 +165,22 @@ describe('demo-fixtures achievement query variants (#1497)', () => {
     });
 });
 
+describe('demo-fixtures shot advice query variants (#2311)', () => {
+    const ADVICE = '/api/shots/{id}/advice';
+    const PATH = '/api/shots/249/advice';
+    const LANGS = ['en', 'de', 'es', 'fr', 'it', 'nl'] as const;
+    const SCOPE = 'https://demo.example/gaggiuino-local-profiler/';
+
+    it('records one advice key per app language', () => {
+        const keys = (QUERY_VARIANTS.get(ADVICE) ?? []).map(query => fixtureKey('GET', `${PATH}${query}`));
+        expect(keys).toEqual(LANGS.map(lang => `GET /api/shots/249/advice?lang=${lang}`));
+        expect(keys).toHaveLength(LANGS.length);
+
+        expect(GLPDemo.route('GET', `${SCOPE}api/shots/249/advice?lang=en`, SCOPE, { entries: {} }))
+            .toEqual({ kind: 'missing', key: 'GET /api/shots/249/advice?lang=en' });
+    });
+});
+
 describe('demo-fixtures shot id merge (#1511)', () => {
     it('keeps a page newest-first and reverses the ASC dump', () => {
         const page = { shots: [{ id: 3 }, { id: 2 }, { id: 1 }], nextCursor: null, hasMore: false };

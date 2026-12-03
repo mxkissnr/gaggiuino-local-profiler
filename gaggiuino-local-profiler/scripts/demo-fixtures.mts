@@ -44,8 +44,9 @@ const REQUEST_TIMEOUT_MS = 15000;
 const MAX_IDS_PER_PATH = 20;
 
 // Path templates exempt from that cap: the JSON shot detail is small and the
-// demo needs every shot, while the ~220 KB binary card/image endpoints stay capped.
-const UNCAPPED_PARAM_PATHS = new Set(['/api/shots/{id}']);
+// demo needs every shot, while the ~220 KB binary card/image endpoints stay
+// capped. The advice JSON is small too, and every shot page requests it.
+const UNCAPPED_PARAM_PATHS = new Set(['/api/shots/{id}', '/api/shots/{id}/advice']);
 
 // OpenAPI GET operations deliberately not fetched in phase B, each with the
 // reason it cannot or must not be replayed as a static fixture.
@@ -548,6 +549,7 @@ interface ParamPathSource {
 
 const PARAM_PATH_SOURCES: readonly ParamPathSource[] = [
     { match: /^\/api\/shots\/\{id\}$/, kind: 'shots' },
+    { match: /^\/api\/shots\/\{id\}\/advice$/, kind: 'shots' },
     { match: /^\/api\/shots\/\{id\}\/card$/, kind: 'shots' },
     { match: /^\/api\/shots\/\{id\}\/image$/, kind: 'shots' },
     { match: /^\/api\/library\/bean\/\{id\}\/image$/, kind: 'beans' },
@@ -563,9 +565,11 @@ const PARAM_PATH_SOURCES: readonly ParamPathSource[] = [
 // public-src/api/system.ts, and demo/sw/sw-core.ts deliberately looks fixtures
 // up by exact key, so a query-less fallback there would serve one language's
 // badges for every language; the fix therefore stays in the recorder. Values
-// are query strings with the leading "?".
+// are query strings with the leading "?". Entries may be path templates, not
+// just bare paths: each expanded path gets every variant.
 export const QUERY_VARIANTS: ReadonlyMap<string, readonly string[]> = new Map([
     ['/api/achievements', ['?lang=en', '?lang=de', '?lang=es', '?lang=fr', '?lang=it', '?lang=nl']],
+    ['/api/shots/{id}/advice', ['?lang=en', '?lang=de', '?lang=es', '?lang=fr', '?lang=it', '?lang=nl']],
 ]);
 
 function idsFromEntry(entry: RecordedEntry | null, pick: (body: unknown) => FixtureId[]): FixtureId[] {
@@ -676,8 +680,11 @@ async function recordPhaseB(baseUrl: string, apiToken: string, getPaths: readonl
     for (const template of getPaths) {
         if (OPENAPI_GET_SKIP.has(template)) continue;
         const hasParam = /\{[^}]+\}/.test(template);
-        const variants = (QUERY_VARIANTS.get(template) ?? []).map(query => `${template}${query}`);
-        const concretes = hasParam ? expandParamPaths(template) : [template, ...variants];
+        const queries = QUERY_VARIANTS.get(template) ?? [];
+        const bases = hasParam ? expandParamPaths(template) : [template];
+        const concretes = hasParam && queries.length > 0
+            ? bases.flatMap(base => queries.map(query => `${base}${query}`))
+            : [...bases, ...bases.flatMap(base => queries.map(query => `${base}${query}`))];
         for (const concrete of concretes) {
             if (recorded.has(fixtureKey('GET', concrete))) continue;
             const entry = await tryFetch(baseUrl, apiToken, concrete);
