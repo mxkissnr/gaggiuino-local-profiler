@@ -161,6 +161,9 @@ func TestIngress_JSONShape_BothHeadersUseOneValue(t *testing.T) {
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
 	var got ingressReport
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("unmarshal report: %v; body=%s", err, rec.Body.String())
@@ -173,6 +176,31 @@ func TestIngress_JSONShape_BothHeadersUseOneValue(t *testing.T) {
 	}
 	if strings.Count(got.SSEProbeHint, "/api/hassio_ingress/") != 1 {
 		t.Errorf("sse_probe_hint = %q, want the ingress path exactly once", got.SSEProbeHint)
+	}
+}
+
+// TestIngress_ProbeHintIgnoresPrefixOutsideIngress proves the SSE probe hint
+// never takes the prefix from a request that is not a genuine ingress request:
+// a bare-port request from a LAN client with a made-up prefix stays on the
+// plain path (#2334).
+func TestIngress_ProbeHintIgnoresPrefixOutsideIngress(t *testing.T) {
+	mux := ingressMux(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/debug/ingress?format=json", nil)
+	req.RemoteAddr = "192.168.1.50:1234"
+	req.Header.Set("X-Forwarded-Prefix", "/evil")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	var got ingressReport
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal report: %v; body=%s", err, rec.Body.String())
+	}
+	if strings.Contains(got.SSEProbeHint, "/evil") {
+		t.Errorf("sse_probe_hint = %q, want it to ignore a prefix outside an ingress request", got.SSEProbeHint)
 	}
 }
 

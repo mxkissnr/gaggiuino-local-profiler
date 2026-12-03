@@ -284,7 +284,7 @@ func TestIngressSmoke_AuthBehindIngressHeader(t *testing.T) {
 // TestIngressSmoke_AuthBehindForwardedPrefix is trap (c) for the header HA
 // sends since 2026.12 and keeps alone from 2027.12 on (#2334): through the
 // full handler chain, X-Forwarded-Prefix alone is ingress, a wrong value is
-// not, and a wrong X-Forwarded-Prefix never falls back to a valid
+// not, and a value without the ingress prefix never hides a valid
 // X-Ingress-Path.
 func TestIngressSmoke_AuthBehindForwardedPrefix(t *testing.T) {
 	setLoopbackIngress(t)
@@ -309,10 +309,10 @@ func TestIngressSmoke_AuthBehindForwardedPrefix(t *testing.T) {
 		t.Errorf("GET %s with a non-ingress X-Forwarded-Prefix: status = %d, want 401", apiPath, badPrefix.StatusCode)
 	}
 
-	noFallback := smokeGet(t, base+apiPath, map[string]string{"X-Forwarded-Prefix": "/nope/not-ingress", "X-Ingress-Path": ingressHeader})
-	noFallback.Body.Close()
-	if noFallback.StatusCode != http.StatusUnauthorized {
-		t.Errorf("GET %s with a wrong X-Forwarded-Prefix and a valid X-Ingress-Path: status = %d, want 401", apiPath, noFallback.StatusCode)
+	proxyPrefix := smokeGet(t, base+apiPath, map[string]string{"X-Forwarded-Prefix": "/nope/not-ingress", "X-Ingress-Path": ingressHeader})
+	proxyPrefix.Body.Close()
+	if proxyPrefix.StatusCode != http.StatusOK {
+		t.Errorf("GET %s with a wrong X-Forwarded-Prefix and a valid X-Ingress-Path: status = %d, want 200", apiPath, proxyPrefix.StatusCode)
 	}
 }
 
