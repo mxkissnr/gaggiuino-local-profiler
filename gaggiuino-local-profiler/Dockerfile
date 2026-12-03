@@ -133,11 +133,12 @@ ENV GLP_MODELS_DIR=/data/cutout-models
 # bind-mount case, whose host-side UID isn't known at build time -- but only
 # when something under it isn't already owned by glp, so an already-correct
 # mount costs no inode writes.
-# Upgrade OpenSSL from the package index: the pinned base image can lag a
-# security release (CVE-2026-124709 fixed in 3.5.9-r2 before a new alpine:3.24
-# digest existed), and the Trivy gate fails on it. Renovate's digest bump
-# makes this a no-op once the base image catches up.
-RUN apk upgrade --no-cache libcrypto3 libssl3 \
+# Upgrade all base packages from the package index: the pinned base image can
+# lag security releases (OpenSSL CVE-2026-124709, BusyBox CVE-2026-140044 were
+# fixed in the index before a new alpine:3.24 digest existed), and the Trivy
+# gate fails on them. Renovate's digest bump makes this a no-op once the base
+# image catches up.
+RUN apk upgrade --no-cache \
     && apk add --no-cache wget ca-certificates su-exec \
     && adduser -D -H -u 1000 glp \
     && mkdir -p /data \
