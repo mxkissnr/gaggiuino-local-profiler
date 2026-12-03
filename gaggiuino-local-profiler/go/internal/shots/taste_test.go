@@ -184,11 +184,12 @@ func TestAdvice_NoTagIdenticalToToday(t *testing.T) {
 			m:    shotAt("12"),
 			sibs: best10,
 			want: ComparativeGrindAdvice{
-				Type: "finer", Icon: "📊",
+				Type:             "finer",
 				Text:             "1 comparable shots: grind 10 → score 100 — grind finer",
 				SampleCount:      1,
 				BestGrindSetting: 10,
 				BestScore:        100,
+				Siblings:         []ComparativeSibling{{Grind: "10", Score: 100}},
 			},
 		},
 		{
@@ -196,11 +197,12 @@ func TestAdvice_NoTagIdenticalToToday(t *testing.T) {
 			m:    shotAt("8"),
 			sibs: best10,
 			want: ComparativeGrindAdvice{
-				Type: "coarser", Icon: "📊",
+				Type:             "coarser",
 				Text:             "1 comparable shots: grind 10 → score 100 — grind coarser",
 				SampleCount:      1,
 				BestGrindSetting: 10,
 				BestScore:        100,
+				Siblings:         []ComparativeSibling{{Grind: "10", Score: 100}},
 			},
 		},
 		{
@@ -208,11 +210,12 @@ func TestAdvice_NoTagIdenticalToToday(t *testing.T) {
 			m:    shotAt("10.2"),
 			sibs: best10,
 			want: ComparativeGrindAdvice{
-				Type: "ok", Icon: "📊",
+				Type:             "ok",
 				Text:             "1 comparable shots confirm your grind setting (avg score 100)",
 				SampleCount:      1,
 				BestGrindSetting: 10,
 				BestScore:        100,
+				Siblings:         []ComparativeSibling{{Grind: "10", Score: 100}},
 			},
 		},
 		{
@@ -220,11 +223,12 @@ func TestAdvice_NoTagIdenticalToToday(t *testing.T) {
 			m:    shotAt(""),
 			sibs: best10,
 			want: ComparativeGrindAdvice{
-				Type: "ok", Icon: "📊",
+				Type:             "ok",
 				Text:             "1 comparable shots confirm your grind setting (avg score 100)",
 				SampleCount:      1,
 				BestGrindSetting: 10,
 				BestScore:        100,
+				Siblings:         []ComparativeSibling{{Grind: "10", Score: 100}},
 			},
 		},
 	}

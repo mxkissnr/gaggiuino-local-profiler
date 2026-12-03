@@ -26,15 +26,12 @@ func ComputeComparativeGrindAdvice(shot Shot, allShots []Shot) *ComparativeGrind
 	lookup := loadBeanLookup()
 	var comparable []comparableSibling
 	for _, s := range allShots {
-		g, ok := m.grindOf(s)
-		if !ok {
+		if _, ok := m.grindOf(s); !ok {
 			continue
 		}
-		score := CalcShotScore(s, lookup(s))
-		if score == nil {
-			continue
+		if sib, ok := m.sibling(s, CalcShotScore(s, lookup(s))); ok {
+			comparable = append(comparable, sib)
 		}
-		comparable = append(comparable, comparableSibling{grind: g, score: *score, tasteTag: tasteTagOf(toMap(s["annotation"]))})
 	}
 	return m.advice(comparable, "en")
 }
