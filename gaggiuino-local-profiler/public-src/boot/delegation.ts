@@ -36,7 +36,7 @@ import { openDialinWizard, startDialinFromBean, dialinGrinderChange, dialinConfi
 import { startProfileDialinFromList, profileDialinClose, profileDialinToggleSymptom, profileDialinAcceptNext,
          profileDialinOverride, profileDialinEnd, profileDialinConfirmShot } from '../views/profile-dialin-wizard.js';
 import { switchActiveMachine } from '../components/machines-settings.js';
-import { closeSetupWizard, setupWizardGetStarted, setupWizardSkipToDemo } from '../views/setup-wizard.js';
+import { closeSetupWizard, setupWizardGetStarted, setupWizardSkipToDemo, setupWizardRestore } from '../views/setup-wizard.js';
 import { closeEasterEggPanel } from '../components/topbar-machine-icon.js';
 import { toggleFlush, confirmBrewFromDialog, cancelBrewFromDialog } from '../components/machine-control.js';
 import { openRefPicker, chooseReferenceShot, openLiveSetupSheet, renderLiveQuickRating, dismissLiveQuickRating } from '../views/live.js';
@@ -221,6 +221,7 @@ export function wireDelegation(): void {
       case 'setup-wizard-close':          closeSetupWizard(); break;
       case 'setup-wizard-get-started':    setupWizardGetStarted(); break;
       case 'setup-wizard-skip-demo':      void setupWizardSkipToDemo(); break;
+      case 'setup-wizard-restore':        setupWizardRestore(); break;
       case 'close-easter-egg':            closeEasterEggPanel(); break;
       // #1324: opt-in GaggiMate machine control.
       case 'machine-flush-toggle':        void toggleFlush(); break;

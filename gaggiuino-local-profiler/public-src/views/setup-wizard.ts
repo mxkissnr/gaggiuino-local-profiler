@@ -23,12 +23,17 @@ import type { Html } from '../utils.js';
 import { openMachineForm } from '../components/machines-settings.js';
 import { loadDemoData } from '../components/onboarding.js';
 import { safeLocalStorage } from '../storage.js';
+import { attachDialogKeyboard, focusablesWithin } from '../components/dialog-a11y.js';
+import type { DialogKeyboardHandle } from '../components/dialog-a11y.js';
 
 // Captured once, the first time the wizard ever reaches the connect step —
 // #machineFormCard's original position in the Settings "Machines" card, so
 // _leaveConnectStep() can put it back exactly where it came from.
 let _formOrigParent: Node | null = null;
 let _formOrigNextSibling: Node | null = null;
+
+// #2282: Escape, the Tab trap and the focus return while the wizard is open.
+let _keyboard: DialogKeyboardHandle | null = null;
 
 // Pure trigger check (#744) — no DOM/localStorage side effects beyond the
 // read, so boot/data.ts (and tests) can call it directly against
@@ -50,11 +55,19 @@ export function shouldOpenSetupWizard(machines: MachineRecord[] | null | undefin
 export { syncInstallId } from '../utils.js';
 
 export function openSetupWizard(): void {
+  _keyboard?.release();
+  _keyboard = null;
   S.setupWizardStep = 'welcome';
   S.setupWizardOpen = true;
   const modal = document.getElementById('setupWizardModal');
   if (modal) { modal.classList.add('open'); modal.style.display = 'flex'; }
   renderSetupWizard();
+  // #2282: the wizard is a modal dialog (role="dialog" in index.html): focus
+  // moves to the welcome step's first button, Tab stays inside, Escape
+  // closes like the header X, and closing returns focus to the opener.
+  _keyboard = attachDialogKeyboard(modal, closeSetupWizard, {
+    initialFocus: focusablesWithin(document.getElementById('swBody'))[0] ?? null,
+  });
 }
 
 // Used by the header's X button, the welcome step's "Later" link, and the
@@ -69,11 +82,23 @@ export function closeSetupWizard(): void {
   _leaveConnectStep();
   const modal = document.getElementById('setupWizardModal');
   if (modal) { modal.classList.remove('open'); modal.style.display = 'none'; }
+  // Released after the dialog is hidden, so focus goes back to the opener.
+  _keyboard?.release();
+  _keyboard = null;
 }
 
 export function setupWizardGetStarted(): void {
   S.setupWizardStep = 'connect';
   renderSetupWizard();
+}
+
+// #2281: "Restore backup" in the welcome step opens the same file picker as
+// Settings -> Data. That input's change listener (wired once by the settings
+// boot step) opens the restore dialog on top of the wizard, which stays open:
+// cancelling the picker or the dialog lands back on the welcome step, and a
+// finished restore reloads the page.
+export function setupWizardRestore(): void {
+  document.getElementById('backupRestoreInput')?.click();
 }
 
 // "I don't have a machine yet, show me demo data" — seeds demo data via the
@@ -114,10 +139,17 @@ export function renderSetupWizard(): void {
   // #machineFormCard would detach (and orphan) it, since reassigning
   // .innerHTML tears down the previous subtree.
   _leaveConnectStep();
-  if (S.setupWizardStep === 'welcome') { body.innerHTML = _renderWelcome(); return; }
-  if (S.setupWizardStep === 'done')    { body.innerHTML = _renderDone(); return; }
-  body.innerHTML = _renderConnectShell();
-  _enterConnectStep();
+  if (S.setupWizardStep === 'welcome') {
+    body.innerHTML = _renderWelcome();
+  } else if (S.setupWizardStep === 'done') {
+    body.innerHTML = _renderDone();
+  } else {
+    body.innerHTML = _renderConnectShell();
+    _enterConnectStep();
+  }
+  // #2282: a step change replaces the focused button; while the dialog is
+  // open, focus moves to the new step's first control instead of the page.
+  if (_keyboard) focusablesWithin(body)[0]?.focus();
 }
 
 function _enterConnectStep(): void {
@@ -147,6 +179,7 @@ function _renderWelcome(): Html {
     <div class="dw-summary-reason">${tHtml('setup_wizard_welcome_body')}</div>
     <div class="dw-actions">
       <button type="button" class="btn btn--primary" data-action="setup-wizard-get-started">${tHtml('setup_wizard_get_started')}</button>
+      <button type="button" class="btn btn--tonal" data-action="setup-wizard-restore">${tHtml('backup_restore')}</button>
       <button type="button" class="btn btn--quiet" data-action="setup-wizard-close">${tHtml('setup_wizard_later')}</button>
     </div>
   </div>`;
