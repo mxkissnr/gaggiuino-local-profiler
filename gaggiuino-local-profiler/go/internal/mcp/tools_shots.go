@@ -87,6 +87,12 @@ type comparativeAdvice struct {
 	BestScore        int     `json:"best_score" jsonschema:"average score for the best grind setting"`
 }
 
+// grindAdvice is the single-shot grind verdict (shots.ShotGrindAdvice).
+type grindAdvice struct {
+	Type string `json:"type" jsonschema:"one of finer, coarser, ok, warning, or none when nothing was extracted"`
+	Text string `json:"text" jsonschema:"human-readable advice"`
+}
+
 type curveSeries struct {
 	Name   string    `json:"name" jsonschema:"series name"`
 	Unit   string    `json:"unit" jsonschema:"unit of the values"`
@@ -118,6 +124,7 @@ type getShotOutput struct {
 	Metrics           *shotMetrics       `json:"metrics,omitempty" jsonschema:"derived recipe/duration/channeling figures"`
 	Annotation        map[string]any     `json:"annotation,omitempty" jsonschema:"the raw shot annotation (coffee, grinder, dose, notes, flavours, ...); beanAgeDays is the bean's age in whole local days at the shot, counting a frozen portion's slower ageing"`
 	ComparativeAdvice *comparativeAdvice `json:"comparative_grind_advice,omitempty" jsonschema:"history-aware grind advice, when comparable shots exist"`
+	GrindAdvice       *grindAdvice       `json:"grind_advice,omitempty" jsonschema:"the shot's own grind verdict, the one the app's shot page and share card show"`
 	Curve             *shotCurve         `json:"curve,omitempty" jsonschema:"downsampled brew curve; only when include_curve is true"`
 }
 
@@ -387,6 +394,7 @@ func getShot(svc *shots.Service, in getShotInput) (getShotOutput, error) {
 		return getShotOutput{}, fmt.Errorf("shot %d not found; use list_shots to find ids", in.ID)
 	}
 	score := svc.ComputeScore(shot)
+	detail := svc.ComputeScoreDetail(shot)
 	out := getShotOutput{
 		ID:             intField(shot, "id"),
 		Timestamp:      formatTimestamp(shot),
@@ -394,7 +402,7 @@ func getShot(svc *shots.Service, in getShotInput) (getShotOutput, error) {
 		ProfileName:    profileNameOf(shot),
 		Bean:           shotBeanLabel(shot),
 		GrindSetting:   annotationString(shot, "grindSetting"),
-		UsedBeanTarget: svc.ComputeScoreDetail(shot).UsedBeanTarget,
+		UsedBeanTarget: detail.UsedBeanTarget,
 	}
 	out.BeanComponents = beanComponents(shot)
 	out.Notes = truncate(annotationString(shot, "notes"), 200)
@@ -422,6 +430,9 @@ func getShot(svc *shots.Service, in getShotInput) (getShotOutput, error) {
 			BestGrindSetting: advice.BestGrindSetting,
 			BestScore:        advice.BestScore,
 		}
+	}
+	if advice := shots.ShotGrindAdvice(shot, detail.TimeTarget, "en"); advice != nil {
+		out.GrindAdvice = &grindAdvice{Type: advice.Type, Text: advice.Text}
 	}
 	if in.IncludeCurve {
 		// The input schema enforces curve_points 20..500 and defaults it to
