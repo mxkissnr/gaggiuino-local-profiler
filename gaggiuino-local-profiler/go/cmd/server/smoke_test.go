@@ -28,7 +28,8 @@ import (
 //	    X-Accel-Buffering: no + Cache-Control: no-cache, no-transform and
 //	    flushes the padding comment before the first event.
 //	(c) token/auth behind the ingress header — a genuine ingress request
-//	    (Supervisor ingress-proxy source IP + X-Ingress-Path) bypasses the token,
+//	    (Supervisor ingress-proxy source IP + X-Forwarded-Prefix, or the
+//	    deprecated X-Ingress-Path on HA before 2026.12) bypasses the token,
 //	    the same request without the header does not.
 //
 // httptest.NewServer listens on loopback, but auth.IsSupervisorIP trusts only
@@ -277,6 +278,41 @@ func TestIngressSmoke_AuthBehindIngressHeader(t *testing.T) {
 	withToken.Body.Close()
 	if withToken.StatusCode != http.StatusOK {
 		t.Errorf("GET %s with a valid token: status = %d, want 200", apiPath, withToken.StatusCode)
+	}
+}
+
+// TestIngressSmoke_AuthBehindForwardedPrefix is trap (c) for the header HA
+// sends since 2026.12 and keeps alone from 2027.12 on (#2334): through the
+// full handler chain, X-Forwarded-Prefix alone is ingress, a wrong value is
+// not, and a value without the ingress prefix never hides a valid
+// X-Ingress-Path.
+func TestIngressSmoke_AuthBehindForwardedPrefix(t *testing.T) {
+	setLoopbackIngress(t)
+	base, _ := newSmokeServer(t)
+	const apiPath = "/api/shots/last"
+
+	viaPrefix := smokeGet(t, base+apiPath, map[string]string{"X-Forwarded-Prefix": ingressHeader})
+	viaPrefix.Body.Close()
+	if viaPrefix.StatusCode != http.StatusOK {
+		t.Errorf("GET %s via X-Forwarded-Prefix: status = %d, want 200", apiPath, viaPrefix.StatusCode)
+	}
+
+	both := smokeGet(t, base+apiPath, map[string]string{"X-Forwarded-Prefix": ingressHeader, "X-Ingress-Path": ingressHeader})
+	both.Body.Close()
+	if both.StatusCode != http.StatusOK {
+		t.Errorf("GET %s with both ingress headers: status = %d, want 200", apiPath, both.StatusCode)
+	}
+
+	badPrefix := smokeGet(t, base+apiPath, map[string]string{"X-Forwarded-Prefix": "/nope/not-ingress"})
+	badPrefix.Body.Close()
+	if badPrefix.StatusCode != http.StatusUnauthorized {
+		t.Errorf("GET %s with a non-ingress X-Forwarded-Prefix: status = %d, want 401", apiPath, badPrefix.StatusCode)
+	}
+
+	proxyPrefix := smokeGet(t, base+apiPath, map[string]string{"X-Forwarded-Prefix": "/nope/not-ingress", "X-Ingress-Path": ingressHeader})
+	proxyPrefix.Body.Close()
+	if proxyPrefix.StatusCode != http.StatusOK {
+		t.Errorf("GET %s with a wrong X-Forwarded-Prefix and a valid X-Ingress-Path: status = %d, want 200", apiPath, proxyPrefix.StatusCode)
 	}
 }
 

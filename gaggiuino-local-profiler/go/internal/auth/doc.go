@@ -2,8 +2,10 @@
 //
 //   - IsFromSupervisor/IsIngressRequest trust only the HA Supervisor's
 //     ingress proxy address (172.30.32.2), and require both that source IP
-//     and an X-Ingress-Path header with the HAIngressPrefix prefix before a
-//     request counts as genuine Ingress.
+//     and an ingress path with the HAIngressPrefix prefix before a request
+//     counts as genuine Ingress. IngressPath is the one reader of that
+//     path: X-Forwarded-Prefix first, X-Ingress-Path (deprecated, removed
+//     in HA 2027.12) only when X-Forwarded-Prefix is absent, never both.
 //   - IsTokenValid is a constant-time X-GLP-Token comparison
 //     (crypto/subtle.ConstantTimeCompare), including the same-length-
 //     required early exit.
