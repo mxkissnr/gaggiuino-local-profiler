@@ -57,7 +57,7 @@ export type ShotAdvice = components['schemas']['ShotAdvice'];
  */
 export async function getShotAdvice(id: number, lang: string): Promise<ShotAdvice | null> {
   try {
-    const r = await apiFetch(`api/shots/${pathSeg(id)}/advice?${new URLSearchParams({ lang })}`);
+    const r = await apiFetch(`api/shots/${pathSeg(id)}/advice?lang=${encodeURIComponent(lang)}`);
     return r.ok ? ((await r.json()) as ShotAdvice) : null;
   } catch {
     // Network error or unreadable body: the page shows its "no verdict yet" text.
