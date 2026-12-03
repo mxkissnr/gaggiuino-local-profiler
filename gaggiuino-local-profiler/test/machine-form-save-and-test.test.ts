@@ -34,13 +34,21 @@ class FakeEl {
   textContent = '';
   style: Record<string, string> = {};
   disabled = false;
+  id = '';
+  hidden = true;
+  // #2279: markFieldInvalid() marks, focuses and later clears a field.
+  attrs: Record<string, string> = {};
   constructor() { this.value = ''; this.innerHTML = ''; this.textContent = ''; this.style = {}; }
   querySelectorAll(): unknown[] { return []; }
   addEventListener(): void {}
+  removeEventListener(): void {}
+  setAttribute(name: string, value: string): void { this.attrs[name] = value; }
+  removeAttribute(name: string): void { delete this.attrs[name]; }
+  focus(): void {}
 }
 
 const elements: Record<string, FakeEl> = {};
-function fakeElement(id: string): FakeEl { return (elements[id] ??= new FakeEl()); }
+function fakeElement(id: string): FakeEl { return (elements[id] ??= Object.assign(new FakeEl(), { id })); }
 
 type FetchCall = { url: string; method: string | undefined };
 // The app awaits fetch(), so a resolved plain object stands in for a Response
@@ -151,12 +159,22 @@ describe('testMachineForm (#729/#733)', () => {
     expect(fakeElement('machineFormCard').style.display).toBe(''); // still open
   });
 
-  it('refuses when save fails validation (empty name/host), never calls fetch', async () => {
-    setFormFields({ id: '', name: '', host: '' });
-    g.fetch = () => { throw new Error('should not fetch'); };
+  // #2279: an empty host used to stop here without a word; Go now decides
+  // and the form shows its answer at the host field.
+  it('sends an empty host to the server and shows its host_required answer at the host field', async () => {
+    setFormFields({ id: '', host: '' });
+    const calls: FetchCall[] = [];
+    g.fetch = (url: string, opts?: RequestInit) => {
+      calls.push({ url: String(url), method: opts?.method });
+      return errorJson(400, { error: 'host is required', code: 'host_required' });
+    };
 
     await testMachineForm();
 
+    expect(calls).toEqual([{ url: 'api/machines', method: 'POST' }]);
+    expect(fakeElement('machineFormHost').attrs['aria-invalid']).toBe('true');
+    expect(fakeElement('machineFormHostError').textContent).toBe('Enter the host name or IP address of the machine.');
+    expect(fakeElement('machineFormHostError').hidden).toBe(false);
     expect(fakeElement('machineFormTestResult').textContent).toBe('');
     expect(fakeElement('machineFormCard').style.display).toBe(''); // still open
   });
@@ -319,6 +337,20 @@ describe('saveMachineForm (unchanged behavior)', () => {
     await saveMachineForm();
 
     expect(machineState.machineExplicitSave).toBe(5);
+  });
+
+  it('shows a name_required answer at the name field and keeps the form open (#2279)', async () => {
+    setFormFields({ id: '', name: '' });
+    g.fetch = () => errorJson(400, { error: 'name is required', code: 'name_required' });
+    machineState.machineExplicitSave = null;
+
+    await saveMachineForm();
+
+    expect(fakeElement('machineFormName').attrs['aria-invalid']).toBe('true');
+    expect(fakeElement('machineFormNameError').textContent).toBe('Enter a name for the machine.');
+    expect(fakeElement('machineFormTestResult').textContent).toBe('');
+    expect(fakeElement('machineFormCard').style.display).toBe('');
+    expect(machineState.machineExplicitSave).toBeNull();
   });
 
   it('on failure shows the save error and does not close the form', async () => {
