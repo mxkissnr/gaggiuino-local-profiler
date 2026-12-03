@@ -184,7 +184,12 @@
         <div id="empty-state">
             <div class="es-icon"><svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 8h1a3 3 0 0 1 0 6h-1M4 8h13v7a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8z"/><path d="M8 2v2M12 2v2"/></svg></div>
             <h2 data-i18n="empty_title">Keine Shots vorhanden</h2>
-            <p data-i18n="empty_desc">Stelle sicher, dass die Gaggiuino-Maschine unter der konfigurierten URL erreichbar ist und nutze ↻ Sync.</p>
+            <p id="emptyStateDesc" data-i18n="empty_desc">Stelle sicher, dass die Gaggiuino-Maschine unter der konfigurierten URL erreichbar ist und nutze ↻ Sync.</p>
+            <!-- #2283: shown instead of the line above while no machine has an address yet (components/onboarding.ts). -->
+            <div id="emptyStateSetup" class="empty-state-setup" hidden>
+                <p data-i18n="empty_desc_no_machine">Noch keine Maschine eingerichtet. Trage die Adresse deiner Maschine ein, dann erscheinen ihre Shots nach dem nächsten Sync hier.</p>
+                <button type="button" class="btn btn--primary" id="emptyStateSetupBtn" data-action="goto-settings" data-page="machines" data-i18n="empty_setup_machine_btn">Maschine einrichten</button>
+            </div>
             <div id="onboarding-panel" style="display:none">
                 <ol id="onboarding-steps">
                     <li data-i18n="onboarding_step1">Maschinen-Host unter Einstellungen → Maschinen setzen</li>
