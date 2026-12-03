@@ -933,7 +933,7 @@ export async function updateView(): Promise<void> {
     const rows     = new Map<number, ShotRow>(_shots().map(r => [r.id, r] as const));
     const listHtml = joinHtml(compAdv.siblings.map(({ shotId, grind, score }) => {
       const s     = rows.get(shotId);
-      const date  = s?.timestamp != null ? new Date((s.timestamp as number) * 1000).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' }) : '';
+      const date  = s?.timestamp != null ? new Date(s.timestamp * 1000).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' }) : '';
       const dur   = s?.duration ? `${(s.duration / 10).toFixed(0)}s` : '';
       const cls   = scoreClass(score);
       const chart = _miniShotChart(s ?? { id: shotId });

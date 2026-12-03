@@ -85,22 +85,18 @@ describe('API clients encode ids (#1747)', () => {
 
 describe('getShotAdvice resolves to null on failure (#2311)', () => {
   it('returns null when fetch rejects', async () => {
-    fetchMock.mockImplementationOnce(() => Promise.reject(new TypeError('network down')));
+    fetchMock.mockRejectedValueOnce(new TypeError('network down'));
     await expect(getShotAdvice(1, 'en')).resolves.toBeNull();
   });
 
   it('returns null when the body is not JSON', async () => {
-    fetchMock.mockImplementationOnce(() =>
-      Promise.resolve({ ok: true, json: () => Promise.reject(new SyntaxError('bad')) }),
-    );
+    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.reject(new SyntaxError('bad')) });
     await expect(getShotAdvice(1, 'en')).resolves.toBeNull();
   });
 
   it('returns the advice on success', async () => {
     const advice = { verdict: null, comparative: null };
-    fetchMock.mockImplementationOnce(() =>
-      Promise.resolve({ ok: true, json: () => Promise.resolve(advice) }),
-    );
+    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(advice) });
     await expect(getShotAdvice(1, 'en')).resolves.toEqual(advice);
   });
 });

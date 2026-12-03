@@ -65,9 +65,9 @@ describe('share card request (#2166)', () => {
 // #2311: the shot page reads its verdict and comparison from this route.
 describe('shot advice request (#2311)', () => {
   it('getShotAdvice asks for the advice in the UI language', async () => {
-    fetchMock.mockImplementation(() => Promise.resolve({
+    fetchMock.mockResolvedValue({
       ok: true, json: () => Promise.resolve({ verdict: null, comparative: null }),
-    }));
+    });
     await getShotAdvice(7, 'de');
     expect(sentUrl()).toBe('api/shots/7/advice?lang=de');
     expect(sentParams().get('lang')).toBe('de');
