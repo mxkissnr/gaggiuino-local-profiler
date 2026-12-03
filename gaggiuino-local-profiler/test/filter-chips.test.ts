@@ -538,7 +538,8 @@ describe('dialog titles (#2120)', () => {
   it('gives the wizard results the card title and the candidate shot a section title', () => {
     expect(read('views/dialin-wizard.ts')).toContain('<div class="card-title">${title}</div>');
     expect(read('views/profile-dialin-wizard.ts')).toContain('<div class="card-title">${esc(title)}</div>');
-    expect(read('views/setup-wizard.ts').split('<div class="card-title">').length - 1).toBe(2);
+    // #2301: only the done step's result has a card title; the welcome step's title sits in the header bar.
+    expect(read('views/setup-wizard.ts').split('<div class="card-title">').length - 1).toBe(1);
     for (const file of ['views/dialin-wizard.ts', 'views/profile-dialin-wizard.ts']) {
       expect(read(file), file).toContain('<div class="section-title">${tHtml(');
     }

@@ -950,7 +950,6 @@ const nl: Partial<Translations> = {
     profile_preview_label_pressure:'Druk (bar)', profile_preview_label_flow:'Flow (ml/s)', profile_preview_x_axis:'Tijd (s)', profile_preview_y_axis:'Druk / Flow',
     // First-run setup wizard (#744)
     setup_wizard_title:'Welkom bij GLP',
-    setup_wizard_welcome_title:'Welkom bij Gaggiuino Local Profiler',
     setup_wizard_welcome_body:'GLP legt elke shot van je Gaggiuino- (of GaggiMate-)machine vast, helpt je bonen en maalgraad in te regelen en houdt een koffiebibliotheek, onderhoudslog en meer bij — allemaal lokaal, zonder cloud.',
     setup_wizard_get_started:'Aan de slag',
     setup_wizard_later:'Later',
