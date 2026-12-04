@@ -1185,12 +1185,18 @@
         .shot-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
         .shot-bar .lib-sheet-menu-list { z-index: var(--z-dropdown); }
         .shot-layout { container-type: inline-size; min-width: 0; }
-        .shot-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "verdict" "figures" "chart" "side" "similar"; gap: var(--sp-5); }
+        .shot-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "verdict" "notes" "figures" "chart" "coffee" "process" "similar"; gap: var(--sp-5); }
         .shot-verdict { grid-area: verdict; }
         .shot-verdict .analytics-verdict-text { flex: 1; }
         .shot-figures { grid-area: figures; }
         .shot-chart { grid-area: chart; min-width: 0; }
-        .shot-side { grid-area: side; display: flex; flex-direction: column; gap: var(--sp-5); min-width: 0; }
+        /* #2291: on a phone the rating is the first task after a shot, so it
+           follows the verdict: .shot-side hands Notes, Coffee and Process to the
+           grid as areas of their own. From 880 px it is the right column again. */
+        .shot-side { display: contents; }
+        .shot-notes { grid-area: notes; min-width: 0; }
+        .shot-coffee { grid-area: coffee; min-width: 0; }
+        .shot-process { grid-area: process; min-width: 0; }
         .shot-similar { grid-area: similar; }
         .shot-similar > summary { list-style: none; }
         .shot-similar > summary::-webkit-details-marker { display: none; }
@@ -1198,9 +1204,12 @@
         .shot-similar .settings-row-sub { white-space: normal; }
         .shot-rating .btn { margin-left: auto; }
         .shot-taste .settings-row-text { gap: var(--sp-2); }
+        /* #2306: a Process label wraps instead of ending in an ellipsis on a phone. */
+        .shot-process .settings-row-title { white-space: normal; }
         @container (min-width: 880px) {
             .shot-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-areas: "verdict figures" "chart side" "similar side"; column-gap: var(--sp-6); align-items: start; }
             .shot-figures { align-self: center; }
+            .shot-side { grid-area: side; display: flex; flex-direction: column; gap: var(--sp-5); min-width: 0; }
         }
 
         .meta-sub   { font-size: var(--fs-2); color: var(--gray-500); font-weight: normal; margin-left: var(--sp-2); }

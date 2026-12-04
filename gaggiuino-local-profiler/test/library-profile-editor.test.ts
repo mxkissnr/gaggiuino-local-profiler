@@ -453,7 +453,7 @@ describe('one sheet header and chart first (#2154)', () => {
   });
 
   it('sits outside #main like the GaggiMate editor', () => {
-    expect(index.indexOf('id="profileEditorModal"')).toBeGreaterThan(index.indexOf('</div><!-- /main -->'));
+    expect(index.indexOf('id="profileEditorModal"')).toBeGreaterThan(index.indexOf('</main><!-- /main -->'));
   });
 
   it('routes the timeline actions through the click delegation', () => {
