@@ -115,6 +115,7 @@ const it: Partial<Translations> = {
     ann_basket:'Filtro', ann_basket_none:'— nessun filtro —',
     ann_puckscreen:'Puck Screen', ann_puckscreen_none:'— nessun puck screen —',
     autosave_pending:'Salvataggio…', autosave_saved:'Salvato', autosave_failed:'Non salvato',
+    ann_save_offline:'Non salvato – nessuna connessione',
     live_connecting:'Connessione …', live_brewing:'Estrazione …',
     machine_unreachable_title:'Macchina non raggiungibile',
     power_btn_on_title:'Macchina ACCESA – clicca per spegnere',

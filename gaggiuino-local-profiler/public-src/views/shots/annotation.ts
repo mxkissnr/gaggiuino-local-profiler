@@ -134,6 +134,13 @@ export function annotationBusy(): boolean {
   return _autoSaveTimer !== null || _saveCount > 0;
 }
 
+// #2267: the text a failed annotation save shows at the edited control. A
+// request that never reached the server (offline) says so; a server error
+// keeps the short form the edit forms use.
+export function annotationSaveErrorText(offline: boolean): string {
+  return offline ? t('ann_save_offline') : t('autosave_failed');
+}
+
 // #1411: the server books milk stock and frozen-portion counts while it
 // saves; bean stock (#1958) derives from the bean, the dose and the mix, so the
 // library only needs a reload when one of those fields changed.

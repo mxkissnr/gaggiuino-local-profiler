@@ -115,6 +115,7 @@ const fr: Partial<Translations> = {
     ann_basket:'Panier', ann_basket_none:'— aucun panier —',
     ann_puckscreen:'Puck Screen', ann_puckscreen_none:'— aucun puck screen —',
     autosave_pending:'Enregistrement…', autosave_saved:'Enregistré', autosave_failed:'Non enregistré',
+    ann_save_offline:'Non enregistré – pas de connexion',
     live_connecting:'Connexion …', live_brewing:'Extraction …',
     machine_unreachable_title:'Machine injoignable',
     power_btn_on_title:'Machine ALLUMÉE – cliquer pour éteindre',

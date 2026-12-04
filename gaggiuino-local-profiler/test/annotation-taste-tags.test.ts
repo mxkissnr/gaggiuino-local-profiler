@@ -20,6 +20,7 @@ vi.mock('../public-src/components/sidebar.js', () => ({
 }));
 
 const { S } = await import('../public-src/state/index.js');
+const { t } = await import('../public-src/i18n.js');
 const apiModule = await import('../public-src/api/transport.js');
 const fetchSpy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValue({ ok: false } as Response);
 const {
@@ -30,6 +31,7 @@ const {
   scheduleAutoSave,
   flushAutoSave,
   quickRateShot,
+  annotationSaveErrorText,
 } = await import('../public-src/views/shots/annotation.js');
 const { quickRatingHtml, quickRatingValue, newestUnratedShotId } =
   await import('../public-src/components/quick-rating.js');
@@ -469,5 +471,14 @@ describe('quick rating save (#2226)', () => {
     await quickRateShot(5, 'rating', '2');
     expect((g.window as { showToast: unknown }).showToast).toHaveBeenCalledTimes(1);
     expect(S.shots.find(s => s.id === 5)?.annotation).toEqual({});
+  });
+});
+
+describe('failed annotation save (#2267)', () => {
+  it('names the missing connection apart from a server error', () => {
+    S.currentLang = 'en';
+    expect(annotationSaveErrorText(true)).toBe(t('ann_save_offline'));
+    expect(annotationSaveErrorText(false)).toBe(t('autosave_failed'));
+    expect(t('ann_save_offline')).not.toBe(t('autosave_failed'));
   });
 });
