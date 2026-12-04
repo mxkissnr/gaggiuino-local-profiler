@@ -408,7 +408,8 @@ describe('renderBottomNavSettings — accessible names name the destination (#22
 
   it('every switch and arrow names its destination', () => {
     const rows = readRows();
-    expect(rows.length).toBeGreaterThan(0);
+    // One row per destination, in the default config and in English.
+    expect(rows.length).toBe(ALL_IDS.length);
     for (const row of rows) {
       expect(row.name).toBeTruthy();
       expect(row.check).toBe(`Show ${row.name} in the bar`);
@@ -420,9 +421,9 @@ describe('renderBottomNavSettings — accessible names name the destination (#22
 
   it('no two switches share an accessible name', () => {
     const rows = readRows();
-    expect(new Set(rows.map(r => r.check)).size).toBe(rows.length);
-    expect(new Set(rows.map(r => r.up)).size).toBe(rows.length);
-    expect(new Set(rows.map(r => r.down)).size).toBe(rows.length);
+    for (const field of ['check', 'up', 'down'] as const) {
+      expect(new Set(rows.map(r => r[field])).size).toBe(rows.length);
+    }
   });
 
   it('German names the destination too', () => {
@@ -430,6 +431,7 @@ describe('renderBottomNavSettings — accessible names name the destination (#22
     for (const row of readRows()) {
       expect(row.check).toBe(`${row.name} in der Leiste zeigen`);
       expect(row.up).toBe(`${row.name} nach oben verschieben`);
+      expect(row.down).toBe(`${row.name} nach unten verschieben`);
     }
   });
 });
