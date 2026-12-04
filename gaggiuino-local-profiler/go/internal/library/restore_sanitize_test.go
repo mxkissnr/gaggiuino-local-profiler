@@ -87,6 +87,24 @@ func TestSanitizeMilkEmoji(t *testing.T) {
 	}
 }
 
+// TestSanitizeBeanFields_OutOfRangeStaysLenient pins the restore half of
+// #2277: the bean API now rejects these values, but a backup restore still
+// drops them field by field instead of failing.
+func TestSanitizeBeanFields_OutOfRangeStaysLenient(t *testing.T) {
+	out := SanitizeBeanFields(Entity{
+		"name": "Old Bean", "altitude_m": 5000.0, "price_eur": -5.0,
+		"brewTempC": 120.0, "brewTimeS": 1.0, "brewRatio": "abc",
+	})
+	for _, key := range []string{"altitude_m", "price_eur", "brewTempC", "brewTimeS"} {
+		if out[key] != nil {
+			t.Errorf("%s = %v, want nil", key, out[key])
+		}
+	}
+	if out["name"] != "Old Bean" || out["brewRatio"] != "abc" {
+		t.Errorf("restore changed name or ratio: %+v", out)
+	}
+}
+
 // TestBeanFields_CreateRestoreParity proves the create and restore paths
 // agree on every field beanFields owns (#1603), so the two can no longer
 // drift the way the hand-written lists did.
@@ -113,23 +131,5 @@ func TestBeanFields_CreateRestoreParity(t *testing.T) {
 		if !reflect.DeepEqual(created[k], restored[k]) {
 			t.Errorf("key %q: create=%#v restore=%#v", k, created[k], restored[k])
 		}
-	}
-}
-
-// TestSanitizeBeanFields_OutOfRangeStaysLenient pins the restore half of
-// #2277: the bean API now rejects these values, but a backup restore still
-// drops them field by field instead of failing.
-func TestSanitizeBeanFields_OutOfRangeStaysLenient(t *testing.T) {
-	out := SanitizeBeanFields(Entity{
-		"name": "Old Bean", "altitude_m": 5000.0, "price_eur": -5.0,
-		"brewTempC": 120.0, "brewTimeS": 1.0, "brewRatio": "abc",
-	})
-	for _, key := range []string{"altitude_m", "price_eur", "brewTempC", "brewTimeS"} {
-		if out[key] != nil {
-			t.Errorf("%s = %v, want nil", key, out[key])
-		}
-	}
-	if out["name"] != "Old Bean" || out["brewRatio"] != "abc" {
-		t.Errorf("restore changed name or ratio: %+v", out)
 	}
 }
