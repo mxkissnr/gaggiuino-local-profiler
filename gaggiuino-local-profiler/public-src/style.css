@@ -452,15 +452,24 @@
         }
         .topbar-machine .status-dot { flex-shrink: 0; }
         .topbar-machine-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        /* #2304: with two or more machines the switcher already names the
+           active machine, so the status name is not shown a second time.
+           renderMachineSwitcher() only fills the switcher with options
+           while it shows it. Phones keep the name: their switcher is
+           icon-only (max-width: 768px block). */
+        @media (min-width: 769px) {
+            .topbar-machine:has(> #machineSwitcher > option) .topbar-machine-name { display: none; }
+        }
 
         /* #2056: below 1000 px (narrow desktop windows and phones) the sync
            time is hidden and Sync shows as its icon only, so the tabs and the
            machine name keep their room. The button text stays its accessible
            name, the title shows it on hover; busy and rate-limited states read
-           from the disabled look. */
+           from the disabled look.
+           #2290: the icon-only Sync is a square of the shared control height, 44 px on a touch screen. */
         @media (max-width: 999px) {
             #syncTime { display: none; }
-            #syncBtn { font-size: 0; padding: var(--sp-1) var(--sp-2); }
+            #syncBtn { font-size: 0; width: var(--ctl-height); padding: 0; }
             #syncBtn::before { content: "\21BB" / ""; font-size: var(--fs-2); }
         }
         /* #2079: the measured twin of the fixed breakpoint above.
@@ -468,7 +477,7 @@
            before any tab moves into "More" — so the status group compacts
            first and the tabs keep their labels for as long as possible. */
         #content-topbar.topbar-compact #syncTime { display: none; }
-        #content-topbar.topbar-compact #syncBtn { font-size: 0; padding: var(--sp-1) var(--sp-2); }
+        #content-topbar.topbar-compact #syncBtn { font-size: 0; width: var(--ctl-height); padding: 0; }
         #content-topbar.topbar-compact #syncBtn::before { content: "\21BB" / ""; font-size: var(--fs-2); }
 
         /* Topbar ambient machine icon (#837) — the full animated
@@ -501,7 +510,7 @@
             display: none;
             align-items: center; justify-content: center;
             background: transparent; border: none; color: var(--gray-400);
-            width: 32px; height: 32px; flex-shrink: 0; padding: 0; cursor: pointer;
+            width: var(--ctl-height); height: var(--ctl-height); flex-shrink: 0; padding: 0; cursor: pointer;
             transition: color .2s;
         }
         .mobile-drawer-toggle:hover { color: var(--gray-200); }
@@ -531,6 +540,7 @@
             border: 1px solid transparent; color: var(--gray-500);
             border-radius:var(--radius); padding: var(--sp-2) var(--sp-5) var(--sp-2) var(--sp-3); font-size: var(--fs-1);
             font-weight: 600; cursor: pointer; margin: 0 var(--sp-2); flex-shrink: 0; max-width: 160px;
+            min-height: var(--ctl-height);
             transition: border-color .2s, color .2s, background-color .2s;
         }
         .machine-switcher:hover {
@@ -2562,15 +2572,16 @@
             /* #385: icon-only machine switcher — the active machine's name is
                already shown in the subtitle line, so on mobile the select
                collapses to its chevron to give the tab bar room. Hover/focus
-               states are pinned too, since the desktop rules set color there. */
+               states are pinned too, since the desktop rules set color there.
+               #2290: a square of the shared control height, 44 px on a touch screen. */
             .machine-switcher,
             .machine-switcher:hover,
             .machine-switcher:focus,
             .machine-switcher:focus-visible {
                 color: transparent;
                 -webkit-text-fill-color: transparent;
-                width: 34px;
-                padding: var(--sp-2) 0;
+                width: var(--ctl-height);
+                padding: 0;
                 background-position: center;
                 margin: 0 var(--sp-1);
             }
