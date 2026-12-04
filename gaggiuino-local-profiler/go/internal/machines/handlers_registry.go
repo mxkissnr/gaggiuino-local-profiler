@@ -3,6 +3,8 @@ package machines
 import (
 	"errors"
 	"net/http"
+
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 )
 
 // This file is the machine-registry CRUD + probe endpoints (#317). A save
@@ -18,15 +20,10 @@ func (h *Handlers) registerRegistryRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/machines/{id}/test", h.testMachine)
 }
 
-// writeValidationError answers a rejected machine save with 400. A rule the
-// machine form shows at a field adds its code next to the message (#2279).
-func writeValidationError(w http.ResponseWriter, verr *ValidationError) {
-	if verr.Code == "" {
-		writeError(w, http.StatusBadRequest, verr.Message)
-		return
-	}
-	writeJSON(w, http.StatusBadRequest, map[string]string{"error": verr.Message, "code": verr.Code})
-}
+// writeValidationError answers a rejected machine save with 400 and, for a
+// rule the form shows at a field, its code (#2279). Shared with the bean
+// form's saves (#2277).
+var writeValidationError = httputil.WriteValidationError
 
 func (h *Handlers) listMachines(w http.ResponseWriter, r *http.Request) {
 	if err := h.registry.EnsureDefaultMachine(); err != nil {
