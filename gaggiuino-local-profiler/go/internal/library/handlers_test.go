@@ -3,6 +3,7 @@ package library
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1364,4 +1365,90 @@ func TestPostBeanImage_RateLimited(t *testing.T) {
 
 func itoa(id int64) string {
 	return strconv.FormatInt(id, 10)
+}
+
+
+// TestBean_SaveRejectsOutOfRangeFields covers #2277: a bean field the
+// sanitizer would drop is refused with 400 and a code the form marks at the
+// field, on create and on update, and nothing is written.
+func TestBean_SaveRejectsOutOfRangeFields(t *testing.T) {
+	cases := []struct {
+		key  string
+		bad  any
+		code string
+	}{
+		{"altitude_m", 5000.0, "altitude_range"},
+		{"altitude_m", -1.0, "altitude_range"},
+		{"price_eur", -5.0, "price_range"},
+		{"price_eur", "500.01", "price_range"},
+		{"brewTempC", 120.0, "brew_temp_range"},
+		{"brewTempC", "79.5", "brew_temp_range"},
+		{"brewTimeS", 301.0, "brew_time_range"},
+		{"brewTimeS", "abc", "brew_time_range"},
+		{"brewRatio", "abc", "brew_ratio_format"},
+		{"brewRatio", "2:1", "brew_ratio_format"},
+		{"brewRatio", "1:0", "brew_ratio_format"},
+		{"brewRatio", 2.0, "brew_ratio_format"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.key+"="+fmt.Sprint(tc.bad), func(t *testing.T) {
+			h, repo, _ := newTestHandlers(t)
+			mux := newMux(h)
+			rec := doJSON(t, mux, http.MethodPost, "/api/library/bean", mustMarshal(t, map[string]any{"name": "Bad", tc.key: tc.bad}))
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("create status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+			}
+			if got := decodeBody(t, rec.Body.Bytes())["code"]; got != tc.code {
+				t.Fatalf("create code = %v, want %s", got, tc.code)
+			}
+			if lib, _ := repo.GetLibrary(); len(lib.Beans) != 0 {
+				t.Fatalf("a rejected create stored a bean: %+v", lib.Beans)
+			}
+
+			rec = doJSON(t, mux, http.MethodPost, "/api/library/bean", mustMarshal(t, map[string]any{"name": "Good", "notes": "before"}))
+			id := int64(decodeBody(t, rec.Body.Bytes())["id"].(float64))
+			rec = doJSON(t, mux, http.MethodPut, "/api/library/bean/"+itoa(id), mustMarshal(t, map[string]any{"notes": "after", tc.key: tc.bad}))
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("update status = %d, want 400; body=%s", rec.Code, rec.Body.String())
+			}
+			if got := decodeBody(t, rec.Body.Bytes())["code"]; got != tc.code {
+				t.Fatalf("update code = %v, want %s", got, tc.code)
+			}
+			lib, _ := repo.GetLibrary()
+			if len(lib.Beans) != 1 || lib.Beans[0]["notes"] != "before" {
+				t.Fatalf("a rejected update changed the bean: %+v", lib.Beans)
+			}
+		})
+	}
+}
+
+
+// TestBean_SaveKeepsLimitsAndClears covers the other side of #2277: values
+// at the limits are stored as sent, and null or a blank string still clears
+// a field.
+func TestBean_SaveKeepsLimitsAndClears(t *testing.T) {
+	h, _, _ := newTestHandlers(t)
+	mux := newMux(h)
+	rec := doJSON(t, mux, http.MethodPost, "/api/library/bean", mustMarshal(t, map[string]any{
+		"name": "Edges", "altitude_m": 3000.0, "price_eur": "0", "brewTempC": 80.0,
+		"brewTimeS": "300", "brewRatio": " 1 : 2.2 ",
+	}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	bean := decodeBody(t, rec.Body.Bytes())
+	if bean["altitude_m"] != 3000.0 || bean["price_eur"] != 0.0 || bean["brewTempC"] != 80.0 || bean["brewTimeS"] != 300.0 || bean["brewRatio"] != "1 : 2.2" {
+		t.Fatalf("limit values not stored as sent: %+v", bean)
+	}
+	id := int64(bean["id"].(float64))
+	rec = doJSON(t, mux, http.MethodPut, "/api/library/bean/"+itoa(id), mustMarshal(t, map[string]any{
+		"altitude_m": "", "price_eur": nil, "brewTempC": "", "brewTimeS": nil, "brewRatio": "",
+	}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("clearing update status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	cleared := decodeBody(t, rec.Body.Bytes())
+	if cleared["altitude_m"] != nil || cleared["price_eur"] != nil || cleared["brewTempC"] != nil || cleared["brewTimeS"] != nil || cleared["brewRatio"] != "" {
+		t.Fatalf("blank values did not clear: %+v", cleared)
+	}
 }
