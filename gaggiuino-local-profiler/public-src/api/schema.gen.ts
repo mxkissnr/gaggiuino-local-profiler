@@ -268,10 +268,6 @@ export interface paths {
                     theme?: string;
                     /** @description UI language for the card text (de/en/es/fr/it/nl, unknown falls back to en) */
                     lang?: string;
-                    /** @description The shot page's verdict sentence (#2166); without it the card shows a phrase for the score */
-                    verdict?: string;
-                    /** @description The verdict's advice type; finer and coarser draw an arrow, other values are ignored */
-                    verdictType?: string;
                     /** @description Score change against the compared shot */
                     delta?: number;
                     /** @description The line naming the compared shot */
@@ -317,6 +313,64 @@ export interface paths {
                 };
                 /** @description Card rendering module not available */
                 503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shots/{id}/advice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Grind advice for one shot
+         * @description The shot's own grind verdict and its comparative advice against the machine's comparable shots, in the requested language (#2311). The shot page renders both as served.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description UI language (de, en, es, fr, it, nl); anything else falls back to English */
+                    lang?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The shot's verdict and comparative advice; either may be null */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShotAdvice"];
+                    };
+                };
+                /** @description Invalid shot ID */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Shot not found */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8759,6 +8813,37 @@ export interface components {
                 maxS?: number;
             } | null;
             previousShot?: components["schemas"]["HydratedShot"] | null;
+        };
+        /** @description The grind advice GET /api/shots/{id}/advice serves (#2311): the shot's own verdict and its comparative advice. Either may be null. */
+        ShotAdvice: {
+            verdict: components["schemas"]["ShotGrindVerdict"] | null;
+            comparative: components["schemas"]["ShotComparativeAdvice"] | null;
+        };
+        ShotComparativeAdvice: {
+            /** @enum {string} */
+            type: "finer" | "coarser" | "ok";
+            /** @description The comparative advice sentence in the requested language */
+            text: string;
+            /** @description How many comparable shots the advice is based on */
+            sampleCount: number;
+            /** @description The comparable shots the advice is based on */
+            siblings: {
+                shotId: number;
+                /** @description The setting on today's zero point, as the grinder scale writes it */
+                grind: string;
+                score: number;
+            }[];
+        };
+        ShotGrindVerdict: {
+            /** @enum {string} */
+            type: "finer" | "coarser" | "ok" | "warning" | "none";
+            /**
+             * @description Symbol name; the page maps it to its arrow or SVG
+             * @enum {string}
+             */
+            icon: "finer" | "coarser" | "ok" | "conflict" | "channeling" | "ratio" | "none";
+            /** @description The verdict sentence in the requested language */
+            text: string;
         };
         /** @description The rectangle a library photo was cropped to, as fractions of the uncropped original's width and height — so it survives any later downscale. (#1845) An entity carries `imageCrop` exactly when its uncropped original is stored, i.e. when `GET .../image?original=1` and a re-crop are available. */
         ImageCrop: {

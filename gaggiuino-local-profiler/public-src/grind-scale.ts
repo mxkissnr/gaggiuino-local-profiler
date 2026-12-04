@@ -35,7 +35,7 @@ const MAX_DIAL_PARTS = 3;
 const MAX_PART_COUNT = 100;
 const MAX_LETTERS = 26;
 const EPS = 1e-9;
-// The dial the fixed dial-in and advice numbers were sized for.
+// The dial the fixed dial-in numbers were sized for.
 export const GRIND_REFERENCE_SPAN = 50;
 
 function fitsDecimals(v: number): boolean {
@@ -144,12 +144,6 @@ export function snapGrind(scale: GrindScale, v: number): number {
   return roundTo(scale, scale.min + Math.round((v - scale.min) / scale.step) * scale.step);
 }
 
-// Without a scale the old fixed 0.6 applies.
-export function grindOnTarget(scale: GrindScale | null, diff: number): boolean {
-  const tolerance = scale ? Math.max(1.2 * scale.step, 0.6 * (scale.max - scale.min) / GRIND_REFERENCE_SPAN) : 0.6;
-  return Math.abs(diff) < tolerance;
-}
-
 // A whole-string number, comma accepted; null for anything else ("33 clicks", "1.2.3").
 export function numericGrind(text: string): number | null {
   const trimmed = text.trim();
@@ -230,8 +224,8 @@ export function formatGrind(scale: GrindScale, v: number): string {
 }
 
 // A setting's position on this scale, or without a scale the first number in
-// the free text ("Setting 3.5" -> 3.5), as grind advice always read it. A
-// dial has no free-text fallback: "8.3" there is not the number 8.3.
+// the free text ("Setting 3.5" -> 3.5). A dial has no free-text fallback:
+// "8.3" there is not the number 8.3.
 export function grindPosition(scale: GrindScale | null | undefined, value: string | number | null | undefined): number | null {
   // Only null/undefined and empty/whitespace strings mean "no value" — a
   // grind setting of 0 is a real setting and must survive.

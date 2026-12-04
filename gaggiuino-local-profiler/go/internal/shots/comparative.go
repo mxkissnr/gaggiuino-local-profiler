@@ -1,6 +1,8 @@
 package shots
 
 import (
+	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -8,23 +10,32 @@ import (
 )
 
 // This file computes the comparative grind advice: "which grind setting
-// scores best among this shot's comparable siblings". It is deliberately
-// separate from detail.go's ComputeGrindAdvice (single-shot dial-in
-// heuristic) because it compares the shot with the machine's other shots
+// scores best among this shot's comparable siblings". It is separate from
+// the single-shot verdict ShotGrindAdvice (grind_advice.go) because it
+// compares the shot with the machine's other shots
 // (Service.GetComparativeGrindAdvice).
 
-// ComparativeGrindAdvice is the advice plus its evidence: Type/Icon/Text
-// follow the same convention as GrindAdvice (detail.go), plus the sample count
-// and the best-scoring grind setting/score the advice text quotes.
+// ComparativeGrindAdvice is the advice plus its evidence: the sample count,
+// the best-scoring grind setting/score the advice text quotes and the ranked
+// siblings the shot page draws as thumbnails (#2311).
 type ComparativeGrindAdvice struct {
 	// Type is "finer" | "coarser" | "ok".
 	Type string
-	Icon string
 	Text string
 
 	SampleCount      int
 	BestGrindSetting float64
 	BestScore        int
+	// Siblings are the ranked siblings, best score first.
+	Siblings []ComparativeSibling
+}
+
+// ComparativeSibling is one ranked sibling: its id, its grind setting on
+// today's zero point as the grinder's scale writes it, and its score.
+type ComparativeSibling struct {
+	ShotID int64
+	Grind  string
+	Score  int
 }
 
 // comparativeSameBean reports whether two annotations describe the same bean:
@@ -62,11 +73,15 @@ type comparativeMatch struct {
 	tasteTag        string
 	// scale is the grinder's scale, nil for a grinder without one (#1961).
 	scale *grindscale.Scale
+	// toNow maps a setting to the grinder's current zero point (#2311), nil
+	// for a grinder without a zero-point history.
+	toNow func(position float64, shotUnixSec int64) float64
 }
 
 // comparableSibling is one comparable sibling's grind setting, score and
 // taste tag (a sour/bitter sibling does not rank, see rankableSiblings).
 type comparableSibling struct {
+	shotID   int64
 	grind    float64
 	score    int
 	tasteTag string
@@ -92,10 +107,32 @@ func newComparativeMatch(shot Shot) *comparativeMatch {
 		profile:  strings.ToLower(strings.TrimSpace(shot.profileName())),
 		tasteTag: tasteTagOf(ann),
 		scale:    loadGrinderScale(grinder),
+		toNow:    loadGrindNormalizer(grinder),
 	}
 	m.dose, m.hasDose = toFloat(ann["dose"])
-	m.currentGrind, m.hasCurrentGrind = grindscale.Position(m.scale, annotationStr(ann, "grindSetting"))
+	m.currentGrind, m.hasCurrentGrind = m.position(shot, ann)
 	return m
+}
+
+// position is a shot's grind setting read on the grinder's scale and moved
+// to the grinder's current zero point, so shots on both sides of a
+// zero-point reset compare (#2311).
+func (m *comparativeMatch) position(s Shot, ann map[string]any) (float64, bool) {
+	p, ok := grindscale.Position(m.scale, annotationStr(ann, "grindSetting"))
+	if !ok || m.toNow == nil {
+		return p, ok
+	}
+	ts, _ := toFloat(s["timestamp"])
+	return m.toNow(p, int64(ts)), true
+}
+
+// sibling is s as a ranked sibling: comparable and scored.
+func (m *comparativeMatch) sibling(s Shot, score *int) (comparableSibling, bool) {
+	g, ok := m.grindOf(s)
+	if !ok || score == nil {
+		return comparableSibling{}, false
+	}
+	return comparableSibling{shotID: s.id(), grind: g, score: *score, tasteTag: tasteTagOf(toMap(s["annotation"]))}, true
 }
 
 // grindOf reports whether s is comparable to the reference shot and, if
@@ -123,7 +160,7 @@ func (m *comparativeMatch) grindOf(s Shot) (float64, bool) {
 		}
 	}
 	// Same grinder as the reference shot, so its scale reads this setting too.
-	return grindscale.Position(m.scale, annotationStr(a, "grindSetting"))
+	return m.position(s, a)
 }
 
 // advice ranks the comparable shots' grind settings and phrases the result
@@ -183,36 +220,48 @@ func (m *comparativeMatch) advice(comparable []comparableSibling, lang string) *
 	n := len(comparable)
 	bestScore := int(roundHalfAwayFromZero(bestAvg))
 
+	out := &ComparativeGrindAdvice{
+		Type:             "ok",
+		SampleCount:      n,
+		BestGrindSetting: bestSetting,
+		BestScore:        bestScore,
+		Siblings:         m.ranked(comparable),
+	}
 	if !m.hasCurrentGrind {
-		return &ComparativeGrindAdvice{
-			Type: "ok", Icon: "📊",
-			Text:        cardTextf(lang, "compare_ok", n, bestScore),
-			SampleCount: n, BestGrindSetting: bestSetting, BestScore: bestScore,
-		}
+		out.Text = cardTextf(lang, "compare_ok", n, bestScore)
+		return out
 	}
 	diff := m.currentGrind - bestSetting
 	if outcome := tasteOutcome(m.tasteTag, m.direction(diff)); outcome != "" {
-		return tasteAdvice(outcome, lang, n, bestSetting, m.label(bestSetting), bestScore)
+		out.Type, out.Text = tasteAdvice(outcome, lang, n, m.label(bestSetting), bestScore)
+		return out
 	}
-	if m.direction(diff) == "" {
-		return &ComparativeGrindAdvice{
-			Type: "ok", Icon: "📊",
-			Text:        cardTextf(lang, "compare_ok", n, bestScore),
-			SampleCount: n, BestGrindSetting: bestSetting, BestScore: bestScore,
+	switch {
+	case m.direction(diff) == "":
+		out.Text = cardTextf(lang, "compare_ok", n, bestScore)
+	case diff > 0:
+		out.Type, out.Text = "finer", cardTextf(lang, "compare_finer", n, m.label(bestSetting), bestScore)
+	default:
+		out.Type, out.Text = "coarser", cardTextf(lang, "compare_coarser", n, m.label(bestSetting), bestScore)
+	}
+	return out
+}
+
+// ranked lists the siblings best score first; equal scores keep the newer
+// shot (the higher id) first.
+func (m *comparativeMatch) ranked(comparable []comparableSibling) []ComparativeSibling {
+	sorted := slices.Clone(comparable)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if sorted[i].score != sorted[j].score {
+			return sorted[i].score > sorted[j].score
 		}
+		return sorted[i].shotID > sorted[j].shotID
+	})
+	out := make([]ComparativeSibling, len(sorted))
+	for i, c := range sorted {
+		out[i] = ComparativeSibling{ShotID: c.shotID, Grind: fmt.Sprint(m.label(c.grind)), Score: c.score}
 	}
-	if diff > 0 {
-		return &ComparativeGrindAdvice{
-			Type: "finer", Icon: "📊",
-			Text:        cardTextf(lang, "compare_finer", n, m.label(bestSetting), bestScore),
-			SampleCount: n, BestGrindSetting: bestSetting, BestScore: bestScore,
-		}
-	}
-	return &ComparativeGrindAdvice{
-		Type: "coarser", Icon: "📊",
-		Text:        cardTextf(lang, "compare_coarser", n, m.label(bestSetting), bestScore),
-		SampleCount: n, BestGrindSetting: bestSetting, BestScore: bestScore,
-	}
+	return out
 }
 
 // onScale drops siblings outside the grinder's range: their score says nothing
@@ -285,4 +334,14 @@ func roundHalfAwayFromZero(v float64) float64 {
 		return -roundHalfAwayFromZero(-v)
 	}
 	return float64(int64(v + 0.5))
+}
+
+// loadGrindNormalizer is the grinder's zero-point mapping from the installed
+// source (SetGrindNormalizerSource), nil without one.
+func loadGrindNormalizer(grinder string) func(position float64, shotUnixSec int64) float64 {
+	src := grindNormalizerSource.Load()
+	if src == nil {
+		return nil
+	}
+	return (*src)(grinder)
 }

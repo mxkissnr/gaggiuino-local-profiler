@@ -373,12 +373,13 @@ type scoredCandidate struct {
 // comparative-advice read (#1616), which used to hydrate and rescore the
 // machine's whole history to keep a handful of shots.
 //
-// keep sees a light shot: "id" and "profileName" from their columns and
-// the annotation from SQL (no curve blobs). Only the kept shots are then
+// keep sees a light shot: "id", "profileName" and "timestamp" (for the
+// grinder's zero point, #2311) from their columns and the annotation from
+// SQL (no curve blobs). Only the kept shots are then
 // hydrated, and only for their score; the match itself stays on the light
 // values.
 func (r *Repository) comparativeCandidates(machineID int64, keep func(Shot) bool, lookup beanLookup) ([]scoredCandidate, error) {
-	rows, err := r.db.Query(`SELECT s.id, s.profile_name, a.shot_id IS NOT NULL, `+hydratedAnnotationSQL+`
+	rows, err := r.db.Query(`SELECT s.id, s.profile_name, s.timestamp, a.shot_id IS NOT NULL, `+hydratedAnnotationSQL+`
 		FROM shots s LEFT JOIN annotations a ON a.shot_id = s.id
 		WHERE s.machine_id = ? AND s.id NOT IN (SELECT shot_id FROM trash)`, machineID)
 	if err != nil {
@@ -394,16 +395,18 @@ func (r *Repository) comparativeCandidates(machineID int64, keep func(Shot) bool
 			var (
 				id     int64
 				pn     sql.NullString
+				ts     int64
 				hasRow bool
 				ann    sql.NullString
 			)
-			if err := rows.Scan(&id, &pn, &hasRow, &ann); err != nil {
+			if err := rows.Scan(&id, &pn, &ts, &hasRow, &ann); err != nil {
 				return fmt.Errorf("shots: scanning comparative candidate: %w", err)
 			}
 			light, err := lightShot(id, pn, hasRow, ann)
 			if err != nil {
 				return err
 			}
+			light["timestamp"] = ts
 			if keep(light) {
 				ids = append(ids, id)
 				kept[id] = light

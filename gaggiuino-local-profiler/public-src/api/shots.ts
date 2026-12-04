@@ -1,4 +1,4 @@
-import { apiFetch, pathSeg } from './fetch.js';
+import { apiFetch, jsonOrNull, pathSeg } from './fetch.js';
 import type { components } from './schema.gen.js';
 import type { HydratedShot, ShotAnnotationInput, ShotDefaults } from './types.js';
 
@@ -45,6 +45,25 @@ export function listShots({ limit, cursor, trash = false }: ListShotsParams): Pr
 export async function getShot(id: number): Promise<HydratedShot | null> {
   const r = await apiFetch(`api/shots/${pathSeg(id)}`);
   return r.ok ? ((await r.json()) as HydratedShot) : null;
+}
+
+/** The grind advice GET /api/shots/{id}/advice serves (#2311). */
+export type ShotAdvice = components['schemas']['ShotAdvice'];
+
+/**
+ * GET /api/shots/{id}/advice — the shot's grind verdict and comparative
+ * advice in `lang`. Resolves to null on any failure, so the page shows its
+ * "no verdict yet" text instead.
+ */
+export async function getShotAdvice(id: number, lang: string): Promise<ShotAdvice | null> {
+  try {
+    // The lang is encoded inline: the #1747 path guard accepts only
+    // pathSeg/encodeURIComponent interpolations in an api/ template literal.
+    return await jsonOrNull<ShotAdvice>(await apiFetch(`api/shots/${pathSeg(id)}/advice?lang=${encodeURIComponent(lang)}`));
+  } catch {
+    // Network error or unreadable body: the page shows its "no verdict yet" text.
+    return null;
+  }
 }
 
 /**
@@ -147,10 +166,6 @@ export interface ShotCardOptions {
   theme: string;
   /** Viewer's UI language (de/en/es/fr/it/nl); the backend falls back to English. */
   lang: string;
-  /** The shot page's verdict sentence (#2166); left out when empty. */
-  verdict?: string;
-  /** The verdict's advice type; 'finer' and 'coarser' draw an arrow. */
-  verdictType?: string;
   /** Score change against the compared shot; left out when null. */
   delta?: number | null;
   /** The line naming the compared shot; left out when empty. */
@@ -161,10 +176,8 @@ export interface ShotCardOptions {
  * GET /api/shots/{id}/card — the rendered PNG. Returns the raw Response: the
  * caller streams the body as a Blob and reads the JSON error on a non-ok.
  */
-export function getShotCard(id: number, { format, accent, theme, lang, verdict, verdictType, delta, vs }: ShotCardOptions): Promise<Response> {
+export function getShotCard(id: number, { format, accent, theme, lang, delta, vs }: ShotCardOptions): Promise<Response> {
   const params = new URLSearchParams({ format, accent, theme, lang });
-  if (verdict) params.set('verdict', verdict);
-  if (verdictType) params.set('verdictType', verdictType);
   if (delta != null) params.set('delta', String(delta));
   if (vs) params.set('vs', vs);
   return apiFetch(`api/shots/${pathSeg(id)}/card?${params}`);

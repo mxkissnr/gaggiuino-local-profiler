@@ -94,6 +94,7 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/profile-time-targets", h.putProfileTimeTarget)
 	mux.HandleFunc("GET /api/shots/{id}", h.getShot)
 	mux.HandleFunc("GET /api/shots/{id}/card", h.getCard)
+	mux.HandleFunc("GET /api/shots/{id}/advice", h.getAdvice)
 	mux.HandleFunc("GET /api/shots/{id}/chart.png", h.getChartPNG)
 	mux.HandleFunc("POST /api/shots/{id}/annotate", h.annotate)
 	mux.HandleFunc("POST /api/shots/{id}/trash", h.trash)
@@ -421,6 +422,51 @@ func (h *Handlers) getShot(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// getAdvice serves GET /api/shots/{id}/advice (#2311): the shot's own grind
+// verdict (ShotGrindAdvice) and its comparative advice against the machine's
+// comparable shots, phrased in ?lang= (English for anything unknown). The
+// shot page renders both as served; nothing is cached. The response is
+// marked no-cache so neither a proxy nor an HTTP cache can serve a stale
+// verdict after a taste tag, a grind edit or a language switch.
+func (h *Handlers) getAdvice(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "Invalid shot ID")
+		return
+	}
+	shot, err := h.service.GetByID(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Internal server error")
+		return
+	}
+	if shot == nil {
+		writeError(w, http.StatusNotFound, "Shot not found")
+		return
+	}
+	lang := r.URL.Query().Get("lang")
+	resp := map[string]any{"verdict": nil, "comparative": nil}
+	if a := ShotGrindAdvice(shot, h.service.ComputeScoreDetail(shot).TimeTarget, lang); a != nil {
+		resp["verdict"] = map[string]any{"type": a.Type, "icon": a.Icon, "text": a.Text}
+	}
+	comp, err := h.service.GetComparativeGrindAdvice(shot, lang)
+	if err != nil {
+		log.Printf("shots: comparative advice for shot %d failed: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "Internal server error")
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-cache")
+	if comp != nil {
+		siblings := make([]map[string]any, len(comp.Siblings))
+		for i, s := range comp.Siblings {
+			siblings[i] = map[string]any{"shotId": s.ShotID, "grind": s.Grind, "score": s.Score}
+		}
+		resp["comparative"] = map[string]any{
+			"type": comp.Type, "text": comp.Text, "sampleCount": comp.SampleCount, "siblings": siblings,
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 // getCard serves GET /api/shots/{id}/card — the share-card PNG. See
 // internal/shots/card.go for the SVG-template + resvg-wasm approach and the
 // list of deliberate cosmetic deviations.
@@ -456,9 +502,10 @@ func (h *Handlers) getCard(w http.ResponseWriter, r *http.Request) {
 	accent := r.URL.Query().Get("accent")
 	theme := r.URL.Query().Get("theme")
 	lang := r.URL.Query().Get("lang")
-	verdict := parseCardVerdict(r.URL.Query())
+	detail := h.service.ComputeScoreDetail(shot)
+	verdict := shotCardVerdict(shot, detail.TimeTarget, lang, r.URL.Query())
 
-	png, err := renderShareCard(shot, h.service.ComputeScore(shot), format, accent, theme, lang, verdict, h.card)
+	png, err := renderShareCard(shot, detail.Score, format, accent, theme, lang, verdict, h.card)
 	if err != nil {
 		log.Printf("shots: share-card render for shot %d failed: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "Internal server error")

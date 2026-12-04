@@ -310,6 +310,15 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 		}
 		return grindscale.ForGrinder(lib.Grinders, grinder)
 	})
+	// #2311: the comparative grind advice compares settings on the grinder's
+	// current zero point; same injection as the scale source above.
+	shots.SetGrindNormalizerSource(func(grinder string) func(float64, int64) float64 {
+		lib, err := libRepo.GetLibrary()
+		if err != nil {
+			return nil
+		}
+		return library.GrindNormalizer(lib.Grinders, grinder)
+	})
 	libraryHandlers := library.NewHandlers(libRepo, shotsRepo)
 	libraryHandlers.RegisterRoutes(mux)
 

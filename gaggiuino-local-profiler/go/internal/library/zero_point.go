@@ -3,6 +3,7 @@ package library
 import (
 	"errors"
 	"sort"
+	"strings"
 )
 
 // A grinder's zeroPointHistory is a chronological log of every zero-point
@@ -57,6 +58,47 @@ func currentGrinderZeroPoint(grinder Entity) (float64, bool) {
 // zero point the app does.
 func CurrentGrinderZeroPoint(grinder Entity) (float64, bool) {
 	return currentGrinderZeroPoint(grinder)
+}
+
+// GrindNormalizer is the zero-point mapping of the grinder named name in
+// grinders (case-insensitive, like the grinder scale): a setting recorded at
+// shotUnixSec moves by the difference between the zero point active then and
+// the current one, so a comparison across a zero-point reset (after cleaning)
+// stays meaningful without rewriting any recorded setting (#2311). A shot
+// from before the first recorded zero point counts as taken on that first
+// zero point. nil when the grinder is unknown or has no zero-point history.
+func GrindNormalizer(grinders []Entity, name string) func(position float64, shotUnixSec int64) float64 {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil
+	}
+	for _, g := range grinders {
+		if n, _ := g["name"].(string); !strings.EqualFold(strings.TrimSpace(n), name) {
+			continue
+		}
+		history := zeroPointHistoryOf(g)
+		if len(history) == 0 {
+			return nil
+		}
+		now := history[len(history)-1].zeroPoint
+		return func(position float64, shotUnixSec int64) float64 {
+			return position - zeroPointAt(history, shotUnixSec*1000) + now
+		}
+	}
+	return nil
+}
+
+// zeroPointAt is the zero point active at ms in a sorted, non-empty history:
+// the last entry whose since is not after ms, else the first entry.
+func zeroPointAt(history []zeroPointEntry, ms int64) float64 {
+	zp := history[0].zeroPoint
+	for _, e := range history {
+		if e.since > ms {
+			break
+		}
+		zp = e.zeroPoint
+	}
+	return zp
 }
 
 // SetGrinderZeroPoint appends a new zero-point activation for grinder id,

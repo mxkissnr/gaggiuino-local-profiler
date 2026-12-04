@@ -199,6 +199,25 @@ func TestGetShotUnknownID(t *testing.T) {
 	}
 }
 
+// TestGetShotGrindAdvice: get_shot carries the shot's own grind verdict,
+// the same shots.ShotGrindAdvice the shot page and share card use (#2311).
+func TestGetShotGrindAdvice(t *testing.T) {
+	ts, sqlDB := newTestServer(t)
+	times := []any{0.0, 10.0, 20.0, 30.0, 40.0, 50.0}
+	pressures := []any{90.0, 90.0, 90.0, 90.0, 90.0, 90.0}
+	datapoints := map[string]any{"timeInShot": times, "pressure": pressures}
+	insertShot(t, sqlDB, 8, 1000, map[string]any{"duration": 150.0, "datapoints": datapoints}, map[string]any{"coffee": "Alpha"})
+	session := connect(t, ts.URL+Path)
+	out := structured(t, call(t, session, "get_shot", map[string]any{"id": 8}))
+	advice := object(out, "grind_advice")
+	if advice == nil {
+		t.Fatalf("expected grind_advice, got %v", out)
+	}
+	if advice["type"] != "finer" || advice["text"] != "Shot too short (15 s) — grind finer" {
+		t.Fatalf("grind_advice = %v, want finer / Shot too short (15 s) — grind finer", advice)
+	}
+}
+
 func TestGetShotCurveDownsampling(t *testing.T) {
 	ts, sqlDB := newTestServer(t)
 	times := make([]any, 0, 250)

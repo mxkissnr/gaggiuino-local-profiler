@@ -119,3 +119,20 @@ func loadGrinderScale(grinder string) *grindscale.Scale {
 	}
 	return (*src)(grinder)
 }
+
+// grindNormalizerSource resolves a grinder's zero-point mapping (#2311) from
+// internal/library, the same injection as grinderScaleSource. The returned
+// func moves a setting recorded at shotUnixSec to the grinder's current zero
+// point; nil means the grinder has no zero-point history (or no source is
+// installed) and settings compare as recorded.
+var grindNormalizerSource atomic.Pointer[func(grinder string) func(position float64, shotUnixSec int64) float64]
+
+// SetGrindNormalizerSource installs the process-wide zero-point source; nil
+// restores the no-source behaviour.
+func SetGrindNormalizerSource(fn func(grinder string) func(position float64, shotUnixSec int64) float64) {
+	if fn == nil {
+		grindNormalizerSource.Store(nil)
+		return
+	}
+	grindNormalizerSource.Store(&fn)
+}

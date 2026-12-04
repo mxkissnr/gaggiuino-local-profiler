@@ -460,6 +460,71 @@ func TestGetShot_ServesScoreHints(t *testing.T) {
 	}
 }
 
+// TestGetShotAdvice_ServesVerdictInRequestedLanguage pins the #2311 route:
+// the single-shot verdict comes back in ?lang=, with no comparative advice
+// when the shot has no annotated bean to compare against.
+func TestGetShotAdvice_ServesVerdictInRequestedLanguage(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+
+	dur := int64(150)
+	pressure := make([]any, 6)
+	times := make([]any, 6)
+	for i := range pressure {
+		pressure[i] = 90.0
+		times[i] = float64(i) * 10
+	}
+	insertShot(t, sqlDB, 1, 1000, &dur, "Flat", map[string]any{"datapoints": map[string]any{
+		"pressure":   pressure,
+		"timeInShot": times,
+	}}, nil)
+
+	rec := doJSON(t, mux, http.MethodGet, "/api/shots/1/advice?lang=de", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	body := decodeBody(t, rec.Body.Bytes())
+	verdict, ok := body["verdict"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected a verdict object, got %+v", body["verdict"])
+	}
+	if verdict["type"] != "finer" || verdict["icon"] != "finer" {
+		t.Errorf("verdict type/icon = %v/%v, want finer/finer", verdict["type"], verdict["icon"])
+	}
+	if verdict["text"] != "Bezug zu kurz (15 s) – feiner mahlen" {
+		t.Errorf("verdict text = %q", verdict["text"])
+	}
+	if body["comparative"] != nil {
+		t.Errorf("comparative = %+v, want null", body["comparative"])
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "private, no-cache" {
+		t.Errorf("Cache-Control = %q, want private, no-cache", cc)
+	}
+
+	// #2311/D3: a regional tag falls back to its base language.
+	rec = doJSON(t, mux, http.MethodGet, "/api/shots/1/advice?lang=de-DE", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("de-DE status = %d, want 200", rec.Code)
+	}
+	if v, _ := decodeBody(t, rec.Body.Bytes())["verdict"].(map[string]any); v["text"] != "Bezug zu kurz (15 s) – feiner mahlen" {
+		t.Errorf("de-DE text = %v", v["text"])
+	}
+}
+
+// TestGetShotAdvice_UnknownShot pins the route's error statuses: an unknown
+// shot is 404, an unparseable id 400.
+func TestGetShotAdvice_UnknownShot(t *testing.T) {
+	h, _, _ := newTestHandlers(t)
+	mux := newMux(h)
+
+	if rec := doJSON(t, mux, http.MethodGet, "/api/shots/424242/advice", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown shot: status = %d, want 404", rec.Code)
+	}
+	if rec := doJSON(t, mux, http.MethodGet, "/api/shots/abc/advice", nil); rec.Code != http.StatusBadRequest {
+		t.Errorf("invalid id: status = %d, want 400", rec.Code)
+	}
+}
+
 // TestGetShot_ResolvesDemoRangeID guards the #1034 fix: demo-seed shots get
 // ids in the demoIDBase..demoIDMax band (far above MaxShotID), and GET
 // /api/shots/{id} has to reach them — otherwise demo mode's shot detail

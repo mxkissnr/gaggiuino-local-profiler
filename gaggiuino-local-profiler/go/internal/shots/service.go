@@ -152,11 +152,9 @@ func (s *Service) GetComparativeGrindAdvice(shot Shot, lang string) (*Comparativ
 	}
 	var comparable []comparableSibling
 	for _, c := range candidates {
-		g, _ := m.grindOf(c.light)
-		if c.score == nil {
-			continue
+		if sib, ok := m.sibling(c.light, c.score); ok {
+			comparable = append(comparable, sib)
 		}
-		comparable = append(comparable, comparableSibling{grind: g, score: *c.score, tasteTag: tasteTagOf(toMap(c.light["annotation"]))})
 	}
 	return m.advice(comparable, lang), nil
 }
