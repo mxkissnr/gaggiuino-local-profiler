@@ -385,14 +385,20 @@ describe('renderBottomNavSettings — accessible names name the destination (#22
     S.currentLang = prevLang;
   });
 
+  function textOf(el: FakeElement, field: 'textContent' | 'title'): string {
+    const v = el[field];
+    if (v === undefined) throw new Error(`fake element has no ${field}`);
+    return v;
+  }
+
   function readRows() {
     renderBottomNavSettings();
     return doc.getElementById('bottomNavConfigList')._children.map(row => {
       const label = child(row, 0);
       const reorder = child(row, 1);
       return {
-        name: child(label, 1).textContent,
-        title: label.title,
+        name: textOf(child(label, 1), 'textContent'),
+        title: textOf(label, 'title'),
         check: child(child(label, 0), 0).getAttribute('aria-label'),
         up: child(reorder, 0).getAttribute('aria-label'),
         down: child(reorder, 1).getAttribute('aria-label'),
