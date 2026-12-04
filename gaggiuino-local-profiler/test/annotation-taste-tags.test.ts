@@ -480,5 +480,7 @@ describe('failed annotation save (#2267)', () => {
     expect(annotationSaveErrorText(true)).toBe(t('ann_save_offline'));
     expect(annotationSaveErrorText(false)).toBe(t('autosave_failed'));
     expect(t('ann_save_offline')).not.toBe(t('autosave_failed'));
+    expect(annotationSaveErrorText(true)).toBe('Not saved – no connection');
+    expect(annotationSaveErrorText(false)).toBe('Not saved');
   });
 });
