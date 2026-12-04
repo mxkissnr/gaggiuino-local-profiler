@@ -35,7 +35,7 @@ const showToast = vi.fn();
 const apiModule = await import('../public-src/api/transport.js');
 const fetchSpy = vi.spyOn(apiModule, 'apiFetch');
 
-const { apiFetchJson } = await import('../public-src/api/fetch.js');
+const { apiFetchJson, ApiError } = await import('../public-src/api/fetch.js');
 const { triggerSync } = await import('../public-src/components/status.js');
 const { completeOrder } = await import('../public-src/views/orders.js');
 const { saveShotDefaultsSettings } = await import('../public-src/components/shot-defaults-settings.js');
@@ -70,6 +70,13 @@ describe('apiFetchJson rejects error responses (#1614)', () => {
   it('resolves with the parsed body on a 200', async () => {
     fetchSpy.mockResolvedValue(response({ ok: true, status: 200, body: { a: 1 } }));
     await expect(apiFetchJson('api/x')).resolves.toEqual({ a: 1 });
+  });
+
+  it('keeps the field code of a 400 next to its message (#2277)', async () => {
+    fetchSpy.mockResolvedValue(response({ ok: false, status: 400, body: { error: 'invalid brewTempC', code: 'brew_temp_range' } }));
+    const err: unknown = await apiFetchJson('api/x').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ message: 'invalid brewTempC', code: 'brew_temp_range' });
   });
 });
 
