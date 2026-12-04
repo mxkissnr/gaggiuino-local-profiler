@@ -74,6 +74,38 @@ func TestEquivalence1616_ShotPages(t *testing.T) {
 	perfseed.AssertGolden(t, "shot_pages", cold)
 }
 
+// comparativeAdviceGolden is the golden's view of an advice: the verdict and
+// its evidence, plus each sibling's id, grind and score. A sibling's timestamp
+// is left out for the same reason as in shotsJSONSummary (the newest shots are
+// anchored to the seed day), and its duration with it; both are pinned by
+// TestComparativeSibling_CarriesTimestampAndDuration instead.
+type comparativeAdviceGolden struct {
+	Type             string
+	Text             string
+	SampleCount      int
+	BestGrindSetting float64
+	BestScore        int
+	Siblings         [][3]any
+}
+
+func summarizeComparativeAdvice(a *shots.ComparativeGrindAdvice) any {
+	if a == nil {
+		return nil
+	}
+	sibs := make([][3]any, 0, len(a.Siblings))
+	for _, s := range a.Siblings {
+		sibs = append(sibs, [3]any{s.ShotID, s.Grind, s.Score})
+	}
+	return &comparativeAdviceGolden{
+		Type:             a.Type,
+		Text:             a.Text,
+		SampleCount:      a.SampleCount,
+		BestGrindSetting: a.BestGrindSetting,
+		BestScore:        a.BestScore,
+		Siblings:         sibs,
+	}
+}
+
 // TestEquivalence1616_ComparativeAdvice pins the comparative grind advice
 // for a spread of shots (annotated, unannotated, both machines) on a cold
 // and then a warm score cache, captured before it started reading the
@@ -94,14 +126,14 @@ func TestEquivalence1616_ComparativeAdvice(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out[id] = advice
+			out[id] = summarizeComparativeAdvice(advice)
 		}
 		return out
 	}
 	cold := advise()
 	advised := 0
 	for _, a := range cold {
-		if a != (*shots.ComparativeGrindAdvice)(nil) {
+		if a != nil {
 			advised++
 		}
 	}
