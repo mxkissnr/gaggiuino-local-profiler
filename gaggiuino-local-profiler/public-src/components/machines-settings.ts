@@ -546,7 +546,30 @@ function syncGaggiuinoOnlyRowsVisibility(): void {
   if (channelRow) channelRow.style.display = show ? '' : 'none';
 }
 
+// #2280: the label the type select shows for a type ("Gaggiuino",
+// "GaggiMate"), which is also that type's default machine name.
+function machineTypeLabel(type: string): string {
+  const options = (document.getElementById('machineFormType') as HTMLSelectElement | null)?.options;
+  if (!options) return '';
+  for (const option of Array.from(options)) {
+    if (option.value === type) return (option.textContent ?? '').trim();
+  }
+  return '';
+}
+
+// #2280: a name the user has not changed (empty, or still one of the type
+// labels) follows the selected type; a name the user typed stays.
+function syncNameWithType(): void {
+  const nameInput = document.getElementById('machineFormName') as HTMLInputElement | null;
+  const select = document.getElementById('machineFormType') as HTMLSelectElement | null;
+  if (!nameInput || !select?.options) return;
+  const current = nameInput.value.trim();
+  const defaults = Array.from(select.options, option => (option.textContent ?? '').trim());
+  if (current === '' || defaults.includes(current)) nameInput.value = machineTypeLabel(select.value);
+}
+
 export function onMachineTypeChange(): void {
+  syncNameWithType();
   syncWaterSensorRowVisibility();
   syncGaggiuinoOnlyRowsVisibility();
 }
@@ -1073,6 +1096,8 @@ export function openMachineForm(machine?: MachineView | null, opts: { inline?: b
   (document.getElementById('machineFormId') as HTMLInputElement).value = String(machine?.id || '');
   (document.getElementById('machineFormName') as HTMLInputElement).value = machine?.name || '';
   (document.getElementById('machineFormType') as HTMLSelectElement).value = machine?.type || 'gaggiuino';
+  // #2280: a new machine starts with its type's default name.
+  if (!machine?.name) syncNameWithType();
   (document.getElementById('machineFormHost') as HTMLInputElement).value = machine?.host || '';
   clearFieldInvalid(document.getElementById('machineFormName'));
   clearFieldInvalid(document.getElementById('machineFormHost'));
