@@ -64,13 +64,19 @@ describe('top bar touch targets (#2290)', () => {
     const body = ruleBody(CSS, '.mobile-drawer-toggle');
     expect(body).toContain('width: var(--ctl-height); height: var(--ctl-height);');
     expect(body).not.toContain('32px');
+    // The square is sizeable only where the phone block shows the burger.
+    expect(PHONE).toContain('.mobile-drawer-toggle { display: flex; }');
   });
 
   it('shows the icon-only Sync button as a touch-sized square', () => {
     const narrow = mediaBlocks('(max-width: 999px)')[0] ?? '';
-    for (const body of [ruleBody(narrow, '#syncBtn'), ruleBody(CSS, '#content-topbar.topbar-compact #syncBtn')]) {
+    const rules = [ruleBody(narrow, '#syncBtn'), ruleBody(CSS, '#content-topbar.topbar-compact #syncBtn')];
+    for (const body of rules) {
       expect(body).toContain('width: var(--ctl-height);');
       expect(body).toContain('padding: 0;');
+      // The button text stays the accessible name; only its glyph is drawn.
+      expect(body).toContain('font-size: 0;');
+      expect(body).not.toContain('var(--sp-1) var(--sp-2)');
     }
   });
 
@@ -78,7 +84,9 @@ describe('top bar touch targets (#2290)', () => {
     expect(ruleBody(CSS, '.machine-switcher')).toContain('min-height: var(--ctl-height);');
     const phone = ruleBody(PHONE, '.machine-switcher:focus-visible');
     expect(phone).toContain('width: var(--ctl-height);');
+    expect(phone).toContain('padding: 0;');
     expect(phone).not.toContain('34px');
+    expect(phone).not.toContain('var(--sp-2) 0');
   });
 });
 
