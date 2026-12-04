@@ -42,7 +42,7 @@ const indexHtml = readFileSync(join(__dirname, '../public-src/index.html'), 'utf
 
 const viewMarkup = (() => {
     const start = indexHtml.indexOf('<div id="settings-view">');
-    const end = indexHtml.indexOf('</div><!-- /main -->', start);
+    const end = indexHtml.indexOf('</main><!-- /main -->', start);
     return indexHtml.slice(start, end);
 })();
 const chunks = viewMarkup.split('<section class="settings-page"');
