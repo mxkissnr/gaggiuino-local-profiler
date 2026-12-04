@@ -376,6 +376,26 @@ func TestGetComparativeGrindAdvice_NoExtractionReturnsNil(t *testing.T) {
 	}
 }
 
+// TestComparativeLabel_RoundsWithoutScale pins finding 5: without a grinder
+// scale the label is the shifted grind rounded to two decimals, not the raw
+// float (20 - 42.3 + 44.1 prints as 21.800000000000004).
+func TestComparativeLabel_RoundsWithoutScale(t *testing.T) {
+	SetGrinderScaleSource(nil)
+	t.Cleanup(func() { SetGrinderScaleSource(nil) })
+
+	m := newComparativeMatch(comparableShot(1, "Kenya AA", "Niche Zero", "22", 18, "Espresso"))
+	if m == nil {
+		t.Fatal("newComparativeMatch returned nil")
+	}
+	if got := m.label(20 - 42.3 + 44.1); got != 21.8 {
+		t.Errorf("label(20-42.3+44.1) = %v (%T), want 21.8", got, got)
+	}
+	// A whole setting keeps its plain-number shape, still a float64.
+	if got := m.label(8); got != float64(8) {
+		t.Errorf("label(8) = %v (%T), want 8 (float64)", got, got)
+	}
+}
+
 // TestComparativeSibling_CarriesTimestampAndDuration pins finding 2: each
 // ranked sibling carries its own shot's timestamp and duration, so the page
 // can label a thumb whose shot is not in the loaded, paged list.
@@ -403,21 +423,5 @@ func TestComparativeSibling_CarriesTimestampAndDuration(t *testing.T) {
 	}
 	if sib := advice.Siblings[0]; sib.ShotID != 2 || sib.Timestamp != 1000 || sib.Duration != 250 {
 		t.Errorf("sibling = %+v, want shot 2 at ts 1000, 250 tenths", sib)
-	}
-}
-
-// TestComparativeLabel_RoundsWithoutScale pins finding 5: without a grinder
-// scale the label is the shifted grind rounded to two decimals, not the raw
-// float (20 - 42.3 + 44.1 prints as 21.800000000000004).
-func TestComparativeLabel_RoundsWithoutScale(t *testing.T) {
-	SetGrinderScaleSource(nil)
-	t.Cleanup(func() { SetGrinderScaleSource(nil) })
-
-	m := newComparativeMatch(comparableShot(1, "Kenya AA", "Niche Zero", "22", 18, "Espresso"))
-	if m == nil {
-		t.Fatal("newComparativeMatch returned nil")
-	}
-	if got := m.label(20 - 42.3 + 44.1); got != 21.8 {
-		t.Errorf("label(20-42.3+44.1) = %v (%T), want 21.8", got, got)
 	}
 }
