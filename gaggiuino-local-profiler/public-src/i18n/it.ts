@@ -203,6 +203,7 @@ const it: Partial<Translations> = {
     bean_certification_label:'Certificazione', bean_certification_ph:'Bio, Fairtrade …',
     bean_brew_temp_label:'Temperatura di infusione (°C)', bean_brew_temp_ph:'es. 94',
     bean_brew_ratio_label:'Rapporto di infusione', bean_brew_ratio_ph:'1:2.2',
+    bean_more_details:'Altri dettagli',
     bean_brew_time_label:'Tempo di infusione (s)', bean_brew_time_ph:'es. 28',
     bean_brew_notes_label:'Nota di preparazione', bean_brew_notes_ph:'un po\' più caldo del solito',
     bean_image_label:'Foto', bean_image_hint:"Se l'importazione automatica non riesce", bean_image_staged:'La foto verrà aggiunta al salvataggio',

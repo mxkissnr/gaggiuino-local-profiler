@@ -203,6 +203,7 @@ const nl: Partial<Translations> = {
     bean_certification_label:'Certificering', bean_certification_ph:'Bio, Fairtrade …',
     bean_brew_temp_label:'Zettemperatuur (°C)', bean_brew_temp_ph:'bijv. 94',
     bean_brew_ratio_label:'Zetverhouding', bean_brew_ratio_ph:'1:2.2',
+    bean_more_details:'Meer details',
     bean_brew_time_label:'Zettijd (s)', bean_brew_time_ph:'bijv. 28',
     bean_brew_notes_label:'Zettip', bean_brew_notes_ph:'iets heter dan normaal',
     bean_image_label:'Foto', bean_image_hint:'Als de automatische import mislukt is', bean_image_staged:'Foto wordt toegevoegd bij opslaan',

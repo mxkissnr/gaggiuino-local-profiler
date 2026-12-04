@@ -203,6 +203,7 @@ const es: Partial<Translations> = {
     bean_certification_label:'Certificación', bean_certification_ph:'Orgánico, Fairtrade …',
     bean_brew_temp_label:'Temperatura de preparación (°C)', bean_brew_temp_ph:'ej. 94',
     bean_brew_ratio_label:'Ratio de preparación', bean_brew_ratio_ph:'1:2.2',
+    bean_more_details:'Más detalles',
     bean_brew_time_label:'Tiempo de preparación (s)', bean_brew_time_ph:'ej. 28',
     bean_brew_notes_label:'Nota de preparación', bean_brew_notes_ph:'un poco más caliente de lo normal',
     bean_image_label:'Foto', bean_image_hint:'Si la importación automática falló', bean_image_staged:'La foto se añadirá al guardar',
