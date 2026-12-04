@@ -895,8 +895,6 @@ export async function updateView(): Promise<void> {
     _el('verdictHeadline').innerHTML = html`${advice ? _adviceHtml(advice) : esc(fallbackText)}${scoreHint}`;
     // #2166: the share card draws this same verdict.
     rememberShotVerdict(shotA.id, {
-      type: advice?.type ?? '',
-      text: advice?.text ?? (noExtraction ? fallbackText : ''),
       delta: previousShot && sc != null && prevScore != null ? sc - prevScore : null,
       vs: previousShot && sc != null && prevScore != null ? verdictComparisonText(comparable) : '',
     });

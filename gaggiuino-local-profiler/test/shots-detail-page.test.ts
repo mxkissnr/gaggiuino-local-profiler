@@ -320,7 +320,7 @@ describe('share menu (#2165)', () => {
   });
 
   it('shares the remembered verdict of the open shot (#2166)', () => {
-    const v = { type: 'coarser', text: 'Shot ran long (55 s) – grind coarser', delta: -11, vs: 'vs shot 306' };
+    const v = { delta: -11, vs: 'vs shot 306' };
     S.primaryShotId = 7;
     page.rememberShotVerdict(7, v);
     page.chooseShareFormat('square');
@@ -328,7 +328,7 @@ describe('share menu (#2165)', () => {
   });
 
   it('drops a verdict remembered for another shot (#2166)', () => {
-    const v = { type: 'coarser', text: 'Shot ran long (55 s) – grind coarser', delta: -11, vs: 'vs shot 306' };
+    const v = { delta: -11, vs: 'vs shot 306' };
     page.rememberShotVerdict(8, v);
     S.primaryShotId = 7;
     page.chooseShareFormat('square');

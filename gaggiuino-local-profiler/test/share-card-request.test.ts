@@ -29,25 +29,23 @@ describe('share card request (#2166)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('adds the verdict fields that are set', async () => {
+  it('adds the compared-shot fields that are set', async () => {
     await getShotCard(3, {
       format: 'story', accent: '#5b21b6', theme: 'light', lang: 'de',
-      verdict: 'Shot ran long (55 s) – grind coarser',
-      verdictType: 'coarser',
       delta: -11,
       vs: 'vs shot 306',
     });
     const params = sentParams();
-    expect(params.get('verdict')).toBe('Shot ran long (55 s) – grind coarser');
-    expect(params.get('verdictType')).toBe('coarser');
     expect(params.get('delta')).toBe('-11');
     expect(params.get('vs')).toBe('vs shot 306');
+    expect(params.has('verdict')).toBe(false);
+    expect(params.has('verdictType')).toBe(false);
   });
 
   it('keeps a zero delta and drops empty text', async () => {
     await getShotCard(3, {
       format: 'square', accent: 'amber-americano', theme: 'dark', lang: 'en',
-      verdict: '', vs: '', delta: 0,
+      vs: '', delta: 0,
     });
     const params = sentParams();
     expect(params.get('delta')).toBe('0');

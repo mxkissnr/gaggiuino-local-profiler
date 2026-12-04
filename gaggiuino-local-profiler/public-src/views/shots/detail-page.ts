@@ -36,13 +36,10 @@ export function verdictComparisonText(found: { shot: { id?: number; nativeId?: n
   return t(found.sameBean ? 'shot_verdict_vs_bean' : 'shot_verdict_vs_profile', n);
 }
 
-// What the share card draws as its verdict (#2166): the page's sentence, the
-// advice type, the score change and the line naming the compared shot.
-// updateView() records it for the open shot, so the card shows exactly what
-// the page shows without computing it a second time.
+// What the share card takes from the page (#2166): the score change against
+// the compared shot and the line naming it. The sentence comes from the
+// server's grind advice (#2311).
 export interface CardVerdict {
-  type: string;
-  text: string;
   delta: number | null;
   vs: string;
 }
