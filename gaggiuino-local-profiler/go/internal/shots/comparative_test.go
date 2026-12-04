@@ -421,4 +421,3 @@ func TestComparativeLabel_RoundsWithoutScale(t *testing.T) {
 		t.Errorf("label(20-42.3+44.1) = %v (%T), want 21.8", got, got)
 	}
 }
-
