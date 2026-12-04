@@ -125,8 +125,8 @@ export function tasteTagOf(ann: { tasteTag?: unknown } | null | undefined): Tast
 
 // #2248: a shot in which nothing was extracted (the score's rule, so a shot
 // without a score gets no grind verdict either). The server serves the rule as
-// noExtraction with the shot's curve (#2310); until that is loaded the advice
-// keeps its duration rules.
+// noExtraction with the shot's curve (#2310); the page uses it for its fallback
+// text when the server advice has not loaded.
 export function shotHasNoExtraction(shot: GrindShot): boolean {
   return getScoreHints(shot.id)?.noExtraction === true;
 }
@@ -141,10 +141,10 @@ function _currentGrindNum(grinderName: string | null | undefined, grindSettingSt
 }
 
 // ── Best grinder+grind-setting combo per bean (Coffee Library) ────────────
-// Unlike calcComparativeGrindAdvice (scoped to one shot vs. its comparable
-// siblings), this aggregates a bean's *entire* shot history, grouped by
-// (grinder, grind setting), to answer "which combo works best for this bean
-// overall" — independent of any single shot being viewed.
+// Unlike the comparative advice (one shot vs. its comparable siblings, which
+// the server computes since #2311), this aggregates a bean's *entire* shot
+// history, grouped by (grinder, grind setting), to answer "which combo works
+// best for this bean overall" — independent of any single shot being viewed.
 //
 // A combo needs at least MIN_COMBO_SAMPLES shots to be reported: with just
 // 1-2 shots a single channeling pour or a bad tamp can make a mediocre combo
@@ -164,7 +164,7 @@ export function calcBestGrindCombosForBean(
     // #1837: a mixed shot's grind says nothing about how THIS bean dials in —
     // only the primary part is named at the top level, so skip it entirely.
     if (isBeanMix(s.annotation)) return false;
-    // #456: beanId-first, name fallback — see calcComparativeGrindAdvice.
+    // #456: beanId-first, name fallback — the same rule the server's advice uses.
     const sameBean = beanId != null && a.beanId != null
       ? a.beanId === beanId
       : (a.coffee || '').trim().toLowerCase() === name;
@@ -227,7 +227,7 @@ export function suggestGrindDoseForBean(
     : coffeeLibrary?.beans?.find(b => b.name === name);
   let grinder = '', grindSetting: string | number = '';
 
-  // #456: beanId-first, name fallback — see calcComparativeGrindAdvice.
+  // #456: beanId-first, name fallback — the same rule the server's advice uses.
   const beanShots = [...(allShots || [])]
     .filter(s => {
       const a = s.annotation || {};
