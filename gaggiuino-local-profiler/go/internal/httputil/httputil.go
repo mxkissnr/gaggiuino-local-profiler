@@ -124,6 +124,9 @@ func DecodeJSONBodyInto(w http.ResponseWriter, r *http.Request, limit int64, v a
 // unchanged.
 type ValidationError struct {
 	Message string
+	// Code names a rule the caller shows at a form field (#2279), e.g.
+	// "host_required"; empty for every other rejection.
+	Code string
 }
 
 func (e *ValidationError) Error() string { return e.Message }

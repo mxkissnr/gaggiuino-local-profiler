@@ -323,8 +323,10 @@ if echo "$machines_json" | jq -e 'length >= 1' >/dev/null 2>&1; then
 else
 	bad "GET /api/machines: $machines_json"
 fi
+# A blank host is refused since #2279; a save never dials, so a bare
+# private-LAN literal is enough to create the probe machine.
 new_machine=$(curl_a -X POST -H 'Content-Type: application/json' \
-	-d '{"name":"Smoke Test Machine","type":"gaggiuino","host":""}' \
+	-d '{"name":"Smoke Test Machine","type":"gaggiuino","host":"192.168.1.50"}' \
 	"$BASE_A/api/machines")
 new_machine_id=$(echo "$new_machine" | jq -r '.id // empty')
 [[ -n "$new_machine_id" ]] && ok "POST /api/machines (id=$new_machine_id)" || bad "POST /api/machines: $new_machine"

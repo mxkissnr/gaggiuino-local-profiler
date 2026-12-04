@@ -18,6 +18,16 @@ func (h *Handlers) registerRegistryRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/machines/{id}/test", h.testMachine)
 }
 
+// writeValidationError answers a rejected machine save with 400. A rule the
+// machine form shows at a field adds its code next to the message (#2279).
+func writeValidationError(w http.ResponseWriter, verr *ValidationError) {
+	if verr.Code == "" {
+		writeError(w, http.StatusBadRequest, verr.Message)
+		return
+	}
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": verr.Message, "code": verr.Code})
+}
+
 func (h *Handlers) listMachines(w http.ResponseWriter, r *http.Request) {
 	if err := h.registry.EnsureDefaultMachine(); err != nil {
 		internalError(w, err)
@@ -43,7 +53,7 @@ func (h *Handlers) createMachine(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var verr *ValidationError
 		if errors.As(err, &verr) {
-			writeError(w, http.StatusBadRequest, verr.Message)
+			writeValidationError(w, verr)
 			return
 		}
 		internalError(w, err)
@@ -91,7 +101,7 @@ func (h *Handlers) updateMachine(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var verr *ValidationError
 		if errors.As(err, &verr) {
-			writeError(w, http.StatusBadRequest, verr.Message)
+			writeValidationError(w, verr)
 			return
 		}
 		internalError(w, err)
