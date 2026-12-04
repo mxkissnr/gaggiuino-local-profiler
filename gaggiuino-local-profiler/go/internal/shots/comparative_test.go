@@ -1,6 +1,7 @@
 package shots
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/grindscale"
@@ -259,5 +260,76 @@ func TestComputeComparativeGrindAdvice_MixedShotIsNotASibling(t *testing.T) {
 	}
 	if advice.SampleCount != 1 {
 		t.Errorf("SampleCount = %d, want 1 (the mix is not a sibling)", advice.SampleCount)
+	}
+}
+
+// TestComparativeAdvice_ZeroPointReset: siblings on both sides of a
+// zero-point reset compare on today's zero point (#2311). The sibling at 20
+// was ground before a reset that moved the zero point by +2, so it reads as
+// 22, the viewed shot's own setting: no change needed.
+func TestComparativeAdvice_ZeroPointReset(t *testing.T) {
+	SetGrindNormalizerSource(func(grinder string) func(float64, int64) float64 {
+		return func(position float64, shotUnixSec int64) float64 {
+			if shotUnixSec < 2000 {
+				return position + 2
+			}
+			return position
+		}
+	})
+	t.Cleanup(func() { SetGrindNormalizerSource(nil) })
+
+	shot := comparableShot(1, "Kenya AA", "Niche Zero", "22", 18, "Espresso")
+	shot["timestamp"] = int64(3000)
+	before := comparableShot(2, "Kenya AA", "Niche Zero", "20", 18, "Espresso")
+	before["timestamp"] = int64(1000)
+	advice := ComputeComparativeGrindAdvice(shot, []Shot{shot, before})
+	if advice == nil {
+		t.Fatal("expected advice")
+	}
+	if advice.Type != "ok" || advice.BestGrindSetting != 22 {
+		t.Fatalf("advice = %s at best %v, want ok at 22", advice.Type, advice.BestGrindSetting)
+	}
+	if len(advice.Siblings) != 1 || advice.Siblings[0].Grind != "22" {
+		t.Fatalf("siblings = %+v, want one at grind 22", advice.Siblings)
+	}
+}
+
+// TestComparativeAdvice_SiblingsRankedBestFirst: the ranked siblings carry
+// id, grind label and score, best score first, the newer shot first on a tie.
+func TestComparativeAdvice_SiblingsRankedBestFirst(t *testing.T) {
+	m := newComparativeMatch(comparableShot(1, "Kenya AA", "Niche Zero", "20", 18, "Espresso"))
+	if m == nil {
+		t.Fatal("newComparativeMatch returned nil")
+	}
+	advice := m.advice([]comparableSibling{
+		{shotID: 2, grind: 18, score: 70},
+		{shotID: 3, grind: 20, score: 90},
+		{shotID: 4, grind: 22.5, score: 70},
+	}, "en")
+	want := []ComparativeSibling{
+		{ShotID: 3, Grind: "20", Score: 90},
+		{ShotID: 4, Grind: "22.5", Score: 70},
+		{ShotID: 2, Grind: "18", Score: 70},
+	}
+	if advice == nil || !reflect.DeepEqual(advice.Siblings, want) {
+		t.Fatalf("siblings = %+v, want %+v", advice, want)
+	}
+}
+
+// TestGrindDirection_NoScaleBoundary ports the "old fixed 0.6 without a scale"
+// case of the deleted browser grindOnTarget (public-src/grind-scale.ts): a
+// difference under 0.6 is on target, 0.6 exactly is not.
+func TestGrindDirection_NoScaleBoundary(t *testing.T) {
+	if got := grindDirection(0.59); got != "" {
+		t.Errorf("grindDirection(0.59) = %q, want on target", got)
+	}
+	if got := grindDirection(-0.59); got != "" {
+		t.Errorf("grindDirection(-0.59) = %q, want on target", got)
+	}
+	if got := grindDirection(0.6); got != "finer" {
+		t.Errorf("grindDirection(0.6) = %q, want finer", got)
+	}
+	if got := grindDirection(-0.6); got != "coarser" {
+		t.Errorf("grindDirection(-0.6) = %q, want coarser", got)
 	}
 }

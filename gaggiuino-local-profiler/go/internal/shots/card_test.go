@@ -495,13 +495,10 @@ func TestParseCardVerdict_Sanitises(t *testing.T) {
 		"verdict":     {"  Shot ran long\n(55 s)\x00 "},
 		"verdictType": {"coarser"},
 		"delta":       {"-11"},
-		"vs":          {"vs shot 306"},
+		"vs":          {"  vs shot 306\x00 "},
 	})
-	if v.text != "Shot ran long(55 s)" {
-		t.Errorf("text = %q, want the trimmed, control-free sentence", v.text)
-	}
-	if v.kind != "coarser" {
-		t.Errorf("kind = %q, want coarser", v.kind)
+	if v.text != "" || v.kind != "" {
+		t.Errorf("text/kind = %q/%q for verdict/verdictType, want both empty (ignored)", v.text, v.kind)
 	}
 	if v.delta == nil || *v.delta != -11 {
 		t.Errorf("delta = %v, want -11", v.delta)
@@ -517,24 +514,66 @@ func TestParseCardVerdict_RejectsBadInput(t *testing.T) {
 			t.Errorf("delta %q accepted as %v, want nil", delta, *v.delta)
 		}
 	}
-	if v := parseCardVerdict(url.Values{"verdictType": {"sideways"}}); v.kind != "" {
-		t.Errorf("kind = %q for an unknown type, want \"\"", v.kind)
-	}
 	long := strings.Repeat("é", 200)
-	got := []rune(parseCardVerdict(url.Values{"verdict": {long}}).text)
-	if len(got) != cardVerdictMaxRunes {
-		t.Fatalf("capped verdict is %d runes, want %d", len(got), cardVerdictMaxRunes)
+	got := []rune(parseCardVerdict(url.Values{"vs": {long}}).vs)
+	if len(got) != cardVsMaxRunes {
+		t.Fatalf("capped vs is %d runes, want %d", len(got), cardVsMaxRunes)
 	}
 	if !strings.HasSuffix(string(got), "…") {
-		t.Errorf("capped verdict does not end in an ellipsis: %q", string(got))
+		t.Errorf("capped vs does not end in an ellipsis: %q", string(got))
 	}
 	if v := parseCardVerdict(url.Values{}); v != (cardVerdict{}) {
 		t.Errorf("empty values gave %+v, want the zero value", v)
 	}
 }
 
+// #2311: the verdict sentence and arrow come from the shot's own grind
+// advice; verdict and verdictType in the query are ignored.
+func TestShotCardVerdict_FromGrindAdvice(t *testing.T) {
+	shot := adviceShot(150, "")
+	q := url.Values{
+		"verdict":     {"Hacked"},
+		"verdictType": {"coarser"},
+		"delta":       {"4"},
+		"vs":          {"vs shot 41"},
+	}
+	v := shotCardVerdict(shot, nil, "en", q)
+	if v.text != "Shot too short (15 s) — grind finer" || v.kind != "finer" {
+		t.Errorf("verdict = %q/%q, want the shot's own advice", v.text, v.kind)
+	}
+	if v.delta == nil || *v.delta != 4 {
+		t.Errorf("delta = %v, want 4", v.delta)
+	}
+	if v.vs != "vs shot 41" {
+		t.Errorf("vs = %q, want %q", v.vs, "vs shot 41")
+	}
+	if de := shotCardVerdict(shot, nil, "de", q); de.text != "Bezug zu kurz (15 s) – feiner mahlen" {
+		t.Errorf("de verdict = %q", de.text)
+	}
+}
+
+// TestShotCardVerdict_NoAdvice pins the fallback: a shot under 8 s says
+// nothing, so the card draws its score-tier phrase.
+func TestShotCardVerdict_NoAdvice(t *testing.T) {
+	v := shotCardVerdict(adviceShot(70, ""), nil, "en", url.Values{"verdict": {"Hacked"}})
+	if v.text != "" || v.kind != "" {
+		t.Errorf("verdict = %q/%q, want empty text and kind", v.text, v.kind)
+	}
+}
+
+// TestShotCardVerdict_NoExtraction keeps the sentence the page passed before
+// #2311 for a shot that extracted nothing.
+func TestShotCardVerdict_NoExtraction(t *testing.T) {
+	v := shotCardVerdict(adviceShot(300, "", 0, 0, 0, 0, 0, 0), nil, "en", url.Values{})
+	if v.text != "No extraction recorded." || v.kind != "" {
+		t.Errorf("verdict = %q/%q, want the no-extraction sentence without an arrow", v.text, v.kind)
+	}
+}
+
 // #2166: the endpoint accepts the verdict parameters and a hex accent, still
 // answers with a decodable square PNG, and draws two hex accents differently.
+// #2311: verdict and verdictType are ignored — the card draws the shot's own
+// advice — while delta and vs still reach it.
 func TestGetCard_AcceptsVerdictAndHexAccent(t *testing.T) {
 	h, _, sqlDB := newTestHandlers(t)
 	mux := newMux(h)
@@ -553,6 +592,51 @@ func TestGetCard_AcceptsVerdictAndHexAccent(t *testing.T) {
 	b := doJSON(t, mux, http.MethodGet, "/api/shots/3/card?accent=%230f766e&theme=dark", nil).Body.Bytes()
 	if bytes.Equal(a, b) {
 		t.Error("expected two different hex accents to produce different card images")
+	}
+
+	// The query's sentence and arrow are ignored: same card as without them.
+	plain := doJSON(t, mux, http.MethodGet,
+		"/api/shots/3/card?accent=%235b21b6&theme=dark&delta=-11&vs=vs+shot+306", nil).Body.Bytes()
+	if !bytes.Equal(a, plain) {
+		t.Error("verdict and verdictType in the query changed the card")
+	}
+	// delta and vs still are drawn.
+	without := doJSON(t, mux, http.MethodGet,
+		"/api/shots/3/card?accent=%235b21b6&theme=dark", nil).Body.Bytes()
+	if bytes.Equal(a, without) {
+		t.Error("delta and vs did not change the card")
+	}
+
+	shot, err := h.service.GetByID(3)
+	if err != nil || shot == nil {
+		t.Fatalf("GetByID(3) = %v, %v", shot, err)
+	}
+	detail := h.service.ComputeScoreDetail(shot)
+	advice := ShotGrindAdvice(shot, detail.TimeTarget, "en")
+	if advice == nil {
+		t.Fatal("the test shot has no grind advice; the test cannot tell the sources apart")
+	}
+	kind := ""
+	if advice.Type == "finer" || advice.Type == "coarser" {
+		kind = advice.Type
+	}
+	delta := -11
+	got := newCardModel(shot, detail.Score, "square", "", "dark", "en", cardDeps{})
+	got.verdict = shotCardVerdict(shot, detail.TimeTarget, "en", url.Values{
+		"verdict": {"Shot ran long"}, "verdictType": {"coarser"},
+		"delta": {"-11"}, "vs": {"vs shot 306"},
+	})
+	wantModel := newCardModel(shot, detail.Score, "square", "", "dark", "en", cardDeps{})
+	wantModel.verdict = cardVerdict{kind: kind, text: advice.Text, delta: &delta, vs: "vs shot 306"}
+	gotSVG := got.svg()
+	if strings.Contains(gotSVG, "Shot ran long") {
+		t.Error("card draws the query's verdict sentence")
+	}
+	if wantSVG := wantModel.svg(); gotSVG != wantSVG {
+		t.Error("card does not draw the shot's own advice with the delta and vs line")
+	}
+	if !strings.Contains(gotSVG, "−11") || !strings.Contains(gotSVG, "vs shot 306") {
+		t.Error("card is missing the delta chip or the vs line")
 	}
 }
 

@@ -242,6 +242,48 @@ components:
               allOf:
                 - $ref: '#/components/schemas/HydratedShot'
 
+    ShotAdvice:
+      type: object
+      description: >
+        The grind advice GET /api/shots/{id}/advice serves (#2311): the shot's
+        own verdict and its comparative advice. Either may be null.
+      required: [verdict, comparative]
+      properties:
+        verdict:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/ShotGrindVerdict'
+        comparative:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/ShotComparativeAdvice'
+
+    ShotComparativeAdvice:
+      type: object
+      required: [type, text, sampleCount, siblings]
+      properties:
+        type: { type: string, enum: [finer, coarser, ok] }
+        text: { type: string, description: "The comparative advice sentence in the requested language" }
+        sampleCount: { type: integer, description: "How many comparable shots the advice is based on" }
+        siblings:
+          type: array
+          description: The comparable shots the advice is based on
+          items:
+            type: object
+            required: [shotId, grind, score]
+            properties:
+              shotId: { type: integer }
+              grind: { type: string, description: "The setting on today's zero point, as the grinder scale writes it" }
+              score: { type: integer }
+
+    ShotGrindVerdict:
+      type: object
+      required: [type, icon, text]
+      properties:
+        type: { type: string, enum: [finer, coarser, ok, warning, none] }
+        icon: { type: string, enum: [finer, coarser, ok, conflict, channeling, ratio, none], description: "Symbol name; the page maps it to its arrow or SVG" }
+        text: { type: string, description: "The verdict sentence in the requested language" }
+
     # ── Library ────────────────────────────────────────────────────────────
 
     ImageCrop:
@@ -1583,8 +1625,6 @@ paths:
         - { name: accent, in: query, schema: { type: string }, description: "Accent colour: a #rrggbb hex (the app sends its active accent) or a legacy accent name (amber, ocean, aurora, ember, forest, crema); anything else is amber" }
         - { name: theme, in: query, schema: { type: string }, description: "UI theme name override" }
         - { name: lang, in: query, schema: { type: string }, description: "UI language for the card text (de/en/es/fr/it/nl, unknown falls back to en)" }
-        - { name: verdict, in: query, schema: { type: string, maxLength: 140 }, description: "The shot page's verdict sentence (#2166); without it the card shows a phrase for the score" }
-        - { name: verdictType, in: query, schema: { type: string }, description: "The verdict's advice type; finer and coarser draw an arrow, other values are ignored" }
         - { name: delta, in: query, schema: { type: integer, minimum: -100, maximum: 100 }, description: "Score change against the compared shot" }
         - { name: vs, in: query, schema: { type: string, maxLength: 80 }, description: "The line naming the compared shot" }
       responses:
@@ -1593,6 +1633,26 @@ paths:
         "404": { description: Shot not found }
         "503": { description: Card rendering module not available }
         "429": { description: "Rate limit exceeded — dedicated per-IP card limit, 30/min (#999)" }
+
+  /api/shots/{id}/advice:
+    get:
+      tags: [Shots]
+      summary: Grind advice for one shot
+      description: >
+        The shot's own grind verdict and its comparative advice against the
+        machine's comparable shots, in the requested language (#2311). The
+        shot page renders both as served.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: lang, in: query, schema: { type: string }, description: "UI language (de, en, es, fr, it, nl); anything else falls back to English" }
+      responses:
+        "200":
+          description: The shot's verdict and comparative advice; either may be null
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShotAdvice' }
+        "400": { description: Invalid shot ID }
+        "404": { description: Shot not found }
 
   /api/shots/{id}/chart.png:
     get:

@@ -23,7 +23,6 @@ type BeanCardRow = Parameters<BeanCardModule['renderBeanCard']>[0];
 let beanMix: BeanMixModule['beanMix'];
 let isBeanMix: BeanMixModule['isBeanMix'];
 let beanLabel: BeanMixModule['beanLabel'];
-let calcComparativeGrindAdvice: GrindModule['calcComparativeGrindAdvice'];
 let calcBestGrindCombosForBean: GrindModule['calcBestGrindCombosForBean'];
 let suggestGrindDoseForBean: GrindModule['suggestGrindDoseForBean'];
 let findPreviousShotForBean: ShotUtils['findPreviousShotForBean'];
@@ -54,7 +53,7 @@ beforeAll(async () => {
     configurable: true, writable: true,
   });
   ({ beanMix, isBeanMix, beanLabel } = await import('../public-src/shared/bean-mix.js'));
-  ({ calcComparativeGrindAdvice, calcBestGrindCombosForBean, suggestGrindDoseForBean } =
+  ({ calcBestGrindCombosForBean, suggestGrindDoseForBean } =
     await import('../public-src/views/shots/grind.js'));
   ({ findPreviousShotForBean, isNewestShotForBean } = await import('../public-src/views/shots/utils.js'));
   ({ _beanGroup } = await import('../public-src/views/analytics/shared.js'));
@@ -134,23 +133,6 @@ const mixed = (id: number, score: number, grindSetting = '14'): GrindShot => ({
 });
 
 describe('grind learning ignores mixed shots (#1837)', () => {
-  it('calcComparativeGrindAdvice gives a mixed shot no advice', () => {
-    const shots = [single(1, 90), mixed(2, 95), single(3, 85)];
-    expect(calcComparativeGrindAdvice(at(shots, 1), shots)).toBeNull();
-  });
-
-  it('calcComparativeGrindAdvice does not count mixed shots as comparable', () => {
-    const target = single(1, 90);
-    // A single-bean sibling still gives advice at its own grind; the mixed shot
-    // at grind 14 contributes nothing.
-    const advice = calcComparativeGrindAdvice(target, [target, mixed(2, 30), single(3, 88, '19')]);
-    expect(advice).not.toBeNull();
-    expect(advice?.shots.map(s => s.shot.id)).toEqual([3]);
-
-    // Without a single-bean sibling there is nothing left to compare against.
-    expect(calcComparativeGrindAdvice(target, [target, mixed(2, 30)])).toBeNull();
-  });
-
   it('calcBestGrindCombosForBean ignores mixed shots', () => {
     // Three single-bean shots at grind 18 and three higher-scoring mixed shots
     // at grind 14: only the singles may form a combo.
