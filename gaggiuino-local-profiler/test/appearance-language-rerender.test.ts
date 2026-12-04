@@ -64,6 +64,7 @@ describe('language switch on the Appearance page (#2286)', () => {
     wireAppearance();
     fireChange();
 
+    expect(setLangMock).toHaveBeenCalledTimes(1);
     expect(setLangMock).toHaveBeenCalledWith('fr');
     expect(renderBottomNavSettingsMock).toHaveBeenCalledTimes(1);
     expect(renderBottomNavSettingsMock.mock.invocationCallOrder[0] ?? 0)
@@ -75,11 +76,14 @@ describe('language switch on the Appearance page (#2286)', () => {
     fireChange();
 
     expect(renderHomeCountrySelectMock).toHaveBeenCalledTimes(1);
+    expect(renderHomeCountrySelectMock.mock.invocationCallOrder[0] ?? 0)
+      .toBeGreaterThan(setLangMock.mock.invocationCallOrder[0] ?? 0);
   });
 
   it('wiring alone does not rebuild the nav editor', () => {
     wireAppearance();
 
+    expect(setLangMock).not.toHaveBeenCalled();
     expect(renderBottomNavSettingsMock).not.toHaveBeenCalled();
   });
 });
