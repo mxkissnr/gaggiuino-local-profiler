@@ -122,6 +122,19 @@ class FakeElement {
     if (index >= 0) { this.children.splice(index, 1); child.parentNode = null; }
   }
 
+  // The field-error message is placed right below its input (#2279); the fake
+  // keeps it registered so getElementById finds it again.
+  insertAdjacentElement(_where: string, el: FakeElement): void {
+    const parent = this.parentNode;
+    if (parent) {
+      const index = parent.children.indexOf(this);
+      el.detach();
+      el.parentNode = parent;
+      parent.children.splice(index + 1, 0, el);
+    }
+    this.docRef.register(el);
+  }
+
   remove(): void {
     this.detach();
   }
@@ -1018,5 +1031,113 @@ describe('new-bean form: save row in view, no extra Cancel (#2144)', () => {
     expect(doc.getElementById('saveBeanNoBagBtn')?.style.display).toBe('');
     expect(doc.getElementById('saveBeanAddBagBtn')?.style.display).toBe('');
     expect(doc.getElementById('saveBeanBtn')?.style.display).toBe('none');
+  });
+});
+
+describe('bean values Go refuses are marked at the field (#2277) and rare fields fold (#2307)', () => {
+  it('create: marks the brew temperature with its range and shows no toast', async () => {
+    const { ApiError } = await import('../public-src/api/fetch.js');
+    setupHome();
+    mocks.saveBean.mockRejectedValue(new ApiError('invalid brewTempC', 'brew_temp_range'));
+    library.openBeanForm();
+    doc.getElementById('beanFormName')!.value = 'Hot Bean';
+    const temp = doc.getElementById('beanFormBrewTemp')!;
+    temp.setAttribute('min', '80');
+    temp.setAttribute('max', '100');
+    temp.value = '120';
+
+    await library.saveBeanAddBag();
+
+    expect(temp.getAttribute('aria-invalid')).toBe('true');
+    expect(doc.getElementById('beanFormBrewTempError')!.textContent).toBe('Enter a value from 80 to 100.');
+    expect(showToast).not.toHaveBeenCalled();
+    expect(doc.body.querySelector('#beanFormSheet')?.classList.contains('open')).toBe(true);
+  });
+
+  it('edit: a refused ratio is marked at the field and the bean row stays as it was', async () => {
+    const { ApiError } = await import('../public-src/api/fetch.js');
+    setupHome();
+    const bean = addBean();
+    mocks.saveBean.mockRejectedValue(new ApiError('invalid brewRatio', 'brew_ratio_format'));
+    library.openBeanForm(bean);
+    doc.getElementById('beanFormBrewRatio')!.value = 'abc';
+
+    await library.saveBean();
+
+    expect(doc.getElementById('beanFormBrewRatio')!.getAttribute('aria-invalid')).toBe('true');
+    expect(doc.getElementById('beanFormBrewRatioError')!.textContent).toBe('Enter the ratio as 1:N, for example 1:2.2.');
+    expect(showToast).not.toHaveBeenCalled();
+    expect(S.coffeeLibrary.beans[0]?.name).toBe('Yirgacheffe Chelelektu');
+  });
+
+  it('an error without a field code still shows the toast', async () => {
+    const { ApiError } = await import('../public-src/api/fetch.js');
+    setupHome();
+    mocks.saveBean.mockRejectedValue(new ApiError('boom'));
+    library.openBeanForm();
+    doc.getElementById('beanFormName')!.value = 'Boom Bean';
+
+    await library.saveBeanAddBag();
+
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(showToast.mock.calls[0]?.[0]).toContain('boom');
+  });
+
+  it('reopening the form clears the last field mark', async () => {
+    const { ApiError } = await import('../public-src/api/fetch.js');
+    setupHome();
+    mocks.saveBean.mockRejectedValue(new ApiError('invalid brewTempC', 'brew_temp_range'));
+    library.openBeanForm();
+    doc.getElementById('beanFormName')!.value = 'Hot Bean';
+    const temp = doc.getElementById('beanFormBrewTemp')!;
+    temp.setAttribute('min', '80');
+    temp.setAttribute('max', '100');
+    temp.value = '120';
+
+    await library.saveBeanAddBag();
+    expect(temp.getAttribute('aria-invalid')).toBe('true');
+
+    library.openBeanForm(addBean());
+
+    expect(temp.getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('More details starts folded when creating and opens on an edit that uses a rare field', () => {
+    setupHome();
+    const fold = (): boolean | undefined =>
+      (doc.getElementById('beanFormMore') as unknown as { open?: boolean }).open;
+
+    library.openBeanForm();
+    expect(fold()).toBe(false);
+
+    library.openBeanForm(addBean());
+    expect(fold()).toBe(false);
+
+    library.openBeanForm({ ...addBean(), brewRatio: '1:2' });
+    expect(fold()).toBe(true);
+
+    library.openBeanForm({ ...addBean(), category: 'speciality' });
+    expect(fold()).toBe(true);
+  });
+
+  it('the index page folds the rare fields under More details', () => {
+    const index = readSrc('index.html');
+    const moreStart = index.indexOf('id="beanFormMore"');
+    const more = index.slice(moreStart, index.indexOf('</details>', moreStart));
+    expect(more).toContain('data-i18n="bean_more_details"');
+    for (const id of [
+      'beanFormSpecies', 'beanFormCategory', 'beanFormRegion', 'beanFormBestFrom', 'beanFormAltitude',
+      'beanFormImporter', 'beanFormHarvest', 'beanFormPrice', 'beanFormProducer', 'beanFormCertification',
+      'beanFormBrewTemp', 'beanFormBrewRatio', 'beanFormBrewTime', 'beanFormBrewNotes',
+    ]) {
+      expect(more, id).toContain(`id="${id}"`);
+    }
+    const core = index.slice(index.indexOf('id="beanAddForm"'), moreStart);
+    for (const id of [
+      'beanFormName', 'beanFormRoaster', 'beanFormRoastDate', 'beanFormOrigin',
+      'beanFormRoastLevel', 'beanFormFlavorInput', 'beanFormDecaf',
+    ]) {
+      expect(core, id).toContain(`id="${id}"`);
+    }
   });
 });
