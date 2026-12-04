@@ -480,18 +480,18 @@ func TestSyncDefaultMachineShots_CounterResetEmptyBlocklistStartsEpoch(t *testin
 	log.SetOutput(&buf)
 	t.Cleanup(func() { log.SetOutput(prev) })
 
-	p, sqlDB := newTestPoller(t, &fakeAdapter{})
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
 	repo := shots.NewRepository(sqlDB)
 	p.SetShotsRepo(repo)
 
 	for i := 1; i <= 200; i++ {
-		shot := shots.Shot{"id": int64(i), "timestamp": int64(1775000000 + i*600), "datapoints": []any{}, "machineId": int64(1)}
+		shot := shots.Shot{"id": shots.ToGlobalShotID(machineID, i), "timestamp": int64(1775000000 + i*600), "datapoints": []any{}, "machineId": machineID}
 		if err := repo.Upsert(shot); err != nil {
 			t.Fatalf("Upsert(%d): %v", i, err)
 		}
 	}
-	if err := repo.SaveAnnotation(5, map[string]any{"rating": 4.0}); err != nil {
-		t.Fatalf("SaveAnnotation(5): %v", err)
+	if err := repo.SaveAnnotation(shots.ToGlobalShotID(machineID, 5), map[string]any{"rating": 4.0}); err != nil {
+		t.Fatalf("SaveAnnotation(native 5): %v", err)
 	}
 
 	shotsByID := map[string]string{}
@@ -506,7 +506,7 @@ func TestSyncDefaultMachineShots_CounterResetEmptyBlocklistStartsEpoch(t *testin
 	}
 
 	for i := int64(1); i <= 5; i++ {
-		globalID := 200 + i
+		globalID := shots.ToGlobalShotID(machineID, 200+i)
 		s, ferr := repo.FindByID(globalID)
 		if ferr != nil {
 			t.Fatalf("FindByID(%d): %v", globalID, ferr)
@@ -526,9 +526,9 @@ func TestSyncDefaultMachineShots_CounterResetEmptyBlocklistStartsEpoch(t *testin
 	}
 
 	// The old shot of the same native id keeps its data — it is never overwritten.
-	old, ferr := repo.FindByID(5)
+	old, ferr := repo.FindByID(shots.ToGlobalShotID(machineID, 5))
 	if ferr != nil {
-		t.Fatalf("FindByID(5): %v", ferr)
+		t.Fatalf("FindByID(native 5): %v", ferr)
 	}
 	if old == nil {
 		t.Fatal("shot 5 disappeared after the counter-reset sync")
@@ -546,7 +546,7 @@ func TestSyncDefaultMachineShots_CounterResetEmptyBlocklistStartsEpoch(t *testin
 	} else if n != 205 {
 		t.Fatalf("shot count = %d, want 205 (1..200 plus the five new ones)", n)
 	}
-	epoch, eerr := repo.CurrentShotEpoch(1)
+	epoch, eerr := repo.CurrentShotEpoch(machineID)
 	if eerr != nil {
 		t.Fatalf("CurrentShotEpoch: %v", eerr)
 	}
@@ -574,12 +574,12 @@ func TestSyncDefaultMachineShots_CounterResetEmptyBlocklistStartsEpoch(t *testin
 // Old blocklist entries stay (they now lie at or below the offset) and do not
 // wedged the new epoch's cursor.
 func TestSyncDefaultMachineShots_CounterResetWithBlocklistContinuesPastIt(t *testing.T) {
-	p, sqlDB := newTestPoller(t, &fakeAdapter{})
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
 	repo := shots.NewRepository(sqlDB)
 	p.SetShotsRepo(repo)
 
 	for i := 1; i <= 200; i++ {
-		shot := shots.Shot{"id": int64(i), "timestamp": int64(1775000000 + i*600), "datapoints": []any{}, "machineId": int64(1)}
+		shot := shots.Shot{"id": shots.ToGlobalShotID(machineID, i), "timestamp": int64(1775000000 + i*600), "datapoints": []any{}, "machineId": machineID}
 		if err := repo.Upsert(shot); err != nil {
 			t.Fatalf("Upsert(%d): %v", i, err)
 		}
@@ -601,7 +601,7 @@ func TestSyncDefaultMachineShots_CounterResetWithBlocklistContinuesPastIt(t *tes
 		t.Fatalf("syncDefaultMachineShots: %v", err)
 	}
 
-	epoch, eerr := repo.CurrentShotEpoch(1)
+	epoch, eerr := repo.CurrentShotEpoch(machineID)
 	if eerr != nil {
 		t.Fatalf("CurrentShotEpoch: %v", eerr)
 	}
@@ -609,7 +609,7 @@ func TestSyncDefaultMachineShots_CounterResetWithBlocklistContinuesPastIt(t *tes
 		t.Fatalf("CurrentShotEpoch = %+v, want {1 210}", epoch)
 	}
 	for i := int64(1); i <= 3; i++ {
-		globalID := 210 + i
+		globalID := shots.ToGlobalShotID(machineID, 210+i)
 		s, ferr := repo.FindByID(globalID)
 		if ferr != nil {
 			t.Fatalf("FindByID(%d): %v", globalID, ferr)
@@ -640,12 +640,12 @@ func TestSyncDefaultMachineShots_NewestShotsDeletedOnMachineIsNotAReset(t *testi
 	log.SetOutput(&buf)
 	t.Cleanup(func() { log.SetOutput(prev) })
 
-	p, sqlDB := newTestPoller(t, &fakeAdapter{})
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
 	repo := shots.NewRepository(sqlDB)
 	p.SetShotsRepo(repo)
 
 	for i := 1; i <= 50; i++ {
-		shot := shots.Shot{"id": int64(i), "timestamp": int64(1775000000 + i*600), "datapoints": []any{}, "machineId": int64(1)}
+		shot := shots.Shot{"id": shots.ToGlobalShotID(machineID, i), "timestamp": int64(1775000000 + i*600), "datapoints": []any{}, "machineId": machineID}
 		if err := repo.Upsert(shot); err != nil {
 			t.Fatalf("Upsert(%d): %v", i, err)
 		}
@@ -661,7 +661,7 @@ func TestSyncDefaultMachineShots_NewestShotsDeletedOnMachineIsNotAReset(t *testi
 		t.Fatalf("syncDefaultMachineShots: %v", err)
 	}
 
-	epoch, eerr := repo.CurrentShotEpoch(1)
+	epoch, eerr := repo.CurrentShotEpoch(machineID)
 	if eerr != nil {
 		t.Fatalf("CurrentShotEpoch: %v", eerr)
 	}
@@ -682,12 +682,12 @@ func TestSyncDefaultMachineShots_NewestShotsDeletedOnMachineIsNotAReset(t *testi
 // fallback: a 404 on the probe shot is "not a reset this cycle", not an error,
 // and nothing is blocklisted.
 func TestSyncDefaultMachineShots_UnreadableProbeIsNotAReset(t *testing.T) {
-	p, sqlDB := newTestPoller(t, &fakeAdapter{})
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
 	repo := shots.NewRepository(sqlDB)
 	p.SetShotsRepo(repo)
 
 	for i := 1; i <= 50; i++ {
-		shot := shots.Shot{"id": int64(i), "timestamp": int64(1775000000 + i*600), "datapoints": []any{}, "machineId": int64(1)}
+		shot := shots.Shot{"id": shots.ToGlobalShotID(machineID, i), "timestamp": int64(1775000000 + i*600), "datapoints": []any{}, "machineId": machineID}
 		if err := repo.Upsert(shot); err != nil {
 			t.Fatalf("Upsert(%d): %v", i, err)
 		}
@@ -704,7 +704,7 @@ func TestSyncDefaultMachineShots_UnreadableProbeIsNotAReset(t *testing.T) {
 		t.Fatalf("syncDefaultMachineShots: %v", err)
 	}
 
-	epoch, eerr := repo.CurrentShotEpoch(1)
+	epoch, eerr := repo.CurrentShotEpoch(machineID)
 	if eerr != nil {
 		t.Fatalf("CurrentShotEpoch: %v", eerr)
 	}
