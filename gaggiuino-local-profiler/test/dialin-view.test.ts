@@ -233,6 +233,41 @@ describe('_dialinRowHtml (#1465)', () => {
     expect(out).toContain('data-action="open-dialin-shot"');
     expect(out).toContain('Profil');
   });
+
+  describe('row titles and the grind avatar (#2295)', () => {
+    it('titles a row without a weight by its date and leaves the date out of the sub line', async () => {
+      const { formatDate } = await import('../public-src/utils.js');
+      (g.window as Record<string, unknown>).getShotDataById = () => null;
+      const s = shot(2, { duration: 280, annotation: {} });
+      const out = _dialinRowHtml(s, undefined, 89, [], 'en-US');
+      const when = formatDate(s.timestamp * 1000, 'en-US', 'short', true);
+      const title = /<span class="settings-row-title">(.*?)<\/span>/.exec(out)?.[1] ?? '';
+      const sub = /<span class="settings-row-sub">(.*?)<\/span>/.exec(out)?.[1] ?? '';
+      expect(title).toBe(when);
+      expect(title).not.toContain('–');
+      expect(sub).toBe('28 s');
+      expect(sub).not.toContain(when);
+      expect(out).not.toContain('>–<');
+    });
+
+    it('names the grind avatar for screen readers and shows a cup without a grind', () => {
+      (g.window as Record<string, unknown>).getShotDataById = () => null;
+      const withGrind = _dialinRowHtml(shot(2, { annotation: { grindSetting: '12' } }), undefined, 89, [], 'en-US');
+      expect(withGrind).toContain('title="Grind setting"');
+      expect(withGrind).toContain('<span class="dialin-grind-label">Grind setting </span>12');
+      const withoutGrind = _dialinRowHtml(shot(2, { annotation: {} }), undefined, 89, [], 'en-US');
+      expect(withoutGrind).toContain('class="settings-row-icon" aria-hidden="true"');
+      expect(withoutGrind).toContain('rail-icon');
+      expect(withoutGrind).not.toContain('dialin-grind');
+    });
+
+    it('leaves out an empty sub line', () => {
+      (g.window as Record<string, unknown>).getShotDataById = () => null;
+      const out = _dialinRowHtml(shot(2, { annotation: {} }), undefined, 89, [], 'en-US');
+      expect(out).toContain('settings-row-title');
+      expect(out).not.toContain('settings-row-sub');
+    });
+  });
 });
 
 interface FakeElement {
@@ -432,6 +467,60 @@ describe('desktop pressure curves (#1465)', () => {
   it('gives null when no shot has pressure data', () => {
     (g.window as Record<string, unknown>).getShotDataById = () => null;
     expect(_dialinCurvesHtml(shots3)).toBeNull();
+  });
+
+  it('labels the time and pressure axes and draws a grid line per pressure tick', () => {
+    const pressure: Record<number, { x: number; y: number }[]> = {
+      3: [{ x: 0, y: 1 }, { x: 12, y: 9 }, { x: 25, y: 8 }],
+      2: [{ x: 0.5, y: 2 }, { x: 10, y: 7 }, { x: 20, y: 6 }],
+    };
+    (g.window as Record<string, unknown>).getShotDataById = (id: number) => ({ pressure: pressure[id] ?? [] });
+
+    const markup = _dialinCurvesHtml([shot(3), shot(2)]) ?? '';
+
+    const xLabels = [...markup.matchAll(/<span style="left:([\d.]+)%">([^<]+)<\/span>/g)]
+      .map(m => ({ left: m[1], text: m[2] }));
+    expect(xLabels.map(l => l.text)).toEqual(['00:00', '00:10', '00:20']);
+    expect(xLabels[0]?.left).toBe('1.3');
+    expect(xLabels[1]?.left).toBe('40.3');
+    expect(xLabels[2]?.left).toBe('79.2');
+
+    const yLabels = [...markup.matchAll(/<span style="top:([\d.]+)%">([^<]+)<\/span>/g)]
+      .map(m => ({ top: m[1], text: m[2] }));
+    expect(yLabels.map(l => l.text)).toEqual(['0', '3', '6', '9']);
+    expect(yLabels[3]?.top).toBe('3.3');
+    expect(yLabels[0]?.top).toBe('96.7');
+
+    const gridLines = markup.match(/<line class="dialin-curves-grid"[^>]*>/g) ?? [];
+    expect(gridLines).toHaveLength(4);
+    // Each pressure tick gets one horizontal line spanning the padded plot.
+    for (const line of gridLines) {
+      const y1 = /y1="([\d.]+)"/.exec(line)?.[1];
+      const y2 = /y2="([\d.]+)"/.exec(line)?.[1];
+      expect(y1).toBe(y2);
+      expect(line).toContain('x1="4" x2="296"');
+    }
+    expect(markup.match(/<polyline/g) ?? []).toHaveLength(2);
+  });
+
+  it('shows the earlier-shots legend entry only when more than one curve is drawn', () => {
+    S.currentLang = 'en';
+    const both: Record<number, { x: number; y: number }[]> = {
+      3: [{ x: 0, y: 1 }, { x: 12, y: 9 }, { x: 25, y: 8 }],
+      2: [{ x: 0.5, y: 2 }, { x: 10, y: 7 }, { x: 20, y: 6 }],
+    };
+    (g.window as Record<string, unknown>).getShotDataById = (id: number) => ({ pressure: both[id] ?? [] });
+    const twoCurves = _dialinCurvesHtml([shot(3), shot(2)]) ?? '';
+    expect(twoCurves).toContain('Newest shot');
+    expect(twoCurves).toContain('Earlier shots');
+    expect(twoCurves).toContain('dialin-curves-key dialin-curves-key--newest');
+    expect(twoCurves.match(/class="dialin-curves-key(?: dialin-curves-key--newest)?"/g) ?? []).toHaveLength(2);
+
+    (g.window as Record<string, unknown>).getShotDataById = (id: number) => ({ pressure: id === 3 ? both[3] : [] });
+    const oneCurve = _dialinCurvesHtml([shot(3), shot(2)]) ?? '';
+    expect(oneCurve).toContain('Newest shot');
+    expect(oneCurve).not.toContain('Earlier shots');
+    expect(oneCurve.match(/class="dialin-curves-key(?: dialin-curves-key--newest)?"/g) ?? []).toHaveLength(1);
   });
 
   it('shows the curves section with the chart, and hides it without shots', async () => {
