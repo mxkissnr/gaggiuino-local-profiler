@@ -10,6 +10,8 @@ const nl: Partial<Translations> = {
     no_sync:'geen sync', btn_sync:'↻ Sync',
     empty_title:'Nog geen shots',
     empty_desc:'Zorg dat de Gaggiuino controller bereikbaar is via de ingestelde URL en druk op ↻ Sync.',
+    empty_desc_no_machine:'Er is nog geen machine ingesteld. Vul het adres van je machine in, dan verschijnen de shots hier na de volgende synchronisatie.',
+    empty_setup_machine_btn:'Machine instellen',
     loading:'Shots laden …', btn_reload:'↻ Herladen',
     meta_profile:'Profiel',
     meta_duration:'Duur',
