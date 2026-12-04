@@ -8836,6 +8836,13 @@ export interface components {
                 /** @description The setting on today's zero point, as the grinder scale writes it */
                 grind: string;
                 score: number;
+                /**
+                 * Format: int64
+                 * @description Unix seconds
+                 */
+                timestamp: number;
+                /** @description Tenths of a second */
+                duration: number;
             }[];
         };
         ShotGrindVerdict: {

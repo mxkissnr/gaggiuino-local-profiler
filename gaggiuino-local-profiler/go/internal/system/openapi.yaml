@@ -272,11 +272,13 @@ components:
           description: The comparable shots the advice is based on
           items:
             type: object
-            required: [shotId, grind, score]
+            required: [shotId, grind, score, timestamp, duration]
             properties:
               shotId: { type: integer }
               grind: { type: string, description: "The setting on today's zero point, as the grinder scale writes it" }
               score: { type: integer }
+              timestamp: { type: integer, format: int64, description: "Unix seconds" }
+              duration: { type: number, description: "Tenths of a second" }
 
     ShotGrindVerdict:
       type: object
