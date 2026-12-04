@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 // bottom-nav.ts's import chain touches state/index.ts/i18n.ts (localStorage/
 // navigator at module load time) — stub the minimum browser globals so the
@@ -22,7 +22,7 @@ const { S } = await import('../public-src/state/index.js');
 const {
   STORAGE_KEY, MAX_MAIN_BAR, DEFAULT_MAIN_BAR, ALL_IDS,
   getBottomNavConfig, setBottomNavConfig, computeSettingsRows, renderBottomNav,
-  applyBottomNavActiveState,
+  applyBottomNavActiveState, renderBottomNavSettings,
 } = await import('../public-src/components/bottom-nav.js');
 const { updatePowerButton } = await import('../public-src/components/status.js');
 
@@ -166,6 +166,8 @@ interface FakeElement {
   _children: FakeElement[];
   _id: string;
   _innerHTML: string;
+  title?: string;
+  textContent?: string;
   id: string;
   innerHTML: string;
   appendChild(child: FakeElement): FakeElement;
@@ -183,6 +185,12 @@ interface FakeElement {
 function at<T>(rec: Record<string, T>, key: string): T {
   const v = rec[key];
   if (v === undefined) throw new Error(`fake element is missing ${key}`);
+  return v;
+}
+
+function child(el: FakeElement | undefined, i: number): FakeElement {
+  const v = el?._children[i];
+  if (v === undefined) throw new Error(`fake element has no child ${i}`);
   return v;
 }
 
@@ -358,5 +366,72 @@ describe('capability gate stays authoritative over the user\'s selection (#443)'
     expect(bnLive.style.display).toBe('none');
     updatePowerButton({ configured: true, state: true });
     expect(bnLive.style.display).toBe('');
+  });
+});
+
+describe('renderBottomNavSettings — accessible names name the destination (#2286)', () => {
+  let doc: ReturnType<typeof makeFakeDocument>;
+  let prevLang: string;
+
+  beforeEach(() => {
+    doc = makeFakeDocument();
+    doc._preRegister('bottomNavConfigList');
+    g.document = doc;
+    prevLang = S.currentLang;
+    S.currentLang = 'en';
+  });
+
+  afterEach(() => {
+    S.currentLang = prevLang;
+  });
+
+  function textOf(el: FakeElement, field: 'textContent' | 'title'): string {
+    const v = el[field];
+    if (v === undefined) throw new Error(`fake element has no ${field}`);
+    return v;
+  }
+
+  function readRows() {
+    renderBottomNavSettings();
+    return doc.getElementById('bottomNavConfigList')._children.map(row => {
+      const label = child(row, 0);
+      const reorder = child(row, 1);
+      return {
+        name: textOf(child(label, 1), 'textContent'),
+        title: textOf(label, 'title'),
+        check: child(child(label, 0), 0).getAttribute('aria-label'),
+        up: child(reorder, 0).getAttribute('aria-label'),
+        down: child(reorder, 1).getAttribute('aria-label'),
+      };
+    });
+  }
+
+  it('every switch and arrow names its destination', () => {
+    const rows = readRows();
+    // One row per destination, in the default config and in English.
+    expect(rows.length).toBe(ALL_IDS.length);
+    for (const row of rows) {
+      expect(row.name).toBeTruthy();
+      expect(row.check).toBe(`Show ${row.name} in the bar`);
+      expect(row.title).toBe(`Show ${row.name} in the bar`);
+      expect(row.up).toBe(`Move ${row.name} up`);
+      expect(row.down).toBe(`Move ${row.name} down`);
+    }
+  });
+
+  it('no two switches share an accessible name', () => {
+    const rows = readRows();
+    for (const field of ['check', 'up', 'down'] as const) {
+      expect(new Set(rows.map(r => r[field])).size).toBe(rows.length);
+    }
+  });
+
+  it('German names the destination too', () => {
+    S.currentLang = 'de';
+    for (const row of readRows()) {
+      expect(row.check).toBe(`${row.name} in der Leiste zeigen`);
+      expect(row.up).toBe(`${row.name} nach oben verschieben`);
+      expect(row.down).toBe(`${row.name} nach unten verschieben`);
+    }
   });
 });

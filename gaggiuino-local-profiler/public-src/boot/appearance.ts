@@ -9,6 +9,7 @@ import { THEME_STORAGE_KEY, applyTheme, migrateLegacyAccent } from '../theme.js'
 import { applyActiveMachineAccentTheme, renderAccentSwatches } from '../components/machines-settings.js';
 import { safeLocalStorage } from '../storage.js';
 import { renderHomeCountrySelect, wireHomeCountrySetting } from './home-country.js';
+import { renderBottomNavSettings } from '../components/bottom-nav.js';
 
 // Theme picker — called by the #themeToggleGroup wiring below.
 function setTheme(theme: string): void {
@@ -61,6 +62,7 @@ export function wireAppearance(): void {
   });
   const langSelect = document.getElementById('settingsLang') as HTMLSelectElement | null;
   // #2210: the Home country select names its countries in the UI language.
-  if (langSelect) langSelect.addEventListener('change', () => { setLang(langSelect.value); renderHomeCountrySelect(); });
+  // #2286: the mobile nav editor's switch and arrow names carry the destination name, so rebuild it too.
+  if (langSelect) langSelect.addEventListener('change', () => { setLang(langSelect.value); renderHomeCountrySelect(); renderBottomNavSettings(); });
   wireHomeCountrySetting();
 }

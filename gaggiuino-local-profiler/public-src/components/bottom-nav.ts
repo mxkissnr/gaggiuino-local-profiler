@@ -298,17 +298,18 @@ export function renderBottomNavSettings(): void {
   computeSettingsRows().forEach(row => {
     const item = NAV_ITEM_MAP[row.id];
     if (!item) return;
+    const name = t(item.i18nKey);
     const rowEl = document.createElement('div');
     rowEl.className = 'bottom-nav-config-row';
 
     const label = document.createElement('label');
     label.className = 'bottom-nav-config-check';
-    label.title = t('settings_bottom_nav_checkbox_label');
+    label.title = t('settings_bottom_nav_checkbox_label', name);
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.checked = row.isSelected;
     checkbox.disabled = row.checkDisabled;
-    checkbox.setAttribute('aria-label', t('settings_bottom_nav_checkbox_label'));
+    checkbox.setAttribute('aria-label', t('settings_bottom_nav_checkbox_label', name));
     checkbox.addEventListener('change', () => {
       let next = getBottomNavConfig();
       if (checkbox.checked) {
@@ -332,14 +333,14 @@ export function renderBottomNavSettings(): void {
 
     const labelText = document.createElement('span');
     labelText.setAttribute('data-i18n', item.i18nKey);
-    labelText.textContent = t(item.i18nKey);
+    labelText.textContent = name;
     label.appendChild(toggle);
     label.appendChild(labelText);
 
     const reorder = document.createElement('span');
     reorder.className = 'bottom-nav-config-reorder';
-    reorder.appendChild(buildReorderButton('up', row, t('settings_bottom_nav_move_up')));
-    reorder.appendChild(buildReorderButton('down', row, t('settings_bottom_nav_move_down')));
+    reorder.appendChild(buildReorderButton('up', row, t('settings_bottom_nav_move_up', name)));
+    reorder.appendChild(buildReorderButton('down', row, t('settings_bottom_nav_move_down', name)));
 
     rowEl.appendChild(label);
     rowEl.appendChild(reorder);
