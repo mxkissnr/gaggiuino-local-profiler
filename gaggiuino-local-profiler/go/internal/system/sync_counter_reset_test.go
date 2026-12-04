@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
@@ -465,5 +466,323 @@ func TestSyncDefaultMachineShots_ZeroLatestKeepsBlocklist(t *testing.T) {
 		if !blocklistHas(block, kept) {
 			t.Fatalf("blocklist = %v, want %q kept", block, kept)
 		}
+	}
+}
+
+// TestSyncDefaultMachineShots_CounterResetEmptyBlocklistStartsEpoch is the
+// #2315 core: a machine whose counter was reset with an EMPTY blocklist. GLP
+// holds 1..200, the machine re-issues 1..5 with new timestamps, and the new
+// shots land after every number the old epoch used — their own number and
+// epoch recorded, the old shots (and their annotation) untouched.
+func TestSyncDefaultMachineShots_CounterResetEmptyBlocklistStartsEpoch(t *testing.T) {
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(prev) })
+
+	p, sqlDB := newTestPoller(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+
+	for i := 1; i <= 200; i++ {
+		shot := shots.Shot{"id": int64(i), "timestamp": int64(1775000000 + i*600), "datapoints": []any{}, "machineId": int64(1)}
+		if err := repo.Upsert(shot); err != nil {
+			t.Fatalf("Upsert(%d): %v", i, err)
+		}
+	}
+	if err := repo.SaveAnnotation(5, map[string]any{"rating": 4.0}); err != nil {
+		t.Fatalf("SaveAnnotation(5): %v", err)
+	}
+
+	shotsByID := map[string]string{}
+	for i := 1; i <= 5; i++ {
+		shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), strconv.Itoa(1790000000+i*600))
+	}
+	srv := newSyncFakeMachine(t, `[{"lastShotId":5}]`, shotsByID)
+	withSyncTestServer(t, srv.URL)
+
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("syncDefaultMachineShots: %v", err)
+	}
+
+	for i := int64(1); i <= 5; i++ {
+		globalID := 200 + i
+		s, ferr := repo.FindByID(globalID)
+		if ferr != nil {
+			t.Fatalf("FindByID(%d): %v", globalID, ferr)
+		}
+		if s == nil {
+			t.Fatalf("shot %d missing after the counter-reset sync", globalID)
+		}
+		if got := s["nativeId"]; got != globalID {
+			t.Fatalf("shot %d nativeId = %#v, want %d", globalID, got, globalID)
+		}
+		if got := s["machineShotId"]; got != i {
+			t.Fatalf("shot %d machineShotId = %#v, want %d", globalID, got, i)
+		}
+		if got := s["shotEpoch"]; got != int64(1) {
+			t.Fatalf("shot %d shotEpoch = %#v, want 1", globalID, got)
+		}
+	}
+
+	// The old shot of the same native id keeps its data — it is never overwritten.
+	old, ferr := repo.FindByID(5)
+	if ferr != nil {
+		t.Fatalf("FindByID(5): %v", ferr)
+	}
+	if old == nil {
+		t.Fatal("shot 5 disappeared after the counter-reset sync")
+	}
+	if got := old["timestamp"]; got != int64(1775000000+5*600) {
+		t.Fatalf("shot 5 timestamp = %#v, want the old %d", got, 1775000000+5*600)
+	}
+	ann, _ := old["annotation"].(map[string]any)
+	if ann["rating"] != 4.0 {
+		t.Fatalf("shot 5 annotation = %#v, want rating 4.0 kept", old["annotation"])
+	}
+
+	if n, err := repo.Count(); err != nil {
+		t.Fatalf("Count: %v", err)
+	} else if n != 205 {
+		t.Fatalf("shot count = %d, want 205 (1..200 plus the five new ones)", n)
+	}
+	epoch, eerr := repo.CurrentShotEpoch(1)
+	if eerr != nil {
+		t.Fatalf("CurrentShotEpoch: %v", eerr)
+	}
+	if epoch.Epoch != 1 || epoch.Offset != 200 {
+		t.Fatalf("CurrentShotEpoch = %+v, want {1 200}", epoch)
+	}
+
+	// A second sync finds the epoch's shots and does nothing.
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("second syncDefaultMachineShots: %v", err)
+	}
+	if out := buf.String(); !strings.Contains(out, "already up to date") {
+		t.Fatalf("second sync log has no \"already up to date\":\n%s", out)
+	}
+	if n, err := repo.Count(); err != nil {
+		t.Fatalf("Count: %v", err)
+	} else if n != 205 {
+		t.Fatalf("shot count after the second sync = %d, want 205", n)
+	}
+}
+
+// TestSyncDefaultMachineShots_CounterResetWithBlocklistContinuesPastIt pins
+// #2315's offset rule: the new epoch continues after the highest GLP number
+// this epoch used, stored OR blocklisted, so a blocklisted id is never reused.
+// Old blocklist entries stay (they now lie at or below the offset) and do not
+// wedged the new epoch's cursor.
+func TestSyncDefaultMachineShots_CounterResetWithBlocklistContinuesPastIt(t *testing.T) {
+	p, sqlDB := newTestPoller(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+
+	for i := 1; i <= 200; i++ {
+		shot := shots.Shot{"id": int64(i), "timestamp": int64(1775000000 + i*600), "datapoints": []any{}, "machineId": int64(1)}
+		if err := repo.Upsert(shot); err != nil {
+			t.Fatalf("Upsert(%d): %v", i, err)
+		}
+	}
+	for _, v := range []string{"150", "210"} {
+		if err := repo.AppendToBlocklist(v); err != nil {
+			t.Fatalf("AppendToBlocklist(%q): %v", v, err)
+		}
+	}
+
+	shotsByID := map[string]string{}
+	for i := 1; i <= 3; i++ {
+		shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), strconv.Itoa(1790000000+i*600))
+	}
+	srv := newSyncFakeMachine(t, `[{"lastShotId":3}]`, shotsByID)
+	withSyncTestServer(t, srv.URL)
+
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("syncDefaultMachineShots: %v", err)
+	}
+
+	epoch, eerr := repo.CurrentShotEpoch(1)
+	if eerr != nil {
+		t.Fatalf("CurrentShotEpoch: %v", eerr)
+	}
+	if epoch.Epoch != 1 || epoch.Offset != 210 {
+		t.Fatalf("CurrentShotEpoch = %+v, want {1 210}", epoch)
+	}
+	for i := int64(1); i <= 3; i++ {
+		globalID := 210 + i
+		s, ferr := repo.FindByID(globalID)
+		if ferr != nil {
+			t.Fatalf("FindByID(%d): %v", globalID, ferr)
+		}
+		if s == nil {
+			t.Fatalf("shot %d missing after the counter-reset sync", globalID)
+		}
+		if got := s["machineShotId"]; got != i {
+			t.Fatalf("shot %d machineShotId = %#v, want %d", globalID, got, i)
+		}
+	}
+	block, err := repo.GetBlocklist()
+	if err != nil {
+		t.Fatalf("GetBlocklist: %v", err)
+	}
+	if len(block) != 2 || !blocklistHas(block, "150") || !blocklistHas(block, "210") {
+		t.Fatalf("blocklist = %v, want exactly the two old entries kept", block)
+	}
+}
+
+// TestSyncDefaultMachineShots_NewestShotsDeletedOnMachineIsNotAReset pins the
+// #2315 false positive: GaggiMate's latest is only the highest id in its
+// index, so deleting the newest shots drops it below GLP's max while the
+// overlapping shot still carries its stored timestamp. No epoch starts.
+func TestSyncDefaultMachineShots_NewestShotsDeletedOnMachineIsNotAReset(t *testing.T) {
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(prev) })
+
+	p, sqlDB := newTestPoller(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+
+	for i := 1; i <= 50; i++ {
+		shot := shots.Shot{"id": int64(i), "timestamp": int64(1775000000 + i*600), "datapoints": []any{}, "machineId": int64(1)}
+		if err := repo.Upsert(shot); err != nil {
+			t.Fatalf("Upsert(%d): %v", i, err)
+		}
+	}
+	shotsByID := map[string]string{}
+	for i := 1; i <= 48; i++ {
+		shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), strconv.Itoa(1775000000+i*600))
+	}
+	srv := newSyncFakeMachine(t, `[{"lastShotId":48}]`, shotsByID)
+	withSyncTestServer(t, srv.URL)
+
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("syncDefaultMachineShots: %v", err)
+	}
+
+	epoch, eerr := repo.CurrentShotEpoch(1)
+	if eerr != nil {
+		t.Fatalf("CurrentShotEpoch: %v", eerr)
+	}
+	if epoch.Epoch != 0 || epoch.Offset != 0 {
+		t.Fatalf("CurrentShotEpoch = %+v, want {0 0} (no reset)", epoch)
+	}
+	if n, err := repo.Count(); err != nil {
+		t.Fatalf("Count: %v", err)
+	} else if n != 50 {
+		t.Fatalf("shot count = %d, want 50 (nothing re-imported)", n)
+	}
+	if out := buf.String(); !strings.Contains(out, "already up to date") {
+		t.Fatalf("log does not report the sync as up to date:\n%s", out)
+	}
+}
+
+// TestSyncDefaultMachineShots_UnreadableProbeIsNotAReset pins the #2315 probe
+// fallback: a 404 on the probe shot is "not a reset this cycle", not an error,
+// and nothing is blocklisted.
+func TestSyncDefaultMachineShots_UnreadableProbeIsNotAReset(t *testing.T) {
+	p, sqlDB := newTestPoller(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+
+	for i := 1; i <= 50; i++ {
+		shot := shots.Shot{"id": int64(i), "timestamp": int64(1775000000 + i*600), "datapoints": []any{}, "machineId": int64(1)}
+		if err := repo.Upsert(shot); err != nil {
+			t.Fatalf("Upsert(%d): %v", i, err)
+		}
+	}
+	// latest 48, but shot 48 itself 404s.
+	shotsByID := map[string]string{}
+	for i := 1; i <= 47; i++ {
+		shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), strconv.Itoa(1775000000+i*600))
+	}
+	srv := newSyncFakeMachine(t, `[{"lastShotId":48}]`, shotsByID)
+	withSyncTestServer(t, srv.URL)
+
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("syncDefaultMachineShots: %v", err)
+	}
+
+	epoch, eerr := repo.CurrentShotEpoch(1)
+	if eerr != nil {
+		t.Fatalf("CurrentShotEpoch: %v", eerr)
+	}
+	if epoch.Epoch != 0 || epoch.Offset != 0 {
+		t.Fatalf("CurrentShotEpoch = %+v, want {0 0} (no reset)", epoch)
+	}
+	block, err := repo.GetBlocklist()
+	if err != nil {
+		t.Fatalf("GetBlocklist: %v", err)
+	}
+	if len(block) != 0 {
+		t.Fatalf("blocklist = %v, want empty", block)
+	}
+	if n, cerr := repo.Count(); cerr != nil {
+		t.Fatalf("Count: %v", cerr)
+	} else if n != 50 {
+		t.Fatalf("shot count = %d, want 50 (nothing re-imported)", n)
+	}
+}
+
+// TestSyncGaggiMateShots_CounterResetStartsEpoch is the #2315 GaggiMate half:
+// the counter reset is detected through the .slog timestamps too, and the new
+// epoch's shots land after the old ones without touching them.
+func TestSyncGaggiMateShots_CounterResetStartsEpoch(t *testing.T) {
+	sqlDB := newTestDB(t)
+	registry := machines.NewRegistry(sqlDB)
+	if err := registry.EnsureDefaultMachine(); err != nil {
+		t.Fatalf("EnsureDefaultMachine: %v", err)
+	}
+	name, typ, host := "GaggiMate", "gaggimate", "gaggimate.test"
+	gm, err := registry.CreateMachine(machines.MachineInput{Name: &name, Type: &typ, Host: &host})
+	if err != nil {
+		t.Fatalf("CreateMachine: %v", err)
+	}
+	if _, err := registry.SetDefaultMachine(gm.ID); err != nil {
+		t.Fatalf("SetDefaultMachine(%d): %v", gm.ID, err)
+	}
+
+	p := NewPoller(registry, fakeAdapterProvider{adapter: &fakeAdapter{}}, newHubForTest(), newDisabledHAClient())
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+
+	for n := int64(1); n <= 10; n++ {
+		shot := shots.Shot{"id": shots.ToGlobalShotID(gm.ID, n), "timestamp": n * 1000, "datapoints": []any{}, "machineId": gm.ID}
+		if err := repo.Upsert(shot); err != nil {
+			t.Fatalf("Upsert(native %d): %v", n, err)
+		}
+	}
+
+	withGaggiMateSyncSeams(t, 2, func(_ context.Context, _ string, nativeID int64) (map[string]any, int, error) {
+		return map[string]any{"id": nativeID, "timestamp": nativeID*1000 + 999999, "datapoints": []any{}}, http.StatusOK, nil
+	})
+
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("syncDefaultMachineShots: %v", err)
+	}
+
+	for n := int64(1); n <= 2; n++ {
+		globalID := shots.ToGlobalShotID(gm.ID, 10+n)
+		s, ferr := repo.FindByID(globalID)
+		if ferr != nil {
+			t.Fatalf("FindByID(%d): %v", globalID, ferr)
+		}
+		if s == nil {
+			t.Fatalf("shot %d missing after the counter-reset sync", globalID)
+		}
+		if got := s["machineShotId"]; got != n {
+			t.Fatalf("shot %d machineShotId = %#v, want %d", globalID, got, n)
+		}
+	}
+	old, ferr := repo.FindByID(shots.ToGlobalShotID(gm.ID, 1))
+	if ferr != nil {
+		t.Fatalf("FindByID(old shot): %v", ferr)
+	}
+	if old == nil {
+		t.Fatal("the old epoch's first shot disappeared")
+	}
+	if got := old["timestamp"]; got != int64(1000) {
+		t.Fatalf("old shot timestamp = %#v, want 1000", got)
 	}
 }

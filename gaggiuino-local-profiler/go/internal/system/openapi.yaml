@@ -192,7 +192,9 @@ components:
             name: { type: string }
         weight:      { type: number, description: Output weight in grams }
         machineId:   { type: integer, nullable: true, description: Owning machine id (#317); defaults to 1 backend-side }
-        nativeId:    { type: integer, description: Machine-local shot number (toNativeShotID) — global id minus the machine offset }
+        nativeId:    { type: integer, description: "GLP's per-machine shot number: global id minus the machine offset. After a shot counter reset on the machine it continues after the shots GLP already holds (#2315), so it can differ from the machine's own number" }
+        machineShotId: { type: integer, description: "The machine's own shot number; present only when it differs from nativeId, i.e. for shots made after a shot counter reset on the machine (#2315)" }
+        shotEpoch:   { type: integer, description: "Which stretch of the machine's shot counter the shot belongs to (1 = after the first reset); present only together with machineShotId (#2315)" }
         datapoints:
           type: object
           additionalProperties: true

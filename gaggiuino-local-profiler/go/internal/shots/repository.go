@@ -406,6 +406,61 @@ func (r *Repository) MaxNativeShotID(machineID int64) (int64, error) {
 	return maxID.Int64, nil
 }
 
+// ShotEpoch is one stretch of a machine's shot counter (#2315). Epoch 0 is
+// the machine's first counter (offset 0, no shot_epochs row); each detected
+// counter reset starts the next epoch, whose shots get the global id
+// ToGlobalShotID(machineID, nativeID+Offset).
+type ShotEpoch struct {
+	Epoch  int64
+	Offset int64
+}
+
+// CurrentShotEpoch returns the machine's newest counter epoch.
+func (r *Repository) CurrentShotEpoch(machineID int64) (ShotEpoch, error) {
+	var e ShotEpoch
+	err := r.db.QueryRow(`SELECT epoch, id_offset FROM shot_epochs WHERE machine_id = ? ORDER BY epoch DESC LIMIT 1`, machineID).Scan(&e.Epoch, &e.Offset)
+	if err == sql.ErrNoRows {
+		return ShotEpoch{}, nil
+	}
+	if err != nil {
+		return ShotEpoch{}, fmt.Errorf("shots: reading shot epoch of machine %d: %w", machineID, err)
+	}
+	return e, nil
+}
+
+// StartShotEpoch records a counter reset: the machine's next epoch, whose
+// native ids continue after offset.
+func (r *Repository) StartShotEpoch(machineID, offset int64) (ShotEpoch, error) {
+	cur, err := r.CurrentShotEpoch(machineID)
+	if err != nil {
+		return ShotEpoch{}, err
+	}
+	next := ShotEpoch{Epoch: cur.Epoch + 1, Offset: offset}
+	if _, err := r.db.Exec(`INSERT INTO shot_epochs (machine_id, epoch, id_offset) VALUES (?, ?, ?)`, machineID, next.Epoch, next.Offset); err != nil {
+		return ShotEpoch{}, fmt.Errorf("shots: starting shot epoch %d of machine %d: %w", next.Epoch, machineID, err)
+	}
+	return next, nil
+}
+
+// StoredShotAtOrBelow returns the native id and timestamp of the machine's
+// stored shot with the highest native id <= native in the given epoch
+// (trashed shots included). ok is false when there is none. The sync
+// compares it with the machine's shot of that native id to tell a counter
+// reset from deleted newest shots (#2315).
+func (r *Repository) StoredShotAtOrBelow(machineID, epoch, native int64) (nativeID, timestamp int64, ok bool, err error) {
+	err = r.db.QueryRow(`
+		SELECT native_id, timestamp FROM shots
+		 WHERE machine_id = ? AND epoch = ? AND native_id > 0 AND native_id <= ?
+		 ORDER BY native_id DESC LIMIT 1`, machineID, epoch, native).Scan(&nativeID, &timestamp)
+	if err == sql.ErrNoRows {
+		return 0, 0, false, nil
+	}
+	if err != nil {
+		return 0, 0, false, fmt.Errorf("shots: reading stored shot of machine %d at or below %d: %w", machineID, native, err)
+	}
+	return nativeID, timestamp, true, nil
+}
+
 // Count is a plain `SELECT COUNT(*) FROM shots`, deliberately including
 // trashed rows (no `NOT IN (SELECT shot_id FROM trash)` filter, unlike
 // FindAllExcludingTrash). GET /api/status's shotCount field (#901), the

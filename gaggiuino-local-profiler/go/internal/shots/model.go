@@ -61,19 +61,20 @@ func ToGlobalShotID(machineID, nativeID int64) int64 {
 	return machineID*MachineIDOffset + nativeID
 }
 
-// NativeShotIDIfOwned converts a global shot id to machineID's own native id,
-// reporting ok only when the result really is in that machine's native range
-// (0 < native < MachineIDOffset). A blocklist entry is a *global* id, so the
-// sync cursor may advance on it only when it belongs to the machine being
-// synced (#1147, #1148) — otherwise another machine's or a demo id would push
-// the cursor past every one of this machine's own ids for good. For machine 1
-// this is exactly the old 0 < n < 10_000_000 check.
-func NativeShotIDIfOwned(machineID, globalID int64) (int64, bool) {
-	native := toNativeShotID(machineID, globalID)
-	if native > 0 && native < MachineIDOffset {
-		return native, true
+// NativeShotIDIfOwned converts a global shot id to machineID's native id in
+// the counter epoch whose offset is given, reporting ok only when the id is
+// in that machine's range (0 < GLP number < MachineIDOffset) AND above the
+// epoch's offset (#2315). A blocklist entry is a *global* id, so the sync
+// cursor may advance on it only when it belongs to the machine and epoch
+// being synced (#1147, #1148); an entry of an earlier epoch lies at or below
+// the offset and no longer counts. For machine 1 and offset 0 this is
+// exactly the old 0 < n < 10_000_000 check.
+func NativeShotIDIfOwned(machineID, offset, globalID int64) (int64, bool) {
+	seq := toNativeShotID(machineID, globalID)
+	if seq <= 0 || seq >= MachineIDOffset || seq <= offset {
+		return 0, false
 	}
-	return 0, false
+	return seq - offset, true
 }
 
 // Shot is a hydrated shot record: the fixed shots-table columns plus the
