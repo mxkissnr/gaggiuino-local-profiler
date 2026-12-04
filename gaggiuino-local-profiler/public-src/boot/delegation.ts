@@ -42,6 +42,7 @@ import { toggleFlush, confirmBrewFromDialog, cancelBrewFromDialog } from '../com
 import { openRefPicker, chooseReferenceShot, openLiveSetupSheet, renderLiveQuickRating, dismissLiveQuickRating } from '../views/live.js';
 import { quickRateShot } from '../views/shots/annotation.js';
 import { isActiveMachineGaggiMate } from './library.js';
+import { openSettingsPage } from './settings-page.js';
 
 // #1619: keep role="button" cards operable without turning their block
 // children into invalid <button> content. Native buttons are excluded so
@@ -161,8 +162,9 @@ export function wireDelegation(): void {
       case 'quick-rate-dismiss': dismissLiveQuickRating(); break;
       case 'reload-data':        void loadData(); break;
       // #807: the "why is this empty" notices (in-view block and app-wide
-      // banner, components/api-port-notice.ts) both link here.
-      case 'goto-settings':      switchMode('settings'); break;
+      // banner, components/api-port-notice.ts) both link here. #2283: an
+      // optional data-page opens that settings page (empty shot list: Machines).
+      case 'goto-settings':      switchMode('settings'); if (el.dataset.page) openSettingsPage(el.dataset.page); break;
       case 'set-maint-mode':     void setMaintMode(el.dataset.task!, el.dataset.mode!, el.dataset.machineId, el.dataset.currentShots, el.dataset.currentDays, el.dataset.currentG); break;
       case 'mark-maint-done':    void markMaintDone(el.dataset.task!, el.dataset.machineId); break;
       case 'open-guided-maint':  openGuidedMaint(el.dataset.task!, el.dataset.machineId!); break;
