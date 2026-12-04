@@ -2,6 +2,7 @@ package shots
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -31,11 +32,17 @@ type ComparativeGrindAdvice struct {
 }
 
 // ComparativeSibling is one ranked sibling: its id, its grind setting on
-// today's zero point as the grinder's scale writes it, and its score.
+// today's zero point as the grinder's scale writes it, its score, and the
+// shot's own timestamp/duration so the page can label a thumb without the
+// shot's row (#2311 review).
 type ComparativeSibling struct {
 	ShotID int64
 	Grind  string
 	Score  int
+	// Timestamp is the sibling shot's timestamp in Unix seconds.
+	Timestamp int64
+	// Duration is the sibling shot's duration in tenths of a second.
+	Duration float64
 }
 
 // comparativeSameBean reports whether two annotations describe the same bean:
@@ -81,10 +88,12 @@ type comparativeMatch struct {
 // comparableSibling is one comparable sibling's grind setting, score and
 // taste tag (a sour/bitter sibling does not rank, see rankableSiblings).
 type comparableSibling struct {
-	shotID   int64
-	grind    float64
-	score    int
-	tasteTag string
+	shotID    int64
+	grind     float64
+	score     int
+	tasteTag  string
+	timestamp int64
+	duration  float64
 }
 
 // newComparativeMatch returns shot's comparison key, or nil when shot has
@@ -132,7 +141,16 @@ func (m *comparativeMatch) sibling(s Shot, score *int) (comparableSibling, bool)
 	if !ok || score == nil {
 		return comparableSibling{}, false
 	}
-	return comparableSibling{shotID: s.id(), grind: g, score: *score, tasteTag: tasteTagOf(toMap(s["annotation"]))}, true
+	ts, _ := toFloat(s["timestamp"])
+	dur, _ := toFloat(s["duration"])
+	return comparableSibling{
+		shotID:    s.id(),
+		grind:     g,
+		score:     *score,
+		tasteTag:  tasteTagOf(toMap(s["annotation"])),
+		timestamp: int64(ts),
+		duration:  dur,
+	}, true
 }
 
 // grindOf reports whether s is comparable to the reference shot and, if
@@ -259,7 +277,13 @@ func (m *comparativeMatch) ranked(comparable []comparableSibling) []ComparativeS
 	})
 	out := make([]ComparativeSibling, len(sorted))
 	for i, c := range sorted {
-		out[i] = ComparativeSibling{ShotID: c.shotID, Grind: fmt.Sprint(m.label(c.grind)), Score: c.score}
+		out[i] = ComparativeSibling{
+			ShotID:    c.shotID,
+			Grind:     fmt.Sprint(m.label(c.grind)),
+			Score:     c.score,
+			Timestamp: c.timestamp,
+			Duration:  c.duration,
+		}
 	}
 	return out
 }
@@ -290,7 +314,8 @@ func (m *comparativeMatch) bucket(grind float64) float64 {
 // it (8.0, 8.2,5, 12E, #2225), the plain number without a scale.
 func (m *comparativeMatch) label(grind float64) any {
 	if m.scale == nil {
-		return grind
+		// Round away float noise from the zero-point shift (21.800000000000004).
+		return math.Round(grind*100) / 100
 	}
 	return m.scale.Format(grind)
 }

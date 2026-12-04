@@ -376,15 +376,13 @@ func (r *Repository) GetLatestID(machineID, sinceSec int64) (id int64, ok bool, 
 	return id, true, nil
 }
 
-// MaxNativeShotID returns the highest shot id filed under the given machine
-// that is still a real native id. #341: scoped to one machine so another
-// machine's synthetic ids (10,000,000+) can't inflate it. #719: also excludes
-// any id outside that machine's own window even if it's (wrongly) filed under
-// this machine — a corrupt/pre-existing row must never poison the max the sync
-// loop catches up from. Machine 1's native ids are 0..MachineIDOffset; every
-// other machine's are stored globally as machineID*MachineIDOffset+nativeID, so
-// its max is read from (base, base+MachineIDOffset) and returned as the native
-// id by subtracting the base (#1147).
+// MaxNativeShotID returns the highest native id stored for the machine in
+// its current counter epoch (#2315: the highest epoch in shot_epochs, 0 when
+// the counter was never reset) — the number the sync loop catches up from.
+// #341: scoped to one machine so another machine's ids can't inflate it.
+// #719: also excludes any id outside that machine's own window even if it's
+// (wrongly) filed under this machine — a corrupt/pre-existing row must never
+// poison the max the sync loop catches up from.
 //
 // Trashed rows are deliberately INCLUDED here (#1150). A trashed id already
 // exists locally, so it must never count as "missing" and be re-fetched on
@@ -393,23 +391,11 @@ func (r *Repository) GetLatestID(machineID, sinceSec int64) (id int64, ok bool, 
 // qualifying shots yet.
 func (r *Repository) MaxNativeShotID(machineID int64) (int64, error) {
 	var maxID sql.NullInt64
-	if machineID == 1 {
-		err := r.db.QueryRow(
-			`SELECT MAX(id) FROM shots WHERE machine_id = ? AND id < ?`,
-			machineID, MachineIDOffset,
-		).Scan(&maxID)
-		if err != nil {
-			return 0, fmt.Errorf("shots: getting max native id: %w", err)
-		}
-		if !maxID.Valid {
-			return 0, nil
-		}
-		return maxID.Int64, nil
-	}
-	base := machineID * MachineIDOffset
-	err := r.db.QueryRow(
-		`SELECT MAX(id) FROM shots WHERE machine_id = ? AND id > ? AND id < ?`,
-		machineID, base, base+MachineIDOffset,
+	err := r.db.QueryRow(`
+		SELECT MAX(native_id) FROM shots
+		 WHERE machine_id = ? AND native_id > 0 AND native_id < ?
+		   AND epoch = (SELECT IFNULL(MAX(epoch), 0) FROM shot_epochs WHERE machine_id = ?)`,
+		machineID, MachineIDOffset, machineID,
 	).Scan(&maxID)
 	if err != nil {
 		return 0, fmt.Errorf("shots: getting max native id: %w", err)
@@ -417,7 +403,62 @@ func (r *Repository) MaxNativeShotID(machineID int64) (int64, error) {
 	if !maxID.Valid {
 		return 0, nil
 	}
-	return maxID.Int64 - base, nil
+	return maxID.Int64, nil
+}
+
+// ShotEpoch is one stretch of a machine's shot counter (#2315). Epoch 0 is
+// the machine's first counter (offset 0, no shot_epochs row); each detected
+// counter reset starts the next epoch, whose shots get the global id
+// ToGlobalShotID(machineID, nativeID+Offset).
+type ShotEpoch struct {
+	Epoch  int64
+	Offset int64
+}
+
+// CurrentShotEpoch returns the machine's newest counter epoch.
+func (r *Repository) CurrentShotEpoch(machineID int64) (ShotEpoch, error) {
+	var e ShotEpoch
+	err := r.db.QueryRow(`SELECT epoch, id_offset FROM shot_epochs WHERE machine_id = ? ORDER BY epoch DESC LIMIT 1`, machineID).Scan(&e.Epoch, &e.Offset)
+	if err == sql.ErrNoRows {
+		return ShotEpoch{}, nil
+	}
+	if err != nil {
+		return ShotEpoch{}, fmt.Errorf("shots: reading shot epoch of machine %d: %w", machineID, err)
+	}
+	return e, nil
+}
+
+// StartShotEpoch records a counter reset: the machine's next epoch, whose
+// native ids continue after offset.
+func (r *Repository) StartShotEpoch(machineID, offset int64) (ShotEpoch, error) {
+	cur, err := r.CurrentShotEpoch(machineID)
+	if err != nil {
+		return ShotEpoch{}, err
+	}
+	next := ShotEpoch{Epoch: cur.Epoch + 1, Offset: offset}
+	if _, err := r.db.Exec(`INSERT INTO shot_epochs (machine_id, epoch, id_offset) VALUES (?, ?, ?)`, machineID, next.Epoch, next.Offset); err != nil {
+		return ShotEpoch{}, fmt.Errorf("shots: starting shot epoch %d of machine %d: %w", next.Epoch, machineID, err)
+	}
+	return next, nil
+}
+
+// StoredShotAtOrBelow returns the native id and timestamp of the machine's
+// stored shot with the highest native id <= native in the given epoch
+// (trashed shots included). ok is false when there is none. The sync
+// compares it with the machine's shot of that native id to tell a counter
+// reset from deleted newest shots (#2315).
+func (r *Repository) StoredShotAtOrBelow(machineID, epoch, native int64) (nativeID, timestamp int64, ok bool, err error) {
+	err = r.db.QueryRow(`
+		SELECT native_id, timestamp FROM shots
+		 WHERE machine_id = ? AND epoch = ? AND native_id > 0 AND native_id <= ?
+		 ORDER BY native_id DESC LIMIT 1`, machineID, epoch, native).Scan(&nativeID, &timestamp)
+	if err == sql.ErrNoRows {
+		return 0, 0, false, nil
+	}
+	if err != nil {
+		return 0, 0, false, fmt.Errorf("shots: reading stored shot of machine %d at or below %d: %w", machineID, native, err)
+	}
+	return nativeID, timestamp, true, nil
 }
 
 // Count is a plain `SELECT COUNT(*) FROM shots`, deliberately including
@@ -455,10 +496,11 @@ func (r *Repository) Upsert(shot Shot) error {
 	// loops re-upsert shots that may already be annotated, so REPLACE here
 	// was real, repeating data loss.
 	if _, err := r.db.Exec(
-		`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (?,?,?,?,?,?)`+
+		`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id, native_id, epoch) VALUES (?,?,?,?,?,?,?,?)`+
 			` ON CONFLICT(id) DO UPDATE SET timestamp=excluded.timestamp, duration=excluded.duration,`+
-			` profile_name=excluded.profile_name, data=excluded.data, machine_id=excluded.machine_id`,
-		row.id, row.timestamp, row.duration, row.profileName, row.data, row.machineID,
+			` profile_name=excluded.profile_name, data=excluded.data, machine_id=excluded.machine_id,`+
+			` native_id=excluded.native_id, epoch=excluded.epoch`,
+		row.id, row.timestamp, row.duration, row.profileName, row.data, row.machineID, row.nativeID, row.epoch,
 	); err != nil {
 		return fmt.Errorf("shots: upserting shot %d: %w", row.id, err)
 	}
@@ -489,6 +531,8 @@ type shotInsertRow struct {
 	profileName any
 	data        string
 	machineID   int64
+	nativeID    int64
+	epoch       int64
 }
 
 // shotInsertArgs is Upsert's field-extraction logic, factored out so both
@@ -529,10 +573,22 @@ func shotInsertArgs(shot Shot) (shotInsertRow, error) {
 		row.machineID = v
 	}
 
+	// #2315: the machine's own shot number and counter epoch. The sync sets
+	// both; a shot without them (an older backup, any other caller) is from
+	// the machine's first counter, whose native id is the derived one. A
+	// value that does not fit the global id is ignored the same way, so a
+	// hand-edited backup cannot move a shot into another stretch.
+	row.nativeID, row.epoch = toNativeShotID(row.machineID, row.id), 0
+	if n, ok := jsonInt(shot["machineShotId"]); ok {
+		if e, ok := jsonInt(shot["shotEpoch"]); ok && e > 0 && n > 0 && n < row.nativeID {
+			row.nativeID, row.epoch = n, e
+		}
+	}
+
 	rest := make(map[string]any, len(shot))
 	for k, v := range shot {
 		switch k {
-		case "id", "timestamp", "duration", "profile_name", "profileName", "annotation", "machineId":
+		case "id", "timestamp", "duration", "profile_name", "profileName", "annotation", "machineId", "nativeId", "machineShotId", "shotEpoch":
 			continue
 		case "image":
 			// The photo extension is used to build file names later (delete,
@@ -578,7 +634,7 @@ func shotInsertArgs(shot Shot) (shotInsertRow, error) {
 // old unordered `SELECT shot_id FROM trash` in practice).
 func (r *Repository) FindTrashed() ([]Shot, error) {
 	rows, err := r.db.Query(`
-		SELECT s.id, s.timestamp, s.duration, s.profile_name, s.data, s.machine_id, a.data AS ann_data
+		SELECT s.id, s.timestamp, s.duration, s.profile_name, s.data, s.machine_id, a.data AS ann_data, s.native_id, s.epoch
 		FROM trash t
 		JOIN shots s ON s.id = t.shot_id
 		LEFT JOIN annotations a ON a.shot_id = s.id

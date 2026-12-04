@@ -32,7 +32,7 @@ func TestEffectiveSyncMax(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := effectiveSyncMax(tc.machineID, tc.maxLocal, tc.blocklist); got != tc.want {
+			if got := effectiveSyncMax(tc.machineID, 0, tc.maxLocal, tc.blocklist); got != tc.want {
 				t.Fatalf("effectiveSyncMax(%d, %d, %v) = %d, want %d", tc.machineID, tc.maxLocal, tc.blocklist, got, tc.want)
 			}
 		})

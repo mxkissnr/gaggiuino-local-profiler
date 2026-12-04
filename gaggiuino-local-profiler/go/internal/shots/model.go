@@ -40,8 +40,10 @@ const (
 // blocklist range to that machine's own ids (#1147).
 const MachineIDOffset = 10_000_000
 
-// toNativeShotID converts a globally-unique synthetic id back to the
-// machine's own shot number.
+// toNativeShotID converts a globally-unique synthetic id back to GLP's
+// per-machine shot number (the API's nativeId). After a counter reset
+// (#2315) that is the machine's native id plus its epoch offset; the
+// machine's own number is the stored shots.native_id.
 func toNativeShotID(machineID, globalID int64) int64 {
 	if machineID == 1 {
 		return globalID
@@ -59,19 +61,20 @@ func ToGlobalShotID(machineID, nativeID int64) int64 {
 	return machineID*MachineIDOffset + nativeID
 }
 
-// NativeShotIDIfOwned converts a global shot id to machineID's own native id,
-// reporting ok only when the result really is in that machine's native range
-// (0 < native < MachineIDOffset). A blocklist entry is a *global* id, so the
-// sync cursor may advance on it only when it belongs to the machine being
-// synced (#1147, #1148) — otherwise another machine's or a demo id would push
-// the cursor past every one of this machine's own ids for good. For machine 1
-// this is exactly the old 0 < n < 10_000_000 check.
-func NativeShotIDIfOwned(machineID, globalID int64) (int64, bool) {
-	native := toNativeShotID(machineID, globalID)
-	if native > 0 && native < MachineIDOffset {
-		return native, true
+// NativeShotIDIfOwned converts a global shot id to machineID's native id in
+// the counter epoch whose offset is given, reporting ok only when the id is
+// in that machine's range (0 < GLP number < MachineIDOffset) AND above the
+// epoch's offset (#2315). A blocklist entry is a *global* id, so the sync
+// cursor may advance on it only when it belongs to the machine and epoch
+// being synced (#1147, #1148); an entry of an earlier epoch lies at or below
+// the offset and no longer counts. For machine 1 and offset 0 this is
+// exactly the old 0 < n < 10_000_000 check.
+func NativeShotIDIfOwned(machineID, offset, globalID int64) (int64, bool) {
+	seq := toNativeShotID(machineID, globalID)
+	if seq <= 0 || seq >= MachineIDOffset || seq <= offset {
+		return 0, false
 	}
-	return 0, false
+	return seq - offset, true
 }
 
 // Shot is a hydrated shot record: the fixed shots-table columns plus the
@@ -132,7 +135,7 @@ type rowScanner interface {
 // selectBase is the shots<->annotations left join every repository read here
 // builds on.
 const selectBase = `
-	SELECT s.id, s.timestamp, s.duration, s.profile_name, s.data, s.machine_id, a.data AS ann_data
+	SELECT s.id, s.timestamp, s.duration, s.profile_name, s.data, s.machine_id, a.data AS ann_data, s.native_id, s.epoch
 	FROM shots s LEFT JOIN annotations a ON a.shot_id = s.id
 `
 
@@ -145,18 +148,20 @@ func hydrateRow(sc rowScanner) (Shot, error) {
 	var profileName sql.NullString
 	var data string
 	var annData sql.NullString
+	var nativeID sql.NullInt64
+	var epoch int64
 
-	if err := sc.Scan(&id, &timestamp, &duration, &profileName, &data, &machineID, &annData); err != nil {
+	if err := sc.Scan(&id, &timestamp, &duration, &profileName, &data, &machineID, &annData, &nativeID, &epoch); err != nil {
 		return nil, err
 	}
-	return hydrateFields(id, timestamp, machineID, duration, profileName, data, annData)
+	return hydrateFields(id, timestamp, machineID, duration, profileName, data, annData, nativeID, epoch)
 }
 
 // hydrateFields is hydrateRow's body after the Scan — split out so the
 // keyset-page query (paging.go), which scans the same seven shot columns
 // plus a few score-cache columns in one row, can reuse the exact hydration
 // logic without a second Scan signature drifting from this one.
-func hydrateFields(id, timestamp, machineID int64, duration sql.NullInt64, profileName sql.NullString, data string, annData sql.NullString) (Shot, error) {
+func hydrateFields(id, timestamp, machineID int64, duration sql.NullInt64, profileName sql.NullString, data string, annData sql.NullString, nativeID sql.NullInt64, epoch int64) (Shot, error) {
 	var rest map[string]any
 	if data != "" {
 		var raw map[string]stdjson.RawMessage
@@ -213,6 +218,15 @@ func hydrateFields(id, timestamp, machineID int64, duration sql.NullInt64, profi
 
 	shot["machineId"] = machineID
 	shot["nativeId"] = toNativeShotID(machineID, id)
+
+	// #2315: after a shot counter reset the machine numbers its shots from 1
+	// again, so its own number differs from nativeId (GLP's per-machine
+	// number). Only then are the machine's number and the counter epoch
+	// served; every shot of the first counter keeps its old shape.
+	if epoch > 0 && nativeID.Valid {
+		shot["machineShotId"] = nativeID.Int64
+		shot["shotEpoch"] = epoch
+	}
 
 	if annData.Valid {
 		var ann map[string]any

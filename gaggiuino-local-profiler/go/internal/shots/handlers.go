@@ -458,7 +458,10 @@ func (h *Handlers) getAdvice(w http.ResponseWriter, r *http.Request) {
 	if comp != nil {
 		siblings := make([]map[string]any, len(comp.Siblings))
 		for i, s := range comp.Siblings {
-			siblings[i] = map[string]any{"shotId": s.ShotID, "grind": s.Grind, "score": s.Score}
+			siblings[i] = map[string]any{
+				"shotId": s.ShotID, "grind": s.Grind, "score": s.Score,
+				"timestamp": s.Timestamp, "duration": s.Duration,
+			}
 		}
 		resp["comparative"] = map[string]any{
 			"type": comp.Type, "text": comp.Text, "sampleCount": comp.SampleCount, "siblings": siblings,

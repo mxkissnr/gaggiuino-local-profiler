@@ -8773,8 +8773,12 @@ export interface components {
             weight?: number;
             /** @description Owning machine id (#317); defaults to 1 backend-side */
             machineId: number | null;
-            /** @description Machine-local shot number (toNativeShotID) — global id minus the machine offset */
+            /** @description GLP's per-machine shot number: global id minus the machine offset. After a shot counter reset on the machine it continues after the shots GLP already holds (#2315), so it can differ from the machine's own number */
             nativeId: number;
+            /** @description The machine's own shot number; present only when it differs from nativeId, i.e. for shots made after a shot counter reset on the machine (#2315) */
+            machineShotId?: number;
+            /** @description Which stretch of the machine's shot counter the shot belongs to (1 = after the first reset); present only together with machineShotId (#2315) */
+            shotEpoch?: number;
             /** @description Machine-reported curve series: an open-ended map of series name to samples. Deliberately an open object (additionalProperties: true) because the machine payload is a cross-repo contract the app passes through without knowing every field. Present on GET /api/shots/{id} and /shots.json; stripped from the GET /api/shots metadata list. */
             datapoints?: {
                 [key: string]: unknown;
@@ -8832,6 +8836,13 @@ export interface components {
                 /** @description The setting on today's zero point, as the grinder scale writes it */
                 grind: string;
                 score: number;
+                /**
+                 * Format: int64
+                 * @description Unix seconds
+                 */
+                timestamp: number;
+                /** @description Tenths of a second */
+                duration: number;
             }[];
         };
         ShotGrindVerdict: {

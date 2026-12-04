@@ -169,7 +169,7 @@ func (r *Repository) RestoreShots(in RestoreInput) error {
 
 	for _, stmt := range []string{
 		`DELETE FROM annotations`, `DELETE FROM trash`,
-		`DELETE FROM shot_score_cache`, `DELETE FROM shots`,
+		`DELETE FROM shot_score_cache`, `DELETE FROM shots`, `DELETE FROM shot_epochs`,
 	} {
 		if _, err := tx.Exec(stmt); err != nil {
 			return fmt.Errorf("shots: restore wipe (%s): %w", stmt, err)
@@ -182,9 +182,10 @@ func (r *Repository) RestoreShots(in RestoreInput) error {
 	// dropping the annotation the first occurrence wrote. Updating in place
 	// keeps one row and its annotation row.
 	shotStmt, err := tx.Prepare(
-		`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (?,?,?,?,?,?)` +
+		`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id, native_id, epoch) VALUES (?,?,?,?,?,?,?,?)` +
 			` ON CONFLICT(id) DO UPDATE SET timestamp=excluded.timestamp, duration=excluded.duration,` +
-			` profile_name=excluded.profile_name, data=excluded.data, machine_id=excluded.machine_id`,
+			` profile_name=excluded.profile_name, data=excluded.data, machine_id=excluded.machine_id,` +
+			` native_id=excluded.native_id, epoch=excluded.epoch`,
 	)
 	if err != nil {
 		return fmt.Errorf("shots: preparing restore insert: %w", err)
@@ -204,7 +205,7 @@ func (r *Repository) RestoreShots(in RestoreInput) error {
 			if err != nil {
 				return err
 			}
-			if _, err := shotStmt.Exec(row.id, row.timestamp, row.duration, row.profileName, row.data, row.machineID); err != nil {
+			if _, err := shotStmt.Exec(row.id, row.timestamp, row.duration, row.profileName, row.data, row.machineID, row.nativeID, row.epoch); err != nil {
 				return fmt.Errorf("shots: restoring shot %d: %w", row.id, err)
 			}
 			restored[row.id] = true
@@ -281,6 +282,19 @@ func (r *Repository) RestoreShots(in RestoreInput) error {
 		if _, err := trashStmt.Exec(id, deletedAt); err != nil {
 			return fmt.Errorf("shots: restoring trash entry %s: %w", idStr, err)
 		}
+	}
+
+	// #2315: rebuild each machine's counter epochs from the restored shots.
+	// A shot of epoch > 0 sits at its native id plus the epoch's offset, so
+	// the offset is its GLP number minus its native id. Older backups have
+	// only epoch-0 shots and leave the table empty.
+	if _, err := tx.Exec(`
+		INSERT OR IGNORE INTO shot_epochs (machine_id, epoch, id_offset)
+		SELECT machine_id, epoch,
+		       MIN(CASE WHEN machine_id = 1 THEN id ELSE id - machine_id * 10000000 END - native_id)
+		  FROM shots WHERE epoch > 0 AND native_id IS NOT NULL
+		 GROUP BY machine_id, epoch`); err != nil {
+		return fmt.Errorf("shots: rebuilding shot epochs: %w", err)
 	}
 
 	if in.Blocklist != nil {
