@@ -390,3 +390,40 @@ func TestBackfillShotProfileNames(t *testing.T) {
 		}
 	}
 }
+
+// TestMigrateShotNativeIDs pins #2315's backfill: every existing shot gets
+// the native id the old derivation gave it and sits in epoch 0; a second
+// run changes nothing.
+func TestMigrateShotNativeIDs(t *testing.T) {
+	sqlDB := openRaw(t, filepath.Join(t.TempDir(), "glp.db"))
+	if err := InitSchema(sqlDB); err != nil {
+		t.Fatalf("InitSchema: %v", err)
+	}
+	for _, r := range []struct{ id, machineID int64 }{{5, 1}, {20_000_007, 2}, {900_000_001, 1}} {
+		if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, data, machine_id) VALUES (?, ?, '{}', ?)`, r.id, r.id, r.machineID); err != nil {
+			t.Fatalf("seeding shot %d: %v", r.id, err)
+		}
+	}
+	for run := 1; run <= 2; run++ {
+		if err := MigrateShotNativeIDs(sqlDB); err != nil {
+			t.Fatalf("MigrateShotNativeIDs run %d: %v", run, err)
+		}
+	}
+	for id, want := range map[int64]int64{5: 5, 20_000_007: 7, 900_000_001: 900_000_001} {
+		var native sql.NullInt64
+		var epoch int64
+		if err := sqlDB.QueryRow(`SELECT native_id, epoch FROM shots WHERE id = ?`, id).Scan(&native, &epoch); err != nil {
+			t.Fatalf("reading shot %d: %v", id, err)
+		}
+		if !native.Valid || native.Int64 != want || epoch != 0 {
+			t.Errorf("shot %d native_id/epoch = %+v/%d, want %d/0", id, native, epoch, want)
+		}
+	}
+	var n int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM shot_epochs`).Scan(&n); err != nil {
+		t.Fatalf("counting shot_epochs: %v", err)
+	}
+	if n != 0 {
+		t.Errorf("shot_epochs has %d rows, want 0 (epoch 0 has no row)", n)
+	}
+}

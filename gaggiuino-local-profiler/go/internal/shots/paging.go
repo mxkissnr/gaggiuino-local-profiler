@@ -111,7 +111,7 @@ type Page struct {
 // v3 folds the shot's duration into the fingerprint (IFNULL'd because the
 // column is nullable): duration is part of the score input, so a re-sync that
 // only changes it must miss the cache instead of serving the old score (#1609).
-const pageColumns = `s.id, s.timestamp, s.duration, s.profile_name, s.data, s.machine_id, a.data AS ann_data,
+const pageColumns = `s.id, s.timestamp, s.duration, s.profile_name, s.data, s.machine_id, a.data AS ann_data, s.native_id, s.epoch,
 	c.score, c.used_bean_target, c.fingerprint,
 	('` + scoreVersion + `:' || length(s.data) || ':' || s.timestamp || ':' || IFNULL(s.duration, 0) || ':' || IFNULL(length(a.data), 0)) AS fp`
 
@@ -486,17 +486,19 @@ func (r *Repository) scanPageRow(sc rowScanner, lookup beanLookup, times func(Sh
 		profileName              sql.NullString
 		data                     string
 		annData                  sql.NullString
+		nativeID                 sql.NullInt64
+		epoch                    int64
 		cachedScore              sql.NullInt64
 		cachedUBT                sql.NullBool
 		cachedFingerprint        sql.NullString
 		fingerprint              string
 	)
 	if err := sc.Scan(&id, &timestamp, &duration, &profileName, &data, &machineID,
-		&annData, &cachedScore, &cachedUBT, &cachedFingerprint, &fingerprint); err != nil {
+		&annData, &nativeID, &epoch, &cachedScore, &cachedUBT, &cachedFingerprint, &fingerprint); err != nil {
 		return PageRow{}, nil, err
 	}
 
-	shot, err := hydrateFields(id, timestamp, machineID, duration, profileName, data, annData)
+	shot, err := hydrateFields(id, timestamp, machineID, duration, profileName, data, annData, nativeID, epoch)
 	if err != nil {
 		return PageRow{}, nil, err
 	}

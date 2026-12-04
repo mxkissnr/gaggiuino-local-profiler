@@ -599,3 +599,12 @@ describe('shot page classes only lay out (#2152)', () => {
     expect(found).toEqual([]);
   });
 });
+
+describe('machine shot number (#2315)', () => {
+  it("names the machine's own number in the subtitle after a counter reset (#2315)", () => {
+    const view = read('views/shots/index.ts');
+    expect(view).toContain("typeof shotA.machineShotId === 'number'");
+    expect(view).toContain("t('shot_machine_number', shotA.machineShotId)");
+    expect(t('shot_machine_number', 5)).toBe('No. 5 on the machine');
+  });
+});

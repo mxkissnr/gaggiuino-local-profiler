@@ -138,9 +138,9 @@ func (r *Repository) MoveMisfiledShot(nativeID, timestamp, toMachineID int64) (m
 	}
 
 	res, err := tx.Exec(
-		`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) `+
-			`SELECT ?, timestamp, duration, profile_name, data, ? FROM shots WHERE id = ? AND machine_id = 1 AND timestamp = ?`,
-		newID, toMachineID, nativeID, timestamp,
+		`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id, native_id, epoch) `+
+			`SELECT ?, timestamp, duration, profile_name, data, ?, ?, 0 FROM shots WHERE id = ? AND machine_id = 1 AND timestamp = ?`,
+		newID, toMachineID, nativeID, nativeID, timestamp,
 	)
 	if err != nil {
 		tx.Rollback()
