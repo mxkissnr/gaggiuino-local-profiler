@@ -292,7 +292,6 @@ func (p *Poller) runScheduledSync(ctx context.Context) {
 	}
 }
 
-
 // newestShotNumber is the GLP number (the API's nativeId) of machineID's
 // newest shot in its current counter epoch: the epoch's offset plus its
 // highest native id (#2315). The machine's own numbers start again at 1
