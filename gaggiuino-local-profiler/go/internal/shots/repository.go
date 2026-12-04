@@ -535,6 +535,21 @@ type shotInsertRow struct {
 	epoch       int64
 }
 
+// TimestampOf reads a shot's timestamp the one way GLP stores it: a JSON
+// number (float64 from encoding/json) or an int64 (a shot built in-process).
+// Anything else, a numeric string included, is 0. The sync's counter-reset
+// probe reads the machine's shot with it too, so the machine's and the
+// stored timestamp always come from the same parser (#2315).
+func TimestampOf(shot Shot) int64 {
+	switch t := shot["timestamp"].(type) {
+	case int64:
+		return t
+	case float64:
+		return int64(t)
+	}
+	return 0
+}
+
 // shotInsertArgs is Upsert's field-extraction logic, factored out so both
 // Upsert and RestoreShots build the shots-row column values the same way.
 // jsonInt tolerates BOTH shapes a caller can hand it: an int64 (a Shot
@@ -553,7 +568,7 @@ func shotInsertArgs(shot Shot) (shotInsertRow, error) {
 	}
 	var row shotInsertRow
 	row.id, _ = jsonInt(shot["id"])
-	row.timestamp, _ = jsonInt(shot["timestamp"])
+	row.timestamp = TimestampOf(shot)
 	if d, ok := jsonInt(shot["duration"]); ok {
 		row.duration = d
 	}

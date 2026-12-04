@@ -206,33 +206,35 @@ func (p *Poller) backfillShots(
 		blocklist = withoutBlocklistValues(blocklist, owned)
 	}
 
-	// #2315: the machine's latest sits below shots GLP holds in this epoch.
-	// Either its newest shots were deleted on the machine (GaggiMate's latest
-	// is the highest id in its index, #1826) or its counter was reset. Only a
-	// reset changes the overlapping shot, so the stored shot at or below
-	// latest is compared with the machine's; a reset starts a new epoch whose
-	// shots continue after every id this epoch used, stored or blocklisted.
-	if latestNative > 0 && maxLocalID > latestNative {
-		reset, recordErr, rerr := p.counterReset(ctx, machineID, epoch, latestNative, fetch, logs)
+	// #2315: check for a counter reset before the cursor is used, both when
+	// the machine's latest sits below the shots GLP holds in this epoch (its
+	// newest shots were deleted on the machine, GaggiMate's latest is the
+	// highest id in its index, #1826, or its counter was reset) and whenever
+	// there is something to import: after a reset the user may brew as many
+	// shots as GLP holds before the next sync, and then latest is not below
+	// them. A reset starts a new epoch whose shots continue after every id
+	// this epoch used, stored or blocklisted.
+	effectiveMax := effectiveSyncMax(machineID, epoch.Offset, maxLocalID, blocklist)
+	if latestNative > 0 && maxLocalID > 0 && (maxLocalID > latestNative || latestNative > effectiveMax) {
+		reset, recordErr, rerr := p.counterReset(ctx, machineID, epoch, latestNative, maxLocalID, fetch, logs)
 		if rerr != nil {
 			return recordErr, rerr
 		}
 		if reset {
-			offset := epoch.Offset + effectiveSyncMax(machineID, epoch.Offset, maxLocalID, blocklist)
+			offset := epoch.Offset + effectiveMax
 			next, serr := p.shots.StartShotEpoch(machineID, offset)
 			if serr != nil {
 				return false, serr
 			}
-			log.Printf("%s: machine shot counter reset (latest %d is below local shot %d) — new shots continue after shot %d (epoch %d)", logs.prefix, latestNative, maxLocalID, offset, next.Epoch)
+			log.Printf("%s: machine shot counter reset (latest %d, local shots up to %d) — new shots continue after shot %d (epoch %d)", logs.prefix, latestNative, maxLocalID, offset, next.Epoch)
 			epoch, maxLocalID = next, 0
+			effectiveMax = effectiveSyncMax(machineID, epoch.Offset, maxLocalID, blocklist)
 		}
 	}
 	if epoch.Offset+latestNative >= shots.MachineIDOffset {
 		log.Printf("%s: latest %d after offset %d leaves this machine's id range — skipped", logs.prefix, latestNative, epoch.Offset)
 		return false, nil
 	}
-
-	effectiveMax := effectiveSyncMax(machineID, epoch.Offset, maxLocalID, blocklist)
 
 	if effectiveMax >= latestNative {
 		owned, _ := ownedBlocklist(machineID, epoch.Offset, blocklist)
@@ -329,41 +331,79 @@ func (p *Poller) backfillShots(
 	return false, nil
 }
 
-// counterReset reports whether machineID's shot counter was reset (#2315):
-// the machine's shot at the stored shot's native id (the highest stored one
-// <= latestNative in this epoch) has a different timestamp. Timestamps are
-// the shot's identity (#1162); duration and values may change on a re-sync
-// (#1609). No stored shot to compare, a 404, an empty/malformed body or a
-// missing timestamp is not a reset this cycle. recordErr follows
-// backfillShots: true only for a transport error.
+// resetProbeKey identifies one counter-reset probe of a machine (#2315):
+// the epoch, the machine's latest id and the native id that was read.
+type resetProbeKey struct {
+	epoch, latest, native int64
+}
+
+// counterReset reports whether machineID's shot counter was reset (#2315).
+// It compares one shot the machine serves with GLP's stored copy by
+// timestamp, a shot's identity (#1162); duration and values may change on a
+// re-sync (#1609).
+//   - Normally the probe is the stored shot with the highest native id
+//     <= latestNative in this epoch: another timestamp at the same number
+//     is a reset.
+//   - When GLP holds none of this epoch's ids at or below latestNative
+//     (deleted or blocklisted), the probe is the machine's shot latestNative:
+//     it is a reset only when that shot is newer than GLP's newest shot of
+//     this epoch (stored at maxLocalID). Without a reset a lower number is an
+//     older shot; timestamps rise with the shot number on real machines.
+//
+// A 404, an empty/malformed body, or a timestamp that is missing, not a
+// JSON number or 0 on either side (shots.TimestampOf, the parser the stored
+// value came from) cannot be compared and is not a reset. A "no reset"
+// verdict read from the machine is remembered per machine for the same
+// probe key, so an unchanged state is downloaded once, not every cycle.
+// recordErr follows backfillShots: true only for a transport error.
 func (p *Poller) counterReset(
 	ctx context.Context,
-	machineID int64, epoch shots.ShotEpoch, latestNative int64,
+	machineID int64, epoch shots.ShotEpoch, latestNative, maxLocalID int64,
 	fetch func(ctx context.Context, native int64) (map[string]any, int, error),
 	logs backfillLogs,
 ) (reset, recordErr bool, err error) {
-	native, storedTS, ok, err := p.shots.StoredShotAtOrBelow(machineID, epoch.Epoch, latestNative)
+	probe, storedTS, ok, err := p.shots.StoredShotAtOrBelow(machineID, epoch.Epoch, latestNative)
 	if err != nil {
 		return false, false, err
 	}
+	newerOnly := false
 	if !ok {
-		log.Printf("%s: latest %d is below local shots but no stored shot at or below it to compare — not a counter reset", logs.prefix, latestNative)
+		_, storedTS, ok, err = p.shots.StoredShotAtOrBelow(machineID, epoch.Epoch, maxLocalID)
+		if err != nil {
+			return false, false, err
+		}
+		if !ok {
+			return false, false, nil
+		}
+		probe, newerOnly = latestNative, true
+	}
+	key := resetProbeKey{epoch: epoch.Epoch, latest: latestNative, native: probe}
+	if cached, hit := p.resetProbeOK.Load(machineID); hit && cached == key {
 		return false, false, nil
 	}
-	shot, status, ferr := fetch(ctx, native)
+	shot, status, ferr := fetch(ctx, probe)
 	if ferr != nil {
 		if status == http.StatusNotFound || errors.Is(ferr, errMalformedShot) {
-			log.Printf("%s: shot %d could not be read to check for a counter reset (%v) — checking again next cycle", logs.prefix, native, ferr)
+			log.Printf("%s: shot %d could not be read to check for a counter reset (%v) — checking again next cycle", logs.prefix, probe, ferr)
 			return false, false, nil
 		}
 		return false, true, ferr
 	}
-	ts, ok := jsNumberToInt64(shot["timestamp"])
-	if !ok {
-		log.Printf("%s: shot %d has no timestamp to check for a counter reset — checking again next cycle", logs.prefix, native)
+	ts := shots.TimestampOf(shot)
+	if ts <= 0 || storedTS <= 0 {
+		log.Printf("%s: shot %d has no comparable timestamp (machine %d, stored %d) — not a counter reset", logs.prefix, probe, ts, storedTS)
+		p.resetProbeOK.Store(machineID, key)
 		return false, false, nil
 	}
-	return ts != storedTS, false, nil
+	if newerOnly {
+		reset = ts > storedTS
+	} else {
+		reset = ts != storedTS
+	}
+	if !reset {
+		p.resetProbeOK.Store(machineID, key)
+	}
+	return reset, false, nil
 }
 
 // backfillLogs carries each sync path's existing log wording into the shared

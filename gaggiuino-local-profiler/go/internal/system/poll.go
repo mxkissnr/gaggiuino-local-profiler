@@ -455,6 +455,10 @@ type Poller struct {
 	// on every cycle. sync.Map because several machines sync concurrently
 	// (sync_triggers.go); see syncNativeMaintenance (maintenance_sync.go).
 	serviceLogUnsupportedLogged sync.Map
+	// resetProbeOK remembers, per machine id, the last counter-reset probe
+	// that read the machine and found no reset (a resetProbeKey, sync.go), so
+	// an unchanged state is not downloaded again every cycle (#2315).
+	resetProbeOK sync.Map
 
 	// profilesRepo is the offline-profile-editor local cache/outbox, wired
 	// via SetProfilesRepo (profile_sync.go) — same rationale as shots
