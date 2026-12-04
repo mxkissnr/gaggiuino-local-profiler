@@ -676,7 +676,11 @@ export async function updateView(): Promise<void> {
       subtitleEl.textContent = `${nameA} vs. ${nameB}`;
     } else {
       const machine = S.machines?.find(m => m.id === (shotA.machineId ?? 1));
-      if (machine) subtitleEl.textContent = machine.host ? `${machine.name as string} · ${machine.host as string}` : machine.name as string;
+      // #2315: after a shot counter reset the machine numbers its shots from 1
+      // again, so its own number differs from the one in the title.
+      const parts = machine ? [machine.name as string, ...(machine.host ? [machine.host as string] : [])] : [];
+      if (typeof shotA.machineShotId === 'number') parts.push(t('shot_machine_number', shotA.machineShotId));
+      if (parts.length) subtitleEl.textContent = parts.join(' · ');
     }
   }
 
