@@ -21,8 +21,12 @@ import (
 
 // UpdateBean applies a partial update to bean id, mirroring
 // PUT /api/library/bean/:id's own field-by-field patch semantics: omitted
-// fields keep their current value.
+// fields keep their current value. A present field the bean would lose is
+// rejected before anything is written (#2277).
 func UpdateBean(repo *Repository, id int64, body Entity, doseRows []shots.AnnotatedDose) (Entity, bool, error) {
+	if err := beanFieldError(body); err != nil {
+		return nil, false, err
+	}
 	var bean Entity
 	regionChanged := false
 	err := repo.Update(func(lib *Library) error {
