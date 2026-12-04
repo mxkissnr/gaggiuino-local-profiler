@@ -122,19 +122,6 @@ class FakeElement {
     if (index >= 0) { this.children.splice(index, 1); child.parentNode = null; }
   }
 
-  // The field-error message is placed right below its input (#2279); the fake
-  // keeps it registered so getElementById finds it again.
-  insertAdjacentElement(_where: string, el: FakeElement): void {
-    const parent = this.parentNode;
-    if (parent) {
-      const index = parent.children.indexOf(this);
-      el.detach();
-      el.parentNode = parent;
-      parent.children.splice(index + 1, 0, el);
-    }
-    this.docRef.register(el);
-  }
-
   remove(): void {
     this.detach();
   }
