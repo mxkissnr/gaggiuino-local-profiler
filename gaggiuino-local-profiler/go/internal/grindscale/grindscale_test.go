@@ -343,3 +343,28 @@ func TestPosition_ReadsThroughTheScaleFirst(t *testing.T) {
 		t.Error("Position(ring, Setting 8.3) read a dial setting from free text")
 	}
 }
+
+// TestOnTarget_ScaledTolerance ports the browser test of the deleted
+// grindOnTarget (public-src/grind-scale.ts): about one step, and never less
+// than the old 0.6 scaled to the dial.
+func TestOnTarget_ScaledTolerance(t *testing.T) {
+	stepless := &Scale{Type: TypeStepless, Min: 0, Max: 9, Step: 0.1}
+	// 1.2 * 0.1 = 0.12 beats 0.6 * 9 / 50 = 0.108.
+	if !stepless.OnTarget(0.11) {
+		t.Error("stepless OnTarget(0.11) = false, want true")
+	}
+	if stepless.OnTarget(0.13) {
+		t.Error("stepless OnTarget(0.13) = true, want false")
+	}
+	if !stepless.OnTarget(-0.11) {
+		t.Error("stepless OnTarget(-0.11) = false, want true")
+	}
+	stepped := &Scale{Type: TypeStepped, Min: 0, Max: 60, Step: 1}
+	// 1.2 * 1 = 1.2 beats 0.6 * 60 / 50 = 0.72.
+	if !stepped.OnTarget(1.19) {
+		t.Error("stepped OnTarget(1.19) = false, want true")
+	}
+	if stepped.OnTarget(1.21) {
+		t.Error("stepped OnTarget(1.21) = true, want false")
+	}
+}

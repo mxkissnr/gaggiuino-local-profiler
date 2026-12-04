@@ -144,12 +144,6 @@ export function snapGrind(scale: GrindScale, v: number): number {
   return roundTo(scale, scale.min + Math.round((v - scale.min) / scale.step) * scale.step);
 }
 
-// Without a scale the old fixed 0.6 applies.
-export function grindOnTarget(scale: GrindScale | null, diff: number): boolean {
-  const tolerance = scale ? Math.max(1.2 * scale.step, 0.6 * (scale.max - scale.min) / GRIND_REFERENCE_SPAN) : 0.6;
-  return Math.abs(diff) < tolerance;
-}
-
 // A whole-string number, comma accepted; null for anything else ("33 clicks", "1.2.3").
 export function numericGrind(text: string): number | null {
   const trimmed = text.trim();

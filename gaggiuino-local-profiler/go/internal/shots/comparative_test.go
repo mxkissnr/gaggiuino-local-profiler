@@ -315,3 +315,21 @@ func TestComparativeAdvice_SiblingsRankedBestFirst(t *testing.T) {
 		t.Fatalf("siblings = %+v, want %+v", advice, want)
 	}
 }
+
+// TestGrindDirection_NoScaleBoundary ports the "old fixed 0.6 without a scale"
+// case of the deleted browser grindOnTarget (public-src/grind-scale.ts): a
+// difference under 0.6 is on target, 0.6 exactly is not.
+func TestGrindDirection_NoScaleBoundary(t *testing.T) {
+	if got := grindDirection(0.59); got != "" {
+		t.Errorf("grindDirection(0.59) = %q, want on target", got)
+	}
+	if got := grindDirection(-0.59); got != "" {
+		t.Errorf("grindDirection(-0.59) = %q, want on target", got)
+	}
+	if got := grindDirection(0.6); got != "finer" {
+		t.Errorf("grindDirection(0.6) = %q, want finer", got)
+	}
+	if got := grindDirection(-0.6); got != "coarser" {
+		t.Errorf("grindDirection(-0.6) = %q, want coarser", got)
+	}
+}
