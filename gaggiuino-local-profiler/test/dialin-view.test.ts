@@ -233,6 +233,36 @@ describe('_dialinRowHtml (#1465)', () => {
     expect(out).toContain('data-action="open-dialin-shot"');
     expect(out).toContain('Profil');
   });
+
+  it('titles a row without a weight by its date and leaves the date out of the sub line', async () => {
+    const { formatDate } = await import('../public-src/utils.js');
+    (g.window as Record<string, unknown>).getShotDataById = () => null;
+    const s = shot(2, { duration: 280, annotation: {} });
+    const out = _dialinRowHtml(s, undefined, 89, [], 'en-US');
+    const title = /<span class="settings-row-title">(.*?)<\/span>/.exec(out)?.[1];
+    const sub = /<span class="settings-row-sub">(.*?)<\/span>/.exec(out)?.[1];
+    expect(title).toBe(formatDate(s.timestamp * 1000, 'en-US', 'short', true));
+    expect(sub).toBe('28 s');
+    expect(sub).not.toContain(title);
+    expect(out).not.toContain('>–<');
+  });
+
+  it('names the grind avatar for screen readers and shows a cup without a grind', () => {
+    (g.window as Record<string, unknown>).getShotDataById = () => null;
+    const withGrind = _dialinRowHtml(shot(2, { annotation: { grindSetting: '12' } }), undefined, 89, [], 'en-US');
+    expect(withGrind).toContain('title="Grind setting"');
+    expect(withGrind).toContain('<span class="dialin-grind-label">Grind setting </span>12');
+    const withoutGrind = _dialinRowHtml(shot(2, { annotation: {} }), undefined, 89, [], 'en-US');
+    expect(withoutGrind).toContain('class="settings-row-icon" aria-hidden="true"');
+    expect(withoutGrind).toContain('rail-icon');
+    expect(withoutGrind).not.toContain('dialin-grind');
+  });
+
+  it('leaves out an empty sub line', () => {
+    (g.window as Record<string, unknown>).getShotDataById = () => null;
+    const out = _dialinRowHtml(shot(2, { annotation: {} }), undefined, 89, [], 'en-US');
+    expect(out).not.toContain('settings-row-sub');
+  });
 });
 
 interface FakeElement {
