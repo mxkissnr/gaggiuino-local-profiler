@@ -1654,6 +1654,18 @@
         .lib-form-field { display: flex; flex-direction: column; gap: var(--sp-1); }
         /* Both display rules beat the UA [hidden] rule; the grinder scale form hides its grids and fields (#2233). */
         .lib-form-grid[hidden], .lib-form-field[hidden] { display: none; }
+        /* #2307: rarely used bean fields fold under "More details"; the
+           fold opens by itself on an edit that uses one and on a field error. */
+        .lib-form-more { margin-bottom: var(--sp-3); }
+        .lib-form-more-summary { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; cursor: pointer; list-style: none; font-size: var(--fs-1); font-weight: 600; color: var(--accent-ink); }
+        .lib-form-more-summary::-webkit-details-marker { display: none; }
+        .lib-form-more-summary::before { content: '\25B8'; }
+        .lib-form-more[open] > .lib-form-more-summary { margin-bottom: var(--sp-2); }
+        .lib-form-more[open] > .lib-form-more-summary::before { transform: rotate(90deg); }
+        .lib-form-more-summary:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+        @media (prefers-reduced-motion: no-preference) {
+            .lib-form-more-summary::before { transition: transform .2s ease; }
+        }
         .lib-form-field label { font-size: var(--fs-1); color: var(--gray-400); }
         /* Native title-attribute tooltip on the label itself, this icon is
            just the visual affordance that there's more to read on hover. */

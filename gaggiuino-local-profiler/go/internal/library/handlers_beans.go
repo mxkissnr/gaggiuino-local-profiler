@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
@@ -27,7 +28,7 @@ func (h *Handlers) createBean(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var verr *ValidationError
 		if errors.As(err, &verr) {
-			writeError(w, http.StatusBadRequest, verr.Message)
+			httputil.WriteValidationError(w, verr)
 			return
 		}
 		internalError(w, err)
@@ -55,6 +56,11 @@ func (h *Handlers) updateBean(w http.ResponseWriter, r *http.Request) {
 	}
 	bean, found, err := UpdateBean(h.repo, id, body, doseRows)
 	if err != nil {
+		var verr *ValidationError
+		if errors.As(err, &verr) {
+			httputil.WriteValidationError(w, verr)
+			return
+		}
 		internalError(w, err)
 		return
 	}

@@ -20,7 +20,8 @@ import * as libraryApi from '../../api/library.js';
 import { saveNewPhoto, savedPhotoRow } from '../../photo-upload.js';
 import type { Bean } from '../../api/types.js';
 import { invalidateBeanImage } from '../../bean-image.js';
-import { markFieldInvalid } from '../../components/field-error.js';
+import { markFieldInvalid, clearFieldInvalid } from '../../components/field-error.js';
+import { ApiError } from '../../api/fetch.js';
 import { bindFormAutosave } from '../../components/form-autosave.js';
 import { renderRecipeList } from './recipes.js';
 import { openNewBagForm } from './bean-card.js';
@@ -334,6 +335,13 @@ export function openBeanForm(bean?: BeanRow | null): void {
   _field('beanFormBrewRatio').value = bean?.brewRatio || '';
   _field('beanFormBrewTime').value  = String(bean?.brewTimeS ?? '');
   _field('beanFormBrewNotes').value = bean?.brewNotes || '';
+  // #2277: marks from an earlier save do not carry over to this bean.
+  for (const id of ['beanFormName', 'beanFormBestFrom', 'beanFormBestUntil', ...Object.values(BEAN_FIELD_ERRORS)]) {
+    clearFieldInvalid(_field(id));
+  }
+  // #2307: rare fields stay folded, unless the edited bean already uses one.
+  const more = document.getElementById('beanFormMore') as HTMLDetailsElement | null;
+  if (more) more.open = S.beanEditId != null && _beanMoreDetailsFilled();
   // #1329 part 2: the photo picker is offered when creating too — the chosen
   // (cropped) blob is staged and uploaded right after the bean is saved.
   _el('beanFormImageField').style.display = '';
@@ -448,6 +456,45 @@ export async function saveBean(): Promise<void> { return saveBeanInternal(false)
 export async function saveBeanNoBag(): Promise<void> { return saveBeanInternal(false); }
 export async function saveBeanAddBag(): Promise<void> { return saveBeanInternal(true); }
 
+// #2277: Go refuses a bean value it would otherwise drop with a code; the form
+// shows that answer at the field it names, never as a toast (autosave would
+// repeat it). The range text reads the field's own min/max, which match the
+// Go ranges.
+const BEAN_FIELD_ERRORS: Record<string, string> = {
+  altitude_range: 'beanFormAltitude',
+  price_range: 'beanFormPrice',
+  brew_temp_range: 'beanFormBrewTemp',
+  brew_time_range: 'beanFormBrewTime',
+  brew_ratio_format: 'beanFormBrewRatio',
+};
+
+// Marks the field a rejected save names; false when the error names none.
+function _markBeanFieldError(e: unknown): boolean {
+  const id = e instanceof ApiError ? BEAN_FIELD_ERRORS[e.code] : undefined;
+  if (!id) return false;
+  const input = _field(id);
+  const message = id === 'beanFormBrewRatio'
+    ? t('bean_err_ratio')
+    : t('bean_err_range', input.getAttribute('min') ?? '', input.getAttribute('max') ?? '');
+  markFieldInvalid(input, message);
+  return true;
+}
+
+// #2307: the fields under "More details" (details#beanFormMore); an edit
+// opens the fold when one of them holds a value. The category counts once it
+// is not the default.
+const BEAN_MORE_FIELDS = [
+  'beanFormSpecies', 'beanFormVariety', 'beanFormProcess', 'beanFormRegion',
+  'beanFormBestFrom', 'beanFormBestUntil', 'beanFormAltitude', 'beanFormImporter',
+  'beanFormHarvest', 'beanFormPrice', 'beanFormProducer', 'beanFormCertification',
+  'beanFormBrewTemp', 'beanFormBrewRatio', 'beanFormBrewTime', 'beanFormBrewNotes',
+];
+
+function _beanMoreDetailsFilled(): boolean {
+  return _field('beanFormCategory').value !== 'normal'
+    || BEAN_MORE_FIELDS.some(id => _field(id).value.trim() !== '');
+}
+
 // Enables/disables every Save control the bean form can be submitted with (the
 // create/edit action-row buttons) so a double tap during an in-flight save is
 // visibly a no-op (#1614 slice 4).
@@ -547,7 +594,7 @@ async function _persistBean(reportIncomplete = false): Promise<Bean | null> {
     try {
       saved = await libraryApi.saveBean(editId, payload);
     } catch (e) {
-      window.showToast?.(t('error_generic', (e as Error).message));
+      if (!_markBeanFieldError(e)) window.showToast?.(t('error_generic', (e as Error).message));
       return null;
     }
     if (editId) {
