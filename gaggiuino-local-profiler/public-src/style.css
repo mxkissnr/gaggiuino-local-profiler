@@ -1174,6 +1174,10 @@
         #empty-state h2 { color: var(--gray-500); font-size: var(--fs-4); margin: 0 0 var(--sp-3); }
         #empty-state p  { font-size: var(--fs-2); color: var(--gray-600); margin: 0; max-width: 360px; line-height: 1.6; }
 
+        /* #2283: no machine has an address yet: the hint and the way to Settings > Machines. */
+        .empty-state-setup { display: flex; flex-direction: column; align-items: center; gap: var(--sp-5); }
+        .empty-state-setup[hidden] { display: none; }
+
         #onboarding-panel { margin-top: var(--sp-5); display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); }
         #onboarding-steps {
             text-align: left; font-size: var(--fs-2); color: var(--gray-500); line-height: 1.9;

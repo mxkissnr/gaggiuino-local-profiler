@@ -10,6 +10,8 @@ const de: Partial<Translations> = {
     no_sync:'kein Sync', btn_sync:'↻ Sync',
     empty_title:'Keine Shots vorhanden',
     empty_desc:'Stelle sicher, dass die Gaggiuino-Maschine unter der konfigurierten URL erreichbar ist und nutze ↻ Sync.',
+    empty_desc_no_machine:'Noch keine Maschine eingerichtet. Trage die Adresse deiner Maschine ein, dann erscheinen ihre Shots nach dem nächsten Sync hier.',
+    empty_setup_machine_btn:'Maschine einrichten',
     loading:'Lade Shots …', btn_reload:'↻ Neu laden',
     meta_profile:'Profil',
     meta_duration:'Dauer',
