@@ -424,6 +424,9 @@ func (r *Repository) comparativeCandidates(machineID int64, keep func(Shot) bool
 	out := make([]scoredCandidate, 0, len(scored))
 	for _, row := range scored {
 		if light, ok := kept[row.id]; ok {
+			// The hydrated score row carries the duration; the light shot the
+			// match ran on does not, and the ranked sibling reports it.
+			light["duration"] = row.Shot["duration"]
 			out = append(out, scoredCandidate{light: light, score: row.Score})
 		}
 	}
