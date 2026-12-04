@@ -141,22 +141,31 @@ export function _dialinRowHtml(shot: ShotRow, older: ShotRow | undefined, score:
   const doseNum = parseFloat(String(ann.dose ?? ''));
   const dose = Number.isFinite(doseNum) && doseNum > 0 ? doseNum : null;
   const yieldNum = shot.weight != null ? shot.weight / 10 : null;
+  const when = formatDate(shot.timestamp * 1000, locale, 'short', true);
+  // #2295: a shot without a weight is named by its date, which then leaves
+  // the sub line (nothing twice); never a bare dash.
   const title = dose != null && yieldNum != null
     ? `${String(dose)} → ${yieldNum.toFixed(1)} g · 1:${(yieldNum / dose).toFixed(1)}`
-    : yieldNum != null ? `${yieldNum.toFixed(1)} g` : '–';
+    : yieldNum != null ? `${yieldNum.toFixed(1)} g` : when;
 
-  const sub: string[] = [formatDate(shot.timestamp * 1000, locale, 'short', true)];
+  const sub: string[] = yieldNum != null ? [when] : [];
   if (shot.duration) sub.push(`${(shot.duration / 10).toFixed(0)} s`);
   const pressure = avgActive((window.getShotDataById?.(shot.id)?.pressure ?? []).map(pt => pt.y), 1.5);
   if (pressure != null) sub.push(`${pressure.toFixed(1)} bar`);
   sub.push(...extra);
 
+  // #2295: the avatar is the grind setting, named on hover and for screen
+  // readers; a shot without one shows the coffee cup instead of a dash.
+  const avatar = grind != null
+    ? html`<span class="settings-row-icon dialin-grind" title="${tHtml('ann_grind_setting')}"><span class="dialin-grind-label">${tHtml('ann_grind_setting')} </span>${esc(grind)}${_dialinGrindArrow(shot, older)}</span>`
+    : html`<span class="settings-row-icon" aria-hidden="true">${COFFEE_ICON_SVG}</span>`;
+
   return html`
     <button type="button" class="settings-row dialin-row" data-action="open-dialin-shot" data-id="${esc(shot.id)}" aria-haspopup="dialog">
-      <span class="settings-row-icon dialin-grind">${esc(grind ?? '–')}${_dialinGrindArrow(shot, older)}</span>
+      ${avatar}
       <span class="settings-row-text">
         <span class="settings-row-title">${esc(title)}</span>
-        <span class="settings-row-sub">${esc(sub.join(' · '))}</span>
+        ${sub.length ? html`<span class="settings-row-sub">${esc(sub.join(' · '))}</span>` : html``}
       </span>
       <span class="settings-row-value dialin-score${score != null ? html` ${esc(scoreClass(score))}` : html``}">${esc(score ?? '–')}</span>
       <span class="settings-chev" aria-hidden="true"></span>
