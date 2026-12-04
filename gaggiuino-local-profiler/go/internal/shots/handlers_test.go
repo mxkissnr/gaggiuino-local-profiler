@@ -511,6 +511,38 @@ func TestGetShotAdvice_ServesVerdictInRequestedLanguage(t *testing.T) {
 	}
 }
 
+// TestGetAdvice_SiblingsIncludeTimestampAndDuration pins part of finding 2:
+// the advice route serves each sibling's own timestamp and duration, so the
+// page can label a thumb whose shot is not in the loaded page.
+func TestGetAdvice_SiblingsIncludeTimestampAndDuration(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+
+	ann := func(grind string) map[string]any {
+		return map[string]any{"coffee": "Kenya AA", "grinder": "Niche Zero", "grindSetting": grind, "dose": 18.0}
+	}
+	dur := int64(250)
+	insertShot(t, sqlDB, 2, 1000, &dur, "Espresso", scoredShotData(), ann("20"))
+	insertShot(t, sqlDB, 1, 2000, &dur, "Espresso", scoredShotData(), ann("22"))
+
+	rec := doJSON(t, mux, http.MethodGet, "/api/shots/1/advice", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	comp, ok := decodeBody(t, rec.Body.Bytes())["comparative"].(map[string]any)
+	if !ok {
+		t.Fatalf("comparative missing: %s", rec.Body.String())
+	}
+	sibs, ok := comp["siblings"].([]any)
+	if !ok || len(sibs) != 1 {
+		t.Fatalf("siblings = %+v, want one", comp["siblings"])
+	}
+	sib, _ := sibs[0].(map[string]any)
+	if sib["timestamp"] != float64(1000) || sib["duration"] != float64(250) {
+		t.Errorf("sibling = %+v, want timestamp 1000, duration 250", sib)
+	}
+}
+
 // TestGetShotAdvice_UnknownShot pins the route's error statuses: an unknown
 // shot is 404, an unparseable id 400.
 func TestGetShotAdvice_UnknownShot(t *testing.T) {

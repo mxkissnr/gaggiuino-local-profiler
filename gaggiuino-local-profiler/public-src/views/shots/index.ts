@@ -630,15 +630,17 @@ export async function updateView(): Promise<void> {
   // before building anything that reads a sample series. A newer updateView()
   // call supersedes this one via the token guard.
   const token = ++_updateViewToken;
+  // Captured before any await: the language this render requests and then
+  // uses, so a setLang() during the request cannot mix the two.
+  const renderedLang = S.currentLang;
+  // #2311: the grind verdict and the comparison come from the server in the
+  // UI language, fetched on every render; null when the request failed. Both
+  // round trips run at once — the advice does not wait for the curves.
+  const advicePromise = !shotB ? getShotAdvice(shotA.id, renderedLang) : Promise.resolve(null);
   await ensureCurves([shotA.id, shotB && shotB.id, previousShot && previousShot.id].filter(Boolean));
   if (token !== _updateViewToken) return;
-  // #2311: the grind verdict and the comparison come from the server in the
-  // UI language, fetched on every render; null when the request failed.
-  const shotAdvice = !shotB ? await getShotAdvice(shotA.id, S.currentLang) : null;
+  const shotAdvice = await advicePromise;
   if (token !== _updateViewToken) return;
-  // Captured after the await: the language this synchronous render body will
-  // actually use, even if setLang() runs before it finishes.
-  const renderedLang = S.currentLang;
 
   const dA    = getCachedShotData(shotA.id) || mapShotDatapoints({});
   const dB    = shotB ? (getCachedShotData(shotB.id) || mapShotDatapoints({})) : null;
@@ -931,10 +933,12 @@ export async function updateView(): Promise<void> {
 
     const locale   = localeFor(S.currentLang);
     const rows     = new Map<number, ShotRow>(_shots().map(r => [r.id, r] as const));
-    const listHtml = joinHtml(compAdv.siblings.map(({ shotId, grind, score }) => {
+    const listHtml = joinHtml(compAdv.siblings.map(({ shotId, grind, score, timestamp, duration }) => {
       const s     = rows.get(shotId);
-      const date  = s?.timestamp != null ? new Date(s.timestamp * 1000).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' }) : '';
-      const dur   = s?.duration ? `${(s.duration / 10).toFixed(0)}s` : '';
+      // #2311 review: the metadata comes from the sibling itself — a sibling
+      // outside the loaded page has no row in _shots().
+      const date  = timestamp ? new Date(timestamp * 1000).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' }) : '';
+      const dur   = duration ? `${(duration / 10).toFixed(0)}s` : '';
       const cls   = scoreClass(score);
       const chart = _miniShotChart(s ?? { id: shotId });
       return html`<div class="comp-thumb" role="button" tabindex="0" data-action="goto-shot" data-id="${esc(shotId)}" title="Shot ${esc(shotId)} — ${esc(date)}">

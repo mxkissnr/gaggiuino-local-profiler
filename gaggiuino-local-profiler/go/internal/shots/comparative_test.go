@@ -333,3 +333,92 @@ func TestGrindDirection_NoScaleBoundary(t *testing.T) {
 		t.Errorf("grindDirection(-0.6) = %q, want coarser", got)
 	}
 }
+
+// scoredShotData is a shot's table data that scores 100 (fullScoreShot's own
+// datapoints), so a hand-inserted sibling comes back with a non-nil score.
+func scoredShotData() map[string]any {
+	return map[string]any{"datapoints": fullScoreShot(300)["datapoints"]}
+}
+
+// TestGetComparativeGrindAdvice_NoExtractionReturnsNil pins finding 1: a shot
+// that extracted nothing gets no comparative advice (#2248), even though its
+// siblings score. Service.GetComparativeGrindAdvice is what the page and MCP
+// get_shot read, so the rule lives there too, not only in ShotGrindAdvice.
+func TestGetComparativeGrindAdvice_NoExtractionReturnsNil(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	svc := NewService(repo)
+
+	ann := func(grind string) map[string]any {
+		return map[string]any{"coffee": "Kenya AA", "grinder": "Niche Zero", "grindSetting": grind, "dose": 18.0}
+	}
+	dur := int64(300)
+	insertShot(t, sqlDB, 2, 1000, &dur, "Espresso", scoredShotData(), ann("20"))
+	insertShot(t, sqlDB, 3, 2000, &dur, "Espresso", scoredShotData(), ann("20"))
+
+	zero := make([]any, 20)
+	times := make([]any, 20)
+	for i := range zero {
+		zero[i] = 0.0
+		times[i] = float64(i) * 10
+	}
+	insertShot(t, sqlDB, 1, 3000, &dur, "Espresso", map[string]any{"datapoints": map[string]any{
+		"pressure":   zero,
+		"pumpFlow":   zero,
+		"timeInShot": times,
+	}}, ann("22"))
+
+	shot, err := svc.GetByID(1)
+	if err != nil || shot == nil {
+		t.Fatalf("GetByID(1) = %v, %v", shot, err)
+	}
+	if got, err := svc.GetComparativeGrindAdvice(shot, "en"); err != nil || got != nil {
+		t.Fatalf("advice = %+v, %v; want nil, nil", got, err)
+	}
+}
+
+// TestComparativeSibling_CarriesTimestampAndDuration pins finding 2: each
+// ranked sibling carries its own shot's timestamp and duration, so the page
+// can label a thumb whose shot is not in the loaded, paged list.
+func TestComparativeSibling_CarriesTimestampAndDuration(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	svc := NewService(repo)
+
+	ann := func(grind string) map[string]any {
+		return map[string]any{"coffee": "Kenya AA", "grinder": "Niche Zero", "grindSetting": grind, "dose": 18.0}
+	}
+	dur := int64(250)
+	insertShot(t, sqlDB, 2, 1000, &dur, "Espresso", scoredShotData(), ann("20"))
+	insertShot(t, sqlDB, 1, 2000, &dur, "Espresso", scoredShotData(), ann("22"))
+
+	shot, err := svc.GetByID(1)
+	if err != nil || shot == nil {
+		t.Fatalf("GetByID(1) = %v, %v", shot, err)
+	}
+	advice, err := svc.GetComparativeGrindAdvice(shot, "en")
+	if err != nil {
+		t.Fatalf("GetComparativeGrindAdvice: %v", err)
+	}
+	if advice == nil || len(advice.Siblings) != 1 {
+		t.Fatalf("advice = %+v, want one sibling", advice)
+	}
+	if sib := advice.Siblings[0]; sib.ShotID != 2 || sib.Timestamp != 1000 || sib.Duration != 250 {
+		t.Errorf("sibling = %+v, want shot 2 at ts 1000, 250 tenths", sib)
+	}
+}
+
+// TestComparativeLabel_RoundsWithoutScale pins finding 5: without a grinder
+// scale the label is the shifted grind rounded to two decimals, not the raw
+// float (20 - 42.3 + 44.1 prints as 21.800000000000004).
+func TestComparativeLabel_RoundsWithoutScale(t *testing.T) {
+	SetGrinderScaleSource(nil)
+	t.Cleanup(func() { SetGrinderScaleSource(nil) })
+
+	m := newComparativeMatch(comparableShot(1, "Kenya AA", "Niche Zero", "22", 18, "Espresso"))
+	if m == nil {
+		t.Fatal("newComparativeMatch returned nil")
+	}
+	if got := m.label(20 - 42.3 + 44.1); got != 21.8 {
+		t.Errorf("label(20-42.3+44.1) = %v (%T), want 21.8", got, got)
+	}
+}
+
