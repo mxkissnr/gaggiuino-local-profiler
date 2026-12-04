@@ -21,7 +21,7 @@ import { tHtml } from '../i18n.js';
 import { html, COMPLETED_KEY } from '../utils.js';
 import type { Html } from '../utils.js';
 import { openMachineForm } from '../components/machines-settings.js';
-import { loadDemoData } from '../components/onboarding.js';
+import { loadDemoData, noMachineConfigured } from '../components/onboarding.js';
 import { safeLocalStorage } from '../storage.js';
 import { attachDialogKeyboard, focusablesWithin } from '../components/dialog-a11y.js';
 import type { DialogKeyboardHandle } from '../components/dialog-a11y.js';
@@ -45,7 +45,7 @@ let _keyboard: DialogKeyboardHandle | null = null;
 // GET /api/machines, so a real fresh install's S.machines is never actually
 // empty by the time the frontend checks it.
 export function shouldOpenSetupWizard(machines: MachineRecord[] | null | undefined): boolean {
-  return (machines || []).every(m => !m?.host) && !safeLocalStorage.getItem(COMPLETED_KEY);
+  return noMachineConfigured(machines) && !safeLocalStorage.getItem(COMPLETED_KEY);
 }
 
 // #750: syncInstallId() now lives in public-src/utils.ts —

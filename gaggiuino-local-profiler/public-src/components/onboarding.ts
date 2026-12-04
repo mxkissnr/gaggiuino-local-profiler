@@ -1,5 +1,6 @@
 // First-run onboarding + demo mode UI (#274).
-import { S } from '../state/index.js';
+import { S, subscribe } from '../state/index.js';
+import type { MachineRecord } from '../state/index.js';
 import { t } from '../i18n.js';
 import { seedDemoData, endDemoData } from '../api/system.js';
 import { devBannerHeight } from './dev-banner.js';
@@ -78,11 +79,33 @@ export function updateMachineBanner(status: StatusLike | null = null): void {
 }
 
 // ── First-run onboarding panel (shown inside #empty-state) ─────────────
-// Shown when there are zero shots AND the machine has never been reachable.
+// #2283: true while no machine has an address. A fresh install always has
+// machine #1 (the server seeds it with an empty host), so "no machine rows"
+// never happens. The setup wizard trigger uses the same check.
+export function noMachineConfigured(machines: readonly MachineRecord[] | null | undefined): boolean {
+  return (machines || []).every(m => !m?.host);
+}
+
+// S.machines starts as [] before GET /api/machines answers; until then (or
+// when that load fails) the empty state keeps the reachability hint.
+let _machinesKnown = false;
+subscribe('machines', () => {
+  _machinesKnown = true;
+  updateOnboardingPanel();
+});
+
+// No machine with an address: the set-up hint and the button to Settings >
+// Machines replace the reachability hint. Otherwise the onboarding panel is
+// shown when there are zero shots AND the machine has never been reachable.
 export function updateOnboardingPanel(): void {
+  const noMachine = _machinesKnown && noMachineConfigured(S.machines);
+  const desc = document.getElementById('emptyStateDesc');
+  if (desc) desc.hidden = noMachine;
+  const setup = document.getElementById('emptyStateSetup');
+  if (setup) setup.hidden = !noMachine;
   const panel = document.getElementById('onboarding-panel');
   if (!panel) return;
-  const show = S.shots.length === 0 && S.machineReachable === false;
+  const show = !noMachine && S.shots.length === 0 && S.machineReachable === false;
   panel.style.display = show ? 'flex' : 'none';
 }
 
