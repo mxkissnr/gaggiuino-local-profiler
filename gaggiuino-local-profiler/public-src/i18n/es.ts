@@ -446,6 +446,7 @@ const es: Partial<Translations> = {
     settings_machine_type_gaggimate:'GaggiMate',
     settings_machine_shot_count:(n)=>`${n} shot${n === 1 ? '' : 's'}`,
     settings_machine_save_error:(msg)=>`Error: ${msg}`,
+    settings_machine_name_required:'Introduce un nombre para la máquina.', settings_machine_host_required:'Introduce el nombre de host o la dirección IP de la máquina.',
     settings_machine_release_channel:'Canal de versión', settings_machine_release_channel_stable:'Estable', settings_machine_release_channel_test:'Prueba', settings_machine_release_channel_debug:'Depuración',
     settings_machine_firmware_checking:'Comprobando versión de firmware…', settings_machine_firmware_check_failed:'No se pudo comprobar la versión del firmware.',
     settings_machine_firmware_installed:(v)=>`Instalada: ${v}`, settings_machine_firmware_unknown:'Versión de firmware desconocida',
