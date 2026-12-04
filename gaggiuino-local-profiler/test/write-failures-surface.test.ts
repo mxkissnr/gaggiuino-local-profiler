@@ -57,6 +57,13 @@ beforeEach(() => {
 });
 
 describe('apiFetchJson rejects error responses (#1614)', () => {
+  it('keeps the field code of a 400 next to its message (#2277)', async () => {
+    fetchSpy.mockResolvedValue(response({ ok: false, status: 400, body: { error: 'invalid brewTempC', code: 'brew_temp_range' } }));
+    const err: unknown = await apiFetchJson('api/x').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ message: 'invalid brewTempC', code: 'brew_temp_range' });
+  });
+
   it('rejects with the body error on a 500', async () => {
     fetchSpy.mockResolvedValue(response({ ok: false, status: 500, body: { error: 'boom' } }));
     await expect(apiFetchJson('api/x')).rejects.toThrow('boom');
@@ -70,13 +77,6 @@ describe('apiFetchJson rejects error responses (#1614)', () => {
   it('resolves with the parsed body on a 200', async () => {
     fetchSpy.mockResolvedValue(response({ ok: true, status: 200, body: { a: 1 } }));
     await expect(apiFetchJson('api/x')).resolves.toEqual({ a: 1 });
-  });
-
-  it('keeps the field code of a 400 next to its message (#2277)', async () => {
-    fetchSpy.mockResolvedValue(response({ ok: false, status: 400, body: { error: 'invalid brewTempC', code: 'brew_temp_range' } }));
-    const err: unknown = await apiFetchJson('api/x').catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(ApiError);
-    expect(err).toMatchObject({ message: 'invalid brewTempC', code: 'brew_temp_range' });
   });
 });
 
