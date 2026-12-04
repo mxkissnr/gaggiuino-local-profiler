@@ -4,9 +4,16 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-interface FakeEl { hidden: boolean; style: { display?: string } }
+interface FakeEl {
+  hidden: boolean;
+  style: { display?: string };
+}
 
-interface FakeEls { emptyStateDesc: FakeEl; emptyStateSetup: FakeEl; 'onboarding-panel': FakeEl }
+interface FakeEls {
+  emptyStateDesc: FakeEl;
+  emptyStateSetup: FakeEl;
+  'onboarding-panel': FakeEl;
+}
 
 let els: FakeEls;
 
@@ -25,7 +32,9 @@ beforeEach(() => {
     emptyStateSetup: { hidden: true, style: {} },
     'onboarding-panel': { hidden: false, style: { display: 'none' } },
   };
-  vi.stubGlobal('document', { getElementById: (id: string) => (els as unknown as Record<string, FakeEl | undefined>)[id] ?? null });
+  vi.stubGlobal('document', {
+    getElementById: (id: string) => (els as unknown as Record<string, FakeEl | undefined>)[id] ?? null,
+  });
 });
 
 afterEach(() => { vi.unstubAllGlobals(); });
