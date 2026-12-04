@@ -35,6 +35,11 @@ export function markFieldInvalid(input: HTMLElement | null, message?: string): v
   input.setAttribute('aria-invalid', 'true');
   input.style.outline = '2px solid var(--err)';
   const note = message ? fieldMessage(input, message) : null;
+  // #2307: a field inside a closed fold (the bean form's "More details")
+  // opens it first, so the mark, its message and the focus are visible. The
+  // optional call keeps the node test fakes, which have no closest(), working.
+  const fold = input.closest?.('details');
+  if (fold) fold.open = true;
   input.focus();
   const clear = (): void => {
     _marked.delete(input);
