@@ -87,6 +87,24 @@ func TestSanitizeMilkEmoji(t *testing.T) {
 	}
 }
 
+// TestSanitizeBeanFields_OutOfRangeStaysLenient pins the restore half of
+// #2277: the bean API now rejects these values, but a backup restore still
+// drops them field by field instead of failing.
+func TestSanitizeBeanFields_OutOfRangeStaysLenient(t *testing.T) {
+	out := SanitizeBeanFields(Entity{
+		"name": "Old Bean", "altitude_m": 5000.0, "price_eur": -5.0,
+		"brewTempC": 120.0, "brewTimeS": 1.0, "brewRatio": "abc",
+	})
+	for _, key := range []string{"altitude_m", "price_eur", "brewTempC", "brewTimeS"} {
+		if out[key] != nil {
+			t.Errorf("%s = %v, want nil", key, out[key])
+		}
+	}
+	if out["name"] != "Old Bean" || out["brewRatio"] != "abc" {
+		t.Errorf("restore changed name or ratio: %+v", out)
+	}
+}
+
 // TestBeanFields_CreateRestoreParity proves the create and restore paths
 // agree on every field beanFields owns (#1603), so the two can no longer
 // drift the way the hand-written lists did.
@@ -97,10 +115,10 @@ func TestBeanFields_CreateRestoreParity(t *testing.T) {
 		"notes": "notes", "origin": "ET", "origins": []any{Entity{"code": "ET"}},
 		"variety": "Heirloom", "species": "arabica", "category": "filter",
 		"process": "washed", "flavors": []any{"berry"}, "roastType": "medium",
-		"region": "Yirgacheffe", "altitude_m": 1900, "importer": "Imp",
+		"region": "Yirgacheffe", "altitude_m": 1900.0, "importer": "Imp",
 		"harvest": "2025", "price_eur": 12.5, "producer": "Prod",
-		"certification": "organic", "brewTempC": 93, "brewRatio": "1:16",
-		"brewTimeS": 150, "brewNotes": "tasty", "enabled": true,
+		"certification": "organic", "brewTempC": 93.0, "brewRatio": "1:16",
+		"brewTimeS": 150.0, "brewNotes": "tasty", "enabled": true,
 	}
 
 	created, err := CreateBean(repo, t.TempDir(), body)

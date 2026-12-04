@@ -48,6 +48,17 @@ function installNoteDocument(): { created: FakeNote[] } {
 }
 
 describe('markFieldInvalid (#1962)', () => {
+  it('opens a closed fold around the field before focusing (#2307)', () => {
+    const input = new FakeInput();
+    const fold = { open: false };
+    Object.assign(input, { closest: (selector: string) => (selector === 'details' ? fold : null) });
+
+    markFieldInvalid(asField(input));
+
+    expect(fold.open).toBe(true);
+    expect(input.focusCount).toBe(1);
+  });
+
   it('marks the field invalid and focuses it', () => {
     const input = new FakeInput();
 
