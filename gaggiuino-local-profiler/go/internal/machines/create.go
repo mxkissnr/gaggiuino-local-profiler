@@ -2,6 +2,7 @@ package machines
 
 import (
 	"context"
+	"strings"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 )
@@ -27,6 +28,9 @@ type ValidationError = httputil.ValidationError
 // comes back as a *ValidationError, mirroring createMachine's own
 // "always a 400" mapping for both validate() and the SSRF guard.
 func CreateMachineChecked(ctx context.Context, registry *Registry, in MachineInput) (*Machine, error) {
+	if err := requireNameAndHost(in); err != nil {
+		return nil, err
+	}
 	if err := in.validate(true); err != nil {
 		return nil, &ValidationError{Message: "invalid machine: " + err.Error()}
 	}
@@ -43,4 +47,20 @@ func CreateMachineChecked(ctx context.Context, registry *Registry, in MachineInp
 		}
 	}
 	return registry.CreateMachine(in)
+}
+
+// requireNameAndHost is the API-only rule behind the machine form's field
+// errors (#2279): a name or host that a POST/PUT sends must not be blank. It
+// is not part of MachineInput.validate because restore (restorableMachines)
+// and the seeded default machine (#718) keep an unconfigured machine with an
+// empty host valid in the registry. A PUT that leaves a field out keeps the
+// stored value.
+func requireNameAndHost(in MachineInput) error {
+	if in.Name != nil && strings.TrimSpace(*in.Name) == "" {
+		return &ValidationError{Message: "name is required", Code: "name_required"}
+	}
+	if in.Host != nil && strings.TrimSpace(*in.Host) == "" {
+		return &ValidationError{Message: "host is required", Code: "host_required"}
+	}
+	return nil
 }

@@ -258,14 +258,12 @@ func TestFirmwareProgress_PassesMigrationThrough(t *testing.T) {
 // #1044: mirrors TestHandlers_SettingsProxy_CapabilityGating (handlers_test.go)
 // for the two firmware routes that test didn't cover.
 func TestFirmwareUpdateAndProgress_RequireSettingsProxySupport(t *testing.T) {
-	h, _, _ := newTestHandlers(t)
+	h, registry, _ := newTestHandlers(t)
 	mux := newMux(h)
 
-	rec := doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machines", strings.NewReader(`{"name":"GM","type":"gaggimate","host":""}`)))
-	created := decodeBody(t, rec.Body.Bytes())
-	id := int64(created["id"].(float64))
+	id := createUnconfiguredMachine(t, registry, "GM", "gaggimate")
 
-	rec = doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machine/firmware/update", strings.NewReader(`{"machineId":`+strconv.FormatInt(id, 10)+`}`)))
+	rec := doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machine/firmware/update", strings.NewReader(`{"machineId":`+strconv.FormatInt(id, 10)+`}`)))
 	if rec.Code != http.StatusNotImplemented {
 		t.Fatalf("GaggiMate firmware/update status = %d, want 501, body = %s", rec.Code, rec.Body)
 	}
