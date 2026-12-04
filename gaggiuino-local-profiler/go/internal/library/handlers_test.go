@@ -1367,7 +1367,6 @@ func itoa(id int64) string {
 	return strconv.FormatInt(id, 10)
 }
 
-
 // TestBean_SaveRejectsOutOfRangeFields covers #2277: a bean field the
 // sanitizer would drop is refused with 400 and a code the form marks at the
 // field, on create and on update, and nothing is written.
@@ -1421,7 +1420,6 @@ func TestBean_SaveRejectsOutOfRangeFields(t *testing.T) {
 		})
 	}
 }
-
 
 // TestBean_SaveKeepsLimitsAndClears covers the other side of #2277: values
 // at the limits are stored as sent, and null or a blank string still clears
