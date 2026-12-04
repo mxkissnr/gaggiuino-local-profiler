@@ -14,6 +14,7 @@ import type { TasteTag } from './grind.js';
 import { loadShotImageBlobUrl, invalidateShotImage } from '../../bean-image.js';
 import { openLightbox } from '../../components/lightbox.js';
 import { CHECK_ICON_SVG, MILK_ICON_SVG } from '../../icons.js';
+import { setQuickRatingError } from '../../components/quick-rating.js';
 import { localeFor } from '../../constants.js';
 import { isBeanMix } from '../../shared/bean-mix.js';
 import type { BeanMixPartInput, BeanMixPartPayload } from '../../shared/bean-mix.js';
@@ -126,12 +127,18 @@ let _autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
 // annotationBusy() while that first save is still writing.
 let _saveCount = 0;
 
+// #2267: the open shot whose last panel save failed. Its notes-sheet fields
+// keep what the user entered until a save succeeds or another shot opens.
+let _unsavedShotId: number | null = null;
+
 // True while this page has an annotation change that has not reached the
 // server yet: the 1 s autosave debounce is pending, or a save request is in
 // flight. The live-sync `shot` handler's canRun defers its refresh until this
 // clears, so a remote change never overwrites an edit this page is saving.
+// #2267: a failed save of the open shot counts too, so a refresh cannot
+// overwrite the entry the page kept for the next try.
 export function annotationBusy(): boolean {
-  return _autoSaveTimer !== null || _saveCount > 0;
+  return _autoSaveTimer !== null || _saveCount > 0 || (_unsavedShotId !== null && _unsavedShotId === S.primaryShotId);
 }
 
 // #2267: the text a failed annotation save shows at the edited control. A
@@ -206,17 +213,22 @@ function _buildAnnotationPayload(shot: AnnotationShot | undefined): AnnotationPa
 // in flight, a confirmation on success, hidden otherwise. 'idle' explicitly
 // hides it, used when a freshly-selected shot has no in-flight save of its
 // own to report.
-type AutoSaveState = 'pending' | 'saved' | 'idle';
+type AutoSaveState = 'pending' | 'saved' | 'idle' | 'failed';
 
 // #autoSaveStatus carries its own hide timer on the element (the untyped .js
 // read/wrote status._hideTimer directly).
 interface AutoSaveStatusEl extends HTMLElement { _hideTimer?: ReturnType<typeof setTimeout> }
 
-function _setAutoSaveStatus(state: AutoSaveState): void {
+function _setAutoSaveStatus(state: AutoSaveState, message = ''): void {
   const status: AutoSaveStatusEl | null = document.getElementById('autoSaveStatus');
   if (!status) return;
   clearTimeout(status._hideTimer);
-  if (state === 'pending') {
+  status.classList.remove('failed');
+  if (state === 'failed') {
+    // #2267: stays until the next save; no hide timer.
+    status.textContent = message;
+    status.classList.add('visible', 'failed');
+  } else if (state === 'pending') {
     status.textContent = t('autosave_pending');
     status.classList.add('visible');
   } else if (state === 'saved') {
@@ -228,6 +240,44 @@ function _setAutoSaveStatus(state: AutoSaveState): void {
   }
 }
 
+// #2267: the lasting error row under the stars and taste tags of the open
+// shot (index.html #shotSaveError); hidden again by a successful save or when
+// another shot opens.
+function _showSaveError(message: string): void {
+  const text = document.getElementById('shotSaveErrorText');
+  if (text) text.textContent = message;
+  const row = document.getElementById('shotSaveError');
+  if (row) row.hidden = false;
+  _setAutoSaveStatus('failed', message);
+}
+
+function _clearSaveError(): void {
+  if (_unsavedShotId === null) return;
+  _unsavedShotId = null;
+  const row = document.getElementById('shotSaveError');
+  if (row) row.hidden = true;
+}
+
+// #2267: a panel save that did not reach the server. The stars and the taste
+// tag go back to the last saved values (S.shots, which only a successful save
+// changes), so the page agrees with the shot list; the notes-sheet fields keep
+// what the user entered. No queue: the next edit, a field blur, closing the
+// sheet or leaving the shot runs flushAutoSave(), which tries again. A shot
+// that is no longer open has nothing left to mark, so it gets a toast.
+function _panelSaveFailed(id: number, prev: AnnotationData | null | undefined, offline: boolean): void {
+  const message = annotationSaveErrorText(offline);
+  if (S.primaryShotId !== id) { window.showToast?.(message); return; }
+  if (_autoSaveTimer === null) {
+    const savedRating = Number(prev?.rating) || 0;
+    if (S.currentRating !== savedRating) { S.currentRating = savedRating; renderStars(savedRating); }
+    const savedTag = tasteTagOf(prev) ?? '';
+    const hiddenTag = document.getElementById('annTasteTag') as HTMLInputElement | null;
+    if (hiddenTag && hiddenTag.value !== savedTag) _renderTasteTagPills(savedTag);
+  }
+  _unsavedShotId = id;
+  _showSaveError(message);
+}
+
 async function _performAnnotationSave(): Promise<void> {
   if (!S.primaryShotId) return;
   const id   = S.primaryShotId;
@@ -236,7 +286,9 @@ async function _performAnnotationSave(): Promise<void> {
   const payload = _buildAnnotationPayload(shot);
   _saveCount++;
   try {
-    const r = await annotateShot(id, payload);
+    let r: Response;
+    try { r = await annotateShot(id, payload); }
+    catch { _panelSaveFailed(id, prev, true); return; }
     if (r.ok) {
       const saved = await r.json().catch(() => null) as AnnotateResult | null;
       const next = (saved?.annotation ?? payload) as AnnotationData;
@@ -261,16 +313,12 @@ async function _performAnnotationSave(): Promise<void> {
       if ((tagChanged || scoreChanged) && _autoSaveTimer === null) window.updateView?.();
       renderSidebar();
       updateSidebarHighlighting();
-      _setAutoSaveStatus('saved');
+      if (_unsavedShotId === id) _clearSaveError();
+      if (S.primaryShotId === id) _setAutoSaveStatus('saved');
     } else {
-      _setAutoSaveStatus('idle');
-      window.showToast?.(t('error_generic', r.status));
+      _panelSaveFailed(id, prev, false);
     }
-  } catch {
-    _setAutoSaveStatus('idle');
-    window.showToast?.(t('error_generic', ''));
-  }
-  finally { _saveCount--; }
+  } finally { _saveCount--; }
 }
 
 export function scheduleAutoSave(): void {
@@ -286,10 +334,15 @@ export function scheduleAutoSave(): void {
 // removed explicit Save button was the only thing that had covered that gap
 // before, so this flush takes over that responsibility explicitly rather
 // than leaving it implicit in a button click.
+// #2267: with no edit waiting it retries the open shot's failed save, unless a
+// save is already running.
 export function flushAutoSave(): void {
-  if (!_autoSaveTimer) return;
-  clearTimeout(_autoSaveTimer);
-  _autoSaveTimer = null;
+  if (_autoSaveTimer) {
+    clearTimeout(_autoSaveTimer);
+    _autoSaveTimer = null;
+  } else if (_unsavedShotId === null || _unsavedShotId !== S.primaryShotId || _saveCount > 0) {
+    return;
+  }
   void _performAnnotationSave();
 }
 
@@ -316,10 +369,24 @@ export async function quickRateShot(id: number, field: 'rating' | 'tasteTag', va
     else _renderTasteTagPills(patch.tasteTag ?? '');
     flushAutoSave();
   }
+  setQuickRatingError(null);
+  // #2267: a failed quick save puts the open panel back to the stored value
+  // (unless a newer panel edit waits) and leaves a lasting error in the strip
+  // the user tapped; the shot list rows never changed, so they still agree.
+  const failed = (offline: boolean): void => {
+    if (S.primaryShotId === id && _autoSaveTimer === null) {
+      if ('rating' in patch) { S.currentRating = Number(ann?.rating) || 0; renderStars(S.currentRating); }
+      else _renderTasteTagPills(tasteTagOf(ann) ?? '');
+    }
+    setQuickRatingError(id, annotationSaveErrorText(offline));
+    renderSidebar();
+  };
   _saveCount++;
   try {
-    const r = await annotateShot(id, patch);
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    let r: Response;
+    try { r = await annotateShot(id, patch); }
+    catch { failed(true); return; }
+    if (!r.ok) { failed(false); return; }
     const saved = await r.json().catch(() => null) as AnnotateResult | null;
     let scoreChanged = false;
     const entry = _shots().find(s => s.id === id);
@@ -335,8 +402,6 @@ export async function quickRateShot(id: number, field: 'rating' | 'tasteTag', va
     if (('tasteTag' in patch || scoreChanged) && S.primaryShotId === id && _autoSaveTimer === null) window.updateView?.();
     renderSidebar();
     updateSidebarHighlighting();
-  } catch {
-    window.showToast?.(t('error_generic', ''));
   } finally { _saveCount--; }
 }
 
@@ -890,6 +955,7 @@ export function renderAnnotationPanel(shot: AnnotationShot): void {
   _renderMilkPills(ann.milkType ? String(ann.milkType) : '');
   _updateMilkFieldVisibility();
   _renderRecipeSelect(ann.recipeId || null);
+  _clearSaveError(); // #2267: a failed save of the previous shot ends here
   _setAutoSaveStatus('idle'); // #430: clear any leftover status from the previously viewed shot
   // #2152: who ordered the shot shows once, as a row of the page's Coffee
   // group (updateView), no longer as a second badge here.
