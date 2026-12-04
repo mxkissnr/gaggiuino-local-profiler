@@ -104,6 +104,10 @@ func Open(path string) (*sql.DB, error) {
 		sqlDB.Close()
 		return nil, err
 	}
+	if err := MigrateShotNativeIDs(sqlDB); err != nil {
+		sqlDB.Close()
+		return nil, err
+	}
 	if _, err := EnsureInstallID(sqlDB); err != nil {
 		sqlDB.Close()
 		return nil, err
@@ -589,6 +593,55 @@ func DedupeAutoSyncedMaintenanceLog(sqlDB *sql.DB) error {
 		        GROUP BY machine_id, task, shot_count)
 	`); err != nil {
 		return fmt.Errorf("db: collapsing duplicate auto-synced maintenance log rows: %w", err)
+	}
+	return nil
+}
+
+// MigrateShotNativeIDs gives every shot its own native id and counter epoch
+// (#2315). A machine whose shot counter is reset numbers its new shots from 1
+// again, so the machine's own shot number can no longer be derived from the
+// global id. shots.native_id is the number the machine itself gave the shot,
+// shots.epoch the stretch of its counter the shot belongs to (0 = the first
+// one). shot_epochs holds every later stretch with the offset its native ids
+// are shifted by to get the GLP shot number. The columns are added once, in
+// one transaction, and filled from the old derivation (machine 1 keeps its
+// ids, every other machine's native id is the global id minus
+// machineID*10,000,000), so every existing shot sits in epoch 0 and keeps its
+// id. shot_epochs and its index are Go-only (db_schema_test.go goOnly lists).
+func MigrateShotNativeIDs(sqlDB *sql.DB) error {
+	ok, err := hasColumn(sqlDB, "shots", "native_id")
+	if err != nil {
+		return err
+	}
+	if !ok {
+		tx, err := sqlDB.Begin()
+		if err != nil {
+			return fmt.Errorf("db: starting shot native id migration: %w", err)
+		}
+		for _, stmt := range []string{
+			`ALTER TABLE shots ADD COLUMN native_id INTEGER`,
+			`ALTER TABLE shots ADD COLUMN epoch INTEGER NOT NULL DEFAULT 0`,
+			`UPDATE shots SET native_id = CASE WHEN machine_id = 1 THEN id ELSE id - machine_id * 10000000 END`,
+		} {
+			if _, err := tx.Exec(stmt); err != nil {
+				tx.Rollback()
+				return fmt.Errorf("db: migrating shot native ids (%s): %w", stmt, err)
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("db: committing shot native id migration: %w", err)
+		}
+	}
+	if _, err := sqlDB.Exec(`CREATE TABLE IF NOT EXISTS shot_epochs (
+		machine_id INTEGER NOT NULL,
+		epoch      INTEGER NOT NULL,
+		id_offset  INTEGER NOT NULL,
+		PRIMARY KEY (machine_id, epoch)
+	)`); err != nil {
+		return fmt.Errorf("db: creating shot_epochs: %w", err)
+	}
+	if _, err := sqlDB.Exec(`CREATE INDEX IF NOT EXISTS idx_shots_machine_epoch_native ON shots(machine_id, epoch, native_id)`); err != nil {
+		return fmt.Errorf("db: creating idx_shots_machine_epoch_native: %w", err)
 	}
 	return nil
 }

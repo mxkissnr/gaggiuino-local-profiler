@@ -86,12 +86,14 @@ func TestSchemaMatchesNodeFixture(t *testing.T) {
 		"shot_score_cache": true, // #957 read-through score cache
 		"machine_profiles": true, // offline profile editor local cache/outbox
 		"machine_backups":  true, // #1878 machine settings backups
+		"shot_epochs":      true, // #2315 machine shot counter epochs
 	}
 	goOnlyIndexes := map[string]bool{
-		"idx_shots_ts_id":              true, // #957 keyset-page order
-		"idx_machine_profiles_machine": true,
-		"idx_machine_profiles_remote":  true,
-		"idx_machine_backups_machine":  true,
+		"idx_shots_ts_id":                true, // #957 keyset-page order
+		"idx_machine_profiles_machine":   true,
+		"idx_machine_profiles_remote":    true,
+		"idx_machine_backups_machine":    true,
+		"idx_shots_machine_epoch_native": true, // #2315 sync cursor per counter epoch
 	}
 	for name := range goOnlyTables {
 		if _, ok := got.Tables[name]; !ok {
