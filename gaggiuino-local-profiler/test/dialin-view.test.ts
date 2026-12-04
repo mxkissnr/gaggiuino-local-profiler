@@ -239,8 +239,8 @@ describe('_dialinRowHtml (#1465)', () => {
     (g.window as Record<string, unknown>).getShotDataById = () => null;
     const s = shot(2, { duration: 280, annotation: {} });
     const out = _dialinRowHtml(s, undefined, 89, [], 'en-US');
-    const title = /<span class="settings-row-title">(.*?)<\/span>/.exec(out)?.[1];
-    const sub = /<span class="settings-row-sub">(.*?)<\/span>/.exec(out)?.[1];
+    const title = /<span class="settings-row-title">(.*?)<\/span>/.exec(out)?.[1] ?? '';
+    const sub = /<span class="settings-row-sub">(.*?)<\/span>/.exec(out)?.[1] ?? '';
     expect(title).toBe(formatDate(s.timestamp * 1000, 'en-US', 'short', true));
     expect(sub).toBe('28 s');
     expect(sub).not.toContain(title);
