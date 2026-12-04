@@ -74,29 +74,35 @@ func TestEquivalence1616_ShotPages(t *testing.T) {
 	perfseed.AssertGolden(t, "shot_pages", cold)
 }
 
-// comparativeAdviceGolden is the golden's view of an advice: the verdict and
-// its evidence, plus each sibling's id, grind and score. A sibling's timestamp
-// is left out for the same reason as in shotsJSONSummary (the newest shots are
-// anchored to the seed day), and its duration with it; both are pinned by
-// TestComparativeSibling_CarriesTimestampAndDuration instead.
+// comparativeAdviceGolden is the golden's view of an advice: the verdict, its
+// evidence, and each sibling's id, grind and score. A sibling's timestamp is
+// anchored to the seed day, like the list timestamps shotsJSONSummary leaves
+// out, so it and the duration stay out of the pinned output;
+// TestComparativeSibling_CarriesTimestampAndDuration pins both.
 type comparativeAdviceGolden struct {
 	Type             string
 	Text             string
 	SampleCount      int
 	BestGrindSetting float64
 	BestScore        int
-	Siblings         [][3]any
+	Siblings         []comparativeSiblingGolden
+}
+
+type comparativeSiblingGolden struct {
+	ShotID int64
+	Grind  string
+	Score  int
 }
 
 func summarizeComparativeAdvice(a *shots.ComparativeGrindAdvice) any {
 	if a == nil {
 		return nil
 	}
-	sibs := make([][3]any, 0, len(a.Siblings))
+	sibs := make([]comparativeSiblingGolden, 0, len(a.Siblings))
 	for _, s := range a.Siblings {
-		sibs = append(sibs, [3]any{s.ShotID, s.Grind, s.Score})
+		sibs = append(sibs, comparativeSiblingGolden{ShotID: s.ShotID, Grind: s.Grind, Score: s.Score})
 	}
-	return &comparativeAdviceGolden{
+	return comparativeAdviceGolden{
 		Type:             a.Type,
 		Text:             a.Text,
 		SampleCount:      a.SampleCount,
