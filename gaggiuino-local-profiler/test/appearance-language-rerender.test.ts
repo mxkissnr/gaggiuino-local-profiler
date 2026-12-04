@@ -60,34 +60,30 @@ beforeEach(() => {
 });
 
 describe('language switch on the Appearance page (#2286)', () => {
-  describe('when the language select changes', () => {
-    it('rebuilds the nav editor after setting the new language', () => {
-      wireAppearance();
-      fireChange();
+  it('rebuilds the nav editor after setting the new language', () => {
+    wireAppearance();
+    fireChange();
 
-      expect(setLangMock).toHaveBeenCalledTimes(1);
-      expect(setLangMock).toHaveBeenCalledWith('fr');
-      expect(renderBottomNavSettingsMock).toHaveBeenCalledTimes(1);
-      expect(renderBottomNavSettingsMock.mock.invocationCallOrder[0] ?? 0)
-        .toBeGreaterThan(setLangMock.mock.invocationCallOrder[0] ?? 0);
-    });
-
-    it('still rebuilds the Home country select', () => {
-      wireAppearance();
-      fireChange();
-
-      expect(renderHomeCountrySelectMock).toHaveBeenCalledTimes(1);
-      expect(renderHomeCountrySelectMock.mock.invocationCallOrder[0] ?? 0)
-        .toBeGreaterThan(setLangMock.mock.invocationCallOrder[0] ?? 0);
-    });
+    expect(setLangMock).toHaveBeenCalledTimes(1);
+    expect(setLangMock).toHaveBeenCalledWith('fr');
+    expect(renderBottomNavSettingsMock).toHaveBeenCalledTimes(1);
+    expect(renderBottomNavSettingsMock.mock.invocationCallOrder[0] ?? 0)
+      .toBeGreaterThan(setLangMock.mock.invocationCallOrder[0] ?? 0);
   });
 
-  describe('before the language select changes', () => {
-    it('wiring alone does not rebuild the nav editor', () => {
-      wireAppearance();
+  it('still rebuilds the Home country select', () => {
+    wireAppearance();
+    fireChange();
 
-      expect(setLangMock).not.toHaveBeenCalled();
-      expect(renderBottomNavSettingsMock).not.toHaveBeenCalled();
-    });
+    expect(renderHomeCountrySelectMock).toHaveBeenCalledTimes(1);
+    expect(renderHomeCountrySelectMock.mock.invocationCallOrder[0] ?? 0)
+      .toBeGreaterThan(setLangMock.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it('wiring alone does not rebuild the nav editor', () => {
+    wireAppearance();
+
+    expect(setLangMock).not.toHaveBeenCalled();
+    expect(renderBottomNavSettingsMock).not.toHaveBeenCalled();
   });
 });
