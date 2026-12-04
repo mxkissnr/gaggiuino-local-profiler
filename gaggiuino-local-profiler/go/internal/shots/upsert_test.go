@@ -192,3 +192,156 @@ func TestShotInsertArgs_ProfileNamePrecedence(t *testing.T) {
 		t.Fatalf("empty profile.name stored as %#v, want nil", row.profileName)
 	}
 }
+
+// TestUpsert_StoresMachineShotIDAndEpoch covers the #2315 write path: a sync
+// payload carrying the machine's own shot number and its counter epoch stores
+// them in the columns (never in the data blob), a payload without them stays in
+// epoch 0 with the derived native id, and the epoch > 0 shot serves the extra
+// keys while the epoch-0 shot keeps the old shape.
+func TestUpsert_StoresMachineShotIDAndEpoch(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+
+	if err := repo.Upsert(Shot{
+		"id": int64(20_000_205), "machineId": int64(2), "timestamp": int64(1790000000),
+		"machineShotId": int64(5), "shotEpoch": int64(1), "datapoints": []any{},
+	}); err != nil {
+		t.Fatalf("Upsert(20_000_205): %v", err)
+	}
+	if err := repo.Upsert(Shot{"id": int64(7), "timestamp": int64(1), "datapoints": []any{}}); err != nil {
+		t.Fatalf("Upsert(7): %v", err)
+	}
+
+	got, err := repo.FindByID(20_000_205)
+	if err != nil {
+		t.Fatalf("FindByID(20_000_205): %v", err)
+	}
+	if got == nil {
+		t.Fatalf("shot 20_000_205 missing")
+	}
+	if got["machineShotId"] != int64(5) || got["shotEpoch"] != int64(1) {
+		t.Fatalf("shot 20_000_205 machineShotId/shotEpoch = %#v/%#v, want 5/1", got["machineShotId"], got["shotEpoch"])
+	}
+	if got["nativeId"] != int64(205) {
+		t.Fatalf("shot 20_000_205 nativeId = %#v, want 205", got["nativeId"])
+	}
+
+	plain, err := repo.FindByID(7)
+	if err != nil {
+		t.Fatalf("FindByID(7): %v", err)
+	}
+	if plain == nil {
+		t.Fatalf("shot 7 missing")
+	}
+	if plain["nativeId"] != int64(7) {
+		t.Fatalf("shot 7 nativeId = %#v, want 7", plain["nativeId"])
+	}
+	if _, ok := plain["machineShotId"]; ok {
+		t.Fatalf("epoch-0 shot 7 has machineShotId = %#v", plain["machineShotId"])
+	}
+	if _, ok := plain["shotEpoch"]; ok {
+		t.Fatalf("epoch-0 shot 7 has shotEpoch = %#v", plain["shotEpoch"])
+	}
+
+	var nativeID, epoch int64
+	if err := sqlDB.QueryRow(`SELECT native_id, epoch FROM shots WHERE id = 7`).Scan(&nativeID, &epoch); err != nil {
+		t.Fatalf("reading shot 7 native_id/epoch: %v", err)
+	}
+	if nativeID != 7 || epoch != 0 {
+		t.Fatalf("shot 7 stored native_id/epoch = %d/%d, want 7/0", nativeID, epoch)
+	}
+
+	var blobMachineShotID any
+	if err := sqlDB.QueryRow(`SELECT json_extract(data, '$.machineShotId') FROM shots WHERE id = 20_000_205`).Scan(&blobMachineShotID); err != nil {
+		t.Fatalf("reading shot 20_000_205 blob: %v", err)
+	}
+	if blobMachineShotID != nil {
+		t.Fatalf("machineShotId leaked into the data blob: %#v", blobMachineShotID)
+	}
+}
+
+// TestUpsert_IgnoresIdentityThatDoesNotFitTheID keeps a hand-edited backup
+// from moving a shot into another counter stretch (#2315): the stored native id
+// must stay below the shot's derived GLP number and the epoch must be > 0,
+// otherwise both values are ignored and the shot stays in epoch 0.
+func TestUpsert_IgnoresIdentityThatDoesNotFitTheID(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+
+	cases := []struct {
+		name          string
+		id            int64
+		machineShotID int64
+		shotEpoch     int64
+		wantNative    int64
+	}{
+		{"native id not below the derived number", 20_000_205, 300, 1, 205},
+		{"epoch zero", 20_000_206, 5, 0, 206},
+	}
+	for _, tc := range cases {
+		if err := repo.Upsert(Shot{
+			"id": tc.id, "machineId": int64(2), "timestamp": tc.id,
+			"machineShotId": tc.machineShotID, "shotEpoch": tc.shotEpoch, "datapoints": []any{},
+		}); err != nil {
+			t.Fatalf("%s: Upsert(%d): %v", tc.name, tc.id, err)
+		}
+
+		var nativeID, epoch int64
+		if err := sqlDB.QueryRow(`SELECT native_id, epoch FROM shots WHERE id = ?`, tc.id).Scan(&nativeID, &epoch); err != nil {
+			t.Fatalf("%s: reading native_id/epoch: %v", tc.name, err)
+		}
+		if nativeID != tc.wantNative || epoch != 0 {
+			t.Fatalf("%s: stored native_id/epoch = %d/%d, want %d/0", tc.name, nativeID, epoch, tc.wantNative)
+		}
+
+		got, err := repo.FindByID(tc.id)
+		if err != nil {
+			t.Fatalf("%s: FindByID(%d): %v", tc.name, tc.id, err)
+		}
+		if _, ok := got["machineShotId"]; ok {
+			t.Fatalf("%s: shot %d has machineShotId = %#v", tc.name, tc.id, got["machineShotId"])
+		}
+	}
+}
+
+// TestMaxNativeShotID_ReadsCurrentEpoch pins #2315's cursor change: after a
+// counter reset the sync must catch up from the current epoch's highest native
+// id, not from the highest stored number of an earlier stretch.
+func TestMaxNativeShotID_ReadsCurrentEpoch(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+
+	for i := int64(1); i <= 3; i++ {
+		if err := repo.Upsert(Shot{"id": i, "timestamp": i * 1000, "datapoints": []any{}}); err != nil {
+			t.Fatalf("Upsert(%d): %v", i, err)
+		}
+	}
+	if max, err := repo.MaxNativeShotID(1); err != nil {
+		t.Fatalf("MaxNativeShotID(1): %v", err)
+	} else if max != 3 {
+		t.Fatalf("MaxNativeShotID(1) = %d, want 3", max)
+	}
+
+	if _, err := sqlDB.Exec(`INSERT INTO shot_epochs (machine_id, epoch, id_offset) VALUES (1, 1, 3)`); err != nil {
+		t.Fatalf("inserting shot_epochs: %v", err)
+	}
+	if max, err := repo.MaxNativeShotID(1); err != nil {
+		t.Fatalf("MaxNativeShotID(1) after reset: %v", err)
+	} else if max != 0 {
+		t.Fatalf("MaxNativeShotID(1) = %d, want 0 (no epoch-1 shot yet)", max)
+	}
+
+	if err := repo.Upsert(Shot{
+		"id": int64(5), "timestamp": int64(5000), "machineShotId": int64(2), "shotEpoch": int64(1),
+		"datapoints": []any{},
+	}); err != nil {
+		t.Fatalf("Upsert(5): %v", err)
+	}
+	if max, err := repo.MaxNativeShotID(1); err != nil {
+		t.Fatalf("MaxNativeShotID(1) after epoch-1 shot: %v", err)
+	} else if max != 2 {
+		t.Fatalf("MaxNativeShotID(1) = %d, want 2", max)
+	}
+	if max, err := repo.MaxNativeShotID(2); err != nil {
+		t.Fatalf("MaxNativeShotID(2): %v", err)
+	} else if max != 0 {
+		t.Fatalf("MaxNativeShotID(2) = %d, want 0", max)
+	}
+}
