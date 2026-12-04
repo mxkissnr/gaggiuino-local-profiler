@@ -1,13 +1,12 @@
-// #1961 slice 3: the comparative advice, the best-combo list and the per-bean
-// prefill all follow a grinder's own scale, and stay exactly as before when the
-// grinder has none.
+// #1961 slice 3: the best-combo list and the per-bean prefill follow a
+// grinder's own scale, and stay exactly as before when the grinder has none.
+// The comparative advice moved to Go with #2311.
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import type { GrindShot, GrindSuggestion } from '../public-src/views/shots/grind.js';
 
 type GrindModule = typeof import('../public-src/views/shots/grind.js');
 type StateModule = typeof import('../public-src/state/index.js');
 
-let calcComparativeGrindAdvice: GrindModule['calcComparativeGrindAdvice'];
 let calcBestGrindCombosForBean: GrindModule['calcBestGrindCombosForBean'];
 let suggestGrindDoseForBean: GrindModule['suggestGrindDoseForBean'];
 let S: StateModule['S'];
@@ -33,7 +32,7 @@ beforeAll(async () => {
     },
     configurable: true, writable: true,
   });
-  ({ calcComparativeGrindAdvice, calcBestGrindCombosForBean, suggestGrindDoseForBean } =
+  ({ calcBestGrindCombosForBean, suggestGrindDoseForBean } =
     await import('../public-src/views/shots/grind.js'));
   ({ S } = await import('../public-src/state/index.js'));
 });
@@ -56,41 +55,8 @@ const shot = (id: number, score: number, grindSetting: string, grinder = GRINDER
   score,
 });
 
-const viewed = (grindSetting: string): GrindShot => shot(1, 50, grindSetting);
 
-describe('calcComparativeGrindAdvice on a grinder scale', () => {
-  it('reports the best setting the grinder can actually reach', () => {
-    useGrinders([{ name: GRINDER, scale: STEPLESS }]);
-    const siblings = [shot(2, 90, '8.4'), shot(3, 60, '7.9')];
-    const advice = calcComparativeGrindAdvice(viewed('9'), siblings);
-    expect(advice?.type).toBe('finer');
-    expect(advice?.text).toContain('8.4');
-    expect(advice?.text).not.toContain('8.5');
-  });
-
-  it('halves to 8.5 when the grinder has no scale', () => {
-    useGrinders([{ name: GRINDER }]);
-    const siblings = [shot(2, 90, '8.4'), shot(3, 60, '7.9')];
-    const advice = calcComparativeGrindAdvice(viewed('10'), siblings);
-    expect(advice?.type).toBe('finer');
-    expect(advice?.text).toContain('8.5');
-  });
-
-  it('leaves a sibling outside the range out of the comparison', () => {
-    useGrinders([{ name: GRINDER, scale: STEPLESS }]);
-    const siblings = [shot(2, 95, '12'), shot(3, 70, '8.2')];
-    const advice = calcComparativeGrindAdvice(viewed('8.2'), siblings);
-    expect(advice?.type).toBe('ok');
-    expect(advice?.shots).toHaveLength(1);
-  });
-
-  it('keeps the on-target tolerance of one step', () => {
-    useGrinders([{ name: GRINDER, scale: STEPLESS }]);
-    const siblings = [shot(2, 90, '8.4'), shot(3, 60, '7.9')];
-    expect(calcComparativeGrindAdvice(viewed('8.3'), siblings)?.type).toBe('ok');
-    expect(calcComparativeGrindAdvice(viewed('8.0'), siblings)?.type).toBe('coarser');
-  });
-
+describe('calcBestGrindCombosForBean on a grinder scale', () => {
   it('treats 8 and 8.0 as one setting', () => {
     useGrinders([{ name: GRINDER, scale: STEPLESS }]);
     const shots = [shot(2, 90, '8'), shot(3, 91, '8.0'), shot(4, 89, '8.0')];
@@ -98,9 +64,7 @@ describe('calcComparativeGrindAdvice on a grinder scale', () => {
     expect(combos).toHaveLength(1);
     expect(combos?.[0]).toMatchObject({ grindSetting: '8.0', shotCount: 3 });
   });
-});
 
-describe('calcBestGrindCombosForBean on a grinder scale', () => {
   it('groups 33 and 33.4 into one whole-click combo', () => {
     useGrinders([{ name: K6, scale: STEPPED }]);
     const shots = [

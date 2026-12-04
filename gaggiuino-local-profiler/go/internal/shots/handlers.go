@@ -502,9 +502,10 @@ func (h *Handlers) getCard(w http.ResponseWriter, r *http.Request) {
 	accent := r.URL.Query().Get("accent")
 	theme := r.URL.Query().Get("theme")
 	lang := r.URL.Query().Get("lang")
-	verdict := parseCardVerdict(r.URL.Query())
+	detail := h.service.ComputeScoreDetail(shot)
+	verdict := shotCardVerdict(shot, detail.TimeTarget, lang, r.URL.Query())
 
-	png, err := renderShareCard(shot, h.service.ComputeScore(shot), format, accent, theme, lang, verdict, h.card)
+	png, err := renderShareCard(shot, detail.Score, format, accent, theme, lang, verdict, h.card)
 	if err != nil {
 		log.Printf("shots: share-card render for shot %d failed: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "Internal server error")

@@ -32,10 +32,10 @@ type cardModel struct {
 	w, h float64
 }
 
-// cardVerdict is the shot page's verdict, passed in by the app (#2166): the
-// dial-in advice and the compared shot are computed in the frontend only, so
-// the card draws what the page shows instead of computing it again. Every
-// field is optional.
+// cardVerdict is what the card draws as its verdict: the sentence and arrow
+// from the shot's own grind advice (ShotGrindAdvice, the one the shot page
+// shows, #2311) and, passed in by the app, the score change against the
+// compared shot and the line naming it. Every field is optional.
 type cardVerdict struct {
 	kind  string // "finer" or "coarser" (draws ↓ / ↑), else ""
 	text  string // the verdict sentence
@@ -43,24 +43,30 @@ type cardVerdict struct {
 	vs    string // the line naming the compared shot
 }
 
-const (
-	cardVerdictMaxRunes = 140
-	cardVsMaxRunes      = 80
-)
+const cardVsMaxRunes = 80
 
-// parseCardVerdict reads the card's verdict query parameters. Text is
-// trimmed, stripped of control characters and capped; delta must be an
-// integer in -100..100; any other verdictType is ignored.
+// parseCardVerdict reads the compared shot's score change (an integer in
+// -100..100) and line (trimmed, control characters dropped, capped) from the
+// card's query. The sentence and arrow are never read from the query
+// (#2311): shotCardVerdict takes them from the shot's own grind advice.
 func parseCardVerdict(q url.Values) cardVerdict {
-	v := cardVerdict{
-		text: cardParamText(q.Get("verdict"), cardVerdictMaxRunes),
-		vs:   cardParamText(q.Get("vs"), cardVsMaxRunes),
-	}
-	if k := q.Get("verdictType"); k == "finer" || k == "coarser" {
-		v.kind = k
-	}
+	v := cardVerdict{vs: cardParamText(q.Get("vs"), cardVsMaxRunes)}
 	if d, err := strconv.Atoi(q.Get("delta")); err == nil && d >= -100 && d <= 100 {
 		v.delta = &d
+	}
+	return v
+}
+
+// shotCardVerdict is the card's verdict for shot: the sentence of its grind
+// advice in lang, with the arrow for a finer/coarser advice, plus the delta
+// and vs line from q.
+func shotCardVerdict(shot Shot, target *TimeTarget, lang string, q url.Values) cardVerdict {
+	v := parseCardVerdict(q)
+	if a := ShotGrindAdvice(shot, target, lang); a != nil {
+		v.text = a.Text
+		if a.Type == "finer" || a.Type == "coarser" {
+			v.kind = a.Type
+		}
 	}
 	return v
 }

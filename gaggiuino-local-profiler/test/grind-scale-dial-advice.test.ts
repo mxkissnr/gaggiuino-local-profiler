@@ -1,6 +1,7 @@
-// #2225: the comparative advice, the best-combo list, the per-bean prefill and
-// the dial-in steps read a multi-part dial as positions in its smallest unit
-// and write every setting back in the dial's own notation.
+// #2225: the best-combo list, the per-bean prefill and the dial-in steps read
+// a multi-part dial as positions in its smallest unit and write every setting
+// back in the dial's own notation. The comparative advice moved to Go with
+// #2311.
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import type { GrindShot } from '../public-src/views/shots/grind.js';
 import { calcNextGrindSuggestion } from '../public-src/dialin-convergence.js';
@@ -10,7 +11,6 @@ import type { GrindScale } from '../public-src/grind-scale.js';
 type GrindModule = typeof import('../public-src/views/shots/grind.js');
 type StateModule = typeof import('../public-src/state/index.js');
 
-let calcComparativeGrindAdvice: GrindModule['calcComparativeGrindAdvice'];
 let calcBestGrindCombosForBean: GrindModule['calcBestGrindCombosForBean'];
 let suggestGrindDoseForBean: GrindModule['suggestGrindDoseForBean'];
 let S: StateModule['S'];
@@ -31,7 +31,7 @@ beforeAll(async () => {
     },
     configurable: true, writable: true,
   });
-  ({ calcComparativeGrindAdvice, calcBestGrindCombosForBean, suggestGrindDoseForBean } =
+  ({ calcBestGrindCombosForBean, suggestGrindDoseForBean } =
     await import('../public-src/views/shots/grind.js'));
   ({ S } = await import('../public-src/state/index.js'));
 });
@@ -53,22 +53,6 @@ const shot = (id: number, score: number, grindSetting: string, grinder = RING): 
   timestamp: 1000 + id,
   annotation: { beanId: 7, coffee: 'Bean A', grinder, grindSetting, dose: '18' },
   score,
-});
-
-describe('comparative advice on a ring dial (#2225)', () => {
-  it('sorts 8.3,5 between 8.3 and 8.4 and names the reading', () => {
-    useGrinders([{ name: RING, scale: ringScale(2) }]);
-    const advice = calcComparativeGrindAdvice(shot(1, 50, '9.0'), [shot(2, 70, '8.3'), shot(3, 95, '8.3,5'), shot(4, 72, '8.4')]);
-    expect(advice?.type).toBe('finer');
-    expect(advice?.text).toContain('8.3,5');
-    expect(advice?.shots.map(s => s.grind)).toEqual(['8.3,5', '8.4', '8.3']);
-  });
-
-  it('skips a sibling whose setting is not a reading of the dial', () => {
-    useGrinders([{ name: RING, scale: ringScale(2) }]);
-    const advice = calcComparativeGrindAdvice(shot(1, 50, '9.0'), [shot(2, 95, '8.7'), shot(3, 80, '8.4')]);
-    expect(advice?.shots.map(s => s.grind)).toEqual(['8.4']);
-  });
 });
 
 describe('best combo and prefill on a dial (#2225)', () => {
