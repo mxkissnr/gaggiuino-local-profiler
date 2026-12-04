@@ -204,6 +204,7 @@ const en: Translations = {
     bean_brew_temp_label:'Brew temperature (°C)', bean_brew_temp_ph:'e.g. 94',
     bean_brew_ratio_label:'Brew ratio', bean_brew_ratio_ph:'1:2.2',
     bean_more_details:'More details',
+    bean_err_range:(min, max)=>`Enter a value from ${min} to ${max}.`, bean_err_ratio:'Enter the ratio as 1:N, for example 1:2.2.',
     bean_brew_time_label:'Brew time (s)', bean_brew_time_ph:'e.g. 28',
     bean_brew_notes_label:'Brew note', bean_brew_notes_ph:'a bit hotter than usual',
     bean_image_label:'Photo', bean_image_hint:'If the automatic import failed', bean_image_staged:'Photo will be added on save',

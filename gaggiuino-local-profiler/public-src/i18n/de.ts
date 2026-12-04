@@ -204,6 +204,7 @@ const de: Partial<Translations> = {
     bean_brew_temp_label:'Brühtemperatur (°C)', bean_brew_temp_ph:'z.B. 94',
     bean_brew_ratio_label:'Brühverhältnis', bean_brew_ratio_ph:'1:2.2',
     bean_more_details:'Weitere Angaben',
+    bean_err_range:(min, max)=>`Bitte einen Wert von ${min} bis ${max} eingeben.`, bean_err_ratio:'Bitte das Verhältnis als 1:N eingeben, zum Beispiel 1:2.2.',
     bean_brew_time_label:'Brühzeit (s)', bean_brew_time_ph:'z.B. 28',
     bean_brew_notes_label:'Zubereitungshinweis', bean_brew_notes_ph:'etwas heißer als üblich',
     bean_image_label:'Bild', bean_image_hint:'Falls der automatische Import fehlschlägt', bean_image_staged:'Foto wird beim Speichern hinzugefügt',

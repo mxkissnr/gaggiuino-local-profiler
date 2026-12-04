@@ -204,6 +204,7 @@ const fr: Partial<Translations> = {
     bean_brew_temp_label:"Température d'infusion (°C)", bean_brew_temp_ph:'ex. 94',
     bean_brew_ratio_label:"Ratio d'infusion", bean_brew_ratio_ph:'1:2.2',
     bean_more_details:'Plus de détails',
+    bean_err_range:(min, max)=>`Saisissez une valeur entre ${min} et ${max}.`, bean_err_ratio:'Saisissez le ratio sous la forme 1:N, par exemple 1:2.2.',
     bean_brew_time_label:"Temps d'infusion (s)", bean_brew_time_ph:'ex. 28',
     bean_brew_notes_label:'Note de préparation', bean_brew_notes_ph:"un peu plus chaud que d'habitude",
     bean_image_label:'Photo', bean_image_hint:"Si l'import automatique a échoué", bean_image_staged:"La photo sera ajoutée à l'enregistrement",
