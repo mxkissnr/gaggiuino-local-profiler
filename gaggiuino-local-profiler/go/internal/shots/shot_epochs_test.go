@@ -156,3 +156,68 @@ func TestGLPShotNumberSQLMatchesToNativeShotID(t *testing.T) {
 		t.Fatalf("read %d rows, want 2", n)
 	}
 }
+
+// TestRestoreShots_DropAfterKeptEpochMovesTheCursorPastRestoredIDs covers a
+// drop after a kept epoch > 0: epoch 1 is valid (offset 20, GLP 21..25) and
+// epoch 2 disagrees (GLP 105 and 207). The current epoch must not stay at
+// offset 20, or the sync would number new shots onto 105 and 207 and Upsert
+// would overwrite them. Its offset must put every new native number above
+// every restored GLP number of the machine.
+func TestRestoreShots_DropAfterKeptEpochMovesTheCursorPastRestoredIDs(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	restoreEpochShots(t, repo,
+		Shot{"id": float64(21), "timestamp": float64(1000), "machineShotId": float64(1), "shotEpoch": float64(1)},
+		Shot{"id": float64(25), "timestamp": float64(2000), "machineShotId": float64(5), "shotEpoch": float64(1)},
+		Shot{"id": float64(105), "timestamp": float64(3000), "machineShotId": float64(5), "shotEpoch": float64(2)},
+		Shot{"id": float64(207), "timestamp": float64(4000), "machineShotId": float64(7), "shotEpoch": float64(2)},
+	)
+	// Epoch 1 stays as restored; epoch 2 is dropped and its shots become
+	// first-counter shots with unchanged ids; epoch 3 is the fresh epoch, with
+	// the machine's highest restored GLP number (shot 207) as its offset.
+	if got := strings.Join(restoredShotEpochs(t, sqlDB), ","); got != "1/1/20,1/3/207" {
+		t.Fatalf("shot_epochs = %s, want 1/1/20,1/3/207", got)
+	}
+	assertNativeAndEpoch(t, sqlDB, 21, 1, 1)
+	assertNativeAndEpoch(t, sqlDB, 25, 5, 1)
+	assertNativeAndEpoch(t, sqlDB, 105, 105, 0)
+	assertNativeAndEpoch(t, sqlDB, 207, 207, 0)
+
+	cur, err := repo.CurrentShotEpoch(1)
+	if err != nil {
+		t.Fatalf("CurrentShotEpoch: %v", err)
+	}
+	if cur.Epoch != 3 || cur.Offset != 207 {
+		t.Fatalf("current epoch = %d/%d, want 3/207", cur.Epoch, cur.Offset)
+	}
+	// A fresh epoch has no stored shot, so the sync resumes at native 1 and
+	// numbers each imported shot at offset+native. None of those numbers may
+	// reach a restored shot, or Upsert would overwrite it.
+	maxNative, err := repo.MaxNativeShotID(1)
+	if err != nil {
+		t.Fatalf("MaxNativeShotID: %v", err)
+	}
+	if maxNative != 0 {
+		t.Fatalf("MaxNativeShotID = %d in a fresh epoch, want 0", maxNative)
+	}
+	rows, err := sqlDB.Query(`SELECT id FROM shots WHERE machine_id = 1`)
+	if err != nil {
+		t.Fatalf("reading restored GLP numbers: %v", err)
+	}
+	defer rows.Close()
+	restored := map[int64]bool{}
+	for rows.Next() {
+		var g int64
+		if err := rows.Scan(&g); err != nil {
+			t.Fatalf("scanning restored GLP number: %v", err)
+		}
+		restored[g] = true
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("reading restored GLP numbers: %v", err)
+	}
+	for n := maxNative + 1; n <= 1000; n++ {
+		if restored[cur.Offset+n] {
+			t.Fatalf("new shot %d in epoch %d would land on restored shot %d", n, cur.Epoch, cur.Offset+n)
+		}
+	}
+}

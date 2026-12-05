@@ -328,13 +328,22 @@ func (r *Repository) RestoreShots(in RestoreInput) error {
 // offset is its GLP number minus its native id; older backups have only
 // epoch-0 shots and leave the table empty. A backup is user data, so an
 // epoch is kept only when all its shots agree on one offset and that offset
-// is at or above every GLP number of the machine's kept earlier epochs:
-// then the sync can never number a new shot onto an older one. The first
-// epoch that fails drops itself and every later epoch of that machine; their
-// shots keep their ids and become first-counter shots (epoch 0, native id =
-// GLP number, the fallback shotInsertArgs applies to an unusable
-// machineShotId). Epoch numbers may have gaps: an epoch whose every shot was
-// deleted is not in the backup.
+// is at or above every GLP number of the machine's kept earlier epochs: then
+// the sync can never number a new shot onto an older one. The first epoch
+// that fails drops itself and every later epoch of that machine; their shots
+// keep their ids and become first-counter shots (epoch 0, native id = GLP
+// number, the fallback shotInsertArgs applies to an unusable machineShotId).
+// Epoch numbers may have gaps: an epoch whose every shot was deleted is not
+// in the backup.
+//
+// A drop after a kept epoch > 0 leaves that epoch current, and the reset
+// probe and MaxNativeShotID only read the current epoch, so the moved shots'
+// higher GLP numbers would be invisible: the next sync could number new
+// shots onto them and Upsert would overwrite them. The restore therefore
+// opens one empty epoch above every restored epoch of that machine, with the
+// machine's highest restored GLP number as offset: its first new shot is
+// offset+1, above every restored id. When no epoch > 0 is kept, epoch 0 stays
+// current and its maximum already covers the moved shots.
 func rebuildShotEpochs(tx *sql.Tx) error {
 	type epochStats struct{ machineID, epoch, minOffset, maxOffset, maxNumber int64 }
 	rows, err := tx.Query(`SELECT machine_id, epoch, MIN(` + glpShotNumberSQL + ` - native_id), MAX(` + glpShotNumberSQL + ` - native_id), MAX(` + glpShotNumberSQL + `)
@@ -358,9 +367,22 @@ func rebuildShotEpochs(tx *sql.Tx) error {
 	}
 	rows.Close()
 
+	// highest holds the highest GLP number of each machine's kept epochs and
+	// maxGLP that of all its restored shots; maxEpoch is its highest restored
+	// epoch, keptAboveZero whether it kept one above 0.
 	highest := map[int64]int64{}
+	maxGLP := map[int64]int64{}
+	maxEpoch := map[int64]int64{}
+	keptAboveZero := map[int64]bool{}
 	dropped := map[int64]bool{}
+	var droppedOrder []int64
 	for _, e := range stats {
+		if e.maxNumber > maxGLP[e.machineID] {
+			maxGLP[e.machineID] = e.maxNumber
+		}
+		if e.epoch > maxEpoch[e.machineID] {
+			maxEpoch[e.machineID] = e.epoch
+		}
 		if dropped[e.machineID] {
 			continue
 		}
@@ -369,6 +391,7 @@ func rebuildShotEpochs(tx *sql.Tx) error {
 			continue
 		}
 		if e.minOffset != e.maxOffset || e.minOffset < highest[e.machineID] {
+			droppedOrder = append(droppedOrder, e.machineID)
 			dropped[e.machineID] = true
 			log.Printf("shots: restore: dropped counter epoch %d of machine %d and every later one (offsets %d..%d, earlier shots up to %d) — their shots keep their ids as first-counter shots", e.epoch, e.machineID, e.minOffset, e.maxOffset, highest[e.machineID])
 			if _, err := tx.Exec(`UPDATE shots SET epoch = 0, native_id = `+glpShotNumberSQL+` WHERE machine_id = ? AND epoch >= ?`, e.machineID, e.epoch); err != nil {
@@ -380,6 +403,19 @@ func rebuildShotEpochs(tx *sql.Tx) error {
 			return fmt.Errorf("shots: rebuilding shot epoch %d of machine %d: %w", e.epoch, e.machineID, err)
 		}
 		highest[e.machineID] = e.maxNumber
+		keptAboveZero[e.machineID] = true
+	}
+
+	for _, machineID := range droppedOrder {
+		if !keptAboveZero[machineID] {
+			// Epoch 0 is current; its maximum already covers the moved shots.
+			continue
+		}
+		epoch, offset := maxEpoch[machineID]+1, maxGLP[machineID]
+		if _, err := tx.Exec(`INSERT INTO shot_epochs (machine_id, epoch, id_offset) VALUES (?, ?, ?)`, machineID, epoch, offset); err != nil {
+			return fmt.Errorf("shots: starting shot epoch %d of machine %d after a dropped one: %w", epoch, machineID, err)
+		}
+		log.Printf("shots: restore: machine %d continues in new epoch %d at %d, above every restored shot", machineID, epoch, offset)
 	}
 	return nil
 }
