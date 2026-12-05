@@ -552,22 +552,6 @@ func TestShotCardVerdict_FromGrindAdvice(t *testing.T) {
 	}
 }
 
-// TestShotCardVerdict_NoAdvice pins the fallback: a shot with no duration
-// says nothing, so the card draws its score-tier phrase.
-func TestShotCardVerdict_NoAdvice(t *testing.T) {
-	queries := []url.Values{
-		{},
-		{"verdict": {"Hacked"}},
-		{"verdict": {"Hacked"}, "verdictType": {"coarser"}},
-	}
-	for _, q := range queries {
-		v := shotCardVerdict(adviceShot(0, ""), nil, "en", q)
-		if v.text != "" || v.kind != "" {
-			t.Errorf("%v: verdict = %q/%q, want empty text and kind", q, v.text, v.kind)
-		}
-	}
-}
-
 // TestShotCardVerdict_Aborted draws the aborted sentence without an arrow
 // for a shot under eight seconds (#2272).
 func TestShotCardVerdict_Aborted(t *testing.T) {
@@ -896,5 +880,21 @@ func TestWrapToWidth_TwoLinesMax(t *testing.T) {
 	}
 	if got := wrapToWidth("Short verdict", 600, 30, true, 2); len(got) != 1 || got[0] != "Short verdict" {
 		t.Errorf("short sentence wrapped to %q, want one unchanged line", got)
+	}
+}
+
+// TestShotCardVerdict_NoAdvice pins the fallback: a shot with no duration
+// says nothing, so the card draws its score-tier phrase.
+func TestShotCardVerdict_NoAdvice(t *testing.T) {
+	queries := []url.Values{
+		{},
+		{"verdict": {"Hacked"}},
+		{"verdict": {"Hacked"}, "verdictType": {"coarser"}},
+	}
+	for _, q := range queries {
+		v := shotCardVerdict(adviceShot(0, ""), nil, "en", q)
+		if v.text != "" || v.kind != "" {
+			t.Errorf("%v: verdict = %q/%q, want empty text and kind", q, v.text, v.kind)
+		}
 	}
 }
