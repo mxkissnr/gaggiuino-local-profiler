@@ -3,36 +3,60 @@ import type { Chart } from 'chart.js';
 import { phasePlugin, type GmPhaseRange } from '../public-src/constants.js';
 
 // #2309: with many short phases the rotated labels on the shot chart stacked
-// on top of each other. The plugin now skips a label whose centre sits too
-// close to the last drawn one; dividers and shading stay.
+// on top of each other. The plugin now skips a label whose centre sits closer
+// than 14 px to the last drawn one; dividers and shading stay.
 
 interface DrawnLabel { text: string; x: number }
 
-function fakeChart(pxPerSecond: number): {
-  chart: { chartArea: { top: number; bottom: number; left: number; right: number }; scales: { x: { getPixelForValue: (t: number) => number } }; ctx: Record<string, unknown> };
-  labels: DrawnLabel[];
-  ctx: Record<string, unknown> & { moveTo: ReturnType<typeof vi.fn> };
-} {
+type Spy = ReturnType<typeof vi.fn>;
+
+interface FakeCtx {
+  font: string;
+  fillStyle: string;
+  strokeStyle: string;
+  lineWidth: number;
+  textAlign: string;
+  textBaseline: string;
+  save: Spy;
+  restore: Spy;
+  beginPath: Spy;
+  moveTo: Spy;
+  lineTo: Spy;
+  stroke: Spy;
+  setLineDash: Spy;
+  rotate: Spy;
+  measureText: (s: string) => { width: number };
+  translate: (x: number) => void;
+  fillText: (text: string) => void;
+}
+
+interface FakeChart {
+  chartArea: { top: number; bottom: number; left: number; right: number };
+  scales: { x: { getPixelForValue: (t: number) => number } };
+  ctx: FakeCtx;
+}
+
+function fakeChart(pxPerSecond: number): { chart: FakeChart; labels: DrawnLabel[]; ctx: FakeCtx } {
   const labels: DrawnLabel[] = [];
   let lastX = 0;
-  const ctx = {
+  const ctx: FakeCtx = {
     font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: '', textBaseline: '',
     save: vi.fn(), restore: vi.fn(),
     beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), stroke: vi.fn(),
     setLineDash: vi.fn(), rotate: vi.fn(),
-    measureText: (s: string) => ({ width: s.length * 5 }),
-    translate: (x: number) => { lastX = x; },
-    fillText: (text: string) => { labels.push({ text, x: lastX }); },
+    measureText: (s) => ({ width: s.length * 5 }),
+    translate: (x) => { lastX = x; },
+    fillText: (text) => { labels.push({ text, x: lastX }); },
   };
-  const chart = {
+  const chart: FakeChart = {
     chartArea: { top: 0, bottom: 200, left: 0, right: 400 },
-    scales: { x: { getPixelForValue: (t: number) => t * pxPerSecond } },
+    scales: { x: { getPixelForValue: (t) => t * pxPerSecond } },
     ctx,
   };
   return { chart, labels, ctx };
 }
 
-function draw(chart: unknown, phases: GmPhaseRange[]): void {
+function draw(chart: FakeChart, phases: GmPhaseRange[]): void {
   phasePlugin.afterDatasetsDraw?.(chart as unknown as Chart, {} as never, { gaggimatePhases: phases });
 }
 
@@ -55,7 +79,7 @@ describe('phase labels do not overlap (#2309)', () => {
       phase('Soak', 4.2, 5.4),
       phase('Extraction', 5.4, 30),
     ]);
-    expect(labels.map(l => l.text)).toEqual(['Bloom', 'Fill', 'Extraction']);
+    expect(labels.map((l) => l.text)).toEqual(['Bloom', 'Fill', 'Extraction']);
     for (let i = 1; i < labels.length; i++) {
       expect(labels[i]!.x - labels[i - 1]!.x).toBeGreaterThanOrEqual(14);
     }
@@ -75,7 +99,7 @@ describe('phase labels do not overlap (#2309)', () => {
   it('draws every label when the phases are wide enough', () => {
     const { chart, labels } = fakeChart(10);
     draw(chart, [phase('A', 0, 10), phase('B', 10, 20), phase('C', 20, 30)]);
-    expect(labels.map(l => l.text)).toEqual(['A', 'B', 'C']);
-    expect(labels.map(l => l.x)).toEqual([10, 110, 210]);
+    expect(labels.map((l) => l.text)).toEqual(['A', 'B', 'C']);
+    expect(labels.map((l) => l.x)).toEqual([10, 110, 210]);
   });
 });
