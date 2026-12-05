@@ -112,21 +112,22 @@ func TestScoreParityFixture(t *testing.T) {
 }
 
 // TestNoExtractionMatchesParityFixture: over every fixture case a shot has no
-// extraction exactly when it has no score (#2248), the rule GET
-// /api/shots/{id} serves as noExtraction (#2310).
+// score exactly when it has no extraction (#2248) or is aborted (#2272); the
+// no-extraction part is the rule GET /api/shots/{id} serves as noExtraction
+// (#2310).
 func TestNoExtractionMatchesParityFixture(t *testing.T) {
 	var unscored []string
 	for _, c := range loadScoreParityCases(t) {
-		got := noExtraction(extractScoreSeries(c.Shot["datapoints"]))
+		got := noExtraction(extractScoreSeries(c.Shot["datapoints"])) || isAbortedShot(Shot(c.Shot))
 		if got != (c.Expected == nil) {
-			t.Errorf("%s: noExtraction = %v, want %v", c.Name, got, c.Expected == nil)
+			t.Errorf("%s: noExtraction or aborted = %v, want %v", c.Name, got, c.Expected == nil)
 		}
 		if c.Expected == nil {
 			unscored = append(unscored, c.Name)
 		}
 	}
-	if len(unscored) != 2 || unscored[0] != "too little data" || unscored[1] != "pump never ran (#2242)" {
-		t.Errorf("unscored fixture cases = %q, want [too little data, pump never ran (#2242)]", unscored)
+	if len(unscored) != 3 || unscored[0] != "very short shot" || unscored[1] != "too little data" || unscored[2] != "pump never ran (#2242)" {
+		t.Errorf("unscored fixture cases = %q, want [very short shot, too little data, pump never ran (#2242)]", unscored)
 	}
 }
 
