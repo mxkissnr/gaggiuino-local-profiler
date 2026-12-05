@@ -57,7 +57,7 @@ function fakeChart(pxPerSecond: number): { chart: FakeChart; labels: DrawnLabel[
 }
 
 function draw(chart: FakeChart, phases: GmPhaseRange[]): void {
-  phasePlugin.afterDatasetsDraw?.(chart as unknown as Chart, {}, { gaggimatePhases: phases });
+  phasePlugin.afterDatasetsDraw?.(chart as unknown as Chart, {}, { gaggimatePhases: phases }, false);
 }
 
 const phase = (name: string, t0: number, t1: number, phaseType = 'brew'): GmPhaseRange =>
