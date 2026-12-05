@@ -115,6 +115,7 @@ const es: Partial<Translations> = {
     ann_basket:'Canasta', ann_basket_none:'— sin canasta —',
     ann_puckscreen:'Puck Screen', ann_puckscreen_none:'— sin puck screen —',
     autosave_pending:'Guardando…', autosave_saved:'Guardado', autosave_failed:'No guardado',
+    ann_save_offline:'No guardado – sin conexión',
     live_connecting:'Conectando …', live_brewing:'Extrayendo …',
     machine_unreachable_title:'Máquina no disponible',
     power_btn_on_title:'Máquina ENCENDIDA – haz clic para apagar',

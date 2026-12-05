@@ -20,6 +20,7 @@ vi.mock('../public-src/components/sidebar.js', () => ({
 }));
 
 const { S } = await import('../public-src/state/index.js');
+const { t } = await import('../public-src/i18n.js');
 const apiModule = await import('../public-src/api/transport.js');
 const fetchSpy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValue({ ok: false } as Response);
 const {
@@ -30,6 +31,8 @@ const {
   scheduleAutoSave,
   flushAutoSave,
   quickRateShot,
+  annotationBusy,
+  annotationSaveErrorText,
 } = await import('../public-src/views/shots/annotation.js');
 const { quickRatingHtml, quickRatingValue, newestUnratedShotId } =
   await import('../public-src/components/quick-rating.js');
@@ -467,7 +470,139 @@ describe('quick rating save (#2226)', () => {
   it('quick rating reports a failed save', async () => {
     fetchSpy.mockResolvedValueOnce({ ok: false, status: 500 } as unknown as Response);
     await quickRateShot(5, 'rating', '2');
-    expect((g.window as { showToast: unknown }).showToast).toHaveBeenCalledTimes(1);
+    expect((g.window as { showToast: unknown }).showToast).not.toHaveBeenCalled();
     expect(S.shots.find(s => s.id === 5)?.annotation).toEqual({});
+    const row = S.shots.find(s => s.id === 5);
+    expect(row && String(quickRatingHtml(row, false))).toContain(t('autosave_failed'));
+  });
+});
+
+describe('failed annotation save (#2267)', () => {
+  interface StatusFake { textContent?: string; classList: { add: () => void; remove: () => void } }
+
+  beforeEach(async () => {
+    S.currentLang = 'en';
+    (g.window as Record<string, unknown>).showToast = vi.fn();
+    fakeAnnotationDom();
+    (g.document as Record<string, unknown>).querySelectorAll = () => [];
+    els.shotSaveError = { hidden: true, style: {} } as FakeEl;
+    els.shotSaveErrorText = { textContent: '', style: {} } as FakeEl;
+    // A failed save an earlier case left on shot 1 keeps it marked; one
+    // successful retry clears it, then every request fails again by default.
+    S.shots = [{ id: 1, timestamp: 1700000000, annotation: {} }];
+    S.primaryShotId = 1;
+    fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ annotation: {} }) } as unknown as Response);
+    flushAutoSave();
+    await drain();
+    fetchSpy.mockReset();
+    fetchSpy.mockResolvedValue({ ok: false } as Response);
+  });
+
+  function failOffline(): void {
+    fetchSpy.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  }
+
+  function errorRow(): { hidden?: boolean } {
+    return els.shotSaveError as unknown as { hidden?: boolean };
+  }
+
+  it('names the missing connection apart from a server error', () => {
+    expect(annotationSaveErrorText(true)).toBe(t('ann_save_offline'));
+    expect(annotationSaveErrorText(false)).toBe(t('autosave_failed'));
+    expect(t('ann_save_offline')).not.toBe(t('autosave_failed'));
+  });
+
+  it('autosave failure puts the stars back to the saved rating', async () => {
+    S.shots = [{ id: 1, timestamp: 1700000000, annotation: { rating: 4 } }];
+    S.currentRating = 2;
+    failOffline();
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+    expect(S.currentRating).toBe(4);
+    expect(S.shots[0]?.annotation).toEqual({ rating: 4 });
+  });
+
+  it('autosave failure puts the taste tag back to the saved one', async () => {
+    S.shots = [{ id: 1, timestamp: 1700000000, annotation: { tasteTag: 'sour' } }];
+    el('annTasteTag').value = 'bitter';
+    failOffline();
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+    expect(el('annTasteTag').value).toBe('sour');
+  });
+
+  it('autosave failure keeps the notes and shows a lasting error at the panel', async () => {
+    el('annNotes').value = 'new text';
+    failOffline();
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+    vi.advanceTimersByTime(5000);
+    expect(el('annNotes').value).toBe('new text');
+    expect(errorRow().hidden).toBe(false);
+    expect((els.shotSaveErrorText as unknown as { textContent: string }).textContent).toBe(t('ann_save_offline'));
+    expect((els.autoSaveStatus as unknown as StatusFake).textContent).toBe(t('ann_save_offline'));
+    expect((g.window as { showToast: unknown }).showToast).not.toHaveBeenCalled();
+  });
+
+  it('a server error shows the not-saved text', async () => {
+    fetchSpy.mockResolvedValueOnce({ ok: false, status: 500 } as unknown as Response);
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+    expect((els.shotSaveErrorText as unknown as { textContent: string }).textContent).toBe(t('autosave_failed'));
+  });
+
+  it('stays busy after a failed save and retries on the next flush', async () => {
+    el('annNotes').value = 'new text';
+    failOffline();
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+    expect(annotationBusy()).toBe(true);
+
+    fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ annotation: { notes: 'new text' } }) } as unknown as Response);
+    flushAutoSave();
+    await drain();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetchSpy.mock.calls[1]?.[1]?.body as string)).toMatchObject({ notes: 'new text' });
+    expect(annotationBusy()).toBe(false);
+    expect(errorRow().hidden).toBe(true);
+    expect(S.shots[0]?.annotation).toEqual({ notes: 'new text' });
+  });
+
+  it('a failure after the shot was left only shows a toast', async () => {
+    let fail: (e: Error) => void = () => {};
+    fetchSpy.mockReturnValueOnce(new Promise<Response>((_, reject) => { fail = reject; }));
+    scheduleAutoSave();
+    flushAutoSave();
+    S.primaryShotId = 5;
+    fail(new TypeError('Failed to fetch'));
+    await drain();
+    expect((g.window as { showToast: unknown }).showToast).toHaveBeenCalledWith(t('ann_save_offline'));
+    expect(errorRow().hidden).toBe(true);
+    expect(annotationBusy()).toBe(false);
+  });
+
+  it('quick rating failure puts the open panel back and marks the strip', async () => {
+    S.shots = [{ id: 1, timestamp: 1700000000, annotation: { rating: 4 } }];
+    S.currentRating = 4;
+    failOffline();
+    await quickRateShot(1, 'rating', '2');
+    expect(S.currentRating).toBe(4);
+    const row = S.shots[0];
+    expect(row && String(quickRatingHtml(row, false))).toContain(t('ann_save_offline'));
+    expect((g.window as { showToast: unknown }).showToast).not.toHaveBeenCalled();
+  });
+
+  it('the next quick tap clears the strip error', async () => {
+    failOffline();
+    await quickRateShot(1, 'rating', '2');
+    fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ annotation: { rating: 3 } }) } as unknown as Response);
+    await quickRateShot(1, 'rating', '3');
+    const row = S.shots[0];
+    expect(row && String(quickRatingHtml(row, false))).not.toContain('bf-error');
   });
 });

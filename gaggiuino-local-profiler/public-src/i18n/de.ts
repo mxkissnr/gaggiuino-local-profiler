@@ -115,6 +115,7 @@ const de: Partial<Translations> = {
     ann_basket:'Sieb', ann_basket_none:'— kein Sieb —',
     ann_puckscreen:'Puck Screen', ann_puckscreen_none:'— kein Puck Screen —',
     autosave_pending:'Speichert…', autosave_saved:'Gespeichert', autosave_failed:'Nicht gespeichert',
+    ann_save_offline:'Nicht gespeichert – keine Verbindung',
     live_connecting:'Verbinde …', live_brewing:'Brüht …',
     machine_unreachable_title:'Maschine nicht erreichbar',
     power_btn_on_title:'Maschine AN – zum Ausschalten klicken',

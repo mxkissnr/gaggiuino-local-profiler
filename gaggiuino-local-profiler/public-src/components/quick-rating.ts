@@ -18,6 +18,15 @@ export interface QuickRatingShot {
 
 type QuickRatingAnnotation = { rating?: unknown; tasteTag?: unknown } | null | undefined;
 
+// #2267: the shot whose last quick save failed and the text its strip shows
+// until the next tap. One at a time: a tap anywhere clears it first.
+let _error: { id: number; message: string } | null = null;
+
+/** Marks (id) or clears (null) the failed quick save the strip reports. */
+export function setQuickRatingError(id: number | null, message = ''): void {
+  _error = id === null ? null : { id, message };
+}
+
 /** The stored star rating when it is a whole number from 1 to 5, else 0 (unrated). */
 export function quickRatingValue(annotation: unknown): number {
   const n = Number((annotation as QuickRatingAnnotation)?.rating);
@@ -45,6 +54,7 @@ export function quickRatingHtml(shot: QuickRatingShot, withDismiss: boolean): Ht
   const dismiss = withDismiss
     ? html`<button type="button" class="btn btn--quiet quick-rating-dismiss" data-action="quick-rate-dismiss">${esc(rating ? t('quick_rating_done') : t('quick_rating_later'))}</button>`
     : html``;
+  const error = _error?.id === shot.id ? html`<div class="bf-error" role="alert">${esc(_error.message)}</div>` : html``;
   return html`<div class="quick-rating" role="group" aria-label="${esc(t('quick_rating_title'))}" data-shot-id="${id}">
     <div class="quick-rating-head">
       <span class="settings-row-title">${esc(t('quick_rating_title'))}</span>
@@ -52,5 +62,6 @@ export function quickRatingHtml(shot: QuickRatingShot, withDismiss: boolean): Ht
     </div>
     <p class="settings-card-desc quick-rating-hint">${esc(t('quick_rating_hint'))}</p>
     <div class="quick-rating-tags" role="group" aria-label="${esc(t('profile_dialin_symptom_prompt'))}">${chips}${dismiss}</div>
+    ${error}
   </div>`;
 }
