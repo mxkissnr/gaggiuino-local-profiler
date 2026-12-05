@@ -1397,10 +1397,14 @@ func TestListShotsPage_MarksAbortedShots(t *testing.T) {
 		id, _ := row["id"].(float64)
 		byID[id] = row
 	}
-	if got := byID[1]; got["aborted"] != true || got["score"] != nil {
-		t.Errorf("6 s shot: aborted = %v, score = %v, want true and null", got["aborted"], got["score"])
-	}
-	if got := byID[2]; got["aborted"] != false || got["score"] == nil {
-		t.Errorf("30 s shot: aborted = %v, score = %v, want false and a score", got["aborted"], got["score"])
-	}
+	t.Run("short shot is marked aborted and unscored", func(t *testing.T) {
+		if got := byID[1]; got["aborted"] != true || got["score"] != nil {
+			t.Errorf("6 s shot: aborted = %v, score = %v, want true and null", got["aborted"], got["score"])
+		}
+	})
+	t.Run("full shot is scored and not marked", func(t *testing.T) {
+		if got := byID[2]; got["aborted"] != false || got["score"] == nil {
+			t.Errorf("30 s shot: aborted = %v, score = %v, want false and a score", got["aborted"], got["score"])
+		}
+	})
 }

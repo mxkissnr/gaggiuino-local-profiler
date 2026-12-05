@@ -57,10 +57,18 @@ func TestShotGrindAdvice_UntaggedBands(t *testing.T) {
 }
 
 func TestShotGrindAdvice_AbortedUnderEightSeconds(t *testing.T) {
-	for _, tag := range []string{"", tasteSour} {
-		expectGrindAdvice(t, "7 s "+tag, ShotGrindAdvice(adviceShot(70, tag), nil, "en"), "none", "Aborted after 7 s — not scored")
+	cases := []struct {
+		label, tag, lang, wantText string
+		duration                   float64
+	}{
+		{"untagged", "", "en", "Aborted after 7 s — not scored", 70},
+		{"sour tag", tasteSour, "en", "Aborted after 7 s — not scored", 70},
+		{"de", "", "de", "Nach 7 s abgebrochen – kein Score", 70},
 	}
-	expectGrindAdvice(t, "de", ShotGrindAdvice(adviceShot(70, ""), nil, "de"), "none", "Nach 7 s abgebrochen – kein Score")
+	for _, c := range cases {
+		expectGrindAdvice(t, c.label, ShotGrindAdvice(adviceShot(c.duration, c.tag), nil, c.lang), "none", c.wantText)
+	}
+	// 8 s is the first scored second: the aborted sentence stops there.
 	expectGrindAdvice(t, "8 s", ShotGrindAdvice(adviceShot(80, ""), nil, "en"), "finer", "Shot too short (8 s) — grind finer")
 	if got := ShotGrindAdvice(adviceShot(0, ""), nil, "en"); got != nil {
 		t.Errorf("no duration: advice = %+v, want nil", got)
@@ -77,11 +85,21 @@ func phaseTimeShot(duration float64, tag string, exit int) Shot {
 
 func TestShotGrindAdvice_PhaseTimeSkipsDuration(t *testing.T) {
 	const phaseText = "Shot ended on phase time (65 s) — the time says nothing about the grind"
-	expectGrindAdvice(t, "phase time", ShotGrindAdvice(phaseTimeShot(650, "", 5), nil, "en"), "none", phaseText)
-	expectGrindAdvice(t, "phase time balanced", ShotGrindAdvice(phaseTimeShot(650, tasteBalanced, 5), nil, "en"), "none", phaseText)
-	expectGrindAdvice(t, "phase time sour", ShotGrindAdvice(phaseTimeShot(650, tasteSour, 5), nil, "en"), "finer", "Time is fine, but it tasted sour — grind slightly finer")
-	expectGrindAdvice(t, "weight stop", ShotGrindAdvice(phaseTimeShot(650, "", 1), nil, "en"), "coarser", "Shot too long (65 s) — grind coarser")
-	expectGrindAdvice(t, "de", ShotGrindAdvice(phaseTimeShot(650, "", 5), nil, "de"), "none", "Bezug endete nach Phasenzeit (65 s) – die Zeit sagt nichts über den Mahlgrad")
+	cases := []struct {
+		label, tag, lang, wantType, wantText string
+		exit                                 int
+		duration                             float64
+	}{
+		{"phase time", "", "en", "none", phaseText, 5, 650},
+		{"phase time balanced", tasteBalanced, "en", "none", phaseText, 5, 650},
+		{"phase time sour", tasteSour, "en", "finer", "Time is fine, but it tasted sour — grind slightly finer", 5, 650},
+		{"weight stop", "", "en", "coarser", "Shot too long (65 s) — grind coarser", 1, 650},
+		{"de", "", "de", "none", "Bezug endete nach Phasenzeit (65 s) – die Zeit sagt nichts über den Mahlgrad", 5, 650},
+	}
+	for _, c := range cases {
+		shot := phaseTimeShot(c.duration, c.tag, c.exit)
+		expectGrindAdvice(t, c.label, ShotGrindAdvice(shot, nil, c.lang), c.wantType, c.wantText)
+	}
 }
 
 func TestShotGrindAdvice_TasteTable(t *testing.T) {
