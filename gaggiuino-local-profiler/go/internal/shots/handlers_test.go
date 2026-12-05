@@ -1383,3 +1383,24 @@ func TestDeleteImage_RemovesMainThumbAndOriginal(t *testing.T) {
 		}
 	}
 }
+
+// TestListShotsPage_MarksAbortedShots: a GET /api/shots row under 8 s is
+// marked aborted and has no score; a full shot is not marked (#2272).
+func TestListShotsPage_MarksAbortedShots(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	short, full := int64(60), int64(300)
+	insertShot(t, sqlDB, 1, 1000, &short, "V60", timeTargetShotData(), map[string]any{"dose": 18.0})
+	insertShot(t, sqlDB, 2, 2000, &full, "V60", timeTargetShotData(), map[string]any{"dose": 18.0})
+	byID := map[float64]map[string]any{}
+	for _, row := range listShotsBody(t, mux) {
+		id, _ := row["id"].(float64)
+		byID[id] = row
+	}
+	if got := byID[1]; got["aborted"] != true || got["score"] != nil {
+		t.Errorf("6 s shot: aborted = %v, score = %v, want true and null", got["aborted"], got["score"])
+	}
+	if got := byID[2]; got["aborted"] != false || got["score"] == nil {
+		t.Errorf("30 s shot: aborted = %v, score = %v, want false and a score", got["aborted"], got["score"])
+	}
+}

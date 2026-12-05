@@ -552,12 +552,21 @@ func TestShotCardVerdict_FromGrindAdvice(t *testing.T) {
 	}
 }
 
-// TestShotCardVerdict_NoAdvice pins the fallback: a shot under 8 s says
-// nothing, so the card draws its score-tier phrase.
+// TestShotCardVerdict_NoAdvice pins the fallback: a shot with no duration
+// says nothing, so the card draws its score-tier phrase.
 func TestShotCardVerdict_NoAdvice(t *testing.T) {
-	v := shotCardVerdict(adviceShot(70, ""), nil, "en", url.Values{"verdict": {"Hacked"}})
+	v := shotCardVerdict(adviceShot(0, ""), nil, "en", url.Values{"verdict": {"Hacked"}})
 	if v.text != "" || v.kind != "" {
 		t.Errorf("verdict = %q/%q, want empty text and kind", v.text, v.kind)
+	}
+}
+
+// TestShotCardVerdict_Aborted draws the aborted sentence without an arrow
+// for a shot under eight seconds (#2272).
+func TestShotCardVerdict_Aborted(t *testing.T) {
+	v := shotCardVerdict(adviceShot(70, ""), nil, "en", url.Values{})
+	if v.text != "Aborted after 7 s — not scored" || v.kind != "" {
+		t.Errorf("verdict = %q/%q, want the aborted sentence without an arrow", v.text, v.kind)
 	}
 }
 

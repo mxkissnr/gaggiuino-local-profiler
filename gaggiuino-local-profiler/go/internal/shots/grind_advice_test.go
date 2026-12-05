@@ -56,12 +56,32 @@ func TestShotGrindAdvice_UntaggedBands(t *testing.T) {
 	}
 }
 
-func TestShotGrindAdvice_NilUnderEightSeconds(t *testing.T) {
+func TestShotGrindAdvice_AbortedUnderEightSeconds(t *testing.T) {
 	for _, tag := range []string{"", tasteSour} {
-		if got := ShotGrindAdvice(adviceShot(70, tag), nil, "en"); got != nil {
-			t.Errorf("tag %q: advice = %+v, want nil", tag, got)
-		}
+		expectGrindAdvice(t, "7 s "+tag, ShotGrindAdvice(adviceShot(70, tag), nil, "en"), "none", "Aborted after 7 s — not scored")
 	}
+	expectGrindAdvice(t, "de", ShotGrindAdvice(adviceShot(70, ""), nil, "de"), "none", "Nach 7 s abgebrochen – kein Score")
+	expectGrindAdvice(t, "8 s", ShotGrindAdvice(adviceShot(80, ""), nil, "en"), "finer", "Shot too short (8 s) — grind finer")
+	if got := ShotGrindAdvice(adviceShot(0, ""), nil, "en"); got != nil {
+		t.Errorf("no duration: advice = %+v, want nil", got)
+	}
+}
+
+// phaseTimeShot is adviceShot as a GaggiMate shot whose last phase ended on
+// exit reason code exit (5 = phase time elapsed, PHASE_EXIT_REASON_TIME).
+func phaseTimeShot(duration float64, tag string, exit int) Shot {
+	shot := adviceShot(duration, tag)
+	shot["datapoints"].(map[string]any)["finalExitReason"] = exit
+	return shot
+}
+
+func TestShotGrindAdvice_PhaseTimeSkipsDuration(t *testing.T) {
+	const phaseText = "Shot ended on phase time (65 s) — the time says nothing about the grind"
+	expectGrindAdvice(t, "phase time", ShotGrindAdvice(phaseTimeShot(650, "", 5), nil, "en"), "none", phaseText)
+	expectGrindAdvice(t, "phase time balanced", ShotGrindAdvice(phaseTimeShot(650, tasteBalanced, 5), nil, "en"), "none", phaseText)
+	expectGrindAdvice(t, "phase time sour", ShotGrindAdvice(phaseTimeShot(650, tasteSour, 5), nil, "en"), "finer", "Time is fine, but it tasted sour — grind slightly finer")
+	expectGrindAdvice(t, "weight stop", ShotGrindAdvice(phaseTimeShot(650, "", 1), nil, "en"), "coarser", "Shot too long (65 s) — grind coarser")
+	expectGrindAdvice(t, "de", ShotGrindAdvice(phaseTimeShot(650, "", 5), nil, "de"), "none", "Bezug endete nach Phasenzeit (65 s) – die Zeit sagt nichts über den Mahlgrad")
 }
 
 func TestShotGrindAdvice_TasteTable(t *testing.T) {
