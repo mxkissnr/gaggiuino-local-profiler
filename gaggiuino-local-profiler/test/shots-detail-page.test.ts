@@ -266,19 +266,19 @@ describe('notes sheet at a field (#2164)', () => {
 
 describe('Coffee rows (#2164)', () => {
   it('shows the saved label as it is', () => {
-    expect(page.coffeeRowText('K6 · Grind 12', 'Niche')).toEqual({ text: 'K6 · Grind 12', prefilled: false });
-    expect(page.coffeeRowText('K6 · Grind 12', '')).toEqual({ text: 'K6 · Grind 12', prefilled: false });
+    expect(page.coffeeRowText('K6 · Grind 12', 'Niche', 'Add bean')).toEqual({ text: 'K6 · Grind 12', prefilled: false });
+    expect(page.coffeeRowText('K6 · Grind 12', '', 'Add bean')).toEqual({ text: 'K6 · Grind 12', prefilled: false });
   });
 
   it('shows the prefilled default, marked, instead of a dash', () => {
-    expect(page.coffeeRowText(null, 'Niche')).toEqual({ text: 'Niche', prefilled: true });
-    expect(page.coffeeRowText('', 'Guji')).toEqual({ text: 'Guji', prefilled: true });
-    expect(page.coffeeRowText('Huila', 'Guji')).toEqual({ text: 'Huila', prefilled: false });
+    expect(page.coffeeRowText(null, 'Niche', 'Add bean')).toEqual({ text: 'Niche', prefilled: true });
+    expect(page.coffeeRowText('', 'Guji', 'Add bean')).toEqual({ text: 'Guji', prefilled: true });
+    expect(page.coffeeRowText('Huila', 'Guji', 'Add bean')).toEqual({ text: 'Huila', prefilled: false });
   });
 
-  it('shows a dash when nothing is saved or prefilled', () => {
-    expect(page.coffeeRowText(null, '')).toEqual({ text: '–', prefilled: false });
-    expect(page.coffeeRowText('', '')).toEqual({ text: '–', prefilled: false });
+  it('shows the call to add one when nothing is saved or prefilled', () => {
+    expect(page.coffeeRowText(null, '', 'Add bean')).toEqual({ text: 'Add bean', prefilled: false });
+    expect(page.coffeeRowText('', '', 'Add grinder')).toEqual({ text: 'Add grinder', prefilled: false });
   });
 
   it('mutes a default and shows its hint, and clears both for a saved value', () => {
@@ -296,6 +296,27 @@ describe('Coffee rows (#2164)', () => {
     expect(value.textContent).toBe('Huila');
     expect(value.className).toBe('settings-row-title');
     expect(hint.hidden).toBe(true);
+  });
+
+  it('an empty row invites adding a bean or a grinder, muted, without the default hint', () => {
+    installDoc([]);
+    const beanVal = { textContent: '', className: '', hidden: false };
+    const beanHint = { textContent: '', className: '', hidden: false };
+    const grinderVal = { textContent: '', className: '', hidden: false };
+    const grinderHint = { textContent: '', className: '', hidden: false };
+    els.beanVal = beanVal as unknown as FakeEl;
+    els.beanDefaultHint = beanHint as unknown as FakeEl;
+    els.grinderVal = grinderVal as unknown as FakeEl;
+    els.grinderDefaultHint = grinderHint as unknown as FakeEl;
+    page.showCoffeeRow('beanVal', 'beanDefaultHint', null, '');
+    expect(beanVal.textContent).toBe(t('shot_add_bean'));
+    expect(beanVal.textContent).not.toBe('–');
+    expect(beanVal.className).toBe('settings-row-title settings-row-title--muted');
+    expect(beanHint.hidden).toBe(true);
+    page.showCoffeeRow('grinderVal', 'grinderDefaultHint', '', '');
+    expect(grinderVal.textContent).toBe(t('shot_add_grinder'));
+    expect(grinderVal.className).toBe('settings-row-title settings-row-title--muted');
+    expect(grinderHint.hidden).toBe(true);
   });
 
   it('the page feeds both rows from the same defaults as the notes sheet', () => {
@@ -416,6 +437,58 @@ describe('Process group (#2152)', () => {
     expect(markup).toContain('<span class="badge shot-delta" title="vs. Shot 41">+0.3 bar</span>');
     expect(count(markup, 'shot-delta')).toBe(1);
     expect(count(markup, 'badge badge--err')).toBe(1);
+  });
+});
+
+describe('Process targets (#2298)', () => {
+  it('shows the target after the value when the profile sets one', () => {
+    const markup = page.processGroupHtml([{ titleKey: 'process_flow', value: '2.3 ml/s', target: 2, unit: ' ml/s', delta: null, deltaTitle: '' }]);
+    expect(markup).toContain('<span class="settings-row-value">2.3 ml/s / 2.0 ml/s</span>');
+  });
+
+  it('leaves out a target that is missing or zero', () => {
+    const markup = page.processGroupHtml([
+      { titleKey: 'process_flow', value: '2.5 ml/s', target: 0, unit: ' ml/s', delta: null, deltaTitle: '' },
+      { titleKey: 'process_flow', value: '2.5 ml/s', target: null, unit: ' ml/s', delta: null, deltaTitle: '' },
+      { titleKey: 'process_flow', value: '2.5 ml/s', target: 0.04, unit: ' ml/s', delta: null, deltaTitle: '' },
+      { titleKey: 'process_flow', value: '2.5 ml/s', delta: null, deltaTitle: '' },
+    ]);
+    expect(count(markup, '<span class="settings-row-value">2.5 ml/s</span>')).toBe(4);
+    expect(markup).not.toContain('2.5 ml/s / ');
+    expect(page.processTarget(0)).toBeNull();
+    expect(page.processTarget(null)).toBeNull();
+    expect(page.processTarget(Number.NaN)).toBeNull();
+    expect(page.processTarget(9)).toBe(9);
+  });
+
+  it('the shot page hands each target to the Process group', () => {
+    const src = read('views/shots/index.ts');
+    expect(src).toContain('target: max(dA.targetPressure.map(p => p.y)),');
+    expect(src).toContain('target: avgActive(dA.targetFlow.map(p => p.y), 0.2),');
+    expect(src).toContain('target: avg(dA.targetTemp.map(p => p.y)),');
+    expect(src).not.toContain("' ml/s')} / ${fmt(");
+  });
+
+  it('names the target in the title only when the row shows one', () => {
+    const withTarget = page.processGroupHtml([
+      { titleKey: 'process_flow', value: '2.3 ml/s', target: 2, unit: ' ml/s', delta: null, deltaTitle: '' },
+      { titleKey: 'process_temp', value: '93.0 °C', target: 93, unit: ' °C', delta: null, deltaTitle: '' },
+      { titleKey: 'process_pressure', value: '8.7 bar', target: 9, unit: ' bar', delta: null, deltaTitle: '' },
+    ]);
+    expect(withTarget).toContain(t('process_flow_target'));
+    expect(withTarget).toContain(t('process_temp_target'));
+    expect(withTarget).toContain(t('process_pressure_target'));
+    const withoutTarget = page.processGroupHtml([
+      { titleKey: 'process_flow', value: '2.3 ml/s', target: 0, unit: ' ml/s', delta: null, deltaTitle: '' },
+      { titleKey: 'process_temp', value: '93.0 °C', target: 0, unit: ' °C', delta: null, deltaTitle: '' },
+      { titleKey: 'process_pressure', value: '8.7 bar', target: 0, unit: ' bar', delta: null, deltaTitle: '' },
+    ]);
+    expect(withoutTarget).toContain(t('process_flow'));
+    expect(withoutTarget).toContain(t('process_temp'));
+    expect(withoutTarget).toContain(t('process_pressure'));
+    expect(withoutTarget).not.toContain(t('process_flow_target'));
+    expect(withoutTarget).not.toContain(t('process_temp_target'));
+    expect(withoutTarget).not.toContain(t('process_pressure_target'));
   });
 });
 
