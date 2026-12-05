@@ -12,6 +12,11 @@ const { S } = await import('../public-src/state/index.js');
 const { _shots, _allShots, _pageShots } = await import('../public-src/views/analytics/shared.js');
 const { computeFacts } = await import('../public-src/views/analytics-facts.js');
 
+const scoreOf = (s: { score?: unknown }): number | null => {
+  const value = s.score;
+  return typeof value === 'number' ? value : null;
+};
+
 const now = Math.floor(Date.now() / 1000);
 const rows: ShotRow[] = [
   { id: 1, timestamp: now - 400, score: 90 },
@@ -41,7 +46,7 @@ describe('statistics skip aborted shots (#2272)', () => {
 
   it('measures the fastest follow-up between real shots only', () => {
     S.shots = rows;
-    const facts = computeFacts(_shots(), s => (typeof s.score === 'number' ? s.score : null), 'en-US');
+    const facts = computeFacts(_shots(), scoreOf, 'en-US');
     const refill = facts.find(f => f.id === 'quick_refill');
     expect(refill?.rows).toContainEqual(['analytics_fact_row_gap', '100 s']);
   });
