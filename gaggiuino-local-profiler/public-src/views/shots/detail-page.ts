@@ -77,14 +77,23 @@ export function processTarget(target: number | null | undefined): number | null 
   return target != null && Number.isFinite(target) && target >= 0.05 ? target : null;
 }
 
+// #2298: the title names every value the row shows: with a target the
+// shot view's measured-only title is swapped for the one naming the target.
+const PROCESS_TARGET_TITLE: Readonly<Partial<Record<string, string>>> = {
+  process_pressure: 'process_pressure_target',
+  process_flow: 'process_flow_target',
+  process_temp: 'process_temp_target',
+};
+
 // The change is neutral (no quality judgment), so the badge has no colour.
 export function processGroupHtml(rows: readonly ProcessRow[]): Html {
   return html`<h2 class="section-title">${tHtml('shot_section_process')}</h2>
     <div class="settings-group">${joinHtml(rows.map(r => {
       const target = processTarget(r.target);
       const value = target !== null ? `${r.value} / ${fmt(target, r.unit ?? '')}` : r.value;
+      const titleKey = target !== null ? PROCESS_TARGET_TITLE[r.titleKey] ?? r.titleKey : r.titleKey;
       return html`<div class="settings-row settings-row-static">
-      <span class="settings-row-text"><span class="settings-row-title">${tHtml(r.titleKey)}</span></span>
+      <span class="settings-row-text"><span class="settings-row-title">${tHtml(titleKey)}</span></span>
       <span class="settings-row-value">${esc(value)}</span>${r.delta !== null ? html`<span class="badge shot-delta" title="${esc(r.deltaTitle)}">${esc(r.delta)}</span>` : html``}${r.channeling ? html`<span class="badge badge--err">${LIGHTNING_ICON_SVG} Channeling</span>` : html``}
     </div>`;
     }))}</div>`;
@@ -182,24 +191,29 @@ function _focusNotesField(field: string): void {
   }
 }
 
+// #2305: what an empty Coffee row says instead of a dash: a call to add a
+// bean or a grinder. The row stays the tap target into the notes sheet.
+const COFFEE_ROW_EMPTY_KEY = { beanVal: 'shot_add_bean', grinderVal: 'shot_add_grinder' } as const;
+
 // #2164: what a Coffee row (bean, grinder) shows. A shot that names nothing
 // yet shows what the notes sheet prefills from the shot logging defaults
 // (#654, #1954), marked as a default, instead of a dash, so the row and the
-// sheet never disagree.
-export function coffeeRowText(label: string | null, prefill: string): { text: string; prefilled: boolean } {
+// sheet never disagree; and a row with neither shows `emptyText` (#2305).
+export function coffeeRowText(label: string | null, prefill: string, emptyText: string): { text: string; prefilled: boolean } {
   if (label) return { text: label, prefilled: false };
   if (prefill) return { text: prefill, prefilled: true };
-  return { text: '–', prefilled: false };
+  return { text: emptyText, prefilled: false };
 }
 
-// Writes one Coffee row: its title (muted while it only shows a default)
-// and its "Default" hint. Nothing is saved by showing a default.
-export function showCoffeeRow(valueId: string, hintId: string, label: string | null, prefill: string): void {
-  const row = coffeeRowText(label, prefill);
+// Writes one Coffee row: its title (muted while it shows a default or the
+// call to add one, #2305) and its "Default" hint. Nothing is saved by
+// showing a default.
+export function showCoffeeRow(valueId: keyof typeof COFFEE_ROW_EMPTY_KEY, hintId: string, label: string | null, prefill: string): void {
+  const row = coffeeRowText(label, prefill, t(COFFEE_ROW_EMPTY_KEY[valueId]));
   const value = document.getElementById(valueId);
   if (value) {
     value.textContent = row.text;
-    value.className = row.prefilled ? 'settings-row-title settings-row-title--muted' : 'settings-row-title';
+    value.className = label ? 'settings-row-title' : 'settings-row-title settings-row-title--muted';
   }
   const hint = document.getElementById(hintId);
   if (hint) hint.hidden = !row.prefilled;

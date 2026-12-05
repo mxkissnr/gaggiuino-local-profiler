@@ -16,7 +16,8 @@ const es: Partial<Translations> = {
     meta_profile:'Perfil',
     meta_duration:'Duración',
     recipe_dose_yield:'Dosis → Rendimiento', recipe_ratio:'Ratio', recipe_bean:'Café', recipe_grinder:'Molino', recipe_grinder_grind:(g,s)=>g?`${g} · molturación ${s}`:`Molturación ${s}`, recipe_grind_with_baseline:(g,s,p)=>g?`${g} · molturación ${s} (última ${p})`:`Molturación ${s} (última ${p})`,
-    process_pressure:'Presión (med / máx)', process_flow:'Flujo bomba (med)', process_temp:'Temperatura (med ±σ)',
+    process_pressure:'Presión (med)', process_flow:'Flujo bomba (med)', process_temp:'Temperatura (med ±σ)',
+    process_pressure_target:'Presión (med / objetivo)', process_flow_target:'Flujo bomba (med / objetivo)', process_temp_target:'Temperatura (med ±σ / objetivo)', shot_add_bean:'Añadir grano', shot_add_grinder:'Añadir molino',
     conn_error:'Error de conexión',
     // #812 achievements: 56 open badges. The 7 secret ones are NOT here on
     // purpose — their copy is only sent to the browser once unlocked, so it
