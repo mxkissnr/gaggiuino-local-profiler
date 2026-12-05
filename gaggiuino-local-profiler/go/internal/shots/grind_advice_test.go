@@ -92,6 +92,7 @@ func TestShotGrindAdvice_PhaseTimeSkipsDuration(t *testing.T) {
 	}{
 		{"phase time", "", "en", "none", phaseText, 5, 650},
 		{"phase time balanced", tasteBalanced, "en", "none", phaseText, 5, 650},
+		{"phase time thin", tasteThin, "en", "none", phaseText, 5, 650},
 		{"phase time sour", tasteSour, "en", "finer", "Time is fine, but it tasted sour — grind slightly finer", 5, 650},
 		{"weight stop", "", "en", "coarser", "Shot too long (65 s) — grind coarser", 1, 650},
 		{"de", "", "de", "none", "Bezug endete nach Phasenzeit (65 s) – die Zeit sagt nichts über den Mahlgrad", 5, 650},
