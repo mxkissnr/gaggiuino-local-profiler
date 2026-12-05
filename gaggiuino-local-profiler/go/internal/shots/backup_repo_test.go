@@ -632,4 +632,3 @@ func TestGLPShotNumberSQLMatchesToNativeShotID(t *testing.T) {
 		t.Fatalf("read %d rows, want 2", n)
 	}
 }
-

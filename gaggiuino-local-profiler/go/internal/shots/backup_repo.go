@@ -383,4 +383,3 @@ func rebuildShotEpochs(tx *sql.Tx) error {
 	}
 	return nil
 }
-
