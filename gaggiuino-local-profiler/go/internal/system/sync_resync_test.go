@@ -13,8 +13,9 @@ import (
 
 // TestSyncDefaultMachineShots_TrashedLatestNotRefetched is the end-to-end
 // #1150 proof: the newest local shot is in the trash, and the machine still
-// reports it as its latest. The sync must consider itself up to date (no
-// /api/shots/3 fetch) and the shot's annotation must survive.
+// reports it as its latest. The sync must consider itself up to date and
+// the shot's annotation must survive. Shot 3 is read once, by the #2315
+// counter-reset check, never stored again, and not read on the next cycle.
 func TestSyncDefaultMachineShots_TrashedLatestNotRefetched(t *testing.T) {
 	var mu sync.Mutex
 	hits := map[string]int{}
@@ -51,15 +52,17 @@ func TestSyncDefaultMachineShots_TrashedLatestNotRefetched(t *testing.T) {
 		t.Fatalf("MoveToTrash(3): %v", err)
 	}
 
-	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
-		t.Fatalf("syncDefaultMachineShots: %v", err)
+	for range 2 {
+		if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+			t.Fatalf("syncDefaultMachineShots: %v", err)
+		}
 	}
 
 	mu.Lock()
 	fetched := hits["/api/shots/3"]
 	mu.Unlock()
-	if fetched != 0 {
-		t.Fatalf("shot 3 fetched %d time(s), want 0 (trashed latest must not re-sync)", fetched)
+	if fetched != 1 {
+		t.Fatalf("shot 3 fetched %d time(s) over two cycles, want 1 (the counter-reset check only; trashed latest must not re-sync)", fetched)
 	}
 	ann, err := repo.GetAnnotation(3)
 	if err != nil {

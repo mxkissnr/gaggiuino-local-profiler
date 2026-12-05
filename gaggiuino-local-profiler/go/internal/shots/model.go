@@ -51,6 +51,13 @@ func toNativeShotID(machineID, globalID int64) int64 {
 	return globalID - machineID*MachineIDOffset
 }
 
+// glpShotNumberSQL is toNativeShotID as an SQL expression over a shots row
+// (#2315): the shot's GLP number, the API's nativeId. SQL that needs the
+// rule uses this, so it follows MachineIDOffset. The start-up migration in
+// the db package keeps a frozen copy: a migration keeps meaning what it
+// meant when it shipped, and db cannot import shots (shots tests import db).
+var glpShotNumberSQL = fmt.Sprintf("(CASE WHEN machine_id = 1 THEN id ELSE id - machine_id * %d END)", MachineIDOffset)
+
 // ToGlobalShotID is the inverse of toNativeShotID. Machine 1's native ids are
 // used unchanged; every other machine's shots get a synthetic id prefixed by
 // its own offset, so two machines' ids can never collide.

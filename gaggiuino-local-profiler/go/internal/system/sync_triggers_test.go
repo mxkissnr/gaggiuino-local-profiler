@@ -1,10 +1,13 @@
 package system
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -427,5 +430,40 @@ func TestSyncDefaultMachineShots_CoalescesOverlappingTrigger(t *testing.T) {
 	p.state.mu.Unlock()
 	if inflight {
 		t.Fatal("defaultSyncInFlight still true after the follow-up pass finished")
+	}
+}
+
+// TestScheduleSyncAfterBrew_LogsGLPNumberAfterCounterReset is the review nit:
+// after a counter reset the machine numbers its shots from 1 again, so the
+// post-brew check must compare GLP numbers. Shot 1 of epoch 1 (offset 100) is
+// GLP number 101, newer than the 100 shots of epoch 0.
+func TestScheduleSyncAfterBrew_LogsGLPNumberAfterCounterReset(t *testing.T) {
+	withShortDelays(t)
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(prev) })
+
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	for i := int64(1); i <= 100; i++ {
+		if err := repo.Upsert(shots.Shot{"id": shots.ToGlobalShotID(machineID, i), "timestamp": int64(1775000000 + i*600), "datapoints": []any{}, "machineId": machineID}); err != nil {
+			t.Fatalf("Upsert(%d): %v", i, err)
+		}
+	}
+	p.syncFn = func(context.Context) error {
+		next, err := repo.StartShotEpoch(machineID, 100)
+		if err != nil {
+			return err
+		}
+		return repo.Upsert(shots.Shot{"id": shots.ToGlobalShotID(machineID, 101), "timestamp": int64(1790000000), "datapoints": []any{}, "machineId": machineID, "machineShotId": int64(1), "shotEpoch": next.Epoch})
+	}
+
+	p.scheduleSyncAfterBrew()
+	p.waitBackground()
+
+	if out := buf.String(); !strings.Contains(out, "post-brew sync: caught up to new shot #101") {
+		t.Fatalf("post-brew log has no \"caught up to new shot #101\":\n%s", out)
 	}
 }
