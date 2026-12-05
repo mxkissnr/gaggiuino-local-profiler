@@ -621,6 +621,8 @@ func MigrateShotNativeIDs(sqlDB *sql.DB) error {
 		for _, stmt := range []string{
 			`ALTER TABLE shots ADD COLUMN native_id INTEGER`,
 			`ALTER TABLE shots ADD COLUMN epoch INTEGER NOT NULL DEFAULT 0`,
+			// Frozen copy of the shots package's glpShotNumberSQL: a migration
+			// never changes after it shipped (#2315).
 			`UPDATE shots SET native_id = CASE WHEN machine_id = 1 THEN id ELSE id - machine_id * 10000000 END`,
 		} {
 			if _, err := tx.Exec(stmt); err != nil {

@@ -405,7 +405,9 @@ func TestSyncDefaultMachineShots_NewestShotDeletedIsNotACounterReset(t *testing.
 		}
 	}
 
-	srv := newSyncFakeMachine(t, `[{"lastShotId":49}]`, map[string]string{})
+	// The machine still serves shot 49 unchanged: the counter-reset check
+	// finds no reset, so the sync is up to date.
+	srv := newSyncFakeMachine(t, `[{"lastShotId":49}]`, map[string]string{"49": shotJSON("49", "49000")})
 	withSyncTestServer(t, srv.URL)
 
 	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
@@ -679,8 +681,8 @@ func TestSyncDefaultMachineShots_NewestShotsDeletedOnMachineIsNotAReset(t *testi
 }
 
 // TestSyncDefaultMachineShots_UnreadableProbeIsNotAReset pins the #2315 probe
-// fallback: a 404 on the probe shot is "not a reset this cycle", not an error,
-// and nothing is blocklisted.
+// fallback: a 404 on the probe shot is not an error and blocklists nothing;
+// the next lower stored shot (47, unchanged) gives the "no reset" verdict.
 func TestSyncDefaultMachineShots_UnreadableProbeIsNotAReset(t *testing.T) {
 	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
 	repo := shots.NewRepository(sqlDB)
@@ -785,4 +787,569 @@ func TestSyncGaggiMateShots_CounterResetStartsEpoch(t *testing.T) {
 	if got := old["timestamp"]; got != int64(1000) {
 		t.Fatalf("old shot timestamp = %#v, want 1000", got)
 	}
+}
+
+// seedEpochZeroShots stores the default machine's shots from..to in epoch 0
+// with the timestamps an old counter gave them.
+func seedEpochZeroShots(t *testing.T, repo *shots.Repository, machineID, from, to int64) {
+	t.Helper()
+	for i := from; i <= to; i++ {
+		shot := shots.Shot{"id": shots.ToGlobalShotID(machineID, i), "timestamp": int64(1775000000 + i*600), "datapoints": []any{}, "machineId": machineID}
+		if err := repo.Upsert(shot); err != nil {
+			t.Fatalf("Upsert(%d): %v", i, err)
+		}
+	}
+}
+
+// assertEpoch fails unless the machine's current counter epoch is want.
+func assertEpoch(t *testing.T, repo *shots.Repository, machineID int64, want shots.ShotEpoch) {
+	t.Helper()
+	got, err := repo.CurrentShotEpoch(machineID)
+	if err != nil {
+		t.Fatalf("CurrentShotEpoch: %v", err)
+	}
+	if got != want {
+		t.Fatalf("CurrentShotEpoch = %+v, want %+v", got, want)
+	}
+}
+
+// assertShotCount fails unless the shots table holds want rows.
+func assertShotCount(t *testing.T, repo *shots.Repository, want int) {
+	t.Helper()
+	n, err := repo.Count()
+	if err != nil {
+		t.Fatalf("Count: %v", err)
+	}
+	if n != want {
+		t.Fatalf("shot count = %d, want %d", n, want)
+	}
+}
+
+// TestSyncDefaultMachineShots_CounterResetDetectedWhenLatestPassesLocalMax is
+// the review finding: after a reset the user brewed more shots than GLP held
+// before the next sync, so latest (7) is not below the local max (5). The
+// probe of stored shot 5 sees another timestamp, so all seven new shots land
+// in a new epoch instead of 6 and 7 continuing the old counter.
+func TestSyncDefaultMachineShots_CounterResetDetectedWhenLatestPassesLocalMax(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 1, 5)
+
+	shotsByID := map[string]string{}
+	for i := 1; i <= 7; i++ {
+		shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), strconv.Itoa(1790000000+i*600))
+	}
+	srv := newSyncFakeMachine(t, `[{"lastShotId":7}]`, shotsByID)
+	withSyncTestServer(t, srv.URL)
+
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("syncDefaultMachineShots: %v", err)
+	}
+
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{Epoch: 1, Offset: 5})
+	assertShotCount(t, repo, 12)
+	for i := int64(1); i <= 7; i++ {
+		s, err := repo.FindByID(shots.ToGlobalShotID(machineID, 5+i))
+		if err != nil || s == nil {
+			t.Fatalf("FindByID(GLP number %d) = %v, %v; want the new shot %d", 5+i, s, err, i)
+		}
+		if got := s["machineShotId"]; got != i {
+			t.Fatalf("GLP number %d machineShotId = %#v, want %d", 5+i, got, i)
+		}
+	}
+	old, err := repo.FindByID(shots.ToGlobalShotID(machineID, 5))
+	if err != nil || old == nil {
+		t.Fatalf("FindByID(5) = %v, %v", old, err)
+	}
+	if got := old["timestamp"]; got != int64(1775000000+5*600) {
+		t.Fatalf("shot 5 timestamp = %#v, want the old one kept", got)
+	}
+}
+
+// TestSyncDefaultMachineShots_NewShotsAboveLocalMaxAreNotAReset is the
+// control: the machine still has shots 1..5 with their stored timestamps, so
+// 6 and 7 continue epoch 0.
+func TestSyncDefaultMachineShots_NewShotsAboveLocalMaxAreNotAReset(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 1, 5)
+
+	shotsByID := map[string]string{}
+	for i := 1; i <= 7; i++ {
+		shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), strconv.Itoa(1775000000+i*600))
+	}
+	srv := newSyncFakeMachine(t, `[{"lastShotId":7}]`, shotsByID)
+	withSyncTestServer(t, srv.URL)
+
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("syncDefaultMachineShots: %v", err)
+	}
+
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+	assertShotCount(t, repo, 7)
+	if s, err := repo.FindByID(shots.ToGlobalShotID(machineID, 7)); err != nil || s == nil {
+		t.Fatalf("FindByID(7) = %v, %v; want shot 7 in epoch 0", s, err)
+	}
+}
+
+// TestSyncDefaultMachineShots_CounterResetDetectedWhenLowShotsDeleted is the
+// review finding: GLP holds only shots 41..50 of this epoch (1..40 deleted
+// and blocklisted), so after a reset no stored shot sits at or below latest
+// (3). The machine's shot 3 is newer than GLP's newest shot 50, which only a
+// reset explains, so the new shots import in a new epoch.
+func TestSyncDefaultMachineShots_CounterResetDetectedWhenLowShotsDeleted(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 41, 50)
+	for i := int64(1); i <= 40; i++ {
+		if err := repo.AppendToBlocklist(strconv.FormatInt(shots.ToGlobalShotID(machineID, i), 10)); err != nil {
+			t.Fatalf("AppendToBlocklist(%d): %v", i, err)
+		}
+	}
+
+	shotsByID := map[string]string{}
+	for i := 1; i <= 3; i++ {
+		shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), strconv.Itoa(1790000000+i*600))
+	}
+	srv := newSyncFakeMachine(t, `[{"lastShotId":3}]`, shotsByID)
+	withSyncTestServer(t, srv.URL)
+
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("syncDefaultMachineShots: %v", err)
+	}
+
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{Epoch: 1, Offset: 50})
+	assertShotCount(t, repo, 13)
+	for i := int64(1); i <= 3; i++ {
+		s, err := repo.FindByID(shots.ToGlobalShotID(machineID, 50+i))
+		if err != nil || s == nil {
+			t.Fatalf("FindByID(GLP number %d) = %v, %v; want the new shot %d", 50+i, s, err, i)
+		}
+		if got := s["machineShotId"]; got != i {
+			t.Fatalf("GLP number %d machineShotId = %#v, want %d", 50+i, got, i)
+		}
+	}
+}
+
+// TestSyncDefaultMachineShots_OlderShotBelowDeletedRangeIsNotAReset is the
+// control: no reset, the machine only lost its shots 4..50, and its shot 3
+// (deleted in GLP) is older than GLP's newest shot 50. Nothing changes.
+func TestSyncDefaultMachineShots_OlderShotBelowDeletedRangeIsNotAReset(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 41, 50)
+
+	shotsByID := map[string]string{}
+	for i := 1; i <= 3; i++ {
+		shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), strconv.Itoa(1775000000+i*600))
+	}
+	srv := newSyncFakeMachine(t, `[{"lastShotId":3}]`, shotsByID)
+	withSyncTestServer(t, srv.URL)
+
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("syncDefaultMachineShots: %v", err)
+	}
+
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+	assertShotCount(t, repo, 10)
+}
+
+// TestSyncDefaultMachineShots_StringTimestampIsNotAReset is the review
+// finding: a firmware that quotes the timestamp stores 0 (the shots package
+// reads only JSON numbers), so the probe must not parse the quoted value and
+// call the difference a reset. Here the machine's newest shot 5 was deleted
+// (latest 4): before the fix shots 1..4 were imported again as a new epoch.
+func TestSyncDefaultMachineShots_StringTimestampIsNotAReset(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+
+	shotsByID := map[string]string{}
+	for i := 1; i <= 5; i++ {
+		shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), `"`+strconv.Itoa(1775000000+i*600)+`"`)
+	}
+	first := newSyncFakeMachine(t, `[{"lastShotId":5}]`, shotsByID)
+	withSyncTestServer(t, first.URL)
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("first syncDefaultMachineShots: %v", err)
+	}
+	assertShotCount(t, repo, 5)
+
+	second := newSyncFakeMachine(t, `[{"lastShotId":4}]`, shotsByID)
+	withSyncTestServer(t, second.URL)
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("second syncDefaultMachineShots: %v", err)
+	}
+
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+	assertShotCount(t, repo, 5)
+}
+
+// TestBackfillShots_NoResetProbeIsCachedPerLatest is the review nit: while
+// the machine's latest (48) sits below GLP's shots (1..50) without a reset,
+// the probe shot is read once, not on every cycle; a new latest probes again.
+func TestBackfillShots_NoResetProbeIsCachedPerLatest(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 1, 50)
+
+	reads := map[int64]int{}
+	fetch := func(_ context.Context, native int64) (map[string]any, int, error) {
+		reads[native]++
+		return map[string]any{"id": native, "timestamp": int64(1775000000 + native*600), "datapoints": []any{}}, http.StatusOK, nil
+	}
+	prepare := func(map[string]any, int64) (bool, error) { return true, nil }
+	logs := backfillLogs{prefix: "system: sync"}
+
+	for range 3 {
+		if _, err := p.backfillShots(context.Background(), machineID, 48, fetch, prepare, logs); err != nil {
+			t.Fatalf("backfillShots(latest 48): %v", err)
+		}
+	}
+	if reads[48] != 1 {
+		t.Fatalf("shot 48 read %d times over three cycles, want 1", reads[48])
+	}
+	if _, err := p.backfillShots(context.Background(), machineID, 47, fetch, prepare, logs); err != nil {
+		t.Fatalf("backfillShots(latest 47): %v", err)
+	}
+	if reads[47] != 1 {
+		t.Fatalf("shot 47 read %d times after latest moved to 47, want 1", reads[47])
+	}
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+}
+
+// TestSyncDefaultMachineShots_CounterResetDetectedWhenLatestWithinBlocklistedRange
+// is review finding 1: GLP holds 1..5, 6..10 were deleted in GLP
+// (blocklisted, cursor 10). After a reset the user brews 7 shots: latest 7
+// lies between GLP's newest stored shot and the cursor, and the check used to
+// be skipped ("already up to date") until the machine passed 10.
+func TestSyncDefaultMachineShots_CounterResetDetectedWhenLatestWithinBlocklistedRange(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 1, 5)
+	for i := int64(6); i <= 10; i++ {
+		if err := repo.AppendToBlocklist(strconv.FormatInt(shots.ToGlobalShotID(machineID, i), 10)); err != nil {
+			t.Fatalf("AppendToBlocklist(%d): %v", i, err)
+		}
+	}
+	shotsByID := map[string]string{}
+	for i := 1; i <= 7; i++ {
+		shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), strconv.Itoa(1790000000+i*600))
+	}
+	srv := newSyncFakeMachine(t, `[{"lastShotId":7}]`, shotsByID)
+	withSyncTestServer(t, srv.URL)
+
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("syncDefaultMachineShots: %v", err)
+	}
+
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{Epoch: 1, Offset: 10})
+	assertShotCount(t, repo, 12)
+	for i := int64(1); i <= 7; i++ {
+		s, err := repo.FindByID(shots.ToGlobalShotID(machineID, 10+i))
+		if err != nil || s == nil {
+			t.Fatalf("FindByID(GLP number %d) = %v, %v; want the new shot %d", 10+i, s, err, i)
+		}
+	}
+}
+
+// TestSyncDefaultMachineShots_UnreadableProbeFallsBackToLowerStoredShot is
+// review finding 2: GLP holds 1..5, the machine was reset, the user brewed 7
+// and deleted the new shot 5 on the machine. The 404 on shot 5 used to count
+// as "no reset" and 6, 7 landed in epoch 0. Now the next lower stored shot
+// (4) decides: another timestamp, so a reset.
+func TestSyncDefaultMachineShots_UnreadableProbeFallsBackToLowerStoredShot(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 1, 5)
+	shotsByID := map[string]string{}
+	for i := 1; i <= 7; i++ {
+		if i != 5 {
+			shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), strconv.Itoa(1790000000+i*600))
+		}
+	}
+	srv := newSyncFakeMachine(t, `[{"lastShotId":7}]`, shotsByID)
+	withSyncTestServer(t, srv.URL)
+
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("syncDefaultMachineShots: %v", err)
+	}
+
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{Epoch: 1, Offset: 5})
+	assertShotCount(t, repo, 11)
+	for _, i := range []int64{1, 2, 3, 4, 6, 7} {
+		s, err := repo.FindByID(shots.ToGlobalShotID(machineID, 5+i))
+		if err != nil || s == nil {
+			t.Fatalf("FindByID(GLP number %d) = %v, %v; want the new shot %d", 5+i, s, err, i)
+		}
+	}
+}
+
+// TestSyncDefaultMachineShots_NoResetVerdictImportsNothing is review finding
+// 2: the machine serves none of GLP's shots 1..5 (all 404), only 6 and 7.
+// Nothing proves the counter was not reset, so 6 and 7 must not be filed in
+// epoch 0; they wait, and the log says why.
+func TestSyncDefaultMachineShots_NoResetVerdictImportsNothing(t *testing.T) {
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(prev) })
+
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 1, 5)
+	shotsByID := map[string]string{
+		"6": shotJSON("6", strconv.Itoa(1775000000+6*600)),
+		"7": shotJSON("7", strconv.Itoa(1775000000+7*600)),
+	}
+	srv := newSyncFakeMachine(t, `[{"lastShotId":7}]`, shotsByID)
+	withSyncTestServer(t, srv.URL)
+
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("syncDefaultMachineShots: %v", err)
+	}
+
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+	assertShotCount(t, repo, 5)
+	if out := buf.String(); !strings.Contains(out, "nothing imported this cycle") {
+		t.Fatalf("log does not say the import was postponed:\n%s", out)
+	}
+}
+
+// TestSyncDefaultMachineShots_StringTimestampImportsNothingNew pins decision
+// D1: a firmware that quotes the timestamp stores 0, so no stored shot can be
+// compared and new shots are not imported into the old epoch.
+func TestSyncDefaultMachineShots_StringTimestampImportsNothingNew(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+
+	shotsByID := map[string]string{}
+	for i := 1; i <= 7; i++ {
+		shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), `"`+strconv.Itoa(1775000000+i*600)+`"`)
+	}
+	first := newSyncFakeMachine(t, `[{"lastShotId":5}]`, shotsByID)
+	withSyncTestServer(t, first.URL)
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("first syncDefaultMachineShots: %v", err)
+	}
+	assertShotCount(t, repo, 5)
+
+	second := newSyncFakeMachine(t, `[{"lastShotId":7}]`, shotsByID)
+	withSyncTestServer(t, second.URL)
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("second syncDefaultMachineShots: %v", err)
+	}
+
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+	assertShotCount(t, repo, 5)
+}
+
+// TestBackfillShots_ResetProbeWalkContinuesNextCycle: GLP holds 1..10, the
+// machine (no reset) lost 4..10 and brewed 11, 12. One cycle reads at most
+// five stored shots (10..6, all 404) and imports nothing; the next cycle
+// goes on below them, finds shot 3 unchanged and imports 11 and 12.
+func TestBackfillShots_ResetProbeWalkContinuesNextCycle(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 1, 10)
+
+	reads := map[int64]int{}
+	fetch := func(_ context.Context, native int64) (map[string]any, int, error) {
+		reads[native]++
+		if native >= 4 && native <= 10 {
+			return nil, http.StatusNotFound, errors.New("not found")
+		}
+		return map[string]any{"id": native, "timestamp": int64(1775000000 + native*600), "datapoints": []any{}}, http.StatusOK, nil
+	}
+	prepare := func(map[string]any, int64) (bool, error) { return true, nil }
+	logs := backfillLogs{prefix: "system: sync"}
+
+	if _, err := p.backfillShots(context.Background(), machineID, 12, fetch, prepare, logs); err != nil {
+		t.Fatalf("first backfillShots: %v", err)
+	}
+	assertShotCount(t, repo, 10)
+	total := 0
+	for _, n := range reads {
+		total += n
+	}
+	if total != 5 {
+		t.Fatalf("first cycle read %d shots (%v), want 5", total, reads)
+	}
+
+	if _, err := p.backfillShots(context.Background(), machineID, 12, fetch, prepare, logs); err != nil {
+		t.Fatalf("second backfillShots: %v", err)
+	}
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+	assertShotCount(t, repo, 12)
+	if reads[3] != 1 || reads[10] != 1 {
+		t.Fatalf("reads = %v, want shot 3 read once and shot 10 not again", reads)
+	}
+}
+
+// TestSyncDefaultMachineShots_RewoundCounterKeepingOldShotsIsNotAReset is
+// review finding 3: GLP holds 41..50 (1..40 deleted and blocklisted). The
+// machine keeps its old shots 1 and 2, lost 3..50, and numbered a new shot
+// 3. Shot 3 is newer than GLP's newest shot, but shot 1 is not, so the
+// numbers were not re-issued from 1: no new epoch, and the deleted shots 1
+// and 2 do not come back.
+func TestSyncDefaultMachineShots_RewoundCounterKeepingOldShotsIsNotAReset(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 41, 50)
+	for i := int64(1); i <= 40; i++ {
+		if err := repo.AppendToBlocklist(strconv.FormatInt(shots.ToGlobalShotID(machineID, i), 10)); err != nil {
+			t.Fatalf("AppendToBlocklist(%d): %v", i, err)
+		}
+	}
+	shotsByID := map[string]string{
+		"1": shotJSON("1", strconv.Itoa(1775000000+1*600)),
+		"2": shotJSON("2", strconv.Itoa(1775000000+2*600)),
+		"3": shotJSON("3", strconv.Itoa(1790000000)),
+	}
+	srv := newSyncFakeMachine(t, `[{"lastShotId":3}]`, shotsByID)
+	withSyncTestServer(t, srv.URL)
+
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("syncDefaultMachineShots: %v", err)
+	}
+
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+	assertShotCount(t, repo, 10)
+}
+
+// TestSyncDefaultMachineShots_WrongClockOnNewestStoredShotIsNotAReset is
+// review finding 3: GLP's newest shot 50 carries a wrong clock (year 2000).
+// The machine (no reset) only lost 4..50. Its shot 3 is newer than shot 50's
+// timestamp but older than GLP's other shots, so it is not a reset.
+func TestSyncDefaultMachineShots_WrongClockOnNewestStoredShotIsNotAReset(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 41, 50)
+	wrong := shots.Shot{"id": shots.ToGlobalShotID(machineID, 50), "timestamp": int64(946684800), "datapoints": []any{}, "machineId": machineID}
+	if err := repo.Upsert(wrong); err != nil {
+		t.Fatalf("Upsert(50): %v", err)
+	}
+	shotsByID := map[string]string{}
+	for i := 1; i <= 3; i++ {
+		shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), strconv.Itoa(1775000000+i*600))
+	}
+	srv := newSyncFakeMachine(t, `[{"lastShotId":3}]`, shotsByID)
+	withSyncTestServer(t, srv.URL)
+
+	if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+		t.Fatalf("syncDefaultMachineShots: %v", err)
+	}
+
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+	assertShotCount(t, repo, 10)
+}
+
+// TestBackfillShots_NoResetCacheKeyIncludesStoredTimestamp is review nit 4:
+// a "no reset" verdict for latest 48 must not survive a change of GLP's
+// stored shot 48 (a restore with another shot under that number).
+func TestBackfillShots_NoResetCacheKeyIncludesStoredTimestamp(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 1, 50)
+
+	reads := map[int64]int{}
+	fetch := func(_ context.Context, native int64) (map[string]any, int, error) {
+		reads[native]++
+		return map[string]any{"id": native, "timestamp": int64(1775000000 + native*600), "datapoints": []any{}}, http.StatusOK, nil
+	}
+	prepare := func(map[string]any, int64) (bool, error) { return true, nil }
+	logs := backfillLogs{prefix: "system: sync"}
+
+	if _, err := p.backfillShots(context.Background(), machineID, 48, fetch, prepare, logs); err != nil {
+		t.Fatalf("first backfillShots: %v", err)
+	}
+	other := shots.Shot{"id": shots.ToGlobalShotID(machineID, 48), "timestamp": int64(1700000000), "datapoints": []any{}, "machineId": machineID}
+	if err := repo.Upsert(other); err != nil {
+		t.Fatalf("Upsert(48): %v", err)
+	}
+	if _, err := p.backfillShots(context.Background(), machineID, 48, fetch, prepare, logs); err != nil {
+		t.Fatalf("second backfillShots: %v", err)
+	}
+	if reads[48] < 2 {
+		t.Fatalf("shot 48 read %d times, want a new probe after the stored shot changed", reads[48])
+	}
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{Epoch: 1, Offset: 50})
+}
+
+// TestBackfillShots_UncomparableProbeIsNotCached is review nit 4: a probe
+// that could not compare (no timestamp on the machine's shots) is not a
+// verdict, so the next cycle reads again instead of trusting it.
+func TestBackfillShots_UncomparableProbeIsNotCached(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 1, 2)
+
+	withTimestamp := false
+	reads := map[int64]int{}
+	fetch := func(_ context.Context, native int64) (map[string]any, int, error) {
+		reads[native]++
+		shot := map[string]any{"id": native, "datapoints": []any{}}
+		if withTimestamp {
+			shot["timestamp"] = int64(1775000000 + native*600)
+		}
+		return shot, http.StatusOK, nil
+	}
+	prepare := func(map[string]any, int64) (bool, error) { return true, nil }
+	logs := backfillLogs{prefix: "system: sync"}
+
+	if _, err := p.backfillShots(context.Background(), machineID, 2, fetch, prepare, logs); err != nil {
+		t.Fatalf("first backfillShots: %v", err)
+	}
+	withTimestamp = true
+	if _, err := p.backfillShots(context.Background(), machineID, 2, fetch, prepare, logs); err != nil {
+		t.Fatalf("second backfillShots: %v", err)
+	}
+	if reads[2] != 2 {
+		t.Fatalf("shot 2 read %d times over two cycles, want 2 (no cached verdict)", reads[2])
+	}
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+}
+
+// TestBackfillShots_ImportProbesOncePerNewLatest is review nit 7: an import
+// costs one probe read per new latest, not one more on the next cycle.
+// Cycle 1 (latest 7) reads probe 5, then 6 and 7; cycle 2 (still 7) reads
+// nothing; cycle 3 (latest 8) reads probe 7, then 8.
+func TestBackfillShots_ImportProbesOncePerNewLatest(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 1, 5)
+
+	reads := 0
+	fetch := func(_ context.Context, native int64) (map[string]any, int, error) {
+		reads++
+		return map[string]any{"id": native, "timestamp": int64(1775000000 + native*600), "datapoints": []any{}}, http.StatusOK, nil
+	}
+	prepare := func(map[string]any, int64) (bool, error) { return true, nil }
+	logs := backfillLogs{prefix: "system: sync"}
+
+	for _, latest := range []int64{7, 7, 8} {
+		if _, err := p.backfillShots(context.Background(), machineID, latest, fetch, prepare, logs); err != nil {
+			t.Fatalf("backfillShots(latest %d): %v", latest, err)
+		}
+	}
+	if reads != 5 {
+		t.Fatalf("read %d shots over three cycles, want 5", reads)
+	}
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+	assertShotCount(t, repo, 8)
 }

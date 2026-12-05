@@ -108,17 +108,17 @@ func (p *Poller) scheduleSyncAfterBrew() {
 		// against a fixed id would report the wrong "caught up" shot (or none)
 		// as soon as the default machine is not #1.
 		defaultID, haveDefault := p.defaultMachineID()
-		prevMax := int64(0)
+		prevNumber := int64(0)
 		if haveDefault {
-			prevMax, _ = p.shots.MaxNativeShotID(defaultID)
+			prevNumber = p.newestShotNumber(defaultID)
 		}
 		if err := p.syncOnce(ctx); err != nil {
 			log.Printf("system: %s: post-brew sync failed: %v", p.machineTag(defaultID), err)
 			return
 		}
 		if haveDefault {
-			if newMax, _ := p.shots.MaxNativeShotID(defaultID); newMax > prevMax {
-				log.Printf("system: %s: post-brew sync: caught up to new shot #%d", p.machineTag(defaultID), newMax)
+			if newNumber := p.newestShotNumber(defaultID); newNumber > prevNumber {
+				log.Printf("system: %s: post-brew sync: caught up to new shot #%d", p.machineTag(defaultID), newNumber)
 			}
 		}
 		// A shot just finished syncing, so the machine is definitely
@@ -290,4 +290,21 @@ func (p *Poller) runScheduledSync(ctx context.Context) {
 		}
 		retry = 0
 	}
+}
+
+// newestShotNumber is the GLP number (the API's nativeId) of machineID's
+// newest shot in its current counter epoch: the epoch's offset plus its
+// highest native id (#2315). The machine's own numbers start again at 1
+// after a counter reset, so they cannot tell whether a sync brought a new
+// shot. 0 when the epoch holds no shot yet or on a read error.
+func (p *Poller) newestShotNumber(machineID int64) int64 {
+	epoch, err := p.shots.CurrentShotEpoch(machineID)
+	if err != nil {
+		return 0
+	}
+	n, err := p.shots.MaxNativeShotID(machineID)
+	if err != nil || n == 0 {
+		return 0
+	}
+	return epoch.Offset + n
 }
