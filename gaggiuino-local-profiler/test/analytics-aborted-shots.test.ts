@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ShotRow } from '../public-src/views/analytics/shared.js';
+import type { FactShot } from '../public-src/views/analytics-facts.js';
 
 // #2272: statistics read rows through the analytics shared accessors, which
 // leave out the rows the server marks aborted. Same module-load stubs as the
@@ -12,7 +13,7 @@ const { S } = await import('../public-src/state/index.js');
 const { _shots, _allShots, _pageShots } = await import('../public-src/views/analytics/shared.js');
 const { computeFacts } = await import('../public-src/views/analytics-facts.js');
 
-const scoreOf = (s: { score?: unknown }): number | null => {
+const scoreOf = (s: FactShot): number | null => {
   const value = s.score;
   return typeof value === 'number' ? value : null;
 };
