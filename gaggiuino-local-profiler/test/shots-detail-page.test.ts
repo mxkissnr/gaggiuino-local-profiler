@@ -419,6 +419,36 @@ describe('Process group (#2152)', () => {
   });
 });
 
+describe('Process targets (#2298)', () => {
+  it('shows the target after the value when the profile sets one', () => {
+    const markup = page.processGroupHtml([{ titleKey: 'process_flow', value: '2.3 ml/s', target: 2, unit: ' ml/s', delta: null, deltaTitle: '' }]);
+    expect(markup).toContain('<span class="settings-row-value">2.3 ml/s / 2.0 ml/s</span>');
+  });
+
+  it('leaves out a target that is missing or zero', () => {
+    const markup = page.processGroupHtml([
+      { titleKey: 'process_flow', value: '2.5 ml/s', target: 0, unit: ' ml/s', delta: null, deltaTitle: '' },
+      { titleKey: 'process_flow', value: '2.5 ml/s', target: null, unit: ' ml/s', delta: null, deltaTitle: '' },
+      { titleKey: 'process_flow', value: '2.5 ml/s', target: 0.04, unit: ' ml/s', delta: null, deltaTitle: '' },
+      { titleKey: 'process_flow', value: '2.5 ml/s', delta: null, deltaTitle: '' },
+    ]);
+    expect(count(markup, '<span class="settings-row-value">2.5 ml/s</span>')).toBe(4);
+    expect(markup).not.toContain('2.5 ml/s / ');
+    expect(page.processTarget(0)).toBeNull();
+    expect(page.processTarget(null)).toBeNull();
+    expect(page.processTarget(Number.NaN)).toBeNull();
+    expect(page.processTarget(9)).toBe(9);
+  });
+
+  it('the shot page hands each target to the Process group', () => {
+    const src = read('views/shots/index.ts');
+    expect(src).toContain('target: max(dA.targetPressure.map(p => p.y)),');
+    expect(src).toContain('target: avgActive(dA.targetFlow.map(p => p.y), 0.2),');
+    expect(src).toContain('target: avg(dA.targetTemp.map(p => p.y)),');
+    expect(src).not.toContain("' ml/s')} / ${fmt(");
+  });
+});
+
 describe('verdict line and similar shots (#2152)', () => {
   it('names the compared shot and whether it shares the bean', () => {
     expect(page.verdictComparisonText(null)).toBe('');
