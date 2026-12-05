@@ -1,0 +1,48 @@
+import { describe, it, expect } from 'vitest';
+import type { ShotRow } from '../public-src/views/analytics/shared.js';
+
+// #2272: statistics read rows through the analytics shared accessors, which
+// leave out the rows the server marks aborted. Same module-load stubs as the
+// other analytics tests.
+const g = globalThis as unknown as Record<string, unknown>;
+g.localStorage ??= { getItem: () => null, setItem: () => {} };
+g.navigator    ??= { language: 'en-US' };
+
+const { S } = await import('../public-src/state/index.js');
+const { _shots, _allShots, _pageShots } = await import('../public-src/views/analytics/shared.js');
+const { computeFacts } = await import('../public-src/views/analytics-facts.js');
+
+const now = Math.floor(Date.now() / 1000);
+const rows: ShotRow[] = [
+  { id: 1, timestamp: now - 400, score: 90 },
+  { id: 2, timestamp: now - 390, score: null, aborted: true },
+  { id: 3, timestamp: now - 300, score: 80 },
+];
+
+describe('statistics skip aborted shots (#2272)', () => {
+  it('leaves aborted rows out of the statistics shot lists', () => {
+    S.shots = rows;
+    S.allShots = rows;
+    expect(_shots().map(s => s.id)).toEqual([1, 3]);
+    expect(_allShots().map(s => s.id)).toEqual([1, 3]);
+    expect(_pageShots().map(s => s.id)).toEqual([1, 3]);
+  });
+
+  it('returns the same array while the rows do not change', () => {
+    S.shots = rows;
+    expect(_shots()).toBe(_shots());
+  });
+
+  it('keeps the row array itself when nothing is aborted', () => {
+    const clean: ShotRow[] = [{ id: 4, timestamp: now - 60 }];
+    S.shots = clean;
+    expect(_shots()).toBe(clean);
+  });
+
+  it('measures the fastest follow-up between real shots only', () => {
+    S.shots = rows;
+    const facts = computeFacts(_shots(), s => (typeof s.score === 'number' ? s.score : null), 'en-US');
+    const refill = facts.find(f => f.id === 'quick_refill');
+    expect(refill?.rows).toContainEqual(['analytics_fact_row_gap', '100 s']);
+  });
+});
