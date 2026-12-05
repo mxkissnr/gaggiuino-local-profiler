@@ -54,7 +54,7 @@
         "dose": 18
       }
     },
-    "expected": 86
+    "expected": 74
   },
   {
     "name": "unstable temperature",
@@ -108,7 +108,7 @@
     "bean": {
       "brewRatio": "1:2.5"
     },
-    "expected": 96
+    "expected": 74
   },
   {
     "name": "very short shot",
@@ -124,7 +124,7 @@
         "dose": 18
       }
     },
-    "expected": 94
+    "expected": null
   },
   {
     "name": "very long shot",
@@ -140,7 +140,7 @@
         "dose": 18
       }
     },
-    "expected": 83
+    "expected": 59
   },
   {
     "name": "channeling pressure drop",
@@ -171,7 +171,7 @@
         "dose": 18
       }
     },
-    "expected": 94
+    "expected": 74
   },
   {
     "name": "too little data",
@@ -273,7 +273,7 @@
       "minS": 40,
       "maxS": 48
     },
-    "expected": 88
+    "expected": 59
   },
   {
     "name": "profile window 40-48: 70 s runs long",
@@ -293,7 +293,7 @@
       "minS": 40,
       "maxS": 48
     },
-    "expected": 91
+    "expected": 59
   },
   {
     "name": "no window: 29 s keeps the generic band",
@@ -363,6 +363,35 @@
       "annotation": {
         "dose": 18
       }
+    },
+    "expected": 100
+  },
+  {
+    "name": "55 s on the curve is capped below ok (#2265)",
+    "shot": {
+      "datapoints": {
+        "pressure": [80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80],
+        "temperature": [900, 900, 900, 900, 900, 900, 900, 900, 900, 900],
+        "timeInShot": [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190],
+        "shotWeight": [0, 450]
+      },
+      "duration": 550,
+      "annotation": {"dose": 18}
+    },
+    "expected": 59
+  },
+  {
+    "name": "GaggiMate shot ended on phase time leaves the duration out (#2266)",
+    "shot": {
+      "datapoints": {
+        "pressure": [80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80],
+        "temperature": [900, 900, 900, 900, 900, 900, 900, 900, 900, 900],
+        "timeInShot": [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190],
+        "shotWeight": [0, 450],
+        "finalExitReason": 5
+      },
+      "duration": 650,
+      "annotation": {"dose": 18}
     },
     "expected": 100
   }

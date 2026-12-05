@@ -288,10 +288,10 @@ func TestTimeTarget_SetEditClearRescoresViaAPI(t *testing.T) {
 	}
 	assertTimeTarget(t, "GET /api/shots/1 after PUT", byID, 40, 48)
 
-	put(`{"machineId":1,"profileName":"V60","minS":38,"maxS":46}`)
-	w38 := scoreList("window 38/46")
-	if w38 == w40 {
-		t.Fatalf("score unchanged after editing the window to 38/46: %v", w38)
+	put(`{"machineId":1,"profileName":"V60","minS":34,"maxS":42}`)
+	w34 := scoreList("window 34/42")
+	if w34 == w40 {
+		t.Fatalf("score unchanged after editing the window to 34/42: %v", w34)
 	}
 
 	put(`{"machineId":1,"profileName":"V60","minS":null,"maxS":null}`)
