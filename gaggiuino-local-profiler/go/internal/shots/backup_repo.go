@@ -393,7 +393,7 @@ func rebuildShotEpochs(tx *sql.Tx) error {
 		if e.minOffset != e.maxOffset || e.minOffset < highest[e.machineID] {
 			droppedOrder = append(droppedOrder, e.machineID)
 			dropped[e.machineID] = true
-			log.Printf("shots: restore: dropped counter epoch %d of machine %d and every later one (offsets %d..%d, earlier shots up to %d) — their shots keep their ids as first-counter shots", e.epoch, e.machineID, e.minOffset, e.maxOffset, highest[e.machineID])
+			log.Printf("shots: restore: dropped counter epoch %d of machine %d and every later one (offsets %d..%d, earlier shots up to %d) — their shots keep their ids as first-counter shots; if the machine still counts in a dropped epoch, the next sync imports them again under new ids", e.epoch, e.machineID, e.minOffset, e.maxOffset, highest[e.machineID])
 			if _, err := tx.Exec(`UPDATE shots SET epoch = 0, native_id = `+glpShotNumberSQL+` WHERE machine_id = ? AND epoch >= ?`, e.machineID, e.epoch); err != nil {
 				return fmt.Errorf("shots: dropping restored shot epoch %d of machine %d: %w", e.epoch, e.machineID, err)
 			}

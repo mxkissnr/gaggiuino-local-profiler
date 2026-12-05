@@ -221,3 +221,19 @@ func TestRestoreShots_DropAfterKeptEpochMovesTheCursorPastRestoredIDs(t *testing
 		}
 	}
 }
+
+// TestRestoreShots_DroppedEpochLogWarnsOfReimport is review nit 5 (decision
+// D2): a dropped epoch loses its machine numbers, so if it was the machine's
+// current counter the next sync imports those shots again under new ids.
+// The restore cannot tell, so its log line says so.
+func TestRestoreShots_DroppedEpochLogWarnsOfReimport(t *testing.T) {
+	_, repo, _ := newTestHandlers(t)
+	out := restoreEpochShots(t, repo,
+		Shot{"id": float64(3), "timestamp": float64(3000)},
+		Shot{"id": float64(105), "timestamp": float64(5000), "machineShotId": float64(5), "shotEpoch": float64(1)},
+		Shot{"id": float64(207), "timestamp": float64(7000), "machineShotId": float64(7), "shotEpoch": float64(1)},
+	)
+	if !strings.Contains(out, "the next sync imports them again under new ids") {
+		t.Fatalf("restore log does not warn about the re-import:\n%s", out)
+	}
+}

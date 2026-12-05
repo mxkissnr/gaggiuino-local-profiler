@@ -461,6 +461,22 @@ func (r *Repository) StoredShotAtOrBelow(machineID, epoch, native int64) (native
 	return nativeID, timestamp, true, nil
 }
 
+// NewestStoredTimestamp returns the highest timestamp of the machine's
+// stored shots in the given epoch (trashed shots included), 0 when there is
+// none. The sync's counter-reset time rule compares the machine's shots with
+// it, not with the shot at the highest number, whose clock may be wrong
+// (#2315).
+func (r *Repository) NewestStoredTimestamp(machineID, epoch int64) (int64, error) {
+	var ts sql.NullInt64
+	err := r.db.QueryRow(`
+		SELECT MAX(timestamp) FROM shots
+		 WHERE machine_id = ? AND epoch = ? AND native_id > 0`, machineID, epoch).Scan(&ts)
+	if err != nil {
+		return 0, fmt.Errorf("shots: reading newest stored timestamp of machine %d: %w", machineID, err)
+	}
+	return ts.Int64, nil
+}
+
 // Count is a plain `SELECT COUNT(*) FROM shots`, deliberately including
 // trashed rows (no `NOT IN (SELECT shot_id FROM trash)` filter, unlike
 // FindAllExcludingTrash). GET /api/status's shotCount field (#901), the
