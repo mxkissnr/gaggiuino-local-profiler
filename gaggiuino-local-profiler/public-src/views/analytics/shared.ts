@@ -41,8 +41,6 @@ export interface MachineRow extends MachineRecord {
   name?: string | null;
 }
 
-// ShotMeta's index signature makes its fields unknown, so every builder reads
-// rows through this alias instead of through S.shots directly.
 // #2272: an aborted shot (GET /api/shots marks rows under 8 s) stays in the
 // shot list but counts nowhere here: not in a count, an average, the trend,
 // the coffee year, a fact or the Dial-In page. The filtered array is kept per
@@ -56,6 +54,8 @@ function _withoutAborted(rows: ShotRow[]): ShotRow[] {
   }
   return out;
 }
+// ShotMeta's index signature makes its fields unknown, so every builder reads
+// rows through this alias instead of through S.shots directly.
 export function _shots(): ShotRow[] { return _withoutAborted(S.shots); }
 export function _allShots(): ShotRow[] { return _withoutAborted(S.allShots); }
 export function _machines(): MachineRow[] { return S.machines; }
