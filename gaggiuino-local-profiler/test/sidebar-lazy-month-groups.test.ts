@@ -151,6 +151,36 @@ function seedShots() {
   ];
 }
 
+describe('aborted shot mark (#2272)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: FIXED_NOW });
+    installDocument();
+    S._expandedMonths = new Set();
+    S.currentFilter = '';
+    S.beanFilter = null;
+    S.machines = [];
+    S.currentSort = 'newest';
+    S.sortAsc = false;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const rowHtml = (id: number): string => {
+    const wrapper = collect(shotsEl, n => n.id === `wrapper-${id}`)[0];
+    if (wrapper === undefined) throw new Error(`missing wrapper ${id}`);
+    return collect(wrapper, n => n.classList.contains('shot'))[0]?.innerHTML ?? '';
+  };
+
+  it('marks a row the server flags as aborted instead of showing a score', () => {
+    S.shots = [{ ...mkShot(2, 0), aborted: true }, mkShot(1, 0)];
+    renderSidebar();
+    expect(rowHtml(2)).toContain('<span class="badge">Aborted</span>');
+    expect(rowHtml(1)).not.toContain('Aborted');
+  });
+});
+
 describe('sidebar lazy month groups (#969)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: FIXED_NOW });
@@ -328,35 +358,5 @@ describe('quick rating strip on the newest unrated shot (#2226)', () => {
     const older = only(collect(shotsEl, n => n.id === 'wrapper-1'), 'wrapper 1');
     expect(newer.classList.contains('shot-wrapper--rate')).toBe(false);
     expect(older.classList.contains('shot-wrapper--rate')).toBe(false);
-  });
-});
-
-describe('aborted shot mark (#2272)', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ now: FIXED_NOW });
-    installDocument();
-    S._expandedMonths = new Set();
-    S.currentFilter = '';
-    S.beanFilter = null;
-    S.machines = [];
-    S.currentSort = 'newest';
-    S.sortAsc = false;
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  const rowHtml = (id: number): string => {
-    const wrapper = collect(shotsEl, n => n.id === `wrapper-${id}`)[0];
-    if (wrapper === undefined) throw new Error(`missing wrapper ${id}`);
-    return collect(wrapper, n => n.classList.contains('shot'))[0]?.innerHTML ?? '';
-  };
-
-  it('marks a row the server flags as aborted instead of showing a score', () => {
-    S.shots = [{ ...mkShot(2, 0), aborted: true }, mkShot(1, 0)];
-    renderSidebar();
-    expect(rowHtml(2)).toContain('<span class="badge">Aborted</span>');
-    expect(rowHtml(1)).not.toContain('Aborted');
   });
 });
