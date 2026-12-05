@@ -269,6 +269,10 @@ export interface PhasePluginOptions {
   extraction?: number;
 }
 
+// #2309: a rotated phase label is one 10 px text line wide. A label whose
+// centre sits closer than this to the last drawn label would overlap it.
+const PHASE_LABEL_GAP_PX = 14;
+
 export const phasePlugin: Plugin<ChartType, PhasePluginOptions> = {
   id: 'phases',
   beforeDatasetsDraw(chart, _args, opts) {
@@ -353,6 +357,10 @@ export const phasePlugin: Plugin<ChartType, PhasePluginOptions> = {
     ctx.save();
     ctx.font = '600 10px Figtree, sans-serif';
 
+    // #2309: short phases would stack their labels on top of each other.
+    // Left to right, a label too close to the last drawn one is skipped;
+    // its divider and shading stay, and the tooltip names the phase.
+    let lastLabelX = -Infinity;
     for (const [i, ph] of gmPhases.entries()) {
       const px0 = Math.min(Math.max(x.getPixelForValue(ph.t0), left), right);
       const px1 = Math.min(Math.max(x.getPixelForValue(ph.t1), left), right);
@@ -373,7 +381,8 @@ export const phasePlugin: Plugin<ChartType, PhasePluginOptions> = {
       }
 
       // Rotated label fits narrower columns than a horizontal pill would.
-      if (w > 10 && ph.name) {
+      const labelX = px0 + Math.min(10, w / 2);
+      if (w > 10 && ph.name && labelX - lastLabelX >= PHASE_LABEL_GAP_PX) {
         const maxLen = bottom - top - 16;
         let lbl = ph.name;
         while (lbl.length > 1 && ctx.measureText(lbl).width > maxLen) lbl = lbl.slice(0, -1);
@@ -383,13 +392,14 @@ export const phasePlugin: Plugin<ChartType, PhasePluginOptions> = {
           ctx.save();
           // Anchor `textWidth` below the top edge, text grows upward from
           // there (rotate(-90) convention) — keeps it flush against the top.
-          ctx.translate(px0 + Math.min(10, w / 2), top + 8 + textWidth);
+          ctx.translate(labelX, top + 8 + textWidth);
           ctx.rotate(-Math.PI / 2);
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
           ctx.fillStyle = isPreinf ? ink.pre : ink.ext;
           ctx.fillText(text, 0, 0);
           ctx.restore();
+          lastLabelX = labelX;
         }
       }
     }
