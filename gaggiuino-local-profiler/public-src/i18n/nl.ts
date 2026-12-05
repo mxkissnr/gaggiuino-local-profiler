@@ -115,6 +115,7 @@ const nl: Partial<Translations> = {
     ann_basket:'Korf', ann_basket_none:'— geen korf —',
     ann_puckscreen:'Puck Screen', ann_puckscreen_none:'— geen puck screen —',
     autosave_pending:'Opslaan…', autosave_saved:'Opgeslagen', autosave_failed:'Niet opgeslagen',
+    ann_save_offline:'Niet opgeslagen – geen verbinding',
     live_connecting:'Verbinden …', live_brewing:'Extraheren …',
     machine_unreachable_title:'Machine niet bereikbaar',
     power_btn_on_title:'Machine AAN – klik om uit te schakelen',

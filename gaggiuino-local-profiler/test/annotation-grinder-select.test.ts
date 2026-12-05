@@ -297,6 +297,9 @@ describe('grinder select change wiring (#1960)', () => {
     // Let any save left over from the previous case finish: this asserts on the
     // module-wide busy state, not just on a fresh timer.
     await idle();
+    // #2267: an earlier case's failed save keeps shot 1 busy; this case looks at
+    // a shot without one.
+    S.primaryShotId = 3;
     setGrinders(['Niche Zero']);
     renderGrinderField('annGrinder', 'annGrinderOther', '');
     wireAnnotationPanel();
