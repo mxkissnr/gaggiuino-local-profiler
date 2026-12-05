@@ -5,7 +5,7 @@
 // updateView() fills them and calls the builders here.
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
-import { esc, formatDate, html, joinHtml, scoreClass } from '../../utils.js';
+import { esc, fmt, formatDate, html, joinHtml, scoreClass } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { localeFor } from '../../constants.js';
 import { LIGHTNING_ICON_SVG } from '../../icons.js';
@@ -62,18 +62,32 @@ export function cardVerdictFor(shotId: number | null): CardVerdict | null {
 export interface ProcessRow {
   titleKey: string;
   value: string;
+  // #2298: the profile's target for this value and its unit. The row shows
+  // "value / target" only when the profile sets one (see processTarget).
+  target?: number | null;
+  unit?: string;
   delta: string | null;
   deltaTitle: string;
   channeling?: boolean;
 }
 
+// #2298: a target that is missing or would print as 0.0 means the profile
+// sets none (a pressure profile has no flow target), so the row leaves it out.
+export function processTarget(target: number | null | undefined): number | null {
+  return target != null && Number.isFinite(target) && target >= 0.05 ? target : null;
+}
+
 // The change is neutral (no quality judgment), so the badge has no colour.
 export function processGroupHtml(rows: readonly ProcessRow[]): Html {
   return html`<h2 class="section-title">${tHtml('shot_section_process')}</h2>
-    <div class="settings-group">${joinHtml(rows.map(r => html`<div class="settings-row settings-row-static">
+    <div class="settings-group">${joinHtml(rows.map(r => {
+      const target = processTarget(r.target);
+      const value = target !== null ? `${r.value} / ${fmt(target, r.unit ?? '')}` : r.value;
+      return html`<div class="settings-row settings-row-static">
       <span class="settings-row-text"><span class="settings-row-title">${tHtml(r.titleKey)}</span></span>
-      <span class="settings-row-value">${esc(r.value)}</span>${r.delta !== null ? html`<span class="badge shot-delta" title="${esc(r.deltaTitle)}">${esc(r.delta)}</span>` : html``}${r.channeling ? html`<span class="badge badge--err">${LIGHTNING_ICON_SVG} Channeling</span>` : html``}
-    </div>`))}</div>`;
+      <span class="settings-row-value">${esc(value)}</span>${r.delta !== null ? html`<span class="badge shot-delta" title="${esc(r.deltaTitle)}">${esc(r.delta)}</span>` : html``}${r.channeling ? html`<span class="badge badge--err">${LIGHTNING_ICON_SVG} Channeling</span>` : html``}
+    </div>`;
+    }))}</div>`;
 }
 
 // ── Similar shots ────────────────────────────────────────────────────────
