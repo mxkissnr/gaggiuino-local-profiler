@@ -270,11 +270,6 @@ describe('machine backups sheet (#1878)', () => {
     await flush();
     notice(NOT_SETTINGS);
   });
-  it('relativeTime picks minutes, hours and days', () => {
-    const cases: [number, string][] = [[0, 'this minute'], [-5 * 60000, '5 minutes ago'], [-3 * 3600000, '3 hours ago'],
-      [-47 * 3600000, '47 hours ago'], [-3 * 86400000, '3 days ago']];
-    for (const [ms, text] of cases) expect(relativeTime(ms, 0, 'en-US')).toBe(text);
-  });
   it('offers the row action and the firmware override', async () => {
     expect(machineBackupsButtonHtml()).toBe('<button type="button" class="lib-sheet-menu-item machine-backups-btn"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v4H4zM5 8v12h14V8M12 11v6M9 14l3 3 3-3"/></svg> Backups</button>');
     const message = 'The backup before the update failed, so the update did not start.\n\nUpdate the firmware without a backup now?';
@@ -351,5 +346,15 @@ describe('machine backups sheet (#1878)', () => {
     const body = renderSheetBody(state, 0, new Set(['deleted']));
     expect(body).toContain('value="&quot;x"');
     expect(body).toContain('<details class="mbk-fold" data-fold="deleted" open>');
+  });
+});
+
+// #2289: relativeTime lives in the shared utils module now, next to formatDate,
+// so the shot page can reuse it without importing the backups component.
+describe('relativeTime in the shared utils module (#2289)', () => {
+  it('relativeTime picks minutes, hours and days', () => {
+    const cases: [number, string][] = [[0, 'this minute'], [-5 * 60000, '5 minutes ago'], [-3 * 3600000, '3 hours ago'],
+      [-47 * 3600000, '47 hours ago'], [-3 * 86400000, '3 days ago']];
+    for (const [ms, text] of cases) expect(relativeTime(ms, 0, 'en-US')).toBe(text);
   });
 });

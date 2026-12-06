@@ -723,19 +723,29 @@ describe('shot header date (#2289)', () => {
   const sec = (ms: number): number => ms / 1000;
   const norm = (s: string): string => s.replace(/\s/g, ' ');
 
-  it('shows a recent shot relative and an older one with date and time', () => {
-    expect(norm(shotWhenText(sec(now - 30 * 60000), now, 'en-US'))).toBe('30 minutes ago');
-    expect(norm(shotWhenText(sec(now - 3 * 3600000), now, 'en-US'))).toBe('3 hours ago');
-    const older = now - 2 * 86400000;
-    expect(shotWhenText(sec(older), now, 'en-US')).toBe(formatDate(older, 'en-US', 'short', true));
-    const ahead = now + 3600000;
-    expect(shotWhenText(sec(ahead), now, 'en-US')).toBe(formatDate(ahead, 'en-US', 'short', true));
+  describe('shotWhenText', () => {
+    it('shows a recent shot relative and an older one with date and time', () => {
+      expect(norm(shotWhenText(sec(now - 30 * 60000), now, 'en-US'))).toBe('30 minutes ago');
+      expect(norm(shotWhenText(sec(now - 3 * 3600000), now, 'en-US'))).toBe('3 hours ago');
+      expect(norm(shotWhenText(sec(now - 23 * 3600000), now, 'en-US'))).toBe('23 hours ago');
+      // Exactly a day is already the absolute form, not "24 hours ago".
+      const day = now - 24 * 3600000;
+      expect(shotWhenText(sec(day), now, 'en-US')).toBe(formatDate(day, 'en-US', 'short', true));
+      const older = now - 2 * 86400000;
+      expect(shotWhenText(sec(older), now, 'en-US')).toBe(formatDate(older, 'en-US', 'short', true));
+      const ahead = now + 3600000;
+      expect(shotWhenText(sec(ahead), now, 'en-US')).toBe(formatDate(ahead, 'en-US', 'short', true));
+    });
   });
 
-  it('names a date-unknown shot instead of a 1970 date in the compare picker', () => {
-    S.currentLang = 'en';
-    expect(shotDateText({ id: 1, timestamp: 16, dateUnknown: true }, 'en-US')).toBe('Date unknown');
-    const dated = now - 86400000;
-    expect(shotDateText({ id: 2, timestamp: sec(dated) }, 'en-US')).toBe(formatDate(dated, 'en-US', 'short', true));
+  describe('shotDateText', () => {
+    it('names a date-unknown shot instead of a 1970 date in the compare picker', () => {
+      S.currentLang = 'en';
+      expect(shotDateText({ id: 1, timestamp: 16, dateUnknown: true }, 'en-US')).toBe('Date unknown');
+      const dated = now - 86400000;
+      expect(shotDateText({ id: 2, timestamp: sec(dated) }, 'en-US')).toBe(formatDate(dated, 'en-US', 'short', true));
+      // The flag decides, not the value: the same 1970 timestamp without it is dated.
+      expect(shotDateText({ id: 3, timestamp: 16, dateUnknown: false }, 'en-US')).toBe(formatDate(16000, 'en-US', 'short', true));
+    });
   });
 });
