@@ -437,6 +437,8 @@ Profile, die länger oder kürzer laufen sollen als ein klassischer Espresso (ad
 
 Mit einem Fenster messen drei Dinge die Zeit eines Shots daran statt am klassischen 25–35 s: der Zeitanteil der Bewertung (volle Punkte im Fenster, danach dieselben Stufen wie bisher, gemessen von seinen Rändern), der Mahlgrad-Tipp auf der Shot-Seite und das Zielfenster des Geführten Einwähl-Assistenten. Setzen, Ändern oder Entfernen eines Fensters bewertet auch die früheren Shots dieses Profils neu. Die Shot-Seite zeigt das Fenster neben der Dauer, zum Beispiel 45 s / 40–48 s. Ohne Fenster ändert sich nichts.
 
+Der Zeitanteil hält den Score außerdem im Einklang mit dem Mahlgrad-Tipp: ein Shot außerhalb der nahen Ränder des Fensters (2 s zu kurz oder 7 s zu lang) bekommt höchstens 74, ein Shot jenseits der fernen Ränder (7 s zu kurz oder 15 s zu lang) höchstens 59; ohne Fenster liegen die Ränder bei 23 s und 42 s, die fernen bei 18 s und 50 s. So zeigt ein Shot, für den der Tipp feiner oder gröber mahlen rät, nie einen grünen Score. Ein GaggiMate-Shot, der endete, weil die Zeit seiner letzten Phase abgelaufen war, wird ohne seine Zeit beurteilt: die Dauer fällt aus dem Score, und der Tipp richtet sich nach Channeling, Ratio und Geschmack. Ein Shot unter 8 s gilt als abgebrochen: er bekommt keinen Score, die Shot-Liste markiert ihn, und Statistik und Dial-In lassen ihn weg.
+
 Utility-Profile (Flush, Backflush) haben keine Zielzeit, und ein umbenanntes Profil startet ohne. Das Fenster liegt in GLP und ist in Backups enthalten; an die Maschine wird es nie gesendet. Die Brühzeit einer Bohne und die Zielzeit eines Rezepts bleiben informativ und ändern die Bewertung nicht.
 
 ### Bohnen und Mühlen auswählen

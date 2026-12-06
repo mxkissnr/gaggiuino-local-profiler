@@ -8802,6 +8802,8 @@ export interface components {
             hasChartData?: boolean;
             /** @description GET /api/shots rows only: mean absolute deviation of the temperature series from target, in °C */
             tempStabilityDev?: number | null;
+            /** @description GET /api/shots rows only (#2272): true when the shot lasted under 8 s; such a shot has no score, and the statistics leave it out */
+            aborted?: boolean;
             /** @description GET /api/shots/{id} only: id of the previous same-profile shot (null if none) */
             previousShotId?: number | null;
             /**

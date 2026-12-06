@@ -28,6 +28,8 @@ interface SidebarShot extends ShotMeta {
   profile?: { name?: string | null } | null;
   profileName?: string | null;
   duration?: number | null;
+  // #2272: set by GET /api/shots for a shot under 8 s (it has no score).
+  aborted?: boolean;
   annotation?: ShotAnnotation | null;
 }
 
@@ -141,9 +143,13 @@ function _buildShotWrapper(shot: SidebarShot): HTMLElement {
     // #957: the row badge uses the server-computed score straight off the
     // metadata row — no curve fetch, list rows never carry datapoints.
     const sc   = window.calcShotScore ? window.calcShotScore(shot) : null;
+    // #2272: an aborted shot has no score; the server marks it and the row
+    // shows that mark in the score's place.
     const scoreHtml = sc !== null && sc !== undefined
       ? html`<span class="sidebar-score ${esc(scoreClass(sc))}">${esc(sc)}</span>`
-      : html``;
+      : shot.aborted === true
+        ? html`<span class="badge">${tHtml('shot_aborted')}</span>`
+        : html``;
 
       const dose = parseFloat(String(ann.dose ?? ''));
     const durLabel = shot.duration ? formatTimeLabel(shot.duration / 10) : null;

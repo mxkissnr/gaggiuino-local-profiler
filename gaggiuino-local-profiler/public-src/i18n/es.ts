@@ -99,6 +99,7 @@ const es: Partial<Translations> = {
     btn_compare_tooltip:'Seleccionar como shot de comparación (B). Consejo: haz clic en el nombre para Shot A.', btn_delete_tooltip:'Eliminar shot',
     ann_title:'Notas & Valoración',    ann_coffee:'Café / Grano',
     ann_rating_star:(n)=>`${n} de 5 estrellas`,
+    shot_aborted:'Interrumpido',
     shot_machine_number:(n)=>`N.º ${n} en la máquina`,
     quick_rating_title:'Valora este shot', quick_rating_hint:'1 imbebible · 3 correcto · 5 lo mejor que sé hacer', quick_rating_later:'Más tarde', quick_rating_done:'Listo',
     ann_grinder:'Molino', ann_grinder_ph:'ej. Niche Zero',

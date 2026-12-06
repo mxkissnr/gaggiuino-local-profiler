@@ -434,6 +434,8 @@ Profiles built to run longer or shorter than a classic espresso (adaptive, bloom
 
 With a window set, three things measure a shot's time against it instead of the classic 25–35 s: the time part of the shot score (full marks inside the window, then the same steps as before, measured from its edges), the grind advice on the shot page, and the target band of the Guided Dial-In wizard. Setting, changing or removing a window rescores that profile's earlier shots too. The shot page shows the window next to the duration, for example 45 s / 40–48 s. Without a window nothing changes.
 
+The time part also keeps the score in step with the grind advice: a shot outside the window's near edges (2 s short or 7 s long) scores at most 74, and a shot beyond its far edges (7 s short or 15 s long) at most 59; without a window the edges are 23 s and 42 s, the far edges 18 s and 50 s. So a shot the advice sends to a finer or coarser grind never shows a green score. A GaggiMate shot that ended because its last phase's time ran out is judged without its time: the duration is left out of the score, and the advice goes by channeling, ratio and taste instead. A shot under 8 s counts as aborted: it gets no score, the shot list marks it, and Statistics and Dial-In leave it out.
+
 Utility profiles (flush, backflush) have no target time, and a renamed profile starts without one. The window is stored in GLP and included in backups; it is never sent to the machine. A bean's brew time and a recipe's target time stay informational and do not change the score.
 
 ### Picking beans and grinders

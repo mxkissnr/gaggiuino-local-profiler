@@ -56,6 +56,8 @@ var cardTextCatalog = map[string]map[string]string{
 		"taste_balanced":         "Bei %s s ausgewogen – Mahlgrad beibehalten",
 		"taste_thin":             "Zeit passt, aber der Shot schmeckte dünn – erst eine kürzere Ratio oder mehr Dosis versuchen, dann den Mahlgrad ändern",
 		"no_extraction":          "Keine Extraktion aufgezeichnet.",
+		"aborted":                "Nach %s s abgebrochen – kein Score",
+		"grind_phase_time":       "Bezug endete nach Phasenzeit (%s s) – die Zeit sagt nichts über den Mahlgrad",
 	},
 	"en": {
 		"shot_id":                "Shot #%d",
@@ -102,6 +104,8 @@ var cardTextCatalog = map[string]map[string]string{
 		"taste_balanced":         "Tasted balanced at %s s — keep this grind",
 		"taste_thin":             "Time is fine, but it tasted thin — try a lower ratio or more dose before changing the grind",
 		"no_extraction":          "No extraction recorded.",
+		"aborted":                "Aborted after %s s — not scored",
+		"grind_phase_time":       "Shot ended on phase time (%s s) — the time says nothing about the grind",
 	},
 	"es": {
 		"shot_id":                "Shot #%d",
@@ -148,6 +152,8 @@ var cardTextCatalog = map[string]map[string]string{
 		"taste_balanced":         "Equilibrado a %s s — mantén esta molturación",
 		"taste_thin":             "El tiempo es correcto, pero con poco cuerpo — prueba un ratio menor o más dosis antes de cambiar la molturación",
 		"no_extraction":          "No se registró ninguna extracción.",
+		"aborted":                "Interrumpido a los %s s — sin puntuación",
+		"grind_phase_time":       "El shot terminó por tiempo de fase (%s s) — el tiempo no dice nada de la molienda",
 	},
 	"fr": {
 		"shot_id":                "Shot #%d",
@@ -194,6 +200,8 @@ var cardTextCatalog = map[string]map[string]string{
 		"taste_balanced":         "Équilibré à %s s — gardez cette mouture",
 		"taste_thin":             "Temps correct, mais peu de corps — essayez un ratio plus court ou plus de dose avant de changer la mouture",
 		"no_extraction":          "Aucune extraction enregistrée.",
+		"aborted":                "Interrompu après %s s — non noté",
+		"grind_phase_time":       "Shot terminé sur le temps de phase (%s s) — la durée ne dit rien de la mouture",
 	},
 	"it": {
 		"shot_id":                "Shot #%d",
@@ -240,6 +248,8 @@ var cardTextCatalog = map[string]map[string]string{
 		"taste_balanced":         "Equilibrato a %s s – mantieni questa macinatura",
 		"taste_thin":             "Tempo giusto, ma poco corpo – prova un rapporto più basso o più dose prima di cambiare la macinatura",
 		"no_extraction":          "Nessuna estrazione registrata.",
+		"aborted":                "Interrotto dopo %s s — nessun punteggio",
+		"grind_phase_time":       "Shot terminato per tempo di fase (%s s) — il tempo non dice nulla sulla macinatura",
 	},
 	"nl": {
 		"shot_id":                "Shot #%d",
@@ -286,6 +296,8 @@ var cardTextCatalog = map[string]map[string]string{
 		"taste_balanced":         "Gebalanceerd bij %s s — behoud deze maalgraad",
 		"taste_thin":             "Tijd is goed, maar smaakte dun — probeer eerst een lagere ratio of meer dosis voordat je de maalgraad wijzigt",
 		"no_extraction":          "Geen extractie vastgelegd.",
+		"aborted":                "Afgebroken na %s s — geen score",
+		"grind_phase_time":       "Shot eindigde op fasetijd (%s s) — de tijd zegt niets over de maalgraad",
 	},
 }
 

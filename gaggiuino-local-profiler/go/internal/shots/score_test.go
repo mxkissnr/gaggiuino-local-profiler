@@ -485,7 +485,7 @@ func legacyDurationScore(secs float64) float64 {
 // window {25,35} scores every duration exactly as the pre-#1504 band did,
 // and that a shot scored with that window scores like the bean-only path.
 func TestDurationScore_DefaultWindowEqualsLegacyBand(t *testing.T) {
-	for i := 51; i <= 1200; i++ {
+	for i := abortedShotS * 10; i <= 1200; i++ {
 		secs := float64(i) / 10
 		if got, want := durationScore(secs, 25, 35), legacyDurationScore(secs); got != want {
 			t.Fatalf("durationScore(%v, 25, 35) = %v, want %v", secs, got, want)
@@ -623,5 +623,54 @@ func TestNoWaterMovedKeepsAShotWithWeight(t *testing.T) {
 	shot["datapoints"].(map[string]any)["shotWeight"] = mkPoints(0, 300) // 30 g
 	if got := CalcShotScoreTargets(shot, ScoreTargets{}).Score; got == nil {
 		t.Error("a shot with a 30 g scale reading should still score, got nil")
+	}
+}
+
+func TestCalcShotScoreTargets_AbortedShotHasNoScore(t *testing.T) {
+	if got := CalcShotScoreTargets(fullScoreShot(79), ScoreTargets{}); got.Score != nil {
+		t.Fatalf("7.9 s: score = %d, want nil", *got.Score)
+	}
+	for _, tenths := range []float64{80, 0} {
+		if got := CalcShotScoreTargets(fullScoreShot(tenths), ScoreTargets{}); got.Score == nil {
+			t.Fatalf("duration %v: score = nil, want a score", tenths)
+		}
+	}
+}
+
+func TestCalcShotScoreTargets_TimeMissCapsScore(t *testing.T) {
+	cases := []struct {
+		tenths float64
+		window *TimeTarget
+		want   int
+	}{
+		{300, nil, 100},
+		{200, nil, 74},
+		{150, nil, 59},
+		{450, nil, 74},
+		{550, nil, 59},
+		{450, &TimeTarget{MinS: 40, MaxS: 48}, 100},
+		{700, &TimeTarget{MinS: 40, MaxS: 48}, 59},
+	}
+	for _, c := range cases {
+		got := CalcShotScoreTargets(fullScoreShot(c.tenths), ScoreTargets{Time: c.window})
+		if got.Score == nil || *got.Score != c.want {
+			t.Errorf("duration %v window %+v: score = %v, want %d", c.tenths, c.window, got.Score, c.want)
+		}
+	}
+}
+
+func TestCalcShotScoreTargets_PhaseTimeLeavesDurationOut(t *testing.T) {
+	shot := fullScoreShot(650)
+	shot["datapoints"].(map[string]any)["finalExitReason"] = 5
+	got := CalcShotScoreTargets(shot, ScoreTargets{})
+	if got.Score == nil || *got.Score != 100 {
+		t.Fatalf("phase-time shot: score = %v, want 100", got.Score)
+	}
+	if _, ok := durationComponent(got); ok {
+		t.Fatalf("phase-time shot: duration part present in %+v", got.Components)
+	}
+	shot["datapoints"].(map[string]any)["finalExitReason"] = 1
+	if got := CalcShotScoreTargets(shot, ScoreTargets{}); got.Score == nil || *got.Score != 59 {
+		t.Fatalf("weight-stopped 65 s shot: score = %v, want 59", got.Score)
 	}
 }

@@ -288,10 +288,10 @@ func TestTimeTarget_SetEditClearRescoresViaAPI(t *testing.T) {
 	}
 	assertTimeTarget(t, "GET /api/shots/1 after PUT", byID, 40, 48)
 
-	put(`{"machineId":1,"profileName":"V60","minS":38,"maxS":46}`)
-	w38 := scoreList("window 38/46")
-	if w38 == w40 {
-		t.Fatalf("score unchanged after editing the window to 38/46: %v", w38)
+	put(`{"machineId":1,"profileName":"V60","minS":34,"maxS":42}`)
+	w34 := scoreList("window 34/42")
+	if w34 == w40 {
+		t.Fatalf("score unchanged after editing the window to 34/42: %v", w34)
 	}
 
 	put(`{"machineId":1,"profileName":"V60","minS":null,"maxS":null}`)
@@ -1382,4 +1382,29 @@ func TestDeleteImage_RemovesMainThumbAndOriginal(t *testing.T) {
 			t.Fatalf("%s survived DELETE .../image: %v", key, updated)
 		}
 	}
+}
+
+// TestListShotsPage_MarksAbortedShots: a GET /api/shots row under 8 s is
+// marked aborted and has no score; a full shot is not marked (#2272).
+func TestListShotsPage_MarksAbortedShots(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	short, full := int64(60), int64(300)
+	insertShot(t, sqlDB, 1, 1000, &short, "V60", timeTargetShotData(), map[string]any{"dose": 18.0})
+	insertShot(t, sqlDB, 2, 2000, &full, "V60", timeTargetShotData(), map[string]any{"dose": 18.0})
+	byID := map[float64]map[string]any{}
+	for _, row := range listShotsBody(t, mux) {
+		id, _ := row["id"].(float64)
+		byID[id] = row
+	}
+	t.Run("short shot is marked aborted and unscored", func(t *testing.T) {
+		if got := byID[1]; got["aborted"] != true || got["score"] != nil {
+			t.Errorf("6 s shot: aborted = %v, score = %v, want true and null", got["aborted"], got["score"])
+		}
+	})
+	t.Run("full shot is scored and not marked", func(t *testing.T) {
+		if got := byID[2]; got["aborted"] != false || got["score"] == nil {
+			t.Errorf("30 s shot: aborted = %v, score = %v, want false and a score", got["aborted"], got["score"])
+		}
+	})
 }

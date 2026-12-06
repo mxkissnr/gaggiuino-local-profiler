@@ -244,7 +244,7 @@ func listLimit(v string) int {
 
 // listShotsPage serves GET /api/shots (#957): a keyset-paginated,
 // newest-first list of shot METADATA — every hydrated-shot field except the
-// `datapoints` curve blob, plus score/usedBeanTarget/hasChartData. Unlike
+// `datapoints` curve blob, plus score/usedBeanTarget/hasChartData/aborted. Unlike
 // /shots.json (full dump, kept byte-for-byte for the HA integration) no
 // response here carries the full-history curve payload, and no request
 // decodes more than one page of datapoints.
@@ -298,6 +298,7 @@ func (h *Handlers) listShotsPage(w http.ResponseWriter, r *http.Request) {
 		out["usedBeanTarget"] = row.UsedBeanTarget
 		out["hasChartData"] = row.HasChartData
 		out["tempStabilityDev"] = row.TempStabilityDev
+		out["aborted"] = isAbortedShot(row.Shot)
 		shotsOut[i] = withTimeTarget(out, row.TimeTarget)
 	}
 

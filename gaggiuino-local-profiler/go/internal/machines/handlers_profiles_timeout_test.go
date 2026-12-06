@@ -449,6 +449,9 @@ func TestListMachineProfiles_ReachableOrUnknownStillGoesLive(t *testing.T) {
 			if body["stale"] != false {
 				t.Errorf("stale = %v, want false (live path)", body["stale"])
 			}
+			// The live list reconcile starts the background body prefetch; let it
+			// finish so it cannot write to the database during TempDir cleanup.
+			h.profilePrefetchWG.Wait()
 		})
 	}
 }

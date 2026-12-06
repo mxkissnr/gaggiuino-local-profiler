@@ -30,6 +30,7 @@ export interface ShotRow extends ShotMeta {
   duration?: number | null;
   weight?: number | null;
   tempStabilityDev?: number | null;
+  aborted?: boolean;
   datapoints?: { temperature?: (number | null)[]; targetTemperature?: (number | null)[] } | null | undefined;
   annotation?: ShotAnnotation | null;
 }
@@ -40,10 +41,23 @@ export interface MachineRow extends MachineRecord {
   name?: string | null;
 }
 
+// #2272: an aborted shot (GET /api/shots marks rows under 8 s) stays in the
+// shot list but counts nowhere here: not in a count, an average, the trend,
+// the coffee year, a fact or the Dial-In page. The filtered array is kept per
+// source array so _pageShots()'s identity memo (#1625) keeps working.
+const _withoutAbortedMemo = new WeakMap<ShotRow[], ShotRow[]>();
+function _withoutAborted(rows: ShotRow[]): ShotRow[] {
+  let out = _withoutAbortedMemo.get(rows);
+  if (!out) {
+    out = rows.some(s => s.aborted === true) ? rows.filter(s => s.aborted !== true) : rows;
+    _withoutAbortedMemo.set(rows, out);
+  }
+  return out;
+}
 // ShotMeta's index signature makes its fields unknown, so every builder reads
 // rows through this alias instead of through S.shots directly.
-export function _shots(): ShotRow[] { return S.shots; }
-export function _allShots(): ShotRow[] { return S.allShots; }
+export function _shots(): ShotRow[] { return _withoutAborted(S.shots); }
+export function _allShots(): ShotRow[] { return _withoutAborted(S.allShots); }
 export function _machines(): MachineRow[] { return S.machines; }
 
 // ── Page filter: period + search (#1467) ──────────────────────────────────

@@ -56,11 +56,50 @@ func TestShotGrindAdvice_UntaggedBands(t *testing.T) {
 	}
 }
 
-func TestShotGrindAdvice_NilUnderEightSeconds(t *testing.T) {
-	for _, tag := range []string{"", tasteSour} {
-		if got := ShotGrindAdvice(adviceShot(70, tag), nil, "en"); got != nil {
-			t.Errorf("tag %q: advice = %+v, want nil", tag, got)
-		}
+func TestShotGrindAdvice_AbortedUnderEightSeconds(t *testing.T) {
+	cases := []struct {
+		label, tag, lang, wantText string
+		duration                   float64
+	}{
+		{"untagged", "", "en", "Aborted after 7 s — not scored", 70},
+		{"sour tag", tasteSour, "en", "Aborted after 7 s — not scored", 70},
+		{"de", "", "de", "Nach 7 s abgebrochen – kein Score", 70},
+	}
+	for _, c := range cases {
+		expectGrindAdvice(t, c.label, ShotGrindAdvice(adviceShot(c.duration, c.tag), nil, c.lang), "none", c.wantText)
+	}
+	// 8 s is the first scored second: the aborted sentence stops there.
+	expectGrindAdvice(t, "8 s", ShotGrindAdvice(adviceShot(80, ""), nil, "en"), "finer", "Shot too short (8 s) — grind finer")
+	if got := ShotGrindAdvice(adviceShot(0, ""), nil, "en"); got != nil {
+		t.Errorf("no duration: advice = %+v, want nil", got)
+	}
+}
+
+// phaseTimeShot is adviceShot as a GaggiMate shot whose last phase ended on
+// exit reason code exit (5 = phase time elapsed, PHASE_EXIT_REASON_TIME).
+func phaseTimeShot(duration float64, tag string, exit int) Shot {
+	shot := adviceShot(duration, tag)
+	shot["datapoints"].(map[string]any)["finalExitReason"] = exit
+	return shot
+}
+
+func TestShotGrindAdvice_PhaseTimeSkipsDuration(t *testing.T) {
+	const phaseText = "Shot ended on phase time (65 s) — the time says nothing about the grind"
+	cases := []struct {
+		label, tag, lang, wantType, wantText string
+		exit                                 int
+		duration                             float64
+	}{
+		{"phase time", "", "en", "none", phaseText, 5, 650},
+		{"phase time balanced", tasteBalanced, "en", "none", phaseText, 5, 650},
+		{"phase time thin", tasteThin, "en", "none", phaseText, 5, 650},
+		{"phase time sour", tasteSour, "en", "finer", "Time is fine, but it tasted sour — grind slightly finer", 5, 650},
+		{"weight stop", "", "en", "coarser", "Shot too long (65 s) — grind coarser", 1, 650},
+		{"de", "", "de", "none", "Bezug endete nach Phasenzeit (65 s) – die Zeit sagt nichts über den Mahlgrad", 5, 650},
+	}
+	for _, c := range cases {
+		shot := phaseTimeShot(c.duration, c.tag, c.exit)
+		expectGrindAdvice(t, c.label, ShotGrindAdvice(shot, nil, c.lang), c.wantType, c.wantText)
 	}
 }
 
