@@ -2367,13 +2367,16 @@
         .glp-toast-action:hover { background: var(--accent-glow); }
         .glp-toast-action:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
 
+        /* The text takes its own line and the two buttons sit right-aligned
+           under it, so the narrow sidebar never wraps it word by word (#2268). */
         .trash-item {
-            display: flex; align-items: center; gap: var(--sp-2);
+            display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2);
             padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-5);
             border-bottom: 1px solid color-mix(in srgb, var(--gray-700) 20%, transparent);
             font-size: var(--fs-1); color: var(--gray-500);
         }
-        .trash-item-info { flex: 1; min-width: 0; }
+        .trash-item-info { flex: 1 1 100%; min-width: 0; }
+        .trash-item-info + .btn { margin-left: auto; }
         .trash-item-name { color: var(--gray-400); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .trash-item-days { font-size: var(--fs-1); color: var(--gray-600); margin-top: 1px; }
         /* ── Desktop sidebar collapse ── */
