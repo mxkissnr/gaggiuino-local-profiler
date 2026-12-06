@@ -612,7 +612,8 @@ components:
         task:      { type: string }
         machine:   { type: string, description: Machine hostname at log time, cosmetic }
         notes:     { type: string, maxLength: 500 }
-        shotCount: { type: integer }
+        shotCountAtTime: { type: integer, description: "Shot count when the entry was logged, counted without trashed shots" }
+        shotScope: { type: string, enum: [all, machine], description: "What shotCountAtTime counts (#2294): all = shots of every machine (shared equipment: waterfilter and grinder tasks), machine = only this entry's machine. Added on read" }
         machineId: { type: integer }
         grinderName: { type: string, description: "Resolved display name for a grinder_* task, added on read" }
         label:       { type: string, description: "Resolved display label for a custom_* task, added on read" }

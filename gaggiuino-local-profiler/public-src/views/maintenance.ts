@@ -73,6 +73,8 @@ export interface MaintLogEntry {
   grinderName?: string | null;
   label?: string | null;
   shotCountAtTime?: number | null;
+  // #2294: what shotCountAtTime counts, decided by the server.
+  shotScope?: 'all' | 'machine';
   notes?: string | null;
 }
 
@@ -673,9 +675,10 @@ export function renderMaintLog(entries: MaintLogEntry[]): void {
     const machineTag = isGlobalTask(e.task)
       ? t('maint_shared_tag')
       : ((S.machines || []).find(m => m.id === e.machineId)?.name || e.machine || '');
+    // #2294: a shared-equipment count covers every machine; say so under it.
     const shotsText = e.shotCountAtTime == null
       ? esc('–')
-      : html`${esc(e.shotCountAtTime)} ${esc(t('maint_unit_shots'))}`;
+      : html`${esc(e.shotCountAtTime)} ${esc(t('maint_unit_shots'))}${e.shotScope === 'all' ? html`<br>${esc(t('maint_log_scope_all'))}` : html``}`;
     return html`<div class="maint-log-row">
       <span class="maint-log-date num">${esc(dateStr)}</span>
       <span class="maint-log-main">

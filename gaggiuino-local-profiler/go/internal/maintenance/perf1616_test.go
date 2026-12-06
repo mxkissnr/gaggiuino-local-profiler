@@ -46,8 +46,8 @@ func BenchmarkShotCountFor(b *testing.B) {
 		b.Run(task, func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				if ShotCountFor(shotsRepo, task, 1) == 0 {
-					b.Fatal("zero shots counted")
+				if n, err := ShotCountFor(shotsRepo, task, 1); err != nil || n == 0 {
+					b.Fatalf("ShotCountFor = %d, %v; want a positive count", n, err)
 				}
 			}
 		})

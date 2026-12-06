@@ -130,6 +130,76 @@ func TestMachinePollState_VersionClearedOnRecovery(t *testing.T) {
 	}
 }
 
+// TestMachinePollState_StatusVersionRefreshedWhileReachable is the #2317
+// cache proof: a firmware update the status poll reports replaces the cached
+// version at once, without an unreachable phase in between.
+func TestMachinePollState_StatusVersionRefreshedWhileReachable(t *testing.T) {
+	fake := &fakeAdapter{}
+	p, _ := newTestPoller(t, fake)
+
+	fake.setStatus(okStatus(t, `{"softwareVersion":"1.0.0"}`, 93, 94, 1, 0, false, "Espresso", 1), nil)
+	p.pollViaGaggiuinoStatus(context.Background())
+	fake.setStatus(okStatus(t, `{"softwareVersion":"2.0.0"}`, 93, 94, 1, 0, false, "Espresso", 1), nil)
+	p.pollViaGaggiuinoStatus(context.Background())
+	if got := p.StatusInfo().CachedMachineVersion; got == nil || *got != "2.0.0" {
+		t.Errorf("cached version after a reachable firmware update = %v, want 2.0.0", got)
+	}
+}
+
+// TestStampShotFirmware_ShotVersionWinsAndRefreshesCache is the #2317 shot
+// proof: a version the shot reports beats the cached one, also on an older
+// shot of the run, and replaces the cache for the shots that follow.
+func TestStampShotFirmware_ShotVersionWinsAndRefreshesCache(t *testing.T) {
+	fake := &fakeAdapter{}
+	p, _ := newTestPoller(t, fake)
+	fake.setStatus(okStatus(t, `{"softwareVersion":"1.0.0"}`, 93, 94, 1, 0, false, "Espresso", 1), nil)
+	p.pollViaGaggiuinoStatus(context.Background())
+
+	reported := map[string]any{"id": 5.0, "softwareVersion": "2.0.0"}
+	p.stampShotFirmware(1, reported, false)
+	if got := reported["glpFirmwareVersion"]; got != "2.0.0" {
+		t.Errorf("shot reporting 2.0.0 stamped %v, want 2.0.0", got)
+	}
+	if got := p.StatusInfo().CachedMachineVersion; got == nil || *got != "2.0.0" {
+		t.Errorf("cached version after a shot reported 2.0.0 = %v, want 2.0.0", got)
+	}
+
+	newest := map[string]any{"id": 6.0}
+	p.stampShotFirmware(1, newest, true)
+	if got := newest["glpFirmwareVersion"]; got != "2.0.0" {
+		t.Errorf("newest shot without a version stamped %v, want the refreshed cache 2.0.0", got)
+	}
+}
+
+// TestSyncOtherMachine_BackfilledShotsNotStampedWithCachedVersion is the
+// #2317 backfill proof: of the shots one sync run imports, only the newest
+// gets the cached version; older ones that report none stay unstamped.
+func TestSyncOtherMachine_BackfilledShotsNotStampedWithCachedVersion(t *testing.T) {
+	p, registry, _, sqlDB := newMultiMachinePoller(t)
+	repo := shots.NewRepository(sqlDB)
+	m2 := addOtherMachine(t, registry, "Second", "gaggiuino", "machine2.test", true)
+	p.stampShotFirmware(m2.ID, map[string]any{"softwareVersion": "2.0.0"}, true)
+
+	srv := newSyncFakeMachine(t, `[{"lastShotId":3}]`, map[string]string{
+		"1": `{"id":1,"timestamp":1000,"datapoints":[]}`,
+		"2": `{"id":2,"timestamp":2000,"datapoints":[]}`,
+		"3": `{"id":3,"timestamp":3000,"datapoints":[]}`,
+	})
+	withOtherMachineSyncServer(t, map[int64]string{m2.ID: srv.URL})
+	p.syncOtherMachines(context.Background())
+
+	for native, want := range map[int64]string{1: "", 2: "", 3: "2.0.0"} {
+		globalID := shots.ToGlobalShotID(m2.ID, native)
+		s, err := repo.FindByID(globalID)
+		if err != nil || s == nil {
+			t.Fatalf("FindByID(%d) = %v, %v; want the imported shot", globalID, s, err)
+		}
+		if got, _ := s["glpFirmwareVersion"].(string); got != want {
+			t.Errorf("shot %d firmware = %q, want %q", native, got, want)
+		}
+	}
+}
+
 // TestGetStatus_PerMachineFieldsAndDefaultAliases pins the /api/status
 // contract: the top-level fields stay default-machine aliases while every
 // machines[] entry carries its own reachable/firmwareVersion (with `on` still

@@ -609,7 +609,7 @@ func (p *Poller) syncDefaultMachineShotsOnce(ctx context.Context) error {
 				log.Printf("system: sync: shot %d has unparseable id %#v — skipped", native, shot["id"])
 				return false, nil
 			}
-			p.stampShotFirmware(machine.ID, shot)
+			p.stampShotFirmware(machine.ID, shot, native == *latestMachineID)
 			// A shot this machine already filed under machine 1 (same native id and
 			// timestamp) is moved to its new global id rather than upserted as a
 			// duplicate. The move preserves the row's stored data (image, firmware
@@ -752,7 +752,7 @@ func (p *Poller) syncGaggiuinoMachineShots(ctx context.Context, machine *machine
 				log.Printf("system: sync (%s): shot %d has unparseable id %#v — skipped", machine.Name, native, shot["id"])
 				return false, nil
 			}
-			p.stampShotFirmware(machine.ID, shot)
+			p.stampShotFirmware(machine.ID, shot, native == *latestNativeID)
 			return true, nil
 		},
 		backfillLogs{prefix: "system: sync (" + machine.Name + ")", notFoundSuffix: " on machine", invalidReason: "has invalid data"})
@@ -830,7 +830,7 @@ func (p *Poller) syncGaggiMateShots(ctx context.Context, machine *machines.Machi
 			if p.machineDeleted(machine.ID) {
 				return false, errMachineDeleted
 			}
-			p.stampShotFirmware(machine.ID, shot)
+			p.stampShotFirmware(machine.ID, shot, native == latestMachineID)
 			return true, nil
 		},
 		backfillLogs{prefix: "system: gaggimate sync", invalidReason: "has no id/datapoints"})
@@ -932,46 +932,41 @@ func (p *Poller) fetchShot(ctx context.Context, machineURL string, id int64) (ma
 	return shot, resp.StatusCode, nil
 }
 
-// captureMachineVersionFromShot sniffs a firmware version out of a freshly
-// pulled shot, keyed by the machine the shot came from. It only sets the
-// version when none is cached yet (#1201).
-func (p *Poller) captureMachineVersionFromShot(machineID int64, shot map[string]any) {
-	p.state.mu.Lock()
-	defer p.state.mu.Unlock()
-	ms := p.state.machine(machineID)
-	if ms.version != nil {
-		return
-	}
+// shotFirmwareVersion returns the firmware version a shot reports itself
+// (the first non-empty of softwareVersion, firmware, buildNumber, buildDate,
+// version), or "" when it reports none.
+func shotFirmwareVersion(shot map[string]any) string {
 	for _, key := range []string{"softwareVersion", "firmware", "buildNumber", "buildDate", "version"} {
 		if v, ok := shot[key]; ok {
 			if s := jsStringify(v); s != "" {
-				ms.version = &s
-				log.Printf("system: Gaggiuino firmware (from shot, machine %d): %s", machineID, s)
-				return
+				return s
 			}
 		}
 	}
+	return ""
 }
 
-// machineVersion returns machineID's cached firmware version, nil when none
-// has been sniffed yet.
-func (p *Poller) machineVersion(machineID int64) *string {
+// stampShotFirmware stamps shot with the firmware it was pulled with
+// (#1197 point 3, #1201, #2317), keyed by the machine the shot came from. A
+// version the shot reports itself wins and refreshes machineID's cached
+// version, also while the machine stays reachable. Without one, only the
+// newest shot of a sync run (newest) gets the cached version: an older shot
+// imported in the same run may have been brewed before a firmware update, so
+// it stays unstamped rather than carrying a version it was not brewed with.
+func (p *Poller) stampShotFirmware(machineID int64, shot map[string]any, newest bool) {
 	p.state.mu.Lock()
 	defer p.state.mu.Unlock()
-	ms := p.state.machines[machineID]
-	if ms == nil {
-		return nil
+	ms := p.state.machine(machineID)
+	if v := shotFirmwareVersion(shot); v != "" {
+		if ms.version == nil || *ms.version != v {
+			ms.version = &v
+			log.Printf("system: firmware (from shot, machine %d): %s", machineID, v)
+		}
+		shot["glpFirmwareVersion"] = v
+		return
 	}
-	return ms.version
-}
-
-// stampShotFirmware stamps shot with machineID's cached firmware version
-// (#1197 point 3, #1201) so a shot carries the firmware of the machine that
-// pulled it, not another machine's.
-func (p *Poller) stampShotFirmware(machineID int64, shot map[string]any) {
-	p.captureMachineVersionFromShot(machineID, shot)
-	if ver := p.machineVersion(machineID); ver != nil {
-		shot["glpFirmwareVersion"] = *ver
+	if newest && ms.version != nil {
+		shot["glpFirmwareVersion"] = *ms.version
 	}
 }
 

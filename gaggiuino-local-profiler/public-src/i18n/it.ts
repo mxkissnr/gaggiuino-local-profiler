@@ -668,6 +668,7 @@ const it: Partial<Translations> = {
     maint_next_days_over:(n)=>`${n} giorni in ritardo`,
     maint_next_due:'è in scadenza',
     maint_shared_tag:'condiviso', maint_shared_once:'I task condivisi appaiono una sola volta', maint_tile_details:'Dettagli',
+    maint_log_scope_all:'tutte le macchine',
     maint_log_col_date:'Data', maint_log_col_task:'Manutenzione', maint_log_col_notes:'Note',
     maint_log_delete:'Elimina',
     maint_log_title:'Registro manutenzione', maint_log_empty:'Nessuna voce ancora.', maint_verdict_ok:'Tutto in ordine.', maint_tasks_title:'Attività',
