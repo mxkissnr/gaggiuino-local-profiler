@@ -8984,6 +8984,8 @@ export interface components {
             remainingG?: number;
             /** @description Total grams drawn from the bean, computed on read (#1122); absent for an untracked (unlimited-stock) bean */
             consumedG?: number;
+            /** @description Grams still in the freezer: every portion not thawed, its remaining count times its weight, summed over all bags and rounded to 0.1 g. Computed on read (#2293); absent when nothing is frozen */
+            frozenG?: number;
         };
         /** @description A grinder's valid grind settings (#1961, #2225). stepped and stepless: settings are min + k * step, up to max; min is at least 0, step is above 0 and at most max - min, each with at most 3 decimals; a stepped scale has fewer than 500 values. dial: a reading in parts such as 8.3 (number.tick), 1.2.3 (rotation.number.click) or 12E (number + letter); min and max are readings, and a stepless dial takes in-between values after a comma (8.2,5) in steps of 1/resolution of a tick. Absent for a grinder without a scale, whose grind setting stays free text. */
         GrinderScale: {
