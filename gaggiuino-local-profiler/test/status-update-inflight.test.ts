@@ -160,6 +160,8 @@ describe('updateStatus() single-flight guard (#734)', () => {
     const first = updateStatus(7);
     const second = updateStatus(7);
 
+    // The two callers share the one running call.
+    expect(second).toBe(first);
     resolveFirst({ ok: true, json: () => Promise.resolve({ lastSync: '2026-01-01T00:00:00.000Z' }) });
     await Promise.all([first, second]);
     await flush();

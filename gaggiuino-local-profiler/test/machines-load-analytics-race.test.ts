@@ -156,6 +156,8 @@ describe('loadMachines in-flight join (#2284)', () => {
 
     const first = loadMachines();
     const second = loadMachines();
+    // The second caller joins the first load instead of starting another.
+    expect(second).toBe(first);
     resolveMachines([{ id: 1, name: 'Gaggiuino', isDefault: true }]);
     await Promise.all([first, second]);
     expect(machineCalls).toBe(1);
