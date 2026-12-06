@@ -195,7 +195,7 @@ async function runRestore(preview: Record<string, unknown>, result: Record<strin
 }
 
 describe('restore result (#2287)', () => {
-  it('lists every restored section with its count', async () => {
+  it("lists every restored section with its count", async () => {
     await runRestore({ shots: 3 }, { shots: 340, library: true, orders: 2, ordersTotal: 3, maintenance: 5, maintenanceTotal: 5, maintenanceLog: 20, maintenanceLogTotal: 20, machines: 2, settings: true, images: 141 }, ['shots', 'maintenance', 'orders', 'machines', 'settings']);
     expect(String(alertMsg).split('\n')).toEqual([
       'Restored:',
@@ -210,14 +210,14 @@ describe('restore result (#2287)', () => {
 });
 
 describe('restore MQTT choice (#2288)', () => {
-  it('offers the choice only when the dry run reports MQTT settings', async () => {
+  it("offers the choice only when the dry run reports MQTT settings", async () => {
     await runRestore({ settings: true, mqttPresent: false }, { settings: true }, ['settings']);
     expect(doc.getElementById('backupRestoreMqttRow').style.display).toBe('none');
     await runRestore({ settings: true, mqttPresent: true }, { settings: true }, ['settings']);
     expect(doc.getElementById('backupRestoreMqttRow').style.display).toBe('');
   });
 
-  it('keeps this install\'s MQTT settings unless the box is checked', async () => {
+  it("keeps this install's MQTT settings unless the box is checked", async () => {
     const opts = await runRestore({ settings: true, mqttPresent: true }, { settings: true, mqttPresent: true, mqttRestored: false, secretsPresent: true, secretsRestored: true }, ['settings']);
     expect(opts.restoreMqtt).toBe(false);
     // The box starts unchecked and the dry runs already carry the choice, so
@@ -231,7 +231,7 @@ describe('restore MQTT choice (#2288)', () => {
     expect(String(alertMsg)).toContain('API token restored; this install keeps its MQTT login.');
   });
 
-  it('sends the choice when the box is checked', async () => {
+  it("sends the choice when the box is checked", async () => {
     const opts = await runRestore({ settings: true, mqttPresent: true }, { settings: true, mqttPresent: true, mqttRestored: true, secretsPresent: true, secretsRestored: true }, ['settings'], () => {
       doc.getElementById('backupRestoreMqttCb').checked = true;
     });
