@@ -4561,7 +4561,10 @@ paths:
         passphrase with umlauts or other non-ASCII characters must be
         base64-encoded) headers respectively, never in the (binary) body or
         as query parameters. `X-GLP-Passphrase` is still accepted for ASCII
-        passphrases (older clients and scripts).
+        passphrases (older clients and scripts). MQTT broker settings and the
+        MQTT login from the backup are applied only with `restoreMqtt` (zip
+        form: header `X-GLP-Restore-Mqtt: true`, never read from the file's
+        own backup.json); without it the install keeps its own (#2288).
       requestBody:
         required: true
         content:
@@ -4588,6 +4591,12 @@ paths:
                         restore does and returns a preview — without writing
                         anything to the database or filesystem.
                       type: boolean
+                    restoreMqtt:
+                      description: >
+                        If true, also applies the backup's MQTT broker settings
+                        (settings section) and MQTT login (secrets section).
+                        Omitted or false keeps this install's own (#2288).
+                      type: boolean
           application/zip:
             schema:
               type: string
@@ -4602,11 +4611,22 @@ paths:
                 type: object
                 properties:
                   ok:     { type: boolean }
-                  shots:  { type: integer, description: Number of shots restored (real restore only) }
+                  shots:  { type: integer, description: Number of shots restored (real restore only; this and the section fields below match the dry-run preview) }
+                  library:             { type: boolean, description: Whether the coffee library was restored }
+                  maintenance:         { type: integer, description: Maintenance rows restored }
+                  maintenanceTotal:    { type: integer, description: "Maintenance rows in the file, valid or not" }
+                  maintenanceLog:      { type: integer }
+                  maintenanceLogTotal: { type: integer }
+                  orders:              { type: integer }
+                  ordersTotal:         { type: integer }
+                  machines:            { type: integer }
+                  settings:            { type: boolean }
                   images:       { type: integer, description: Number of backup images actually written to disk }
                   imagesFailed: { type: integer, description: Number of backup images that could not be written (see the app log) }
                   secretsPresent:  { type: boolean, description: Whether the file had a `secrets` block and it was in the requested sections }
                   secretsRestored: { type: boolean, description: Whether the given passphrase actually decrypted it }
+                  mqttPresent:     { type: boolean, description: Whether the restore carried MQTT broker settings or an MQTT login }
+                  mqttRestored:    { type: boolean, description: Whether they were applied (only with restoreMqtt) }
                   dryRun: { type: boolean }
                   preview:
                     description: Only present when `dryRun` was true.
@@ -4626,6 +4646,8 @@ paths:
                       images:              { type: integer }
                       secretsPresent:      { type: boolean }
                       secretsRestored:     { type: boolean }
+                      mqttPresent:         { type: boolean, description: "Whether the restore would change this install's MQTT setup: the selected settings name a broker host, or the decrypted secrets hold an MQTT login" }
+                      mqttRestored:        { type: boolean, description: Whether it would be applied (only with restoreMqtt) }
                       sectionsPresent:
                         type: array
                         items: { type: string, enum: [shots, maintenance, orders, machines, settings, secrets] }

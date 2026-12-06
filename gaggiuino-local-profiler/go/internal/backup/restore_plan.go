@@ -3,6 +3,7 @@ package backup
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/achievements"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
@@ -50,6 +51,14 @@ type restorePlan struct {
 	restoredMachines []machines.Machine
 
 	wantsSettings bool
+
+	// #2288: the backup's MQTT broker settings (selected settings with a
+	// broker host) and MQTT login (decrypted secrets). They are applied only
+	// when the request opts in with restoreMqtt; otherwise this install keeps
+	// its own MQTT settings and login.
+	mqttSettings map[string]any
+	mqttLogin    map[string]any
+	applyMqtt    bool
 
 	secretsPresent   bool
 	secretsRestored  bool
@@ -195,6 +204,10 @@ func buildRestorePlan(b map[string]any, images restoreImages, shotCount int) res
 	}
 
 	plan.wantsSettings = sec.has("settings")
+	plan.mqttSettings = backupMqttSettings(b, plan.wantsSettings)
+	plan.mqttLogin, _ = plan.decryptedSecrets["mqtt"].(map[string]any)
+	restoreMqtt, _ := b["restoreMqtt"].(bool)
+	plan.applyMqtt = restoreMqtt && plan.mqttPresent()
 
 	if sec.has("secrets") {
 		if s, ok := plan.decryptedSecrets["apiToken"].(string); ok {
@@ -211,6 +224,27 @@ func buildRestorePlan(b map[string]any, images restoreImages, shotCount int) res
 	}
 
 	return plan
+}
+
+// backupMqttSettings returns the backup's MQTT broker settings when the
+// settings section is selected and they name a broker host, nil otherwise:
+// a backup of an install without MQTT carries nothing to restore (#2288).
+func backupMqttSettings(b map[string]any, wantsSettings bool) map[string]any {
+	if !wantsSettings {
+		return nil
+	}
+	kv, _ := b["kv"].(map[string]any)
+	s, _ := kv["mqtt_settings"].(map[string]any)
+	if host, _ := s["host"].(string); strings.TrimSpace(host) == "" {
+		return nil
+	}
+	return s
+}
+
+// mqttPresent reports whether this restore could change the install's MQTT
+// setup, which the restore dialog asks about before it is applied (#2288).
+func (p restorePlan) mqttPresent() bool {
+	return p.mqttSettings != nil || p.mqttLogin != nil
 }
 
 func decodeEncryptedSecrets(m map[string]any) *EncryptedSecrets {
@@ -350,6 +384,8 @@ func (p restorePlan) preview() map[string]any {
 		"images":              mainImageCount(p.pending),
 		"secretsPresent":      p.secretsPresent,
 		"secretsRestored":     p.secretsRestored,
+		"mqttPresent":         p.mqttPresent(),
+		"mqttRestored":        p.applyMqtt,
 		"sectionsPresent":     sectionsPresent(p.b),
 	}
 }
