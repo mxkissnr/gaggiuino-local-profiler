@@ -535,6 +535,31 @@ func TestShotCountFor_ScopesToMachine(t *testing.T) {
 	}
 }
 
+// TestShotCountFor_ExcludesTrashedShots pins the #2318 counting rule: the
+// log count leaves trashed shots out, like the stats' "shots since".
+func TestShotCountFor_ExcludesTrashedShots(t *testing.T) {
+	_, _, _, sqlDB := newTestHandlers(t)
+	shotsRepo := shots.NewRepository(sqlDB)
+	for _, s := range []shots.Shot{
+		{"id": int64(1), "timestamp": int64(1), "machineId": int64(7)},
+		{"id": int64(2), "timestamp": int64(2), "machineId": int64(7)},
+		{"id": int64(3), "timestamp": int64(3), "machineId": int64(8)},
+	} {
+		if err := shotsRepo.Upsert(s); err != nil {
+			t.Fatalf("Upsert: %v", err)
+		}
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO trash (shot_id, deleted_at) VALUES (2, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if got := ShotCountFor(shotsRepo, "backflush", 7); got != 1 {
+		t.Errorf("ShotCountFor(backflush, 7) = %d; want 1 (trashed shot 2 left out)", got)
+	}
+	if got := ShotCountFor(shotsRepo, "waterfilter", 7); got != 2 {
+		t.Errorf("ShotCountFor(waterfilter, 7) = %d; want 2 (trashed shot 2 left out)", got)
+	}
+}
+
 // TestMaintenanceLog_PostBackDatedStoresDateAndTS verifies an explicit date
 // actually back-dates the stored entry (#1608): the row keeps the requested
 // "YYYY-MM-DD" and a ts on that day rather than time.Now().

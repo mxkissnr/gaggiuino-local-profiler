@@ -228,22 +228,24 @@ func (h *Handlers) taskDone(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, stats)
 }
 
-// ShotCountFor computes the shot count a maintenance_log entry records:
-// waterfilter/grinder_* (shared equipment) count shots across
-// every machine, everything else scopes to the active machine. A standalone
+// ShotCountFor computes the shot count a maintenance_log entry records.
+// Counting rule (#2318), shared with ComputeMaintenanceStats: only
+// non-trashed shots count; waterfilter/grinder_* (shared equipment) count
+// shots across every machine, everything else scopes to the given machine.
+// A standalone
 // function (not a *Handlers method) for the same reason machineHostname is
 // above — MarkTaskDone (service.go) needs it without a *Handlers instance,
 // and cmd/server's firmware-update hook (a task outside this package) reuses
 // the exact same scoping rather than duplicating it.
 func ShotCountFor(shotsRepo *shots.Repository, task string, machineID int64) int64 {
-	// COUNT(*) instead of loading every shot just for len() (#1616). Every
-	// synced shot counts, trashed or not; an error still records 0.
+	// COUNT(*) instead of loading every shot just for len() (#1616). An
+	// error still records 0 (#2318 slice 3 returns it instead).
 	var n int
 	var err error
 	if isGlobalMaintenanceTask(task) {
-		n, err = shotsRepo.Count()
+		n, err = shotsRepo.CountExcludingTrash()
 	} else {
-		n, err = shotsRepo.CountByMachine(machineID)
+		n, err = shotsRepo.CountExcludingTrashByMachine(machineID)
 	}
 	if err != nil {
 		return 0
