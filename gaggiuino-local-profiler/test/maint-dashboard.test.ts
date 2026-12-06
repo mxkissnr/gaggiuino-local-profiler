@@ -381,6 +381,16 @@ describe('renderMaintLog rows (#1923)', () => {
     }
   });
 
+  it('names all machines under the shot count of a shared-equipment entry (#2294)', () => {
+    renderMaintLog([
+      { id: 1, task: 'waterfilter', ts: 1767225600, machineId: 1, shotCountAtTime: 279, shotScope: 'all', notes: null },
+      { id: 2, task: 'backflush', ts: 1767225600, machineId: 1, shotCountAtTime: 120, shotScope: 'machine', notes: null },
+    ]);
+    expect(log.innerHTML).toContain('279 shots<br>all machines</span>');
+    expect(log.innerHTML).toContain('120 shots</span>');
+    expect((log.innerHTML.match(/all machines/g) || []).length).toBe(1);
+  });
+
   it('offers no fold for eight entries or fewer', () => {
     renderMaintLog(entries(8));
     expect(log.innerHTML).not.toContain('<details');
