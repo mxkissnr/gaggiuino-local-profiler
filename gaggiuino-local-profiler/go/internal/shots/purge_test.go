@@ -269,12 +269,13 @@ func TestUpsert_InvalidatesScoreCacheOnResync(t *testing.T) {
 
 // TestTrashDaysLeft pins the countdown the trash list shows: whole days of
 // the 30-day retention not yet used up, never below 0 or above 30 (#2268).
+// Each case's trashed is how long before now the shot was trashed.
 func TestTrashDaysLeft(t *testing.T) {
 	now := time.UnixMilli(1_800_000_000_000)
 	day := 24 * time.Hour
 	for _, tc := range []struct {
 		name    string
-		trashed time.Duration // how long before now the shot was trashed
+		trashed time.Duration
 		want    int
 	}{
 		{"just now", 0, 30},
@@ -285,8 +286,11 @@ func TestTrashDaysLeft(t *testing.T) {
 		{"45 days, purge late", 45 * day, 0},
 		{"clock skew, 2 days ahead", -2 * day, 30},
 	} {
-		if got := trashDaysLeft(now.Add(-tc.trashed).UnixMilli(), now); got != tc.want {
-			t.Errorf("%s: trashDaysLeft = %d, want %d", tc.name, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			deletedAt := now.Add(-tc.trashed).UnixMilli()
+			if got := trashDaysLeft(deletedAt, now); got != tc.want {
+				t.Errorf("trashDaysLeft(%d, now) = %d, want %d", deletedAt, got, tc.want)
+			}
+		})
 	}
 }
