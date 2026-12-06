@@ -320,15 +320,8 @@ func (r *Registry) DeleteMachine(id int64, onHostEvicted func(host string)) (boo
 	if existing == nil {
 		return false, nil
 	}
-	if existing.IsDefault {
-		return false, ErrCannotDeleteDefault
-	}
-	var count int
-	if err := r.db.QueryRow(`SELECT COUNT(*) FROM machines`).Scan(&count); err != nil {
-		return false, fmt.Errorf("machines: counting registry: %w", err)
-	}
-	if count <= 1 {
-		return false, ErrCannotDeleteLastMachine
+	if err := r.checkDeletable(existing); err != nil {
+		return false, err
 	}
 	photos, err := r.deleteMachineData(id)
 	if err != nil {
@@ -341,6 +334,61 @@ func (r *Registry) DeleteMachine(id int64, onHostEvicted func(host string)) (boo
 		onHostEvicted(existing.Host)
 	}
 	return true, nil
+}
+
+// checkDeletable applies the two delete guards to an existing machine; the
+// delete and its preview share it, so the preview refuses exactly what the
+// delete would refuse.
+func (r *Registry) checkDeletable(m *Machine) error {
+	if m.IsDefault {
+		return ErrCannotDeleteDefault
+	}
+	var count int
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM machines`).Scan(&count); err != nil {
+		return fmt.Errorf("machines: counting registry: %w", err)
+	}
+	if count <= 1 {
+		return ErrCannotDeleteLastMachine
+	}
+	return nil
+}
+
+// MachineDataCounts is what deleting a machine removes with it (#2316), as
+// the delete confirmation names it. Shots include trashed ones; machine
+// backups are kept, so they are not counted.
+type MachineDataCounts struct {
+	Shots          int `json:"shots"`
+	MaintenanceLog int `json:"maintenanceLog"`
+	Profiles       int `json:"profiles"`
+	Orders         int `json:"orders"`
+}
+
+// DeletePreview counts the data DeleteMachine would remove with the machine,
+// or returns the guard error DeleteMachine would return. (nil, nil) if id
+// doesn't exist.
+func (r *Registry) DeletePreview(id int64) (*MachineDataCounts, error) {
+	existing, err := r.GetMachine(id)
+	if err != nil || existing == nil {
+		return nil, err
+	}
+	if err := r.checkDeletable(existing); err != nil {
+		return nil, err
+	}
+	var c MachineDataCounts
+	for _, part := range []struct {
+		table string
+		n     *int
+	}{
+		{"shots", &c.Shots},
+		{"maintenance_log", &c.MaintenanceLog},
+		{"machine_profiles", &c.Profiles},
+		{"orders", &c.Orders},
+	} {
+		if err := r.db.QueryRow(`SELECT COUNT(*) FROM `+part.table+` WHERE machine_id = ?`, id).Scan(part.n); err != nil {
+			return nil, fmt.Errorf("machines: counting %s of #%d: %w", part.table, id, err)
+		}
+	}
+	return &c, nil
 }
 
 // machineDataTables are the tables with a machine_id column (#2316).
