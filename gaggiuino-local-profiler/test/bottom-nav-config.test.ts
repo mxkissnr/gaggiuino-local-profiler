@@ -435,3 +435,30 @@ describe('renderBottomNavSettings — accessible names name the destination (#22
     }
   });
 });
+
+// #2285: the server decides whether orders exist (S.ordersFeature from
+// /api/status); the nav editor and the main bar do not offer it while off.
+describe('orders feature off (#2285)', () => {
+  afterEach(() => { S.ordersFeature = null; });
+
+  it('the nav editor does not offer orders while the orders feature is off', () => {
+    S.ordersFeature = false;
+    expect(computeSettingsRows(['shots']).map(r => r.id)).not.toContain('orders');
+  });
+
+  it('a stored orders slot does not count against the four main-bar slots while the feature is off', () => {
+    _store.set(STORAGE_KEY, JSON.stringify(['shots', 'orders', 'library', 'analytics']));
+    S.ordersFeature = false;
+    expect(getBottomNavConfig()).toEqual(['shots', 'library', 'analytics']);
+    const rows = computeSettingsRows();
+    expect(rows.map(r => r.id)).not.toContain('orders');
+    expect(rows.find(r => r.id === 'dialin')?.checkDisabled).toBe(false);
+  });
+
+  it('orders stays offered while the feature is on or not known yet', () => {
+    _store.set(STORAGE_KEY, JSON.stringify(['shots', 'orders']));
+    expect(getBottomNavConfig()).toEqual(['shots', 'orders']);
+    S.ordersFeature = true;
+    expect(computeSettingsRows().map(r => r.id)).toContain('orders');
+  });
+});

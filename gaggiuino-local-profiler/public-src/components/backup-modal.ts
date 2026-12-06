@@ -170,6 +170,12 @@ function setBusy(on: boolean): void {
     closeBtn.disabled = on;
 }
 
+// #2358: Escape is the same answer as Cancel, so it does nothing while Cancel
+// is disabled (a transfer runs and has no abort path); setBusy(false) re-arms it.
+function closeUnlessBusy(): void {
+    if (!els().cancelBtn.disabled) closeBackupModal();
+}
+
 // Clamped whole-percent for a determinate bar — never shows 100% before the
 // transfer has actually finished (the export estimate header is only
 // approximate; see routes' X-GLP-Backup-Estimate spec).
@@ -194,7 +200,7 @@ function setError(msg: string): void {
 function openModal(modal: HTMLElement): void {
     modal.classList.add('open');
     _dialogKeyboard?.release();
-    _dialogKeyboard = attachDialogKeyboard(modal, closeBackupModal);
+    _dialogKeyboard = attachDialogKeyboard(modal, closeUnlessBusy);
 }
 
 function closeBackupModal(): void {

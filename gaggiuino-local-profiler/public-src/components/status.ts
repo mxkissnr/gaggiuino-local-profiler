@@ -235,6 +235,7 @@ export async function updateStatus(machineId?: string | number | null): Promise<
     // and blind-rating controls (ids from the slice that adds their markup),
     // and applies the blind-rating class on every build.
     applyDevScoreSettings(!!s.devBuild, s.scoreModels);
+    S.ordersFeature = s.ordersFeature === true;
     const ordersBtn = document.getElementById('btnOrders');
     if (ordersBtn) ordersBtn.style.display = s.ordersFeature ? '' : 'none';
     // Bottom nav "Mehr" sheet (#403, mobile) mirrors the same feature gate.
