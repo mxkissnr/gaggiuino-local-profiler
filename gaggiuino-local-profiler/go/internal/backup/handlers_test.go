@@ -1361,6 +1361,35 @@ func TestRestore_KeepsMqttUnlessRequested(t *testing.T) {
 			t.Errorf("mqttRestored = %v, want false", body["mqttRestored"])
 		}
 	})
+	t.Run("zip with the header opt-in", func(t *testing.T) {
+		h, deps, _ := newTestHandlers(t)
+		seedMqtt(t, deps)
+		bundle := mqttBundle(t)
+		delete(bundle, "passphrase")
+		delete(bundle, "sections")
+		zipBytes := handBuiltBackupZip(t, bundle, nil)
+		rec := doZip(t, newMux(h), "/api/restore", zipBytes, map[string]string{
+			"X-GLP-Sections":       `["settings","secrets"]`,
+			"X-GLP-Passphrase-B64": base64.StdEncoding.EncodeToString([]byte("hunter2")),
+			"X-GLP-Restore-Mqtt":   "true",
+		})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("restore status = %d; body=%s", rec.Code, rec.Body.String())
+		}
+		stored, err := getMqttSettings(deps.DB)
+		if err != nil {
+			t.Fatalf("getMqttSettings: %v", err)
+		}
+		want := map[string]any{"host": "10.0.0.9", "port": float64(1884), "username": "backup-user", "password": "backup-pass", "prefix": "other"}
+		for k, v := range want {
+			if stored[k] != v {
+				t.Errorf("mqtt %s = %v, want %v (from the backup, opted in by the header)", k, stored[k], v)
+			}
+		}
+		if body := decodeBody(t, rec.Body.Bytes()); body["mqttRestored"] != true {
+			t.Errorf("mqttRestored = %v, want true", body["mqttRestored"])
+		}
+	})
 }
 
 // TestRestore_RestoresMqttWhenRequested: with restoreMqtt the backup's broker
