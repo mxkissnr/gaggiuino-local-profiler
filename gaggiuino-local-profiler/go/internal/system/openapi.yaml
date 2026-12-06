@@ -218,6 +218,7 @@ components:
         annotation:
           $ref: '#/components/schemas/Annotation'
         trashedAt:   { type: integer, nullable: true, description: Unix ms timestamp when shot was trashed }
+        daysLeft:    { type: integer, description: "GET /api/shots?trash=1 rows only (#2268): whole days until the shot is deleted for good (0 to 30)" }
 
     HydratedShot:
       allOf:

@@ -91,6 +91,9 @@ type PageRow struct {
 	// TimeTarget is the shot's resolved profile time window (#1504), nil
 	// when none is stored.
 	TimeTarget *TimeTarget
+	// TrashedAt is the trash entry's deleted_at (Unix ms), set only on
+	// trash-list rows (#2268).
+	TrashedAt *int64
 }
 
 // Page is a slice of PageRows plus the keyset state to fetch the next one.
@@ -186,7 +189,23 @@ func (r *Repository) findTrashedPage(cur Cursor, limit int, machineID int64, loo
 	sb.WriteString(" ORDER BY s.timestamp DESC, s.id DESC LIMIT ?")
 	args = append(args, limit+1)
 
-	return r.runPageQuery(sb.String(), args, limit, lookup)
+	page, err := r.runPageQuery(sb.String(), args, limit, lookup)
+	if err != nil || len(page.Rows) == 0 {
+		return page, err
+	}
+	// The trash holds at most trashTTL worth of entries, so reading the
+	// whole id -> deleted_at map is cheap and keeps scanPageRow's shared
+	// column list unchanged (#2268).
+	deletedAt, err := r.TrashMap()
+	if err != nil {
+		return Page{}, err
+	}
+	for i := range page.Rows {
+		if ms, ok := deletedAt[strconv.FormatInt(page.Rows[i].id, 10)]; ok {
+			page.Rows[i].TrashedAt = &ms
+		}
+	}
+	return page, nil
 }
 
 func (r *Repository) runPageQuery(query string, args []any, limit int, lookup beanLookup) (Page, error) {
