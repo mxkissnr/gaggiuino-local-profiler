@@ -1365,6 +1365,16 @@ components:
         error: { type: string, description: "Empty while no error" }
       additionalProperties: true
 
+    MachineDeletePreview:
+      type: object
+      required: [shots, maintenanceLog, profiles, orders]
+      description: GET /api/machines/{id}/delete-preview - the machine's data a delete removes (#2316); machine backups are kept and not counted.
+      properties:
+        shots:          { type: integer, description: "Stored shots, trashed ones included" }
+        maintenanceLog: { type: integer, description: Maintenance log entries }
+        profiles:       { type: integer, description: Cached machine profiles }
+        orders:         { type: integer, description: Drink orders }
+
     MachineSaveInput:
       type: object
       required: [name, type, host]
@@ -4059,12 +4069,23 @@ paths:
         "404": { description: Machine not found }
     delete:
       tags: [Machines]
-      summary: Remove a machine. The default machine (isDefault true) cannot be deleted.
+      summary: Remove a machine and all of its data in one transaction (#2316) - shots (trashed ones included) with their annotations and photos, maintenance tasks and log, cached profiles, orders and shot counter epochs. Machine backups are kept (listed as backups of deleted machines). The default machine (isDefault true) cannot be deleted.
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
       responses:
         "200": { description: "{ ok: true }" }
-        "400": { description: Attempted to delete the default machine }
+        "400": { description: "{ error, code } with code default_machine (the default machine) or last_machine (the only machine)" }
+        "404": { description: Machine not found }
+
+  /api/machines/{id}/delete-preview:
+    get:
+      tags: [Machines]
+      summary: What deleting the machine would remove with it (#2316), for the delete confirmation. Deletes nothing.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Counts of the machine's data, content: { application/json: { schema: { $ref: '#/components/schemas/MachineDeletePreview' } } } }
+        "400": { description: "{ error, code } with code default_machine or last_machine, exactly as the delete would answer" }
         "404": { description: Machine not found }
 
   /api/machines/{id}/default:

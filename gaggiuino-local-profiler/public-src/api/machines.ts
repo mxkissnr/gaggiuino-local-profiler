@@ -46,6 +46,14 @@ export function setDefaultMachine(id: string | number): Promise<Response> {
   return apiFetch(`api/machines/${pathSeg(id)}/default`, { method: 'POST' });
 }
 
+/**
+ * GET /api/machines/{id}/delete-preview — what deleting the machine removes
+ * with it (#2316); the caller reads the error body (code) on a non-ok.
+ */
+export function getMachineDeletePreview(id: string | number): Promise<Response> {
+  return apiFetch(`api/machines/${pathSeg(id)}/delete-preview`);
+}
+
 /** DELETE /api/machines/{id} — remove a machine; the caller reads the error body on a non-ok. */
 export function deleteMachine(id: string | number): Promise<Response> {
   return apiFetch(`api/machines/${pathSeg(id)}`, { method: 'DELETE' });

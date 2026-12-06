@@ -13,9 +13,23 @@ g.window ??= globalThis;
 
 const dialogs = vi.hoisted(() => ({
   confirmDialog: vi.fn<(message: string, opts?: { confirmLabel?: string; destructive?: boolean }) => Promise<boolean>>(),
+  showToast: vi.fn<(message: string) => void>(),
 }));
 
 vi.mock('../public-src/components/confirm-dialog.js', () => ({ confirmDialog: dialogs.confirmDialog }));
+
+// #2316: the delete flow reads the preview and sends DELETE through the
+// machines API, so both calls are faked per case.
+const apiMocks = vi.hoisted(() => ({
+  getMachineDeletePreview: vi.fn<(id: string | number) => Promise<Response>>(),
+  deleteMachine: vi.fn<(id: string | number) => Promise<Response>>(),
+}));
+
+vi.mock('../public-src/api/machines.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../public-src/api/machines.js')>()),
+  getMachineDeletePreview: apiMocks.getMachineDeletePreview,
+  deleteMachine: apiMocks.deleteMachine,
+}));
 
 type FakeElement = {
   value: string; innerHTML: string; textContent: string; title: string; className: string;
@@ -78,6 +92,7 @@ function installDom(host: FakeElement, desktop: boolean): void {
     innerHeight: 900,
     setTimeout,
     clearTimeout,
+    showToast: dialogs.showToast,
   };
   g.document = {
     getElementById: (id: string) => (id === 'detailSheet' ? host : undefined),
@@ -165,6 +180,14 @@ describe('the machine dialog (#2038)', () => {
     };
     dialogs.confirmDialog.mockReset();
     dialogs.confirmDialog.mockResolvedValue(false);
+    dialogs.showToast.mockReset();
+    apiMocks.getMachineDeletePreview.mockReset();
+    apiMocks.deleteMachine.mockReset();
+    apiMocks.getMachineDeletePreview.mockResolvedValue(new Response(
+      JSON.stringify({ shots: 12, maintenanceLog: 3, profiles: 2, orders: 0 }),
+      { status: 200 },
+    ));
+    apiMocks.deleteMachine.mockResolvedValue(new Response('{}', { status: 200 }));
     S.machines = [
       { id: 1, name: 'Gaggia', type: 'gaggiuino' },
       { id: 2, name: 'Mate', type: 'gaggimate', isDefault: true },
@@ -215,7 +238,7 @@ describe('the machine dialog (#2038)', () => {
     expect(fakeElement('machineFormCard').style.display).toBe('none');
   });
 
-  it('folds the menu and confirms before deleting', () => {
+  it('folds the menu and confirms before deleting', async () => {
     const root = fake();
     wireMachineDialogActions(root as unknown as HTMLElement, saved);
     const menu = root.querySelector('.machine-dialog-more');
@@ -224,7 +247,63 @@ describe('the machine dialog (#2038)', () => {
     root.querySelector('.machine-delete-btn').handlers.click?.();
 
     expect(menu.open).toBe(false);
-    expect(dialogs.confirmDialog).toHaveBeenCalledWith(t('settings_machine_delete_confirm'), { confirmLabel: t('lib_btn_delete'), destructive: true });
+    await vi.waitFor(() => expect(dialogs.confirmDialog).toHaveBeenCalled());
+    expect(apiMocks.getMachineDeletePreview).toHaveBeenCalledWith(saved.id);
+    expect(dialogs.confirmDialog).toHaveBeenCalledWith(
+      t('settings_machine_delete_data_confirm', saved.name, 12, 3, 2, 0),
+      { confirmLabel: t('lib_btn_delete'), destructive: true },
+    );
+  });
+
+  it('shows the refusal and no confirm when the server refuses the delete', async () => {
+    apiMocks.getMachineDeletePreview.mockResolvedValue(new Response(
+      JSON.stringify({ error: 'cannot delete the default machine', code: 'default_machine' }),
+      { status: 400 },
+    ));
+    const root = fake();
+    wireMachineDialogActions(root as unknown as HTMLElement, saved);
+
+    root.querySelector('.machine-delete-btn').handlers.click?.();
+
+    // The server's own English message never reaches the user: only the code
+    // picks the translated text.
+    await vi.waitFor(() => expect(dialogs.showToast).toHaveBeenCalledWith(t('settings_machine_delete_default_blocked')));
+    expect(dialogs.showToast).toHaveBeenCalledTimes(1);
+    expect(apiMocks.getMachineDeletePreview).toHaveBeenCalledWith(saved.id);
+    expect(dialogs.confirmDialog).not.toHaveBeenCalled();
+    expect(apiMocks.deleteMachine).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the generic refusal for an uncoded error', async () => {
+    apiMocks.getMachineDeletePreview.mockResolvedValue(new Response(
+      JSON.stringify({ error: 'internal error' }),
+      { status: 500 },
+    ));
+    const root = fake();
+    wireMachineDialogActions(root as unknown as HTMLElement, saved);
+
+    root.querySelector('.machine-delete-btn').handlers.click?.();
+
+    await vi.waitFor(() => expect(dialogs.showToast).toHaveBeenCalledWith(t('settings_machine_delete_failed')));
+    expect(dialogs.confirmDialog).not.toHaveBeenCalled();
+    expect(apiMocks.deleteMachine).not.toHaveBeenCalled();
+  });
+
+  it('sends no delete when the confirm is cancelled', async () => {
+    dialogs.confirmDialog.mockResolvedValue(false);
+    const root = fake();
+    wireMachineDialogActions(root as unknown as HTMLElement, saved);
+
+    root.querySelector('.machine-delete-btn').handlers.click?.();
+
+    await vi.waitFor(() => expect(dialogs.confirmDialog).toHaveBeenCalled());
+    expect(apiMocks.getMachineDeletePreview).toHaveBeenCalledWith(saved.id);
+    expect(dialogs.confirmDialog).toHaveBeenCalledWith(
+      t('settings_machine_delete_data_confirm', saved.name, 12, 3, 2, 0),
+      { confirmLabel: t('lib_btn_delete'), destructive: true },
+    );
+    expect(apiMocks.deleteMachine).not.toHaveBeenCalled();
+    expect(dialogs.showToast).not.toHaveBeenCalled();
   });
 
   it('hides Set as default once the machine became the default', () => {
