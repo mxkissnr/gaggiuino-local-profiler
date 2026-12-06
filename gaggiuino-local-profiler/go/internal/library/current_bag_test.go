@@ -256,3 +256,30 @@ func TestGetBeansInfo_ReportsCurrentBagsRoastDate(t *testing.T) {
 		t.Fatalf("roastDate = %v, want 2026-09-10 (the current bag 102's)", info[0]["roastDate"])
 	}
 }
+
+// TestFreezePortions_ResponseCarriesFrozenG covers #2293 over HTTP: the bean a
+// freeze returns already carries the frozen total, read from the int64 counts
+// the handler has just stored.
+func TestFreezePortions_ResponseCarriesFrozenG(t *testing.T) {
+	h, repo, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	seedCurrentBagBean(t, repo, sqlDB)
+
+	rec := doJSON(t, mux, http.MethodPost, "/api/library/bean/1/freeze-portions",
+		mustMarshal(t, map[string]any{"portionCount": 4, "portionWeight_g": 18}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("freeze-portions status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	if bean := decodeBody(t, rec.Body.Bytes()); bean["frozenG"] != 72.0 {
+		t.Fatalf("frozenG = %v, want 72", bean["frozenG"])
+	}
+
+	rec = doJSON(t, mux, http.MethodGet, "/api/library", nil)
+	beans, _ := decodeBody(t, rec.Body.Bytes())["beans"].([]any)
+	if len(beans) == 0 {
+		t.Fatalf("GET /api/library beans = %v", beans)
+	}
+	if first, _ := beans[0].(map[string]any); first["frozenG"] != 72.0 {
+		t.Fatalf("GET /api/library frozenG = %v, want 72", first["frozenG"])
+	}
+}

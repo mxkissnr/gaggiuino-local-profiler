@@ -410,6 +410,7 @@ components:
               name:      { type: string, maxLength: 200 }
         remainingG: { type: integer, description: "Total grams left across the bean's tracked bags, computed on read (#1122); absent for an untracked (unlimited-stock) bean" }
         consumedG:  { type: integer, description: "Total grams drawn from the bean, computed on read (#1122); absent for an untracked (unlimited-stock) bean" }
+        frozenG:    { type: number, description: "Grams still in the freezer: every portion not thawed, its remaining count times its weight, summed over all bags and rounded to 0.1 g. Computed on read (#2293); absent when nothing is frozen" }
 
     GrinderScale:
       type: object

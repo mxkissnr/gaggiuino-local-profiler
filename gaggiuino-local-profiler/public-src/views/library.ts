@@ -10,7 +10,6 @@ import { loadBeanImageBlobUrl } from '../bean-image.js';
 import { openLightbox } from '../components/lightbox.js';
 import { renderShotDefaultsSettingsCard } from '../components/shot-defaults-settings.js';
 import { getGrinderFieldValue, refreshGrinderField } from './shots/annotation.js';
-import { bindPillSelect } from '../components/pill-select.js';
 import { refreshGrindField } from './shots/grind-field.js';
 import { renderRecipeList } from './library/recipes.js';
 import { renderMilkList } from './library/milk.js';
@@ -148,14 +147,17 @@ function renderShelfToolbar(prefs: ShelfPrefs): Html {
   return html`<div class="lib-shelf-toolbar">
     <div class="lib-shelf-search-row">
       <input type="search" id="libShelfSearch" class="lib-shelf-search" placeholder="${tHtml('lib_shelf_search_ph')}" aria-label="${tHtml('lib_shelf_search_ph')}" value="${esc(prefs.query)}">
-      <div class="lib-shelf-views">${viewBtn('shelf', 'lib_shelf_view_shelf')}${viewBtn('list', 'lib_shelf_view_list')}</div>
+      <div class="lib-shelf-views" role="group" aria-label="${tHtml('lib_shelf_view')}">${viewBtn('shelf', 'lib_shelf_view_shelf')}${viewBtn('list', 'lib_shelf_view_list')}</div>
     </div>
-    <div class="lib-shelf-chips">${chip('all', 'lib_shelf_all')}${chip('espresso', 'roast_type_espresso')}${chip('filter', 'roast_type_filter')}${chip('decaf', 'lib_bean_decaf')}</div>
-    <select id="libShelfSort" class="lib-shelf-sort" aria-label="${tHtml('lib_shelf_sort')}">
-      <option value="fresh" ${esc(prefs.sort === 'fresh' ? 'selected' : '')}>${tHtml('lib_shelf_sort_fresh')}</option>
-      <option value="name" ${esc(prefs.sort === 'name' ? 'selected' : '')}>${tHtml('lib_shelf_sort_name')}</option>
-      <option value="remaining" ${esc(prefs.sort === 'remaining' ? 'selected' : '')}>${tHtml('lib_shelf_sort_remaining')}</option>
-    </select>
+    <div class="lib-shelf-chips" role="group" aria-label="${tHtml('lib_shelf_filter')}">${chip('all', 'lib_shelf_all')}${chip('espresso', 'roast_type_espresso')}${chip('filter', 'roast_type_filter')}${chip('decaf', 'lib_bean_decaf')}</div>
+    <div class="lib-shelf-sortbar">
+      <label for="libShelfSort" class="lib-shelf-sort-label">${tHtml('lib_shelf_sort')}</label>
+      <select id="libShelfSort" class="lib-shelf-sort">
+        <option value="fresh" ${esc(prefs.sort === 'fresh' ? 'selected' : '')}>${tHtml('lib_shelf_sort_fresh')}</option>
+        <option value="name" ${esc(prefs.sort === 'name' ? 'selected' : '')}>${tHtml('lib_shelf_sort_name')}</option>
+        <option value="remaining" ${esc(prefs.sort === 'remaining' ? 'selected' : '')}>${tHtml('lib_shelf_sort_remaining')}</option>
+      </select>
+    </div>
   </div>`;
 }
 
@@ -181,7 +183,6 @@ function wireShelfToolbar(): void {
   const sort = document.getElementById('libShelfSort') as HTMLSelectElement | null;
   if (sort?.addEventListener) {
     sort.value = prefs.sort;
-    bindPillSelect(sort);
     sort.addEventListener('change', () => {
       prefs.sort = (sort.value as ShelfSort) || 'fresh';
       saveShelfPrefs(prefs);
