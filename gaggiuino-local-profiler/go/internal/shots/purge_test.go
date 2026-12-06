@@ -266,3 +266,27 @@ func TestUpsert_InvalidatesScoreCacheOnResync(t *testing.T) {
 		t.Fatalf("cache rows right after Upsert = %d, want 0 (Upsert must invalidate the stale score)", got)
 	}
 }
+
+// TestTrashDaysLeft pins the countdown the trash list shows: whole days of
+// the 30-day retention not yet used up, never below 0 or above 30 (#2268).
+func TestTrashDaysLeft(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	day := 24 * time.Hour
+	for _, tc := range []struct {
+		name    string
+		trashed time.Duration // how long before now the shot was trashed
+		want    int
+	}{
+		{"just now", 0, 30},
+		{"almost a day", day - time.Millisecond, 30},
+		{"one day", day, 29},
+		{"29.5 days", 29*day + 12*time.Hour, 1},
+		{"30 days, purge due", 30 * day, 0},
+		{"45 days, purge late", 45 * day, 0},
+		{"clock skew, 2 days ahead", -2 * day, 30},
+	} {
+		if got := trashDaysLeft(now.Add(-tc.trashed).UnixMilli(), now); got != tc.want {
+			t.Errorf("%s: trashDaysLeft = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}

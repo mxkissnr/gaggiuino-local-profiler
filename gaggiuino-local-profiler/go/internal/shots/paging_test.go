@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 // ── Cursor round-trip ──────────────────────────────────────────────────
@@ -573,5 +574,60 @@ func TestProfileTimeTarget_EveryReadPathFollows(t *testing.T) {
 		if c := classicScores[row.Shot["id"].(int64)]; !sameScore(row.Score, c) {
 			t.Fatalf("shot %v: score after clearing = %v, want classic %v", row.Shot["id"], row.Score, c)
 		}
+	}
+}
+
+// TestListShotsPage_TrashRowsCarryTrashedAtAndDaysLeft: ?trash=1 rows carry
+// the trash entry's deleted_at as trashedAt and the days left until the
+// purge; active rows carry neither (#2268).
+func TestListShotsPage_TrashRowsCarryTrashedAtAndDaysLeft(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	dur := int64(300)
+	insertShot(t, sqlDB, 1, 1000, &dur, "V60", nil, nil)
+	insertShot(t, sqlDB, 2, 2000, &dur, "V60", nil, nil)
+	insertShot(t, sqlDB, 3, 3000, &dur, "V60", nil, nil)
+	recent := time.Now().Add(-(2*24 + 12) * time.Hour).UnixMilli()
+	expired := time.Now().Add(-31 * 24 * time.Hour).UnixMilli()
+	insertTrashEntry(t, sqlDB, 2, recent)
+	insertTrashEntry(t, sqlDB, 3, expired)
+
+	get := func(q string) map[int64]map[string]any {
+		rec := doJSON(t, mux, http.MethodGet, "/api/shots"+q, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d", q, rec.Code)
+		}
+		var env struct {
+			Shots []map[string]any `json:"shots"`
+		}
+		if err := stdjson.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		byID := map[int64]map[string]any{}
+		for _, row := range env.Shots {
+			byID[int64(row["id"].(float64))] = row
+		}
+		return byID
+	}
+
+	trash := get("?trash=1")
+	if len(trash) != 2 {
+		t.Fatalf("?trash=1 = %d rows, want 2", len(trash))
+	}
+	for id, want := range map[int64]struct{ at, days float64 }{
+		2: {float64(recent), 28},
+		3: {float64(expired), 0},
+	} {
+		row := trash[id]
+		if row["trashedAt"] != want.at || row["daysLeft"] != want.days {
+			t.Errorf("shot %d: trashedAt = %v, daysLeft = %v, want %v and %v", id, row["trashedAt"], row["daysLeft"], want.at, want.days)
+		}
+	}
+	active := get("")
+	if _, ok := active[1]["trashedAt"]; ok {
+		t.Errorf("active row has trashedAt: %v", active[1])
+	}
+	if _, ok := active[1]["daysLeft"]; ok {
+		t.Errorf("active row has daysLeft: %v", active[1])
 	}
 }
