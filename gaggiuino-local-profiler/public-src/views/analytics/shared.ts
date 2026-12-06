@@ -42,13 +42,11 @@ export interface MachineRow extends MachineRecord {
   name?: string | null;
 }
 
-// #2278: a shot the server marks dateUnknown (machine clock not set) counts
-// nowhere here either: it has no real day for a period, the trend, the
-// coffee year or a fact.
-// #2272: an aborted shot (GET /api/shots marks rows under 8 s) stays in the
-// shot list but counts nowhere here: not in a count, an average, the trend,
-// the coffee year, a fact or the Dial-In page. The filtered array is kept per
-// source array so _pageShots()'s identity memo (#1625) keeps working.
+// #2272: an aborted shot (GET /api/shots marks rows under 8 s) and, since
+// #2278, a date-unknown one (machine clock not set) stay in the shot list but
+// count nowhere here: not in a count, an average, the trend, the coffee year,
+// a fact or the Dial-In page. The filtered array is kept per source array so
+// _pageShots()'s identity memo (#1625) keeps working.
 function _uncounted(s: ShotRow): boolean {
   return s.aborted === true || s.dateUnknown === true;
 }
