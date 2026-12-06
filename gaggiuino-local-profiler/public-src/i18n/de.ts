@@ -657,6 +657,7 @@ const de: Partial<Translations> = {
     maint_next_days_over:(n)=>`${n} Tag${n===1?'':'e'} überfällig`,
     maint_next_due:'ist fällig',
     maint_shared_tag:'geteilt', maint_shared_once:'Geteilte Tasks erscheinen einmal', maint_tile_details:'Details',
+    maint_log_scope_all:'alle Maschinen',
     maint_log_col_date:'Datum', maint_log_col_task:'Wartung', maint_log_col_notes:'Notiz',
     maint_log_delete:'Löschen',
     maint_log_title:'Wartungsprotokoll', maint_log_empty:'Noch keine Einträge.', maint_verdict_ok:'Alles gepflegt.', maint_tasks_title:'Aufgaben',

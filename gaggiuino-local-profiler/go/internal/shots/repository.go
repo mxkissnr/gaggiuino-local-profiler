@@ -264,12 +264,23 @@ func (r *Repository) timestamps(filter string, args ...any) ([]int64, error) {
 	return out, rows.Err()
 }
 
-// CountByMachine counts every shot of one machine, trashed ones included —
-// Count's machine-scoped counterpart.
-func (r *Repository) CountByMachine(machineID int64) (int, error) {
+// CountExcludingTrash counts the non-trashed shots of every machine: the
+// counting rule the maintenance log shares with the maintenance stats
+// (TimestampsExcludingTrash, #2318).
+func (r *Repository) CountExcludingTrash() (int, error) {
+	return r.countExcludingTrash(``)
+}
+
+// CountExcludingTrashByMachine is CountExcludingTrash scoped to one machine,
+// matching TimestampsExcludingTrashByMachine's filter.
+func (r *Repository) CountExcludingTrashByMachine(machineID int64) (int, error) {
+	return r.countExcludingTrash(` AND machine_id = ?`, machineID)
+}
+
+func (r *Repository) countExcludingTrash(filter string, args ...any) (int, error) {
 	var n int
-	if err := r.db.QueryRow(`SELECT COUNT(*) FROM shots WHERE machine_id = ?`, machineID).Scan(&n); err != nil {
-		return 0, fmt.Errorf("shots: counting machine %d: %w", machineID, err)
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM shots WHERE id NOT IN (SELECT shot_id FROM trash)`+filter, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("shots: counting non-trashed shots: %w", err)
 	}
 	return n, nil
 }

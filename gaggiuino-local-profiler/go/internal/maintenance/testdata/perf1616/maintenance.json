@@ -352,26 +352,26 @@
     }
   },
   "shotCountFor": {
-    "backflush@1": 180,
+    "backflush@1": 176,
     "backflush@2": 20,
     "backflush@3": 0,
-    "custom_x@1": 180,
+    "custom_x@1": 176,
     "custom_x@2": 20,
     "custom_x@3": 0,
-    "descaling@1": 180,
+    "descaling@1": 176,
     "descaling@2": 20,
     "descaling@3": 0,
-    "gaskets@1": 180,
+    "gaskets@1": 176,
     "gaskets@2": 20,
     "gaskets@3": 0,
-    "grinder_101@1": 200,
-    "grinder_101@2": 200,
-    "grinder_101@3": 200,
-    "grouphead@1": 180,
+    "grinder_101@1": 196,
+    "grinder_101@2": 196,
+    "grinder_101@3": 196,
+    "grouphead@1": 176,
     "grouphead@2": 20,
     "grouphead@3": 0,
-    "waterfilter@1": 200,
-    "waterfilter@2": 200,
-    "waterfilter@3": 200
+    "waterfilter@1": 196,
+    "waterfilter@2": 196,
+    "waterfilter@3": 196
   }
 }

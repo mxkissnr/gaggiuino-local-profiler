@@ -666,8 +666,11 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// reusing maintenance.ShotCountFor rather than duplicating the logic.
 	machinesHandlers.SetOnFirmwareUpdate(func(m *machines.Machine, from, to string) error {
 		notes := maintenance.FirmwareUpdateNote(from, to)
-		shotCount := maintenance.ShotCountFor(shotsRepo, "firmware_update", m.ID)
-		_, err := maintenanceRepo.AddMaintenanceLogEntry("firmware_update", notes, m.Host, shotCount, m.ID, time.Now())
+		shotCount, err := maintenance.ShotCountFor(shotsRepo, "firmware_update", m.ID)
+		if err != nil {
+			return err
+		}
+		_, err = maintenanceRepo.AddMaintenanceLogEntry("firmware_update", notes, m.Host, shotCount, m.ID, time.Now())
 		return err
 	})
 

@@ -106,11 +106,11 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 	markReachableLocked(ms, now)
 	reachable := true
 	ms.wasReachable = &reachable
-	if ms.version == nil {
-		if ver := extractVersion(status.Raw); ver != "" {
-			ms.version = &ver
-			log.Printf("system: %s: Gaggiuino firmware (from status): %s", machineLogTag(machine.ID, machine.Name), ver)
-		}
+	// #2317: a version the status reports refreshes the cache whenever it
+	// changes, not only after an unreachable->reachable transition.
+	if ver := extractVersion(status.Raw); ver != "" && (ms.version == nil || *ms.version != ver) {
+		ms.version = &ver
+		log.Printf("system: %s: Gaggiuino firmware (from status): %s", machineLogTag(machine.ID, machine.Name), ver)
 	}
 	p.state.mu.Unlock()
 

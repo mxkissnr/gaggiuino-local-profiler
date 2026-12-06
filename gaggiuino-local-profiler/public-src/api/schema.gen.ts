@@ -9251,7 +9251,13 @@ export interface components {
             /** @description Machine hostname at log time */
             machine?: string;
             notes?: string;
-            shotCount?: number;
+            /** @description Shot count when the entry was logged, counted without trashed shots */
+            shotCountAtTime?: number;
+            /**
+             * @description What shotCountAtTime counts (#2294): all = shots of every machine (shared equipment: waterfilter and grinder tasks), machine = only this entry's machine. Added on read
+             * @enum {string}
+             */
+            shotScope?: "all" | "machine";
             machineId?: number;
             /** @description Resolved display name for a grinder_* task, added on read */
             grinderName?: string;
