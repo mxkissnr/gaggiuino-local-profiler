@@ -51,6 +51,8 @@ const { S } = await import('../public-src/state/index.js');
 const { t } = await import('../public-src/i18n.js');
 const page = await import('../public-src/views/shots/detail-page.js');
 const { findPreviousComparableShot } = await import('../public-src/views/shots/utils.js');
+const { formatDate } = await import('../public-src/utils.js');
+const { shotWhenText, shotDateText } = page;
 
 interface FakeEl {
   id: string;
@@ -713,5 +715,27 @@ describe('date unknown badge on the shot page (#2278)', () => {
   it('marks the badge with the shared key in the shot bar', () => {
     expect(indexHtml).toContain('id="shotDateUnknownBadge"');
     expect(indexHtml).toContain('data-i18n="shot_date_unknown"');
+  });
+});
+
+describe('shot header date (#2289)', () => {
+  const now = Date.UTC(2026, 11, 5, 12, 0, 0);
+  const sec = (ms: number): number => ms / 1000;
+  const norm = (s: string): string => s.replace(/\s/g, ' ');
+
+  it('shows a recent shot relative and an older one with date and time', () => {
+    expect(norm(shotWhenText(sec(now - 30 * 60000), now, 'en-US'))).toBe('30 minutes ago');
+    expect(norm(shotWhenText(sec(now - 3 * 3600000), now, 'en-US'))).toBe('3 hours ago');
+    const older = now - 2 * 86400000;
+    expect(shotWhenText(sec(older), now, 'en-US')).toBe(formatDate(older, 'en-US', 'short', true));
+    const ahead = now + 3600000;
+    expect(shotWhenText(sec(ahead), now, 'en-US')).toBe(formatDate(ahead, 'en-US', 'short', true));
+  });
+
+  it('names a date-unknown shot instead of a 1970 date in the compare picker', () => {
+    S.currentLang = 'en';
+    expect(shotDateText({ id: 1, timestamp: 16, dateUnknown: true }, 'en-US')).toBe('Date unknown');
+    const dated = now - 86400000;
+    expect(shotDateText({ id: 2, timestamp: sec(dated) }, 'en-US')).toBe(formatDate(dated, 'en-US', 'short', true));
   });
 });
