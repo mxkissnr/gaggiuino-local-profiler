@@ -360,3 +360,34 @@ describe('quick rating strip on the newest unrated shot (#2226)', () => {
     expect(older.classList.contains('shot-wrapper--rate')).toBe(false);
   });
 });
+
+describe('date-unknown shots (#2278)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: FIXED_NOW });
+    installDocument();
+    S._expandedMonths = new Set();
+    S.currentFilter = '';
+    S.beanFilter = null;
+    S.machines = [];
+    S.currentSort = 'newest';
+    S.sortAsc = false;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('lists date-unknown shots under their own header with a badge instead of a time', () => {
+    S.shots = [mkShot(1, 0), { ...mkShot(2, 0), timestamp: 16, dateUnknown: true }];
+    renderSidebar();
+    const undatedSep = collect(shotsEl, n => n.classList.contains('day-sep') && n.dataset.dayKey === 'unknown')[0];
+    expect(undatedSep?.textContent).toContain('Date unknown');
+    const monthHeaders = collect(shotsEl, n => n.classList.contains('sidebar-month-header'));
+    expect(monthHeaders.map(n => n.textContent ?? '').join(' ')).not.toContain('1970');
+    const wrapper = collect(shotsEl, n => n.id === 'wrapper-2')[0];
+    if (wrapper === undefined) throw new Error('missing wrapper 2');
+    const row = collect(wrapper, n => n.classList.contains('shot'))[0]?.innerHTML ?? '';
+    expect(row).toContain('<span class="badge">Date unknown</span>');
+    expect(row).not.toContain('shot-time');
+  });
+});
