@@ -31,6 +31,7 @@ interface FakeBean {
   remainingG?: number | null | undefined;
   consumedG?: number | undefined;
   emptyOfferBagId?: number | undefined;
+  frozenG?: number | undefined;
   bags?: FakeBag[] | undefined;
 }
 
@@ -337,6 +338,7 @@ describe('empty-bean offer (#1958)', () => {
   it('counts a bean as empty only once its frozen portions are gone', async () => {
     beans = [
       makeBean(1, 0, {
+        frozenG: 18,
         bags: [{ id: 100, remainingG: 0, frozenPortions: [{ id: 1, remainingCount: 1 }] }],
       }),
     ];
