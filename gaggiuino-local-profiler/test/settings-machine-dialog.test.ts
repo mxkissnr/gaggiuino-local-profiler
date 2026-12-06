@@ -265,7 +265,11 @@ describe('the machine dialog (#2038)', () => {
 
     root.querySelector('.machine-delete-btn').handlers.click?.();
 
+    // The server's own English message never reaches the user: only the code
+    // picks the translated text.
     await vi.waitFor(() => expect(dialogs.showToast).toHaveBeenCalledWith(t('settings_machine_delete_default_blocked')));
+    expect(dialogs.showToast).toHaveBeenCalledTimes(1);
+    expect(apiMocks.getMachineDeletePreview).toHaveBeenCalledWith(saved.id);
     expect(dialogs.confirmDialog).not.toHaveBeenCalled();
     expect(apiMocks.deleteMachine).not.toHaveBeenCalled();
   });
@@ -293,7 +297,13 @@ describe('the machine dialog (#2038)', () => {
     root.querySelector('.machine-delete-btn').handlers.click?.();
 
     await vi.waitFor(() => expect(dialogs.confirmDialog).toHaveBeenCalled());
+    expect(apiMocks.getMachineDeletePreview).toHaveBeenCalledWith(saved.id);
+    expect(dialogs.confirmDialog).toHaveBeenCalledWith(
+      t('settings_machine_delete_data_confirm', saved.name, 12, 3, 2, 0),
+      { confirmLabel: t('lib_btn_delete'), destructive: true },
+    );
     expect(apiMocks.deleteMachine).not.toHaveBeenCalled();
+    expect(dialogs.showToast).not.toHaveBeenCalled();
   });
 
   it('hides Set as default once the machine became the default', () => {
