@@ -59,3 +59,17 @@ describe('statistics skip aborted shots (#2272)', () => {
     expect(refill?.rows ?? []).toContainEqual(['analytics_fact_row_gap', '100 s']);
   });
 });
+
+describe('statistics skip date-unknown shots (#2278)', () => {
+  it('leaves date-unknown rows out of the statistics shot lists', () => {
+    const rowsWithUndated: ShotRow[] = [
+      { id: 7, timestamp: now - 200, score: 85 },
+      { id: 8, timestamp: 16, score: 70, dateUnknown: true },
+    ];
+    S.shots = rowsWithUndated;
+    S.allShots = rowsWithUndated;
+    expect(_shots().map(s => s.id)).toEqual([7]);
+    expect(_allShots().map(s => s.id)).toEqual([7]);
+    expect(_pageShots().map(s => s.id)).toEqual([7]);
+  });
+});
