@@ -231,6 +231,7 @@ components:
             hasChartData:     { type: boolean, description: "GET /api/shots rows only: whether the shot has a non-empty pressure/time curve series" }
             tempStabilityDev: { type: number, nullable: true, description: "GET /api/shots rows only: mean absolute deviation of the temperature series from target, in °C" }
             aborted:          { type: boolean, description: "GET /api/shots rows only (#2272): true when the shot lasted under 8 s; such a shot has no score, and the statistics leave it out" }
+            dateUnknown:      { type: boolean, description: "GET /api/shots rows only (#2278): true when the shot timestamp lies before 2020-01-01 (a machine without a set clock); the timestamp stays raw, the shot list and shot page show Date unknown, and statistics, achievements and maintenance counts leave the shot out" }
             previousShotId:   { type: integer, nullable: true, description: "GET /api/shots/{id} only: id of the previous same-profile shot (null if none)" }
             pressureNote:     { type: string, nullable: true, enum: [profile, omitted], description: "GET /api/shots/{id} and its previousShot only (#2310): for a shot that never reached 5 bar, whether the pressure part was scored against the profile's own target (profile) or left out (omitted); null otherwise" }
             noExtraction:     { type: boolean, description: "GET /api/shots/{id} and its previousShot only (#2310): true when nothing was extracted (fewer than 4 pressure samples above 0 bar, or the pump never ran); such a shot has no score" }
