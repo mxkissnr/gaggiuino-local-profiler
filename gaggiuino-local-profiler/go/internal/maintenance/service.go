@@ -2,8 +2,11 @@ package maintenance
 
 import (
 	"errors"
+	"fmt"
+	"log"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
@@ -190,9 +193,13 @@ func ComputeMaintenanceStats(shotsRepo *shots.Repository, libRepo *library.Repos
 	result := make(map[string]Stat, len(maint))
 	for key, task := range maint {
 		var lastTs int64
+		lastDateValid := false
 		if lastDate, _ := task["lastDate"].(string); lastDate != "" {
 			if t, err := parseJSDate(lastDate); err == nil {
 				lastTs = t
+				lastDateValid = true
+			} else {
+				logInvalidLastDate(machineID, key, lastDate)
 			}
 		}
 		var daysSince any
@@ -222,31 +229,22 @@ func ComputeMaintenanceStats(shotsRepo *shots.Repository, libRepo *library.Repos
 		thresholdShots, hasShots := jsPositiveInt(task["threshold_shots"])
 		thresholdDays, hasDays := jsPositiveInt(task["threshold_days"])
 		thresholdG, hasG := jsPositiveInt(task["threshold_g"])
+		// Progress is the highest share over every configured threshold
+		// (#2318): a gram threshold counts next to shots and days.
 		var pct float64
-		switch {
-		case hasShots && hasDays:
-			shotsPct := float64(shotsSince) / float64(thresholdShots)
-			var daysPct float64
-			if daysSince != nil {
-				daysPct = float64(daysSince.(int64)) / float64(thresholdDays)
-			}
-			pct = shotsPct
-			if daysPct > pct {
-				pct = daysPct
-			}
-		case hasShots:
-			pct = float64(shotsSince) / float64(thresholdShots)
-		case hasDays:
-			if daysSince != nil {
-				pct = float64(daysSince.(int64)) / float64(thresholdDays)
-			}
-		case hasG:
-			pct = gramsSince / float64(thresholdG)
+		if hasShots {
+			pct = max(pct, float64(shotsSince)/float64(thresholdShots))
+		}
+		if hasDays && daysSince != nil {
+			pct = max(pct, float64(daysSince.(int64))/float64(thresholdDays))
+		}
+		if hasG {
+			pct = max(pct, gramsSince/float64(thresholdG))
 		}
 
+		// An unparseable lastDate counts as never done (#2318, logged above).
 		status := "never"
-		lastDate, hasLastDate := task["lastDate"].(string)
-		if hasLastDate && lastDate != "" {
+		if lastDateValid {
 			switch {
 			case pct >= 1:
 				status = "due"
@@ -277,6 +275,19 @@ func ComputeMaintenanceStats(shotsRepo *shots.Repository, libRepo *library.Repos
 		result[key] = stat
 	}
 	return result, nil
+}
+
+// loggedInvalidLastDates remembers which unparseable lastDate values were
+// already logged, so a stats read every few seconds logs each one once.
+var loggedInvalidLastDates sync.Map
+
+// logInvalidLastDate logs a task whose lastDate cannot be parsed (#2318);
+// ComputeMaintenanceStats then treats the task as never done.
+func logInvalidLastDate(machineID int64, key, lastDate string) {
+	if _, seen := loggedInvalidLastDates.LoadOrStore(fmt.Sprintf("%d|%s|%s", machineID, key, lastDate), true); seen {
+		return
+	}
+	log.Printf("maintenance: task %s (machine %d) has an unreadable last date %q, treated as never done", key, machineID, lastDate)
 }
 
 // hasGrinderTask reports whether maint holds at least one grinder_* task.

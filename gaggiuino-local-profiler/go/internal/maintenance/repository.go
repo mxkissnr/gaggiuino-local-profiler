@@ -191,9 +191,21 @@ func (r *Repository) SaveTask(machineID int64, key string, t Task) error {
 	if isGlobalMaintenanceTask(key) {
 		target = globalMaintenanceMachineID
 	}
+	// One transaction for the read-modify-write (#2318). The no-op UPDATE
+	// first takes SQLite's write lock (also when no row matches), so a
+	// concurrent SaveTask waits (busy_timeout) instead of merging into a
+	// stale read and dropping a field.
+	tx, err := r.db.Begin()
+	if err != nil {
+		return fmt.Errorf("maintenance: saving task %s: %w", key, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`UPDATE maintenance SET data = data WHERE machine_id = ? AND key = ?`, target, key); err != nil {
+		return fmt.Errorf("maintenance: locking task %s: %w", key, err)
+	}
 	base := Task{}
 	var data string
-	err := r.db.QueryRow(
+	err = tx.QueryRow(
 		`SELECT data FROM maintenance WHERE machine_id = ? AND key = ?`, target, key,
 	).Scan(&data)
 	switch {
@@ -211,11 +223,14 @@ func (r *Repository) SaveTask(machineID int64, key string, t Task) error {
 	if err != nil {
 		return fmt.Errorf("maintenance: encoding task %s: %w", key, err)
 	}
-	if _, err := r.db.Exec(
+	if _, err := tx.Exec(
 		`INSERT INTO maintenance (machine_id, key, data) VALUES (?,?,?)
 		 ON CONFLICT(machine_id, key) DO UPDATE SET data = excluded.data`,
 		target, key, string(b),
 	); err != nil {
+		return fmt.Errorf("maintenance: saving task %s: %w", key, err)
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("maintenance: saving task %s: %w", key, err)
 	}
 	return nil

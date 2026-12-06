@@ -2,9 +2,12 @@ package maintenance
 
 import (
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
@@ -360,5 +363,85 @@ func TestApplyMachineServiceLog_RejectsTasksWithNoMachineCounterpart(t *testing.
 
 	if _, err := ApplyMachineServiceLog(repo, shotsRepo, registry, 1, "grouphead", time.Now()); !errors.Is(err, ErrUnknownTask) {
 		t.Errorf("err = %v, want ErrUnknownTask", err)
+	}
+}
+
+// TestComputeMaintenanceStats_UnparseableLastDateCountsAsNever: a lastDate
+// that cannot be parsed is treated as never done (#2318), not as a service
+// in 1970 that makes the task due.
+func TestComputeMaintenanceStats_UnparseableLastDateCountsAsNever(t *testing.T) {
+	h, _, libRepo, _ := newTestHandlers(t)
+	maint := map[string]Task{"backflush": {"lastDate": "not-a-date", "threshold_shots": 1.0}}
+	stats, err := ComputeMaintenanceStats(h.shotsRepo, libRepo, maint, 1)
+	if err != nil {
+		t.Fatalf("ComputeMaintenanceStats: %v", err)
+	}
+	if got := stats["backflush"]["status"]; got != "never" {
+		t.Errorf("status = %v; want never", got)
+	}
+	if got := stats["backflush"]["daysSince"]; got != nil {
+		t.Errorf("daysSince = %v; want nil", got)
+	}
+}
+
+// TestComputeMaintenanceStats_GramThresholdCountsWithShotsAndDays: with
+// threshold_shots, threshold_days and threshold_g set, progress is the
+// highest of the three shares (#2318), so the gram share is no longer
+// ignored.
+func TestComputeMaintenanceStats_GramThresholdCountsWithShotsAndDays(t *testing.T) {
+	h, _, libRepo, sqlDB := newTestHandlers(t)
+	if err := libRepo.SaveLibrary(library.Library{Grinders: []library.Entity{{"id": int64(1), "name": "Niche Zero"}}}); err != nil {
+		t.Fatalf("SaveLibrary: %v", err)
+	}
+	key := "grinder_1"
+	since := time.Now().Add(-24 * time.Hour)
+	for i := int64(1); i <= 2; i++ {
+		insertGrinderShot(t, sqlDB, h.shotsRepo, i, since.Add(time.Duration(i)*time.Hour), 1, map[string]any{"dose": 18.0})
+	}
+	maint := map[string]Task{key: {"lastDate": since.UTC().Format("2006-01-02T15:04:05.000Z"), "threshold_shots": 100.0, "threshold_days": 365.0, "threshold_g": 40.0}}
+	stats, err := ComputeMaintenanceStats(h.shotsRepo, libRepo, maint, 1)
+	if err != nil {
+		t.Fatalf("ComputeMaintenanceStats: %v", err)
+	}
+	// 2 shots x 18 g = 36 g of 40 g = 0.9, above 2/100 shots and 1/365 days.
+	if got, _ := stats[key]["pct"].(float64); got < 0.89 || got > 0.91 {
+		t.Errorf("pct = %v; want 0.9 (the gram share)", stats[key]["pct"])
+	}
+	if got := stats[key]["status"]; got != "soon" {
+		t.Errorf("status = %v; want soon", got)
+	}
+}
+
+// TestSaveTask_ConcurrentWritesKeepEveryField: two SaveTask calls on the same
+// task at once each set their own field; the read-modify-write runs in one
+// transaction (#2318), so neither field is lost.
+func TestSaveTask_ConcurrentWritesKeepEveryField(t *testing.T) {
+	_, repo, _, _ := newTestHandlers(t)
+	for round := 0; round < 20; round++ {
+		var wg sync.WaitGroup
+		errs := make(chan error, 2)
+		for _, field := range []string{"a", "b"} {
+			wg.Add(1)
+			go func(field string) {
+				defer wg.Done()
+				errs <- repo.SaveTask(1, "backflush", Task{fmt.Sprintf("%s%d", field, round): 1.0})
+			}(field)
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			if err != nil {
+				t.Fatalf("SaveTask: %v", err)
+			}
+		}
+		maint, err := repo.GetMaintenance(1)
+		if err != nil {
+			t.Fatalf("GetMaintenance: %v", err)
+		}
+		for _, field := range []string{"a", "b"} {
+			if _, ok := maint["backflush"][fmt.Sprintf("%s%d", field, round)]; !ok {
+				t.Fatalf("round %d: field %s%d lost; task = %v", round, field, round, maint["backflush"])
+			}
+		}
 	}
 }
