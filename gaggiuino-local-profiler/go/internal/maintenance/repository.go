@@ -246,9 +246,13 @@ type LogEntry struct {
 	Machine         string `json:"machine"`
 	MachineID       int64  `json:"machineId"`
 	ShotCountAtTime int64  `json:"shotCountAtTime"`
-	Notes           string `json:"notes"`
-	GrinderName     string `json:"grinderName,omitempty"`
-	Label           string `json:"label,omitempty"`
+	// ShotScope says what ShotCountAtTime counts (#2294): "all" = the shots
+	// of every machine (shared equipment: waterfilter, grinder_*), "machine"
+	// = only the entry's machine. Derived from the task on every read.
+	ShotScope   string `json:"shotScope"`
+	Notes       string `json:"notes"`
+	GrinderName string `json:"grinderName,omitempty"`
+	Label       string `json:"label,omitempty"`
 }
 
 // GetMaintenanceLog returns the maintenance log: machineID == 0 means
@@ -324,6 +328,7 @@ func (r *Repository) GetMaintenanceLog(machineID int64) ([]LogEntry, error) {
 		}
 		e.Machine = machine.String
 		e.Notes = notes.String
+		e.ShotScope = shotScopeFor(e.Task)
 		if name, ok := grinderNames[e.Task]; ok {
 			e.GrinderName = name
 		}
@@ -354,7 +359,7 @@ func (r *Repository) AddMaintenanceLogEntry(task, notes, machine string, shotCou
 	}
 	entry := LogEntry{
 		ID: id, TS: at.Unix(), Date: at.UTC().Format("2006-01-02"),
-		Task: task, Machine: machine, ShotCountAtTime: shotCount, Notes: notes, MachineID: machineID,
+		Task: task, Machine: machine, ShotCountAtTime: shotCount, ShotScope: shotScopeFor(task), Notes: notes, MachineID: machineID,
 	}
 	if _, err := r.db.Exec(
 		`INSERT INTO maintenance_log (id, ts, date, task, machine, shot_count, notes, machine_id) VALUES (?,?,?,?,?,?,?,?)`,
@@ -368,6 +373,15 @@ func (r *Repository) AddMaintenanceLogEntry(task, notes, machine string, shotCou
 		return LogEntry{}, fmt.Errorf("maintenance: pruning log: %w", err)
 	}
 	return entry, nil
+}
+
+// shotScopeFor names the scope ShotCountFor counts a task's shots in:
+// "all" for shared equipment, "machine" for everything else (#2294).
+func shotScopeFor(task string) string {
+	if isGlobalMaintenanceTask(task) {
+		return "all"
+	}
+	return "machine"
 }
 
 // hasAutoSyncEntry reports whether the log already holds a machine auto-sync

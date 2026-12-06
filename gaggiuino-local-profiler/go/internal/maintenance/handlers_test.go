@@ -677,3 +677,32 @@ func TestMaintenanceLog_DeleteUnknownID404(t *testing.T) {
 		t.Fatalf("status = %d; want 404; body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+// TestMaintenanceLog_ShotScopePerEntry: every log entry says what its shot
+// count counts (#2294): shared equipment counts every machine's shots, a
+// machine task only its own machine's.
+func TestMaintenanceLog_ShotScopePerEntry(t *testing.T) {
+	h, repo, _, _ := newTestHandlers(t)
+	mux := newMux(h)
+	for _, task := range []string{"waterfilter", "backflush"} {
+		rec := doJSON(t, mux, http.MethodPost, "/api/maintenance/log", mustMarshal(t, map[string]any{"task": task}))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("POST %s: status = %d; body=%s", task, rec.Code, rec.Body.String())
+		}
+		want := map[string]string{"waterfilter": `"shotScope":"all"`, "backflush": `"shotScope":"machine"`}[task]
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("POST %s body = %s; want %s", task, rec.Body.String(), want)
+		}
+	}
+	entries, err := repo.GetMaintenanceLog(0)
+	if err != nil {
+		t.Fatalf("GetMaintenanceLog: %v", err)
+	}
+	got := map[string]string{}
+	for _, e := range entries {
+		got[e.Task] = e.ShotScope
+	}
+	if got["waterfilter"] != "all" || got["backflush"] != "machine" {
+		t.Errorf("shotScope by task = %v; want waterfilter=all, backflush=machine", got)
+	}
+}
