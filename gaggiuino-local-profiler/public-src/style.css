@@ -1092,8 +1092,9 @@
         @media (max-width: 480px) { #dialin-view { --settings-pad: var(--sp-3); } }
         .dialin-chips { display:flex; flex-wrap:wrap; align-items:center; gap: var(--sp-2); }
         /* #2295: the bean dropdown shares the row with the count pills, so it
-           takes their height, border and radius (docs/DESIGN.md, one height). */
-        .dialin-bean-select {
+           takes their height, border and radius (docs/DESIGN.md, one height).
+           #2292: the library shelf sort is the same dropdown next to its chips. */
+        .dialin-bean-select, .lib-shelf-sort {
             appearance: none; -webkit-appearance: none; -moz-appearance: none;
             flex: 0 1 auto; min-width: 0; max-width: 100%;
             min-height: var(--ctl-height);
@@ -1104,8 +1105,8 @@
             white-space: nowrap; text-overflow: ellipsis; overflow: hidden; cursor: pointer;
             transition: border-color .15s;
         }
-        .dialin-bean-select:hover { border-color: var(--gray-500); }
-        .dialin-bean-select:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+        .dialin-bean-select:hover, .lib-shelf-sort:hover { border-color: var(--gray-500); }
+        .dialin-bean-select:focus-visible, .lib-shelf-sort:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
         .dialin-layout { display:flex; flex-direction:column; gap: var(--sp-5); min-width:0; }
         .dialin-verdict[hidden] { display:none; }
         .dialin-score-bars { display:flex; align-items:flex-end; gap: var(--sp-1); height:48px; margin-top: var(--sp-4); }
@@ -1881,14 +1882,15 @@
         .lib-shelf-search-row .lib-shelf-search { flex:1 1 auto; }
         .lib-shelf-views { display:flex; flex:0 0 auto; gap: var(--sp-1); }
         .lib-shelf-chips { display:flex; flex-wrap:wrap; gap: var(--sp-1); }
-        .lib-shelf-sort { min-height:44px; padding: 0 var(--sp-2); background: var(--gray-900); border:1px solid var(--gray-700); border-radius: var(--radius-ctl); color: var(--gray-200); font-size: var(--fs-1); }
-        .lib-shelf-sort:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+        /* #2292: sort is a labelled dropdown, never a third row of chips. */
+        .lib-shelf-sortbar { display:flex; align-items:center; gap: var(--sp-2); min-width:0; max-width:100%; }
+        .lib-shelf-sort-label { font-size: var(--fs-1); color: var(--gray-400); white-space:nowrap; }
         .lib-shelf-no-match { color: var(--gray-500); font-size: var(--fs-1); padding: var(--sp-3) 0; }
         .lib-shelf-full-note { color: var(--gray-500); font-size: var(--fs-1); margin-bottom: var(--sp-2); }
         @media (min-width: 640px) {
             .lib-shelf { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
             .lib-shelf-search { flex:1 1 auto; }
-            .lib-shelf-sort { margin-left:auto; }
+            .lib-shelf-sortbar { margin-left:auto; }
         }
         /* ── Bean detail sheet (#1330 part 2) ── */
         body.lib-sheet-open { overflow: hidden; }
