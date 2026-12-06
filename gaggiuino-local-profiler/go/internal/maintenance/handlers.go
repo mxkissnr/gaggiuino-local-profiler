@@ -2,6 +2,7 @@ package maintenance
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -232,14 +233,13 @@ func (h *Handlers) taskDone(w http.ResponseWriter, r *http.Request) {
 // Counting rule (#2318), shared with ComputeMaintenanceStats: only
 // non-trashed shots count; waterfilter/grinder_* (shared equipment) count
 // shots across every machine, everything else scopes to the given machine.
-// A standalone
+// A count error is returned, never recorded as 0. A standalone
 // function (not a *Handlers method) for the same reason machineHostname is
 // above — MarkTaskDone (service.go) needs it without a *Handlers instance,
 // and cmd/server's firmware-update hook (a task outside this package) reuses
 // the exact same scoping rather than duplicating it.
-func ShotCountFor(shotsRepo *shots.Repository, task string, machineID int64) int64 {
-	// COUNT(*) instead of loading every shot just for len() (#1616). An
-	// error still records 0 (#2318 slice 3 returns it instead).
+func ShotCountFor(shotsRepo *shots.Repository, task string, machineID int64) (int64, error) {
+	// COUNT(*) instead of loading every shot just for len() (#1616).
 	var n int
 	var err error
 	if isGlobalMaintenanceTask(task) {
@@ -248,9 +248,9 @@ func ShotCountFor(shotsRepo *shots.Repository, task string, machineID int64) int
 		n, err = shotsRepo.CountExcludingTrashByMachine(machineID)
 	}
 	if err != nil {
-		return 0
+		return 0, fmt.Errorf("maintenance: counting shots for %s: %w", task, err)
 	}
-	return int64(n)
+	return int64(n), nil
 }
 
 // FirmwareUpdateNote formats the maintenance-log note for a `firmware_update`
@@ -437,7 +437,12 @@ func (h *Handlers) postLog(w http.ResponseWriter, r *http.Request) {
 	if runes := []rune(notes); len(runes) > 500 {
 		notes = string(runes[:500])
 	}
-	entry, err := h.repo.AddMaintenanceLogEntry(task, notes, machineHostnameFor(h.registry, machineID), ShotCountFor(h.shotsRepo, task, machineID), machineID, at)
+	shotCount, err := ShotCountFor(h.shotsRepo, task, machineID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	entry, err := h.repo.AddMaintenanceLogEntry(task, notes, machineHostnameFor(h.registry, machineID), shotCount, machineID, at)
 	if err != nil {
 		internalError(w, err)
 		return

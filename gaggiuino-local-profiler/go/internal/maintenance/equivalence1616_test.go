@@ -36,7 +36,11 @@ func TestEquivalence1616_Maintenance(t *testing.T) {
 	counts := map[string]int64{}
 	for _, task := range []string{"descaling", "backflush", "grouphead", "gaskets", "waterfilter", "grinder_101", "custom_x"} {
 		for _, machineID := range []int64{1, 2, 3} {
-			counts[fmt.Sprintf("%s@%d", task, machineID)] = ShotCountFor(shotsRepo, task, machineID)
+			n, err := ShotCountFor(shotsRepo, task, machineID)
+			if err != nil {
+				t.Fatalf("ShotCountFor(%s, %d): %v", task, machineID, err)
+			}
+			counts[fmt.Sprintf("%s@%d", task, machineID)] = n
 		}
 	}
 	got["shotCountFor"] = counts

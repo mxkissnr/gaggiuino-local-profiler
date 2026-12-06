@@ -49,10 +49,16 @@ func MarkTaskDone(repo *Repository, shotsRepo *shots.Repository, libRepo *librar
 	// task intact.
 	save := Task{"lastDate": lastDate}
 	resetPausedTime(t, save)
+	// Count before saving: a failed count must not leave a task marked done
+	// without its log entry (#2318).
+	shotCount, err := ShotCountFor(shotsRepo, task, machineID)
+	if err != nil {
+		return nil, err
+	}
 	if err := repo.SaveTask(machineID, task, save); err != nil {
 		return nil, err
 	}
-	if _, err := repo.AddMaintenanceLogEntry(task, notes, machineHostname(registry), ShotCountFor(shotsRepo, task, machineID), machineID, time.Now()); err != nil {
+	if _, err := repo.AddMaintenanceLogEntry(task, notes, machineHostname(registry), shotCount, machineID, time.Now()); err != nil {
 		return nil, err
 	}
 	// The task is saved: run the host's task-done hook (#2138, a GaggiMate
@@ -104,6 +110,7 @@ func ApplyMachineServiceLog(repo *Repository, shotsRepo *shots.Repository, regis
 	}
 
 	save := Task{"machineSyncedAt": atMs}
+	var shotCount int64
 	marked := false
 	if lastDate, _ := t["lastDate"].(string); lastDate == "" {
 		marked = true
@@ -113,12 +120,16 @@ func ApplyMachineServiceLog(repo *Repository, shotsRepo *shots.Repository, regis
 	if marked {
 		save["lastDate"] = at.Format("2006-01-02T15:04:05.000Z")
 		resetPausedTime(t, save)
+		// Count before saving, so a failed count leaves the task untouched
+		// and the next sync retries the event (#2318).
+		if shotCount, err = ShotCountFor(shotsRepo, task, machineID); err != nil {
+			return false, err
+		}
 	}
 	if err := repo.SaveTask(machineID, task, save); err != nil {
 		return false, err
 	}
 	if marked {
-		shotCount := ShotCountFor(shotsRepo, task, machineID)
 		logged, err := repo.hasAutoSyncEntry(machineID, task, shotCount)
 		if err != nil {
 			return false, err

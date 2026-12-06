@@ -524,14 +524,14 @@ func TestShotCountFor_ScopesToMachine(t *testing.T) {
 		}
 	}
 
-	if got := ShotCountFor(shotsRepo, "firmware_update", 7); got != 2 {
-		t.Fatalf("ShotCountFor(firmware_update, 7) = %d, want 2 (machine-scoped)", got)
+	if got, err := ShotCountFor(shotsRepo, "firmware_update", 7); err != nil || got != 2 {
+		t.Fatalf("ShotCountFor(firmware_update, 7) = %d, %v; want 2 (machine-scoped)", got, err)
 	}
-	if got := ShotCountFor(shotsRepo, "firmware_update", 8); got != 1 {
-		t.Fatalf("ShotCountFor(firmware_update, 8) = %d, want 1 (machine-scoped)", got)
+	if got, err := ShotCountFor(shotsRepo, "firmware_update", 8); err != nil || got != 1 {
+		t.Fatalf("ShotCountFor(firmware_update, 8) = %d, %v; want 1 (machine-scoped)", got, err)
 	}
-	if got := ShotCountFor(shotsRepo, "waterfilter", 7); got != 3 {
-		t.Fatalf("ShotCountFor(waterfilter, 7) = %d, want 3 (global)", got)
+	if got, err := ShotCountFor(shotsRepo, "waterfilter", 7); err != nil || got != 3 {
+		t.Fatalf("ShotCountFor(waterfilter, 7) = %d, %v; want 3 (global)", got, err)
 	}
 }
 
@@ -552,11 +552,54 @@ func TestShotCountFor_ExcludesTrashedShots(t *testing.T) {
 	if _, err := sqlDB.Exec(`INSERT INTO trash (shot_id, deleted_at) VALUES (2, 1)`); err != nil {
 		t.Fatal(err)
 	}
-	if got := ShotCountFor(shotsRepo, "backflush", 7); got != 1 {
-		t.Errorf("ShotCountFor(backflush, 7) = %d; want 1 (trashed shot 2 left out)", got)
+	if got, err := ShotCountFor(shotsRepo, "backflush", 7); err != nil || got != 1 {
+		t.Errorf("ShotCountFor(backflush, 7) = %d, %v; want 1 (trashed shot 2 left out)", got, err)
 	}
-	if got := ShotCountFor(shotsRepo, "waterfilter", 7); got != 2 {
-		t.Errorf("ShotCountFor(waterfilter, 7) = %d; want 2 (trashed shot 2 left out)", got)
+	if got, err := ShotCountFor(shotsRepo, "waterfilter", 7); err != nil || got != 2 {
+		t.Errorf("ShotCountFor(waterfilter, 7) = %d, %v; want 2 (trashed shot 2 left out)", got, err)
+	}
+}
+
+// TestMaintenanceLog_PostCountErrorIsNotRecordedAsZero: a failing shot count
+// answers 500 and writes no log entry instead of one with 0 shots (#2318).
+func TestMaintenanceLog_PostCountErrorIsNotRecordedAsZero(t *testing.T) {
+	h, repo, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	// The count query reads the trash table; without it the count fails
+	// while the log table still works.
+	if _, err := sqlDB.Exec(`DROP TABLE trash`); err != nil {
+		t.Fatal(err)
+	}
+	rec := doJSON(t, mux, http.MethodPost, "/api/maintenance/log", mustMarshal(t, map[string]any{"task": "backflush"}))
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d; want 500; body=%s", rec.Code, rec.Body.String())
+	}
+	entries, err := repo.GetMaintenanceLog(0)
+	if err != nil {
+		t.Fatalf("GetMaintenanceLog: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("log entries = %+v; want none after a failed count", entries)
+	}
+}
+
+// TestTaskDone_CountErrorLeavesTaskUntouched: when the shot count fails,
+// marking a task done fails as a whole; lastDate is not saved without its
+// log entry (#2318).
+func TestTaskDone_CountErrorLeavesTaskUntouched(t *testing.T) {
+	h, repo, libRepo, sqlDB := newTestHandlers(t)
+	if _, err := sqlDB.Exec(`DROP TABLE trash`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MarkTaskDone(repo, h.shotsRepo, libRepo, h.registry, "backflush", "", 1); err == nil {
+		t.Fatal("MarkTaskDone succeeded; want the count error")
+	}
+	maint, err := repo.GetMaintenance(1)
+	if err != nil {
+		t.Fatalf("GetMaintenance: %v", err)
+	}
+	if got := maint["backflush"]["lastDate"]; got != nil {
+		t.Errorf("backflush lastDate = %v; want unset after a failed count", got)
 	}
 }
 
