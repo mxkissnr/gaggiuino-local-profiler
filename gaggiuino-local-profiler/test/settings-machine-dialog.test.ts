@@ -270,6 +270,21 @@ describe('the machine dialog (#2038)', () => {
     expect(apiMocks.deleteMachine).not.toHaveBeenCalled();
   });
 
+  it('falls back to the generic refusal for an uncoded error', async () => {
+    apiMocks.getMachineDeletePreview.mockResolvedValue(new Response(
+      JSON.stringify({ error: 'internal error' }),
+      { status: 500 },
+    ));
+    const root = fake();
+    wireMachineDialogActions(root as unknown as HTMLElement, saved);
+
+    root.querySelector('.machine-delete-btn').handlers.click?.();
+
+    await vi.waitFor(() => expect(dialogs.showToast).toHaveBeenCalledWith(t('settings_machine_delete_failed')));
+    expect(dialogs.confirmDialog).not.toHaveBeenCalled();
+    expect(apiMocks.deleteMachine).not.toHaveBeenCalled();
+  });
+
   it('sends no delete when the confirm is cancelled', async () => {
     dialogs.confirmDialog.mockResolvedValue(false);
     const root = fake();

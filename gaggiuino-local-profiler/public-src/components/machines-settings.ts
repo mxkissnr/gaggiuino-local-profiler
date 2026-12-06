@@ -1268,10 +1268,8 @@ export async function setDefaultMachine(id: number): Promise<void> {
 // names what goes (the counts the server's preview reports). The backend can
 // still refuse (the default machine, or the last remaining one) -- that
 // refusal is surfaced via showToast rather than silently doing nothing, same
-// as the sync-failed toast pattern in components/status.ts.
-//
-// #2316: a refused delete answers with a code; the text is ours, never the
-// server's English message.
+// as the sync-failed toast pattern in components/status.ts. A refusal answers
+// with a code; the text is ours, never the server's English message.
 const DELETE_REFUSED_KEYS: Record<string, string> = {
   default_machine: 'settings_machine_delete_default_blocked',
   last_machine: 'settings_machine_delete_last_blocked',
