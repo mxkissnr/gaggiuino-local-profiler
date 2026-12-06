@@ -290,10 +290,17 @@ func (h *Handlers) listShotsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	now := time.Now()
 	shotsOut := make([]Shot, len(page.Rows))
 	for i, row := range page.Rows {
 		out := row.Shot.clone()
 		stripDatapoints(out)
+		// Trash rows: when the shot was trashed and how many days remain
+		// until the purge, so the client only prints them (#2268).
+		if row.TrashedAt != nil {
+			out["trashedAt"] = *row.TrashedAt
+			out["daysLeft"] = trashDaysLeft(*row.TrashedAt, now)
+		}
 		out["score"] = row.Score
 		out["usedBeanTarget"] = row.UsedBeanTarget
 		out["hasChartData"] = row.HasChartData

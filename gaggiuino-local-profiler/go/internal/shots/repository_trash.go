@@ -185,6 +185,16 @@ func (r *Repository) MoveMisfiledShot(nativeID, timestamp, toMachineID int64) (m
 // tests share one source of truth.
 const trashTTL = 30 * 24 * time.Hour
 
+// trashDaysLeft is the number of days the trash list shows before
+// PurgeExpiredTrash removes a shot trashed at deletedAtMs (Unix ms): the
+// whole days of trashTTL not yet used up, between 0 and 30 (#2268).
+func trashDaysLeft(deletedAtMs int64, now time.Time) int {
+	const day = 24 * time.Hour
+	total := int(trashTTL / day)
+	left := total - int((now.UnixMilli()-deletedAtMs)/day.Milliseconds())
+	return max(0, min(total, left))
+}
+
 // PurgedShot is one shot permanently removed by PurgeExpiredTrash: its id and
 // the `image` extension its JSON blob stored ("" when it had no photo), so the
 // caller can remove the photo file alongside the row (#1525).
