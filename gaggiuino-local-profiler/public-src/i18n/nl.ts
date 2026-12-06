@@ -668,6 +668,7 @@ const nl: Partial<Translations> = {
     maint_next_days_over:(n)=>`${n} dagen te laat`,
     maint_next_due:'is verschuldigd',
     maint_shared_tag:'gedeeld', maint_shared_once:'Gedeelde taken verschijnen één keer', maint_tile_details:'Details',
+    maint_log_scope_all:'alle machines',
     maint_log_col_date:'Datum', maint_log_col_task:'Onderhoud', maint_log_col_notes:'Notities',
     maint_log_delete:'Verwijderen',
     maint_log_title:'Onderhoudslogboek', maint_log_empty:'Nog geen vermeldingen.', maint_verdict_ok:'Alles is bijgehouden.', maint_tasks_title:'Taken',

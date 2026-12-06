@@ -668,6 +668,7 @@ const en: Translations = {
     maint_next_days_over:(n)=>`${n} day${n===1?'':'s'} overdue`,
     maint_next_due:'is due',
     maint_shared_tag:'shared', maint_shared_once:'Shared tasks appear once', maint_tile_details:'Details',
+    maint_log_scope_all:'all machines',
     maint_log_col_date:'Date', maint_log_col_task:'Maintenance', maint_log_col_notes:'Notes',
     maint_log_delete:'Delete',
     maint_log_title:'Maintenance Log', maint_log_empty:'No entries yet.', maint_verdict_ok:'All looked after.', maint_tasks_title:'Tasks',

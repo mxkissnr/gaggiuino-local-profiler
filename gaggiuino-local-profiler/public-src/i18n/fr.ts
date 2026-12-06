@@ -668,6 +668,7 @@ const fr: Partial<Translations> = {
     maint_next_days_over:(n)=>`${n} jours de retard`,
     maint_next_due:'est à faire',
     maint_shared_tag:'partagé', maint_shared_once:'Les tâches partagées n\'apparaissent qu\'une fois', maint_tile_details:'Détails',
+    maint_log_scope_all:'toutes les machines',
     maint_log_col_date:'Date', maint_log_col_task:'Entretien', maint_log_col_notes:'Notes',
     maint_log_delete:'Supprimer',
     maint_log_title:'Journal de maintenance', maint_log_empty:'Aucune entrée pour l\'instant.', maint_verdict_ok:'Tout est entretenu.', maint_tasks_title:'Tâches',
