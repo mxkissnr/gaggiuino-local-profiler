@@ -23,7 +23,7 @@ import { openDetailSheet, requestCloseDetailSheet } from './detail-sheet.js';
 import { esc as escapeHtml, html, joinHtml, safeHttpUrl } from '../utils.js';
 import type { Html } from '../utils.js';
 import type { MachineRecord } from '../state/index.js';
-import type { FirmwareProgress, FirmwareVersion, MachineSaveInput } from '../api/types.js';
+import type { FirmwareProgress, FirmwareVersion, MachineDeletePreview, MachineSaveInput } from '../api/types.js';
 import { safeLocalStorage } from '../storage.js';
 
 // The edit form's theme selection (a preset key, or custom {a,b} stops), the
@@ -1080,7 +1080,7 @@ export function wireMachineDialogActions(root: HTMLElement, m: MachineView): voi
   });
   root.querySelector<HTMLElement>('.machine-delete-btn')?.addEventListener('click', () => {
     foldMenu();
-    void deleteMachine(m.id, m.isDefault);
+    void deleteMachine(m.id, m.name ?? '');
   });
 }
 
@@ -1264,20 +1264,37 @@ export async function setDefaultMachine(id: number): Promise<void> {
   if (r.ok) void loadMachines();
 }
 
-// #753: deleting the current default is more consequential (reassigns
-// activeMachineId/theme fallout for whoever was viewing it) than a regular
-// non-default machine, so it gets its own, more explicit confirmation text.
-// Both cases can still be rejected by the backend (still-default after a
-// stale read, or the last remaining machine) -- that error is surfaced via
-// showToast rather than silently doing nothing, same as the sync-failed
-// toast pattern in components/status.ts.
-export async function deleteMachine(id: number, isDefault?: boolean): Promise<void> {
-  const confirmKey = isDefault ? 'settings_machine_delete_default_confirm' : 'settings_machine_delete_confirm';
-  if (!await confirmDialog(t(confirmKey), { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
+// #753/#2316: a machine delete removes the machine's data, so the confirm
+// names what goes (the counts the server's preview reports). The backend can
+// still refuse (the default machine, or the last remaining one) -- that
+// refusal is surfaced via showToast rather than silently doing nothing, same
+// as the sync-failed toast pattern in components/status.ts.
+//
+// #2316: a refused delete answers with a code; the text is ours, never the
+// server's English message.
+const DELETE_REFUSED_KEYS: Record<string, string> = {
+  default_machine: 'settings_machine_delete_default_blocked',
+  last_machine: 'settings_machine_delete_last_blocked',
+};
+
+async function showDeleteRefusal(r: Response): Promise<void> {
+  const body = await r.json().catch(() => ({})) as { code?: string };
+  const key = (body.code && DELETE_REFUSED_KEYS[body.code]) || 'settings_machine_delete_failed';
+  if (window.showToast) window.showToast(t(key));
+}
+
+// #2316: deleting a machine deletes all of its data. The server counts what
+// goes (and refuses the default or only machine); the dialog names it, so
+// nothing is deleted unseen.
+export async function deleteMachine(id: number, name: string): Promise<void> {
+  const preview = await machinesApi.getMachineDeletePreview(id);
+  if (!preview.ok) { await showDeleteRefusal(preview); return; }
+  const c = await preview.json() as MachineDeletePreview;
+  const message = t('settings_machine_delete_data_confirm', name, c.shots, c.maintenanceLog, c.profiles, c.orders);
+  if (!await confirmDialog(message, { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
   const r = await machinesApi.deleteMachine(id);
-  if (r.ok) { closeMachineForm(); void loadMachines(); return; }
-  const body = await r.json().catch(() => ({})) as { error?: string };
-  if (window.showToast) window.showToast(body.error || t('settings_machine_delete_failed'));
+  if (r.ok) { closeMachineForm(); void loadMachines(); void window.loadData?.(); return; }
+  await showDeleteRefusal(r);
 }
 
 // #729: saves first (create or update, same as saveMachineForm()) so a
