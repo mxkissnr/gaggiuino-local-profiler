@@ -141,6 +141,33 @@ describe('updateStatus() single-flight guard (#734)', () => {
     expect(statusUrls).toEqual(['api/status', 'api/status?machineId=9']);
   });
 
+  // #2284: page load asks for the status from several places at once for the
+  // same machine. The second call joins the in-flight one instead of queueing
+  // a redundant rerun.
+  it('joins a call for the same machine while it is in flight (#2284)', async () => {
+    let resolveFirst!: (value: FakeResponse) => void;
+    const firstPending = new Promise<FakeResponse>(res => { resolveFirst = res; });
+    const statusUrls: string[] = [];
+    fetchMock = vi.fn((url: string | URL) => {
+      if (String(url).startsWith('api/status')) {
+        statusUrls.push(String(url));
+        return firstPending;
+      }
+      return Promise.resolve({ ok: false });
+    });
+    g.fetch = fetchMock;
+
+    const first = updateStatus(7);
+    const second = updateStatus(7);
+
+    resolveFirst({ ok: true, json: () => Promise.resolve({ lastSync: '2026-01-01T00:00:00.000Z' }) });
+    await Promise.all([first, second]);
+    await flush();
+
+    // One request, no rerun after it settled.
+    expect(statusUrls).toEqual(['api/status?machineId=7']);
+  });
+
   // #1614: a newly-finished shot seen on the status poll must refetch the shots
   // list through live-sync's `shots` kind (markDirty), not by calling
   // window.loadData() directly -- the direct call bypassed the annotation/focus

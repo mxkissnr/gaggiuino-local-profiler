@@ -76,9 +76,12 @@ let knownShotCount: number | null = null;
 // tick. So while a call is in flight, the latest requested machine id is
 // remembered and exactly one rerun is started when the in-flight call finishes
 // (several calls during one flight collapse into that single rerun).
-let _statusUpdateInFlight = false;
 let _pendingMachineId: string | number | null | undefined;
 let _rerunPending = false;
+// #2284: the call in flight and the machine id it asked for. A second call
+// for the same machine (page load asks from several places) joins it.
+let _inFlight: Promise<void> | null = null;
+let _inFlightMachineId: string | number | null | undefined;
 
 // #464: an explicit machineId scopes the status-dot/hostname fields below to
 // that machine (see go/internal/system's /api/status). #1605: an argument-less
@@ -88,14 +91,29 @@ let _rerunPending = false;
 // with the default machine's (#464 regression). 'all'/null keep the unscoped
 // call, mirroring the same convention views/live.ts and views/maintenance.ts
 // already use for the 'all' switcher value.
-export async function updateStatus(machineId?: string | number | null): Promise<void> {
+// #2284: a call for the machine already in flight joins that call.
+export function updateStatus(machineId?: string | number | null): Promise<void> {
   if (machineId === undefined) machineId = S.activeMachineId;
-  if (_statusUpdateInFlight) {
+  if (_inFlight) {
+    if (machineId === _inFlightMachineId && !_rerunPending) return _inFlight;
     _pendingMachineId = machineId;
     _rerunPending = true;
-    return;
+    return Promise.resolve();
   }
-  _statusUpdateInFlight = true;
+  _inFlightMachineId = machineId;
+  _inFlight = _runStatusUpdate(machineId).finally(() => {
+    _inFlight = null;
+    if (_rerunPending) {
+      _rerunPending = false;
+      const rerunMachineId = _pendingMachineId;
+      _pendingMachineId = undefined;
+      void updateStatus(rerunMachineId);
+    }
+  });
+  return _inFlight;
+}
+
+async function _runStatusUpdate(machineId: string | number | null): Promise<void> {
   try {
     const [statusRes, switchRes] = await Promise.all([
       getStatus(machineId),
@@ -245,18 +263,6 @@ export async function updateStatus(machineId?: string | number | null): Promise<
     if (switchRes?.ok) updatePowerButton(await switchRes.json() as SwitchPayload);
     else updatePowerButton({ configured: false });
   } catch { /* ignore */ }
-  // Single-flight guard (#734/#1605): the reset below runs on every path. If a
-  // call arrived while this one was in flight, rerun exactly once with the last
-  // machine id it asked for.
-  finally {
-    _statusUpdateInFlight = false;
-    if (_rerunPending) {
-      _rerunPending = false;
-      const rerunMachineId = _pendingMachineId;
-      _pendingMachineId = undefined;
-      void updateStatus(rerunMachineId);
-    }
-  }
 }
 
 // #722: the devToolsCard button's click handler -- deliberately goes through

@@ -15,7 +15,6 @@ import { checkForUpdate } from '../components/update-check.js';
 import { loadData, loadDrinkMenu, loadMilkTypes } from '../views/shots.js';
 import { handleLiveSnapshotEvent, handlePreheatUpdateEvent } from '../views/live.js';
 import { loadLibrary, resetShelfPrefs } from '../views/library.js';
-import { loadMachineProfileList } from '../views/library-profile-editor.js';
 import { loadMachines, setActiveMachine, resolveActiveMachineId, renderMachinesList } from '../components/machines-settings.js';
 import { openSetupWizard, shouldOpenSetupWizard } from '../views/setup-wizard.js';
 import { handleTopbarLiveSnapshotEvent, handleTopbarPreheatUpdateEvent } from '../components/topbar-machine-icon.js';
@@ -72,16 +71,16 @@ function _maintenanceCanRefetch(): boolean {
 // #1539 slice 5: the Settings-page state the server's "settings" kind covers,
 // extracted so the live-sync handler and the boot share one loader. The
 // shot-defaults card is awaited (the first shot render reads S.shotDefaults
-// directly); the others stay fire-and-forget exactly as at boot, and the
-// machine list reloads because the machine-registry routes publish "settings"
-// too. A remote refresh of this state is held back while the user is on the
-// Settings page (the handler's canRun) so it never re-renders a form mid-edit;
-// the scheduler's own canRun retry runs it once the page is left.
+// directly); the others stay fire-and-forget exactly as at boot. The live-sync
+// handler also reloads the machine list (see initLiveSync below), because the
+// machine-registry routes publish "settings" too; the boot loads it in its own
+// task (#2284). A remote refresh of this state is held back while the user is
+// on the Settings page (the handler's canRun) so it never re-renders a form
+// mid-edit; the scheduler's own canRun retry runs it once the page is left.
 async function loadSettingsState(): Promise<void> {
   void loadMqttSettings();
   void loadMcpSettingsCard();
   void loadMachineControlSetting();
-  void loadMachines();
   renderBeanFreshnessSettings();
   await loadShotDefaultsSettingsCard();
 }
@@ -122,7 +121,7 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
         // so tests can drive the real map; the three local helpers the map needs
         // are passed in here.
         initLiveSync(createLiveSyncHandlers({
-          loadSettingsState,
+          loadSettingsState: async () => { void loadMachines(); await loadSettingsState(); },
           applyServerUiPrefs,
           maintenanceCanRefetch: _maintenanceCanRefetch,
           onShotsChanged: () => { void checkAchievementPopups(); },
@@ -196,14 +195,14 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
         renderMachinesList();
       },
     },
-    { name: 'machine profiles', requires: ['machines'], after: ['shots'], run: loadMachineProfileList },
     // #750: the setup-wizard check below waits for this so the installId
     // comparison inside updateStatus() -> syncInstallId() has a chance to
     // clear a stale setup-wizard-completed flag first -- see utils.ts's
-    // syncInstallId() comment. Ordered after the shots and machines loads as
-    // before (it reads S.primaryShotId and S.activeMachineId), but not
-    // dependent on them succeeding.
-    { name: 'status', requires: ['token'], after: ['shots', 'machines'], run: () => updateStatus() },
+    // syncInstallId() comment. Ordered after the machines load (it reads
+    // S.activeMachineId), but not dependent on it succeeding; #2284: it starts
+    // while loadMachines()' own status call is in flight and joins it, so
+    // start-up fetches the status once.
+    { name: 'status', requires: ['token'], after: ['machines'], run: () => updateStatus() },
     { name: 'update check', requires: ['token'], after: ['status'], run: checkForUpdate },
     // Reads S.apiPortExposed, which the status poll sets.
     { name: 'api token card', requires: ['token'], after: ['status'], run: renderApiTokenCard },
