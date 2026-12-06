@@ -1420,19 +1420,34 @@ func TestListShotsPage_MarksDateUnknownShots(t *testing.T) {
 	insertShot(t, sqlDB, 1, 16, &dur, "V60", nil, nil)
 	insertShot(t, sqlDB, 2, 1577836799, &dur, "V60", nil, nil)
 	insertShot(t, sqlDB, 3, 1577836800, &dur, "V60", nil, nil)
+
 	byID := map[float64]map[string]any{}
 	for _, row := range listShotsBody(t, mux) {
 		id, _ := row["id"].(float64)
 		byID[id] = row
 	}
-	for id, want := range map[float64]bool{1: true, 2: true, 3: false} {
-		if got := byID[id]["dateUnknown"]; got != want {
-			t.Errorf("shot %v: dateUnknown = %v, want %v", id, got, want)
+
+	t.Run("an unset clock is date unknown", func(t *testing.T) {
+		row, ok := byID[1]
+		if !ok {
+			t.Fatalf("shot 1 missing from the page; rows=%v", byID)
 		}
-	}
-	if got := byID[1]["timestamp"]; got != float64(16) {
-		t.Errorf("shot 1: timestamp = %v, want the raw 16", got)
-	}
+		if got := row["dateUnknown"]; got != true {
+			t.Errorf("dateUnknown = %v, want true", got)
+		}
+		if got := row["timestamp"]; got != float64(16) {
+			t.Errorf("timestamp = %v, want the raw 16", got)
+		}
+	})
+
+	t.Run("the boundary stays exclusive", func(t *testing.T) {
+		if got := byID[2]["dateUnknown"]; got != true {
+			t.Errorf("shot at 1577836799: dateUnknown = %v, want true", got)
+		}
+		if got := byID[3]["dateUnknown"]; got != false {
+			t.Errorf("shot at 1577836800: dateUnknown = %v, want false", got)
+		}
+	})
 }
 
 // TestShotDateUnknown_Boundary pins the one rule (#2278): before
@@ -1450,8 +1465,10 @@ func TestShotDateUnknown_Boundary(t *testing.T) {
 		{"no timestamp", Shot{}, true},
 	}
 	for _, c := range cases {
-		if got := c.shot.DateUnknown(); got != c.want {
-			t.Errorf("%s: DateUnknown() = %v, want %v", c.name, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.shot.DateUnknown(); got != c.want {
+				t.Errorf("DateUnknown() = %v, want %v", got, c.want)
+			}
+		})
 	}
 }
