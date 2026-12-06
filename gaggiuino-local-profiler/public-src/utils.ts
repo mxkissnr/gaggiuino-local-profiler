@@ -782,6 +782,16 @@ export function formatDayLabel(ms: number, locale: string): string {
   return formatDate(ms, locale);
 }
 
+/** Relative time ("3 hours ago", "yesterday") for display (#2289 moved it here from the machine backups sheet). */
+export function relativeTime(ms: number, nowMs: number, locale: string): string {
+  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  const minutes = Math.round((ms - nowMs) / 60000);
+  if (Math.abs(minutes) < 60) return rtf.format(minutes, 'minute');
+  const hours = Math.round(minutes / 60);
+  if (Math.abs(hours) < 48) return rtf.format(hours, 'hour');
+  return rtf.format(Math.round(hours / 24), 'day');
+}
+
 export function germanToIso(s: string | null | undefined): string | null {
   if (!s) return null;
   const m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);

@@ -45,8 +45,9 @@ vi.mock('../public-src/utils.js', async (orig) => ({
 const { S } = await import('../public-src/state/index.js');
 const {
   MAX_UPLOAD_BYTES, backupErrorText, cleanNote, confirmUpdateWithoutBackup, machineBackupsButtonHtml,
-  openMachineBackups, parseBackupFile, relativeTime, renderSheetBody, splitBackups,
+  openMachineBackups, parseBackupFile, renderSheetBody, splitBackups,
 } = await import('../public-src/components/machine-backups.js');
+const { relativeTime } = await import('../public-src/utils.js');
 const en = (await import('../public-src/i18n/en.js')).default;
 const de = (await import('../public-src/i18n/de.js')).default;
 const LANGS: Record<string, typeof en> = {
