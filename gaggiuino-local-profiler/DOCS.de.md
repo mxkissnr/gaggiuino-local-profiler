@@ -264,6 +264,7 @@ HA-Container-Instanz.
 ```bash
 docker run -d --name glp --restart unless-stopped \
   -p 8099:8099 -v ./data:/data \
+  -e TZ=Europe/Berlin \
   ghcr.io/mxkissnr/gaggiuino-local-profiler/amd64:latest
 ```
 
@@ -287,6 +288,7 @@ Umgebungsvariablen zurück, alle optional:
 | Env-Var | Ersetzt | Hinweise |
 |---|---|---|
 | `MACHINE_URL` | — | Nur ein Anzeige-Fallback: `GET /api/status` meldet ihn als Maschinen-URL, solange die Standardmaschine keinen Host hat. Er richtet keine Maschine ein; den Host unter Einstellungen → Maschinen setzen |
+| `TZ` | die Zeitzone, die Home Assistant der App mitgibt | Deine IANA-Zeitzone, z. B. `Europe/Berlin`; Standard `Etc/UTC`. Erfolge, Statistik-Wochen und Bohnenalter zählen Tage und Uhrzeiten in dieser Zone; das Protokoll nennt beim Start die aktive Zone (`local time zone: ...`) |
 | `GLP_SYNC_INTERVAL` | App-Option `sync_interval` | Minuten (positive ganze Zahl), Standard `5` |
 | `GLP_PREHEAT_TIME` | App-Option `preheat_time` | Minuten (positive ganze Zahl), Standard `20` |
 | `GLP_ENABLE_ORDERS` | App-Option `enable_orders` | `true`/`false`, Standard `false` |
