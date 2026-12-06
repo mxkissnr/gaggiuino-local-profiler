@@ -151,6 +151,8 @@ func (h *Handlers) postRestore(w http.ResponseWriter, r *http.Request) {
 
 	if isZip {
 		b["dryRun"] = r.Header.Get("X-GLP-Dry-Run") == "true"
+		// #2288: always from the header, never from the file's own backup.json.
+		b["restoreMqtt"] = r.Header.Get("X-GLP-Restore-Mqtt") == "true"
 		if sectionsHeader := r.Header.Get("X-GLP-Sections"); sectionsHeader != "" {
 			var sec any
 			if err := json.Unmarshal([]byte(sectionsHeader), &sec); err != nil {
@@ -306,16 +308,18 @@ func (h *Handlers) postRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	written, failed := h.writePendingImages(plan.images, plan.pending)
 
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok": true, "shots": shotCount * boolToInt(wantsShots),
-		// images is how many queued images were actually written and
-		// imagesFailed how many could not be — so a caller (the E2E /
-		// screenshot harness in particular) can verify the queued images were
-		// really written instead of silently screenshotting 404s (#1185).
-		"images":         written,
-		"imagesFailed":   failed,
-		"secretsPresent": plan.secretsPresent, "secretsRestored": plan.secretsRestored,
-	})
+	// #2287: the result carries the same per-section counts as the dry-run
+	// preview, computed from the same plan, so the dialog can list every
+	// restored section. images is how many queued images were actually
+	// written and imagesFailed how many could not be — so a caller (the E2E /
+	// screenshot harness in particular) can verify the queued images were
+	// really written instead of silently screenshotting 404s (#1185).
+	result := plan.preview()
+	delete(result, "sectionsPresent")
+	result["ok"] = true
+	result["images"] = written
+	result["imagesFailed"] = failed
+	writeJSON(w, http.StatusOK, result)
 }
 
 // validateShotImages streams the bundle's shots array once to validate each
@@ -386,13 +390,6 @@ func streamShotBodies(r io.Reader, onShot func(json.RawMessage) error) error {
 		}
 	}
 	return nil
-}
-
-func boolToInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 var errBodyTooLarge = fmt.Errorf("request entity too large")

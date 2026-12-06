@@ -192,7 +192,7 @@ func decodeInlineImages(v any) map[string][]byte {
 // created, sections, shots, annotations, coffee_library, blocklist, trash,
 // maintenance, maintenance_log, orders, machines, machine_backups,
 // achievements, kv, secrets, images) plus the request-only keys the handler
-// injects (dryRun, passphrase, sections). parseBundleStream keeps every one of
+// injects (dryRun, passphrase, sections, restoreMqtt). parseBundleStream keeps every one of
 // these in memory — they are all small relative to a shots array — and skips
 // any other key without decoding it (#1601).
 var knownBundleKeys = map[string]bool{
@@ -201,7 +201,7 @@ var knownBundleKeys = map[string]bool{
 	"trash": true, "maintenance": true, "maintenance_log": true, "orders": true,
 	"machines": true, "machine_backups": true, "achievements": true, "kv": true,
 	"secrets": true,
-	"images":  true, "dryRun": true, "passphrase": true,
+	"images":  true, "dryRun": true, "passphrase": true, "restoreMqtt": true,
 }
 
 // skipJSONValue consumes exactly one JSON value from dec without
