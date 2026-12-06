@@ -46,6 +46,14 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 	if strings.TrimSpace(machine.Host) == "" {
 		return
 	}
+	// #2296: after failed polls the machine is asked again only once its
+	// backoff wait has run out; the tick in between changes nothing.
+	p.state.mu.Lock()
+	backedOff := time.Now().UnixMilli() < p.state.machine(machine.ID).nextPollAfter
+	p.state.mu.Unlock()
+	if backedOff {
+		return
+	}
 	adapter, err := p.adapters.GetAdapter(machine)
 	if err != nil {
 		return
@@ -70,6 +78,7 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 	if err != nil {
 		p.state.mu.Lock()
 		ms := p.state.machine(machine.ID)
+		wasUp := ms.wasReachable == nil || *ms.wasReachable
 		reachable := false
 		ms.reachable = &reachable
 		ms.wasReachable = &reachable
@@ -77,10 +86,18 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 		ms.lastError = &msg
 		// #1324: an unreachable machine has no machine-control snapshot.
 		ms.control = nil
+		// #2296: log the failure once per outage and again only when the
+		// error changes; wait longer after every failure in a row.
+		logIt := wasUp || msg != ms.lastPollError
+		ms.lastPollError = msg
+		ms.failStreak++
+		ms.nextPollAfter = time.Now().Add(pollBackoff(ms.failStreak)).UnixMilli()
 		p.state.mu.Unlock()
 		// #1498: an unreachable machine is not in standby.
 		rt.SetStandby(false)
-		log.Printf("system: %s: live poll error: %v", machineLogTag(machine.ID, machine.Name), err)
+		if logIt {
+			log.Printf("system: %s: live poll error: %v", machineLogTag(machine.ID, machine.Name), err)
+		}
 		p.emitLiveSnapshotFor(t)
 		return
 	}
@@ -113,6 +130,10 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 		log.Printf("system: %s: Gaggiuino firmware (from status): %s", machineLogTag(machine.ID, machine.Name), ver)
 	}
 	p.state.mu.Unlock()
+
+	if prevReachable != nil && !*prevReachable {
+		log.Printf("system: %s: live poll recovered", machineLogTag(machine.ID, machine.Name))
+	}
 
 	// #1454: one-off fetch of the machine's firmware-set name, gated to a
 	// Gaggiuino (a GaggiMate reports no such setting) and to once per reachable

@@ -328,6 +328,31 @@ type machinePollState struct {
 	// or when live polling stops. nil when the machine has no machine control,
 	// the opt-in setting is off, or it is unreachable.
 	control *machines.ControlState
+	// #2296: live-poll failure bookkeeping. lastPollError is the redacted
+	// error the poller last logged, so a machine that keeps failing the same
+	// way logs one line instead of one per tick; failStreak counts failed
+	// polls in a row and nextPollAfter (unix ms) is the earliest time the
+	// poll loop asks the machine again. markReachableLocked resets all three.
+	lastPollError string
+	failStreak    int
+	nextPollAfter int64
+}
+
+// pollBackoffSteps is the wait after the n-th failed live poll in a row
+// (#2296); every failure after the last step waits the last step.
+var pollBackoffSteps = [...]time.Duration{
+	time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 15 * time.Second, 30 * time.Second,
+}
+
+// pollBackoff returns the wait after failStreak failed live polls in a row.
+func pollBackoff(failStreak int) time.Duration {
+	if failStreak < 1 {
+		return 0
+	}
+	if failStreak > len(pollBackoffSteps) {
+		return pollBackoffSteps[len(pollBackoffSteps)-1]
+	}
+	return pollBackoffSteps[failStreak-1]
 }
 
 // machine returns id's poll state, creating it on demand. Caller holds
@@ -361,6 +386,9 @@ func markReachableLocked(m *machinePollState, now int64) {
 	m.reachable = &reachable
 	m.lastError = nil
 	m.lastSuccess = &now
+	m.lastPollError = ""
+	m.failStreak = 0
+	m.nextPollAfter = 0
 }
 
 // maybeFetchFirmwareName reads a Gaggiuino's user-chosen machine name from its
