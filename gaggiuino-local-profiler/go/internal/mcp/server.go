@@ -232,7 +232,7 @@ func newServer(deps Deps, allowWrite, allowDeveloperTools bool) *mcpsdk.Server {
 	registerShotTools(srv, deps.Shots)
 	registerLibraryTools(srv, deps)
 	registerStatusTools(srv, deps)
-	registerAnalyticsTools(srv, deps.Shots)
+	registerAnalyticsTools(srv, deps)
 	registerPrompts(srv, allowWrite)
 	if allowDeveloperTools {
 		registerDeveloperTools(srv, deps)
