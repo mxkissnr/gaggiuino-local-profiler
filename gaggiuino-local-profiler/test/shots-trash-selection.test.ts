@@ -74,9 +74,11 @@ describe('trashing the open shot selects a neighbour (#1625)', () => {
 // enough.
 describe('trash rows (#2268)', () => {
   let rows: { className: string; innerHTML: string }[] = [];
+  let savedTrashedShots: typeof S.trashedShots = [];
 
   beforeEach(() => {
     rows = [];
+    savedTrashedShots = S.trashedShots;
     const el = () => ({ style: {}, textContent: '', innerHTML: '', appendChild: (r: { className: string; innerHTML: string }) => { rows.push(r); } });
     const els: Record<string, unknown> = { 'trash-section': el(), 'trash-count': el(), 'trash-list': el() };
     g.document = {
@@ -88,6 +90,7 @@ describe('trash rows (#2268)', () => {
 
   afterEach(() => {
     delete g.document;
+    S.trashedShots = savedTrashedShots;
     S.currentLang = 'en';
   });
 
@@ -100,11 +103,13 @@ describe('trash rows (#2268)', () => {
     renderTrash();
 
     const [first, second] = rows.map(r => String(r.innerHTML));
+    expect(rows.map(r => r.className)).toEqual(['trash-item', 'trash-item']);
     expect(first).toContain('<div class="trash-item-name">Blooming</div>');
     expect(first).toContain('<div class="trash-item-days">Shot 36 · deleted in 30 days</div>');
     expect(first).toContain('data-id="20000036"');
     expect(second).toContain('<div class="trash-item-name">Shot 5</div>');
     expect(second).toContain('<div class="trash-item-days">Shot 5 · deleted in 1 day</div>');
+    expect(second).toContain('data-id="5"');
     expect(rows.map(r => String(r.innerHTML)).join('')).not.toContain('NaN');
   });
 
