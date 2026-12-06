@@ -6,10 +6,12 @@
 // enabled — users without Orders had no way to reach them. This card is
 // always visible and reads/writes the same /api/orders/settings blob as
 // views/orders.ts's saveNotifyToggles() for the remaining 3 order-specific
-// toggles; that route isn't gated on enable_orders, only the Orders nav
-// tab/panel is. Loaded once at app init (boot/data.ts), same as mqtt-settings.ts,
-// so it doesn't depend on views/orders.ts's code ever having run.
+// toggles. Go gates that route on enable_orders like every /api/orders* route
+// (404 while off), so the card only reads it while orders are on (#2302).
+// Loaded at app init after the status poll (boot/data.ts), so it doesn't
+// depend on views/orders.ts's code ever having run.
 import { getOrdersSettings, postOrdersSettings } from '../api/orders.js';
+import { S } from '../state/index.js';
 import type { OrdersSettings, OrdersSettingsUpdate } from '../api/types.js';
 import { t, tHtml } from '../i18n.js';
 import { html } from '../utils.js';
@@ -29,7 +31,9 @@ const KEYS: NotifyKey[] = ['notify_preheat_ready', 'notify_low_stock'];
 export async function loadNotifySettingsCard(): Promise<void> {
   const list = document.getElementById('notifySettingsList');
   if (!list) return;
-  const settings: OrdersSettings = await getOrdersSettings().catch(() => ({}));
+  // #2302: Go answers every /api/orders* route with 404 while the orders
+  // feature is off, so the card does not ask then and shows the defaults.
+  const settings: OrdersSettings = S.ordersFeature === false ? {} : await getOrdersSettings().catch(() => ({}));
   KEYS.forEach(key => {
     const cb = list.querySelector<HTMLInputElement>(`[data-notify-key="${key}"]`);
     if (cb) cb.checked = settings[key] !== false;

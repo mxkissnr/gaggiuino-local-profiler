@@ -171,7 +171,6 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
     // shared preferences, and rendering it before the merge would show a fresh
     // device the defaults instead of the configured set.
     { name: 'settings', requires: ['token'], after: ['ui prefs'], run: loadSettingsState },
-    { name: 'notify settings', requires: ['token'], run: loadNotifySettingsCard },
     { name: 'drink menu', requires: ['token'], run: loadDrinkMenu },
     { name: 'milk types', requires: ['token'], run: loadMilkTypes },
     // #700: same class of bug as above — renderAnnotationPanel() also reads
@@ -207,6 +206,8 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
     { name: 'update check', requires: ['token'], after: ['status'], run: checkForUpdate },
     // Reads S.apiPortExposed, which the status poll sets.
     { name: 'api token card', requires: ['token'], after: ['status'], run: renderApiTokenCard },
+    // #2302: reads S.ordersFeature, which the status poll sets.
+    { name: 'notify settings', requires: ['token'], after: ['status'], run: loadNotifySettingsCard },
     // #744: first-run setup wizard — auto-opens once S.machines is actually
     // known (after the machines load), not before, so a returning
     // multi-machine user never sees a false-positive flash of it.
