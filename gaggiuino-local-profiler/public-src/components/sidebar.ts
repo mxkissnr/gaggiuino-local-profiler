@@ -28,6 +28,9 @@ interface SidebarShot extends ShotMeta {
   profile?: { name?: string | null } | null;
   profileName?: string | null;
   duration?: number | null;
+  // #2278: set by GET /api/shots for a shot stamped before 2020 (machine
+  // clock not set); the list shows "Date unknown" instead of its time.
+  dateUnknown?: boolean;
   // #2272: set by GET /api/shots for a shot under 8 s (it has no score).
   aborted?: boolean;
   annotation?: ShotAnnotation | null;
@@ -53,6 +56,21 @@ function starRepeat(n: number): Html {
 // used for lazily built month groups) reads it.
 let _quickRateShotId: number | null = null;
 
+// #2152: a day group is headed by the shared section title with a counter of
+// its shots; filterShots() keeps the counter on the shots a search leaves
+// visible. #2278 heads the date-unknown shots the same way.
+function _daySeparator(key: string, label: string, count: number): HTMLElement {
+  const sep = document.createElement('div');
+  sep.className = 'section-title day-sep';
+  sep.dataset.dayKey = key;
+  sep.textContent = label;
+  const counter = document.createElement('span');
+  counter.className = 'section-title__count';
+  counter.textContent = String(count);
+  sep.appendChild(counter);
+  return sep;
+}
+
 export function renderSidebar(): void {
   const el = document.getElementById('shots') as HTMLElement;
   el.innerHTML = html``;
@@ -70,7 +88,12 @@ export function renderSidebar(): void {
     const locale = localeFor(S.currentLang);
     const formatRecent = (d: Date): string => d.toLocaleDateString(locale, { weekday: 'long', day: '2-digit', month: '2-digit' });
     const formatOlder = (d: Date): string => d.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
-    const groups = groupShotsByDay(shots, new Date(), t('day_today'), t('day_yesterday'), formatRecent, formatOlder);
+    // #2278: a shot the server marks dateUnknown (machine clock not set) has
+    // no real day; it goes under its own header after every dated group
+    // instead of into a "January 1970" month.
+    const undated = shots.filter(shot => shot.dateUnknown === true);
+    const dated = undated.length ? shots.filter(shot => shot.dateUnknown !== true) : shots;
+    const groups = groupShotsByDay(dated, new Date(), t('day_today'), t('day_yesterday'), formatRecent, formatOlder);
     groups.forEach(group => {
       if (group.tier === 'month') {
         // #439: month-tier groups collapse behind a clickable header,
@@ -101,21 +124,14 @@ export function renderSidebar(): void {
         }
         el.appendChild(body);
       } else {
-        // #2152: a day group is headed by the shared section title with a
-        // counter of its shots; filterShots() keeps the counter on the
-        // shots a search leaves visible.
-        const sep = document.createElement('div');
-        sep.className = 'section-title day-sep';
-        sep.dataset.dayKey = group.key;
-        sep.textContent = group.label;
-        const count = document.createElement('span');
-        count.className = 'section-title__count';
-        count.textContent = String(group.shots.length);
-        sep.appendChild(count);
-        el.appendChild(sep);
+        el.appendChild(_daySeparator(group.key, group.label, group.shots.length));
         group.shots.forEach(shot => el.appendChild(_buildShotWrapper(shot)));
       }
     });
+    if (undated.length) {
+      el.appendChild(_daySeparator('unknown', t('shot_date_unknown'), undated.length));
+      undated.forEach(shot => el.appendChild(_buildShotWrapper(shot)));
+    }
   }
 
   updateSidebarHighlighting();
@@ -165,6 +181,11 @@ function _buildShotWrapper(shot: SidebarShot): HTMLElement {
       ? html`<span class="stars">${starRepeat(rating)}<span class="off">${starRepeat(5 - rating)}</span></span>`
       : html``;
     const timeLabel = date.toLocaleTimeString(localeFor(S.currentLang), { hour: '2-digit', minute: '2-digit' });
+    // #2278: a date-unknown shot shows the badge instead of a time of day
+    // that only says when the unset machine clock started.
+    const timeHtml = shot.dateUnknown === true
+      ? html`<span class="badge">${tHtml('shot_date_unknown')}</span>`
+      : html`<span class="shot-time">${esc(timeLabel)}</span>`;
     // #838: grind setting moves into its own compact badge next to the score
     // (line 1) so it's visible at a glance without opening the shot — the
     // grinder name itself is relegated to the badge's title tooltip, since
@@ -193,7 +214,7 @@ function _buildShotWrapper(shot: SidebarShot): HTMLElement {
             ${grindBadgeHtml}${scoreHtml}
           </div>
           <div class="shot-line2">${frozenBadge}${esc(line2)}</div>
-          <div class="shot-line3">${starsHtml}<span class="shot-time">${esc(timeLabel)}</span></div>
+          <div class="shot-line3">${starsHtml}${timeHtml}</div>
         </div>
       </div>
     `;
