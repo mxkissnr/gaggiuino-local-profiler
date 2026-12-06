@@ -8345,7 +8345,7 @@ export interface paths {
         put?: never;
         /**
          * Restore app data from a backup bundle, or preview what a restore would do
-         * @description Body limit: 2 GiB for the zip form (the request body is spooled to disk, not held in memory), 50 MB for the legacy JSON form. Rate-limited per IP: 30 uploads per minute overall, of which at most 3 per minute may be real restores (a dry run is bucketed separately at 30/min, since the modal fires one per section-checkbox toggle). **Overwrites the sections selected by `sections` (or every section present in the file, if `sections` is omitted).** A section not selected is left completely untouched, not wiped. Accepts either the legacy self-contained `application/json` body (BackupBundle, images embedded as base64 — every backup before #658 used this shape, and it must keep working), or an `application/zip` body (the shape POST /api/backup produces) — for the zip form, `sections`/`dryRun`/`passphrase` travel as the `X-GLP-Sections` (JSON-encoded array), `X-GLP-Dry-Run` (`"true"`) and `X-GLP-Passphrase-B64` (standard base64 of the passphrase's UTF-8 bytes — a header value can only carry ISO-8859-1 bytes, so a passphrase with umlauts or other non-ASCII characters must be base64-encoded) headers respectively, never in the (binary) body or as query parameters. `X-GLP-Passphrase` is still accepted for ASCII passphrases (older clients and scripts).
+         * @description Body limit: 2 GiB for the zip form (the request body is spooled to disk, not held in memory), 50 MB for the legacy JSON form. Rate-limited per IP: 30 uploads per minute overall, of which at most 3 per minute may be real restores (a dry run is bucketed separately at 30/min, since the modal fires one per section-checkbox toggle). **Overwrites the sections selected by `sections` (or every section present in the file, if `sections` is omitted).** A section not selected is left completely untouched, not wiped. Accepts either the legacy self-contained `application/json` body (BackupBundle, images embedded as base64 — every backup before #658 used this shape, and it must keep working), or an `application/zip` body (the shape POST /api/backup produces) — for the zip form, `sections`/`dryRun`/`passphrase` travel as the `X-GLP-Sections` (JSON-encoded array), `X-GLP-Dry-Run` (`"true"`) and `X-GLP-Passphrase-B64` (standard base64 of the passphrase's UTF-8 bytes — a header value can only carry ISO-8859-1 bytes, so a passphrase with umlauts or other non-ASCII characters must be base64-encoded) headers respectively, never in the (binary) body or as query parameters. `X-GLP-Passphrase` is still accepted for ASCII passphrases (older clients and scripts). MQTT broker settings and the MQTT login from the backup are applied only with `restoreMqtt` (zip form: header `X-GLP-Restore-Mqtt: true`, never read from the file's own backup.json); without it the install keeps its own (#2288).
          */
         post: {
             parameters: {
@@ -8363,6 +8363,8 @@ export interface paths {
                         passphrase?: string;
                         /** @description If true, runs every validation/sanitizer step a real restore does and returns a preview — without writing anything to the database or filesystem. */
                         dryRun?: boolean;
+                        /** @description If true, also applies the backup's MQTT broker settings (settings section) and MQTT login (secrets section). Omitted or false keeps this install's own (#2288). */
+                        restoreMqtt?: boolean;
                     };
                     "application/zip": string;
                 };
@@ -8376,8 +8378,20 @@ export interface paths {
                     content: {
                         "application/json": {
                             ok?: boolean;
-                            /** @description Number of shots restored (real restore only) */
+                            /** @description Number of shots restored (real restore only; this and the section fields below match the dry-run preview) */
                             shots?: number;
+                            /** @description Whether the coffee library was restored */
+                            library?: boolean;
+                            /** @description Maintenance rows restored */
+                            maintenance?: number;
+                            /** @description Maintenance rows in the file, valid or not */
+                            maintenanceTotal?: number;
+                            maintenanceLog?: number;
+                            maintenanceLogTotal?: number;
+                            orders?: number;
+                            ordersTotal?: number;
+                            machines?: number;
+                            settings?: boolean;
                             /** @description Number of backup images actually written to disk */
                             images?: number;
                             /** @description Number of backup images that could not be written (see the app log) */
@@ -8386,6 +8400,10 @@ export interface paths {
                             secretsPresent?: boolean;
                             /** @description Whether the given passphrase actually decrypted it */
                             secretsRestored?: boolean;
+                            /** @description Whether the restore carried MQTT broker settings or an MQTT login */
+                            mqttPresent?: boolean;
+                            /** @description Whether they were applied (only with restoreMqtt) */
+                            mqttRestored?: boolean;
                             dryRun?: boolean;
                             /** @description Only present when `dryRun` was true. */
                             preview?: {
@@ -8406,6 +8424,10 @@ export interface paths {
                                 images?: number;
                                 secretsPresent?: boolean;
                                 secretsRestored?: boolean;
+                                /** @description Whether the restore would change this install's MQTT setup: the selected settings name a broker host, or the decrypted secrets hold an MQTT login */
+                                mqttPresent?: boolean;
+                                /** @description Whether it would be applied (only with restoreMqtt) */
+                                mqttRestored?: boolean;
                                 /** @description Which of the six domains actually have their defining key(s) present in the file, independent of `sections` filtering. */
                                 sectionsPresent?: ("shots" | "maintenance" | "orders" | "machines" | "settings" | "secrets")[];
                             };

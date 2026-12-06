@@ -84,16 +84,40 @@ func (h *Handlers) applyRestore(p restorePlan, shotIter func(yield func(shots.Sh
 		}
 	}
 
-	if mqtt, ok := p.decryptedSecrets["mqtt"].(map[string]any); ok {
-		username, _ := mqtt["username"].(string)
-		password, _ := mqtt["password"].(string)
-		if err := saveMqttSettings(d.DB, map[string]any{
-			"username": truncateRunes(username, 200), "password": truncateRunes(password, 500),
-		}); err != nil {
+	if p.applyMqtt {
+		if err := h.applyRestoredMqtt(p); err != nil {
 			return err
 		}
 	}
 
+	return nil
+}
+
+// applyRestoredMqtt writes the backup's MQTT broker settings, then its MQTT
+// login. Only called when the restore opted in (#2288). The broker settings
+// go first so saveMqttSettings binds the login to the restored broker; the kv
+// blob never carries credentials, so any it holds are dropped.
+func (h *Handlers) applyRestoredMqtt(p restorePlan) error {
+	db := h.deps.DB
+	if p.mqttSettings != nil {
+		rest := map[string]any{}
+		for k, v := range p.mqttSettings {
+			if k == "username" || k == "password" {
+				continue
+			}
+			rest[k] = v
+		}
+		if err := saveMqttSettings(db, rest); err != nil {
+			return err
+		}
+	}
+	if p.mqttLogin != nil {
+		username, _ := p.mqttLogin["username"].(string)
+		password, _ := p.mqttLogin["password"].(string)
+		return saveMqttSettings(db, map[string]any{
+			"username": truncateRunes(username, 200), "password": truncateRunes(password, 500),
+		})
+	}
 	return nil
 }
 
@@ -168,18 +192,6 @@ func (h *Handlers) applyKVSettings(kv map[string]any) error {
 	}
 	if s, ok := kv["import_settings"].(map[string]any); ok {
 		if err := saveImportSettings(d.DB, s); err != nil {
-			return err
-		}
-	}
-	if s, ok := kv["mqtt_settings"].(map[string]any); ok {
-		rest := map[string]any{}
-		for k, v := range s {
-			if k == "username" || k == "password" {
-				continue
-			}
-			rest[k] = v
-		}
-		if err := saveMqttSettings(d.DB, rest); err != nil {
 			return err
 		}
 	}

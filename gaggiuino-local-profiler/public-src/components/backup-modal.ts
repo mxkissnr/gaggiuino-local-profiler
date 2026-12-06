@@ -8,7 +8,6 @@ import { t, tHtml } from '../i18n.js';
 import { initToken } from '../api/transport.js';
 import { requestBackup, postRestore } from '../api/system.js';
 import { esc, html, joinHtml, shareOrDownloadBlob } from '../utils.js';
-import type { Html } from '../utils.js';
 import { attachDialogKeyboard } from './dialog-a11y.js';
 import { showToast } from './toast.js';
 import { confirmDialog } from './confirm-dialog.js';
@@ -57,15 +56,16 @@ interface BackupPreview {
     images?: number;
     secretsPresent?: boolean;
     secretsRestored?: boolean;
+    mqttPresent?: boolean;
+    mqttRestored?: boolean;
     sectionsPresent?: string[];
 }
 
-interface BackupRestoreResult {
+// #2287: the real restore answers with the preview's section counts, so the
+// result can list every restored section; images is the number written.
+interface BackupRestoreResult extends BackupPreview {
     ok?: boolean;
     error?: string;
-    secretsPresent?: boolean;
-    secretsRestored?: boolean;
-    shots?: number;
     imagesFailed?: number;
 }
 
@@ -240,6 +240,39 @@ function renderSectionCheckboxes(presentSections: Set<string> | null): void {
     }
 }
 
+// #2288: the MQTT choice, after the section rows. Hidden until the dry run
+// reports that this restore could change the install's MQTT setup; unchecked
+// on every open, so a restore keeps this install's MQTT settings by default.
+function renderMqttRow(): void {
+    const { sectionsBox } = els();
+    const row = document.getElementById('backupRestoreMqttRow') ?? document.createElement('div');
+    row.id = 'backupRestoreMqttRow';
+    row.style.display = 'none';
+    row.innerHTML = html`<label class="backup-section-row"><input type="checkbox" id="backupRestoreMqttCb" aria-describedby="backupRestoreMqttWarning"><span>${tHtml('backup_restore_mqtt_label')}</span></label><p id="backupRestoreMqttWarning" class="backup-modal-hint">${tHtml('backup_restore_mqtt_warning')}</p>`;
+    // renderSectionCheckboxes() emptied the box, so (re)attach after the rows.
+    sectionsBox.appendChild(row);
+    const cb = document.getElementById('backupRestoreMqttCb') as HTMLInputElement | null;
+    if (cb) cb.checked = false;
+}
+
+function restoreMqttChecked(): boolean {
+    return (document.getElementById('backupRestoreMqttCb') as HTMLInputElement | null)?.checked === true;
+}
+
+// One line per selected section with its count, shared by the dry-run
+// preview and the restore result (#2287), so both use the same texts.
+function sectionSummaryLines(p: BackupPreview, sections: string[]): string[] {
+    const lines: string[] = [];
+    if (sections.includes('shots'))       lines.push(p.library ? `${t('backup_preview_shots', p.shots)} · ${t('backup_preview_library')}` : t('backup_preview_shots', p.shots));
+    if (sections.includes('maintenance')) lines.push(`${t('backup_preview_maintenance', p.maintenance, p.maintenanceTotal)}, ${t('backup_preview_maintenance_log', p.maintenanceLog, p.maintenanceLogTotal)}`);
+    if (sections.includes('orders'))      lines.push(t('backup_preview_orders', p.orders, p.ordersTotal));
+    if (sections.includes('machines'))    lines.push(t('backup_preview_machines', p.machines));
+    if (sections.includes('machines') && (p.pendingProfileChanges ?? 0) > 0) lines.push(t('backup_preview_pending_profiles', p.pendingProfileChanges));
+    if (sections.includes('settings') && p.settings) lines.push(t('backup_preview_settings'));
+    if (p.images) lines.push(t('backup_preview_images', p.images));
+    return lines;
+}
+
 // The restore request itself (URL, zip headers, JSON/zip body, upload
 // progress) is built by api/system.ts's postRestore(); this module only owns
 // the modal state (which of restoreBundle/restoreZipBytes is set) and passes
@@ -256,7 +289,7 @@ async function refreshRestorePreview(): Promise<void> {
     const sections = checkedSections();
     const passphrase = els().secretsCb.checked ? els().passInput.value : undefined;
     try {
-        const r = await postRestore({ bundle: restoreBundle ?? undefined, zipBytes: restoreZipBytes, sections, passphrase, dryRun: true });
+        const r = await postRestore({ bundle: restoreBundle ?? undefined, zipBytes: restoreZipBytes, sections, passphrase, restoreMqtt: restoreMqttChecked(), dryRun: true });
         // A newer preview started, or the modal left restore mode (closed and
         // possibly reopened): this answer is stale, leave the preview alone.
         if (seq !== _previewSeq || mode !== 'restore') return;
@@ -264,20 +297,16 @@ async function refreshRestorePreview(): Promise<void> {
         if (seq !== _previewSeq || mode !== 'restore') return;
         if (!r.ok || !body.preview) { preview.textContent = ''; return; }
         const p = body.preview;
-        const lines: Html[] = [];
-        if (sections.includes('shots'))       lines.push(html`${tHtml('backup_preview_shots', p.shots)}${p.library ? html` · ${tHtml('backup_preview_library')}` : html``}`);
-        if (sections.includes('maintenance')) lines.push(html`${tHtml('backup_preview_maintenance', p.maintenance, p.maintenanceTotal)}, ${tHtml('backup_preview_maintenance_log', p.maintenanceLog, p.maintenanceLogTotal)}`);
-        if (sections.includes('orders'))      lines.push(tHtml('backup_preview_orders', p.orders, p.ordersTotal));
-        if (sections.includes('machines'))    lines.push(tHtml('backup_preview_machines', p.machines));
-        if (sections.includes('machines') && (p.pendingProfileChanges ?? 0) > 0) lines.push(tHtml('backup_preview_pending_profiles', p.pendingProfileChanges));
-        if (sections.includes('settings') && p.settings) lines.push(tHtml('backup_preview_settings'));
-        if (p.images) lines.push(tHtml('backup_preview_images', p.images));
+        const mqttRow = document.getElementById('backupRestoreMqttRow');
+        if (mqttRow) mqttRow.style.display = p.mqttPresent ? '' : 'none';
+        const lines = sectionSummaryLines(p, sections);
         if (els().secretsCb.checked) {
-            lines.push(p.secretsPresent
-                ? (p.secretsRestored ? tHtml('backup_preview_secrets_ok') : tHtml('backup_preview_secrets_wrong'))
-                : tHtml('backup_preview_secrets_none'));
+            if (!p.secretsPresent) lines.push(t('backup_preview_secrets_none'));
+            else if (!p.secretsRestored) lines.push(t('backup_preview_secrets_wrong'));
+            else if (p.mqttPresent && !p.mqttRestored) lines.push(t('backup_preview_secrets_token_only'));
+            else lines.push(t('backup_preview_secrets_ok'));
         }
-        preview.innerHTML = joinHtml(lines.map(l => html`<div>${l}</div>`));
+        preview.innerHTML = joinHtml(lines.map(l => html`<div>${esc(l)}</div>`));
     } catch { if (seq === _previewSeq && mode === 'restore') preview.textContent = ''; }
 }
 
@@ -417,6 +446,7 @@ export async function openBackupRestoreModal(input: HTMLInputElement): Promise<v
     title.textContent = t('backup_modal_restore_title');
     desc.textContent  = t('backup_modal_restore_desc');
     renderSectionCheckboxes(present);
+    renderMqttRow();
     const hasSecrets = present.has('secrets');
     secretsRow.style.display = hasSecrets ? '' : 'none';
     els().secretsCb.checked = hasSecrets;
@@ -429,6 +459,8 @@ export async function openBackupRestoreModal(input: HTMLInputElement): Promise<v
     openModal(modal);
 
     for (const cb of document.querySelectorAll<HTMLInputElement>('.backup-section-cb')) cb.onchange = scheduleRestorePreview;
+    const mqttCb = document.getElementById('backupRestoreMqttCb') as HTMLInputElement | null;
+    if (mqttCb) mqttCb.onchange = scheduleRestorePreview;
     els().secretsCb.onchange = () => { passRow.style.display = els().secretsCb.checked ? '' : 'none'; scheduleRestorePreview(); };
     els().passInput.oninput = scheduleRestorePreview;
     cancelBtn.onclick = () => { input.value = ''; closeBackupModal(); };
@@ -451,7 +483,7 @@ export async function openBackupRestoreModal(input: HTMLInputElement): Promise<v
                 }
                 : undefined;
             if (!restoreZipBytes) showProgress(t('backup_progress_restoring'), null);
-            const r = await postRestore({ bundle: restoreBundle ?? undefined, zipBytes: restoreZipBytes, sections, passphrase, dryRun: undefined, onProgress });
+            const r = await postRestore({ bundle: restoreBundle ?? undefined, zipBytes: restoreZipBytes, sections, passphrase, restoreMqtt: restoreMqttChecked(), dryRun: undefined, onProgress });
             // Upload bytes are all sent by the time the promise resolves;
             // the server-side apply is genuinely unbounded from here.
             showProgress(t('backup_progress_restoring'), null);
@@ -465,17 +497,18 @@ export async function openBackupRestoreModal(input: HTMLInputElement): Promise<v
             if (window.showToast) window.showToast(t('backup_progress_done'));
             input.value = '';
             closeBackupModal();
-            const restoredMsg = res.secretsPresent
-                ? (res.secretsRestored ? t('backup_restored_with_secrets', res.shots) : t('backup_restored_secrets_failed', res.shots))
-                : t('backup_restored', res.shots);
+            // #2287: every restored section with its count, as in the preview.
+            const lines = [t('backup_restored'), ...sectionSummaryLines(res, sections)];
+            if (res.mqttPresent && !res.mqttRestored) lines.push(t('backup_restored_mqtt_kept'));
+            if (res.secretsPresent) {
+                if (!res.secretsRestored) lines.push(t('backup_restored_secrets_failed'));
+                else if (res.mqttRestored) lines.push(t('backup_restored_with_secrets'));
+                else lines.push(t('backup_restored_token_only'));
+            }
             // #1602: the server counted the photos it could not write; say so
             // instead of letting the restore look complete.
-            await confirmDialog(
-                res.imagesFailed && res.imagesFailed > 0
-                    ? `${restoredMsg}\n${t('backup_restored_images_failed', res.imagesFailed)}`
-                    : restoredMsg,
-                { acknowledgeOnly: true },
-            );
+            if (res.imagesFailed && res.imagesFailed > 0) lines.push(t('backup_restored_images_failed', res.imagesFailed));
+            await confirmDialog(lines.join('\n'), { acknowledgeOnly: true });
             // #684: a restore can touch library/machines/settings/menu/etc,
             // not just shots -- window.loadData() only ever refreshed shots,
             // leaving everything else stale until a manual reload. A full
