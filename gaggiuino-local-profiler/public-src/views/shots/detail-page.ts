@@ -126,6 +126,14 @@ export function comparePickerHtml(shots: readonly ShotRow[], primaryId: number |
   }))}</div>`;
 }
 
+// #2278: the header shows "Date unknown" instead of a date for a shot the
+// server marks dateUnknown (machine clock not set); the caller passes false
+// in compare mode.
+export function syncShotDateBadge(dateUnknown: boolean): void {
+  const el = document.getElementById('shotDateUnknownBadge');
+  if (el) el.style.display = dateUnknown ? '' : 'none';
+}
+
 // The bar's compare button: opens the picker, or ends a running comparison.
 export function onShotCompareClick(anchor: HTMLElement | null): void {
   if (S.compareShotId != null) {

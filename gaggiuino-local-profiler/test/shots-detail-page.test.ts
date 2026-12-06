@@ -681,3 +681,22 @@ describe('machine shot number (#2315)', () => {
     expect(t('shot_machine_number', 5)).toBe('No. 5 on the machine');
   });
 });
+
+const { syncShotDateBadge } = page;
+
+describe('date unknown badge on the shot page (#2278)', () => {
+  it('shows the Date unknown badge only for a date-unknown shot', () => {
+    const g = globalThis as unknown as { document?: unknown };
+    const prevDocument = g.document;
+    const badge = { style: { display: 'none' } };
+    g.document = { getElementById: (id: string) => (id === 'shotDateUnknownBadge' ? badge : null) };
+    try {
+      syncShotDateBadge(true);
+      expect(badge.style.display).toBe('');
+      syncShotDateBadge(false);
+      expect(badge.style.display).toBe('none');
+    } finally {
+      g.document = prevDocument;
+    }
+  });
+});
