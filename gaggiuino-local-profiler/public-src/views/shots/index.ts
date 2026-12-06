@@ -460,17 +460,20 @@ export function renderTrash(): void {
   countEl.textContent   = String(count);
 
   listEl.innerHTML = html``;
-  const now = Date.now();
   (S.trashedShots as ShotRow[]).forEach(shot => {
-    const daysLeft = Math.max(0, 30 - Math.floor((now - (shot.trashedAt as number)) / 86400000));
-    const name = shot.profile?.name || shot.profileName || `Shot ${shot.id}`;
+    // The machine's shot number, not the global id (#2268); the server
+    // computes the days left until the purge, so a row without it shows
+    // only the number.
+    const number = shot.nativeId ?? shot.id;
+    const daysLeft = shot.daysLeft != null ? html` · ${tHtml('trash_days_left', shot.daysLeft)}` : html``;
+    const name = shot.profile?.name || shot.profileName || `Shot ${number}`;
     const row  = document.createElement('div');
     row.className = 'trash-item';
     // codeql[js/xss-through-dom] false positive: esc()/escapeHtml() already applied, see #760
     row.innerHTML = html`
       <div class="trash-item-info">
         <div class="trash-item-name">${esc(name)}</div>
-        <div class="trash-item-days">Shot ${esc(shot.id)} · ${tHtml('trash_days_left', daysLeft)}</div>
+        <div class="trash-item-days">Shot ${esc(number)}${daysLeft}</div>
       </div>
       <button type="button" class="btn btn--tonal" data-action="restore-shot" data-id="${esc(shot.id)}">${tHtml('trash_restore_label')}</button>
       <button type="button" class="btn btn--danger btn--icon" title="${tHtml('trash_delete_title')}" data-action="perm-delete-shot" data-id="${esc(shot.id)}"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19M8,9H10V19H8V9M14,9H16V19H14V9M15.5,4L14.5,3H9.5L8.5,4H5V6H19V4H15.5Z"/></svg></button>
