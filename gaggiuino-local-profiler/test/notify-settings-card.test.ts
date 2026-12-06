@@ -83,6 +83,10 @@ describe('loadNotifySettingsCard', () => {
 
   it('does not request the orders settings while the orders feature is off (#2302)', async () => {
     S.ordersFeature = false;
+    // The boxes start unchecked here, so "stays checked" can only come from
+    // the card's own `settings[key] !== false` defaulting over {}.
+    list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked = false;
+    list!.querySelector('[data-notify-key="notify_low_stock"]').checked = false;
     await loadNotifySettingsCard();
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked).toBe(true);
@@ -94,7 +98,20 @@ describe('loadNotifySettingsCard', () => {
     fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({ notify_low_stock: false }) } as unknown as Response);
     await loadNotifySettingsCard();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe('api/orders/settings');
+    expect(list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked).toBe(true);
     expect(list!.querySelector('[data-notify-key="notify_low_stock"]').checked).toBe(false);
+  });
+
+  it('asks for the orders settings while the feature state is still unknown (#2302)', async () => {
+    // null = the status poll has not answered yet; the card keeps its pre-slice
+    // behaviour instead of silently showing defaults forever.
+    S.ordersFeature = null;
+    fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({ notify_preheat_ready: false }) } as unknown as Response);
+    await loadNotifySettingsCard();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked).toBe(false);
+    expect(list!.querySelector('[data-notify-key="notify_low_stock"]').checked).toBe(true);
   });
 
   it('is a no-op when the card is not in the DOM (e.g. view not yet rendered) — does not throw', async () => {
