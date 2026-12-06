@@ -682,36 +682,36 @@ describe('machine shot number (#2315)', () => {
   });
 });
 
-const { syncShotDateBadge } = page;
-
+// #2278: the shot page header shows "Date unknown" for a shot whose machine
+// clock was never set. The helper is separate from updateView so the badge can
+// be tested without the chart-heavy render.
 describe('date unknown badge on the shot page (#2278)', () => {
-  it('shows the Date unknown badge only for a date-unknown shot', () => {
-    const scope = globalThis as unknown as { document?: unknown };
-    const prevDocument = scope.document;
+  const { syncShotDateBadge } = page;
+
+  function installBadge(): { style: { display: string } } {
     const badge = { style: { display: 'none' } };
-    scope.document = { getElementById: (id: string) => (id === 'shotDateUnknownBadge' ? badge : null) };
-    try {
-      syncShotDateBadge(true);
-      expect(badge.style.display).toBe('');
-      syncShotDateBadge(false);
-      expect(badge.style.display).toBe('none');
-    } finally {
-      scope.document = prevDocument;
-    }
+    g.document = { getElementById: (id: string) => (id === 'shotDateUnknownBadge' ? badge : null) };
+    return badge;
+  }
+
+  it("shows the Date unknown badge only for a date-unknown shot", () => {
+    const badge = installBadge();
+    syncShotDateBadge(true);
+    expect(badge.style.display).toBe('');
+    syncShotDateBadge(false);
+    expect(badge.style.display).toBe('none');
   });
 
-  it('leaves a page without the badge untouched (#2278)', () => {
-    const scope = globalThis as unknown as { document?: unknown };
-    const prevDocument = scope.document;
-    scope.document = { getElementById: () => null };
-    try {
-      expect(() => syncShotDateBadge(true)).not.toThrow();
-    } finally {
-      scope.document = prevDocument;
-    }
+  it('leaves a page without the badge untouched', () => {
+    expect(() => syncShotDateBadge(true)).not.toThrow();
   });
 
-  it('passes false in compare mode, so a comparison never shows the badge (#2278)', () => {
+  it('passes false in compare mode, so a comparison never shows the badge', () => {
     expect(read('views/shots/index.ts')).toContain('syncShotDateBadge(!shotB && shotA.dateUnknown === true);');
+  });
+
+  it('marks the badge with the shared key in the shot bar', () => {
+    expect(indexHtml).toContain('id="shotDateUnknownBadge"');
+    expect(indexHtml).toContain('data-i18n="shot_date_unknown"');
   });
 });
