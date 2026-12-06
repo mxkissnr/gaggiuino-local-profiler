@@ -100,6 +100,7 @@ const fr: Partial<Translations> = {
     ann_title:'Notes & Évaluation',    ann_coffee:'Café / Grain',
     ann_rating_star:(n)=>`${n} sur 5 étoiles`,
     shot_aborted:'Interrompu',
+    shot_date_unknown:'Date inconnue',
     shot_machine_number:(n)=>`N° ${n} sur la machine`,
     quick_rating_title:'Noter ce shot', quick_rating_hint:'1 imbuvable · 3 correct · 5 le meilleur que je sache faire', quick_rating_later:'Plus tard', quick_rating_done:'Terminé',
     ann_grinder:'Moulin', ann_grinder_ph:'ex. Niche Zero',

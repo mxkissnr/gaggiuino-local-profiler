@@ -100,6 +100,7 @@ const it: Partial<Translations> = {
     ann_title:'Note & Valutazione',    ann_coffee:'Caffè / Grani',
     ann_rating_star:(n)=>`${n} di 5 stelle`,
     shot_aborted:'Interrotto',
+    shot_date_unknown:'Data sconosciuta',
     shot_machine_number:(n)=>`N. ${n} sulla macchina`,
     quick_rating_title:'Valuta questo shot', quick_rating_hint:'1 imbevibile · 3 discreto · 5 il meglio che so fare', quick_rating_later:'Più tardi', quick_rating_done:'Fatto',
     ann_grinder:'Macinino', ann_grinder_ph:'es. Niche Zero',

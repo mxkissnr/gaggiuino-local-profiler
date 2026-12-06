@@ -100,6 +100,7 @@ const en: Translations = {
     ann_title:'Notes & Rating',    ann_coffee:'Coffee / Bean',
     ann_rating_star:(n)=>`${n} of 5 stars`,
     shot_aborted:'Aborted',
+    shot_date_unknown:'Date unknown',
     shot_machine_number:(n)=>`No. ${n} on the machine`,
     quick_rating_title:'Rate this shot', quick_rating_hint:'1 undrinkable · 3 fine · 5 the best I can make', quick_rating_later:'Later', quick_rating_done:'Done',
     ann_grinder:'Grinder', ann_grinder_ph:'e.g. Niche Zero',

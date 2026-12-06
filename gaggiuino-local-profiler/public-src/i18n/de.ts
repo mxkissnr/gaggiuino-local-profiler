@@ -100,6 +100,7 @@ const de: Partial<Translations> = {
     ann_title:'Notizen & Bewertung',    ann_coffee:'Kaffee / Bohne',
     ann_rating_star:(n)=>`${n} von 5 Sternen`,
     shot_aborted:'Abgebrochen',
+    shot_date_unknown:'Datum unbekannt',
     shot_machine_number:(n)=>`Nr. ${n} an der Maschine`,
     quick_rating_title:'Shot bewerten', quick_rating_hint:'1 untrinkbar · 3 in Ordnung · 5 das Beste, was ich hinbekomme', quick_rating_later:'Später', quick_rating_done:'Fertig',
     ann_grinder:'Mühle', ann_grinder_ph:'z.B. Niche Zero',
