@@ -34,7 +34,7 @@ export interface ShotRow extends ShotMeta {
   score?: number | null;
   image?: string | null;
   glpFirmwareVersion?: string | null;
-  trashedAt?: number;
+  daysLeft?: number;
   hasChartData?: boolean;
   usedBeanTarget?: boolean;
   datapoints?: ShotDatapoints;

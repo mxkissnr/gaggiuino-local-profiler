@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 // ── Cursor round-trip ──────────────────────────────────────────────────
@@ -574,4 +575,83 @@ func TestProfileTimeTarget_EveryReadPathFollows(t *testing.T) {
 			t.Fatalf("shot %v: score after clearing = %v, want classic %v", row.Shot["id"], row.Score, c)
 		}
 	}
+}
+
+// TestListShotsPage_TrashRowsCarryTrashedAtAndDaysLeft: ?trash=1 rows carry
+// the trash entry's deleted_at as trashedAt and the days left until the
+// purge; active rows carry neither (#2268).
+func TestListShotsPage_TrashRowsCarryTrashedAtAndDaysLeft(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	dur := int64(300)
+	insertShot(t, sqlDB, 1, 1000, &dur, "V60", nil, nil)
+	insertShot(t, sqlDB, 2, 2000, &dur, "V60", nil, nil)
+	insertShot(t, sqlDB, 3, 3000, &dur, "V60", nil, nil)
+	recent := time.Now().Add(-(2*24 + 12) * time.Hour).UnixMilli()
+	expired := time.Now().Add(-31 * 24 * time.Hour).UnixMilli()
+	insertTrashEntry(t, sqlDB, 2, recent)
+	insertTrashEntry(t, sqlDB, 3, expired)
+
+	get := func(t *testing.T, q string) map[int64]map[string]any {
+		t.Helper()
+		rec := doJSON(t, mux, http.MethodGet, "/api/shots"+q, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d; body=%s", q, rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Shots []map[string]any `json:"shots"`
+		}
+		if err := stdjson.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		byID := make(map[int64]map[string]any, len(env.Shots))
+		for _, row := range env.Shots {
+			id, ok := row["id"].(float64)
+			if !ok {
+				t.Fatalf("%s: row without a numeric id: %v", q, row)
+			}
+			byID[int64(id)] = row
+		}
+		return byID
+	}
+
+	t.Run("trash rows carry the trash time and countdown", func(t *testing.T) {
+		trash := get(t, "?trash=1")
+		if len(trash) != 2 {
+			t.Fatalf("?trash=1 = %d rows, want 2", len(trash))
+		}
+		for _, tc := range []struct {
+			id        int64
+			deletedAt int64
+			daysLeft  float64
+		}{
+			{2, recent, 28},
+			{3, expired, 0},
+		} {
+			row, ok := trash[tc.id]
+			if !ok {
+				t.Fatalf("?trash=1 missing shot %d", tc.id)
+			}
+			if got, want := row["trashedAt"], float64(tc.deletedAt); got != want {
+				t.Errorf("shot %d: trashedAt = %v, want %v", tc.id, got, want)
+			}
+			if got := row["daysLeft"]; got != tc.daysLeft {
+				t.Errorf("shot %d: daysLeft = %v, want %v", tc.id, got, tc.daysLeft)
+			}
+		}
+	})
+
+	t.Run("active rows carry neither key", func(t *testing.T) {
+		active := get(t, "")
+		row, ok := active[1]
+		if !ok {
+			t.Fatalf("active list missing shot 1: %v", active)
+		}
+		if v, ok := row["trashedAt"]; ok {
+			t.Errorf("active row has trashedAt = %v", v)
+		}
+		if v, ok := row["daysLeft"]; ok {
+			t.Errorf("active row has daysLeft = %v", v)
+		}
+	})
 }

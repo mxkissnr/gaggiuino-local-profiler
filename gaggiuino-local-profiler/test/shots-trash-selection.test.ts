@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // #1625 slice 5: trashing the open shot must open a neighbour of that shot, not
 // jump to the oldest shot of the whole history. The real view's side effects
@@ -34,7 +34,7 @@ g.localStorage ??= {
 };
 
 const { S } = await import('../public-src/state/index.js');
-const { trashShot } = await import('../public-src/views/shots/index.js');
+const { trashShot, renderTrash } = await import('../public-src/views/shots/index.js');
 
 // S.shots is oldest-first: index 0 is the oldest shot of the history.
 function setShots(ids: number[]): void {
@@ -65,5 +65,68 @@ describe('trashing the open shot selects a neighbour (#1625)', () => {
 
     expect(S.primaryShotId).toBe(20);
     expect(S.shots.map(s => s.id)).toEqual([10, 20]);
+  });
+});
+
+// #2268: a trash row shows the machine's shot number and the days left that
+// the server sends; it never computes a countdown itself. renderTrash only
+// needs the three trash elements and createElement, so a stub document is
+// enough.
+describe('trash rows (#2268)', () => {
+  let rows: { className: string; innerHTML: string }[] = [];
+  let savedTrashedShots: typeof S.trashedShots = [];
+
+  beforeEach(() => {
+    rows = [];
+    savedTrashedShots = S.trashedShots;
+    const el = () => ({ style: {}, textContent: '', innerHTML: '', appendChild: (r: { className: string; innerHTML: string }) => { rows.push(r); } });
+    const els: Record<string, unknown> = { 'trash-section': el(), 'trash-count': el(), 'trash-list': el() };
+    g.document = {
+      getElementById: (id: string) => els[id] ?? null,
+      createElement: () => ({ className: '', innerHTML: '' }),
+    };
+    S.currentLang = 'en';
+  });
+
+  afterEach(() => {
+    delete g.document;
+    S.trashedShots = savedTrashedShots;
+    S.currentLang = 'en';
+  });
+
+  it('shows the machine shot number and the server days left', () => {
+    S.trashedShots = [
+      { id: 20000036, nativeId: 36, machineId: 2, timestamp: 1, profileName: 'Blooming', daysLeft: 30, annotation: {} },
+      { id: 5, nativeId: 5, timestamp: 2, daysLeft: 1, annotation: {} },
+    ];
+
+    renderTrash();
+
+    const [first, second] = rows.map(r => String(r.innerHTML));
+    expect(rows.map(r => r.className)).toEqual(['trash-item', 'trash-item']);
+    expect(first).toContain('<div class="trash-item-name">Blooming</div>');
+    expect(first).toContain('<div class="trash-item-days">Shot 36 · deleted in 30 days</div>');
+    expect(first).toContain('data-id="20000036"');
+    expect(second).toContain('<div class="trash-item-name">Shot 5</div>');
+    expect(second).toContain('<div class="trash-item-days">Shot 5 · deleted in 1 day</div>');
+    expect(second).toContain('data-id="5"');
+    expect(rows.map(r => String(r.innerHTML)).join('')).not.toContain('NaN');
+  });
+
+  it('prints the days left in the chosen language', () => {
+    S.currentLang = 'de';
+    S.trashedShots = [{ id: 20000036, nativeId: 36, timestamp: 1, daysLeft: 30, annotation: {} }];
+
+    renderTrash();
+
+    expect(String(rows[0]?.innerHTML)).toContain('<div class="trash-item-days">Shot 36 · wird in 30 Tagen gelöscht</div>');
+  });
+
+  it('shows only the number when the server sends no days left', () => {
+    S.trashedShots = [{ id: 7, nativeId: 7, timestamp: 1, annotation: {} }];
+
+    renderTrash();
+
+    expect(String(rows[0]?.innerHTML)).toContain('<div class="trash-item-days">Shot 7</div>');
   });
 });

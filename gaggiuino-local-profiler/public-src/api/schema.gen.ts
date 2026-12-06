@@ -8792,6 +8792,8 @@ export interface components {
             annotation: components["schemas"]["Annotation"];
             /** @description Unix ms timestamp when shot was trashed */
             trashedAt?: number | null;
+            /** @description GET /api/shots?trash=1 rows only (#2268): whole days until the shot is deleted for good (0 to 30) */
+            daysLeft?: number;
         };
         HydratedShot: components["schemas"]["Shot"] & {
             /** @description Computed 0-100 score; null when the shot has too little data to score */
