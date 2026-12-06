@@ -1,1 +1,0 @@
-- **Maintenance log entries count only shots that are not in the trash, so the recorded shot count matches the maintenance stats again.** Part of #2318
