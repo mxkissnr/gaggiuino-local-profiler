@@ -22,7 +22,7 @@ import { shotHasNoExtraction, _miniShotChart } from './grind.js';
 import { renderAnnotationPanel, annotationBusy, _applyShotDefaults } from './annotation.js';
 import { markDirty }                                          from '../../live-sync.js';
 import { updatePQChart }                                      from './charts.js';
-import { processGroupHtml, similarShotsTitle, syncShotCompareButton, verdictComparisonText, showCoffeeRow, rememberShotVerdict } from './detail-page.js';
+import { processGroupHtml, shotWhenText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, rememberShotVerdict } from './detail-page.js';
 import { updateMachineBanner, updateOnboardingPanel }          from '../../components/onboarding.js';
 import { GEAR_ICON_SVG, COFFEE_ICON_SVG, TARGET_ICON_SVG, LIGHTNING_ICON_SVG, SCALE_ICON_SVG, BAR_CHART_ICON_SVG } from '../../icons.js';
 import { loadShotImageBlobUrl, invalidateShotImage }          from '../../bean-image.js';
@@ -683,7 +683,10 @@ export async function updateView(): Promise<void> {
       const machine = S.machines?.find(m => m.id === (shotA.machineId ?? 1));
       // #2315: after a shot counter reset the machine numbers its shots from 1
       // again, so its own number differs from the one in the title.
-      const parts = machine ? [machine.name as string, ...(machine.host ? [machine.host as string] : [])] : [];
+      // #2289: when the shot was pulled comes first; a date-unknown shot
+      // shows its badge instead (#2278).
+      const when = shotA.dateUnknown === true ? [] : [shotWhenText(shotA.timestamp, Date.now(), localeFor(S.currentLang))];
+      const parts = [...when, ...(machine ? [machine.name as string, ...(machine.host ? [machine.host as string] : [])] : [])];
       if (typeof shotA.machineShotId === 'number') parts.push(t('shot_machine_number', shotA.machineShotId));
       if (parts.length) subtitleEl.textContent = parts.join(' · ');
     }
@@ -691,6 +694,8 @@ export async function updateView(): Promise<void> {
 
   // #2152: the bar's compare button picks a shot, or ends the comparison.
   syncShotCompareButton(!!shotB);
+  // #2278: a single date-unknown shot gets the "Date unknown" badge.
+  syncShotDateBadge(!shotB && shotA.dateUnknown === true);
 
   const totalSecs = (shotA.duration || 0) / 10;
   // #1504: name the profile's target window next to the time it was judged against.

@@ -31,6 +31,7 @@ export interface ShotRow extends ShotMeta {
   weight?: number | null;
   tempStabilityDev?: number | null;
   aborted?: boolean;
+  dateUnknown?: boolean;
   datapoints?: { temperature?: (number | null)[]; targetTemperature?: (number | null)[] } | null | undefined;
   annotation?: ShotAnnotation | null;
 }
@@ -41,15 +42,20 @@ export interface MachineRow extends MachineRecord {
   name?: string | null;
 }
 
-// #2272: an aborted shot (GET /api/shots marks rows under 8 s) stays in the
-// shot list but counts nowhere here: not in a count, an average, the trend,
-// the coffee year, a fact or the Dial-In page. The filtered array is kept per
-// source array so _pageShots()'s identity memo (#1625) keeps working.
+// #2272: an aborted shot (GET /api/shots marks rows under 8 s) and, since
+// #2278, a date-unknown one (machine clock not set) stay in the shot list but
+// count nowhere here: not in a count, an average, the trend, the coffee year,
+// a fact or the Dial-In page. The filtered array is kept per source array so
+// _pageShots()'s identity memo (#1625) keeps working.
+function _uncounted(s: ShotRow): boolean {
+  return s.aborted === true || s.dateUnknown === true;
+}
+
 const _withoutAbortedMemo = new WeakMap<ShotRow[], ShotRow[]>();
 function _withoutAborted(rows: ShotRow[]): ShotRow[] {
   let out = _withoutAbortedMemo.get(rows);
   if (!out) {
-    out = rows.some(s => s.aborted === true) ? rows.filter(s => s.aborted !== true) : rows;
+    out = rows.some(_uncounted) ? rows.filter(s => !_uncounted(s)) : rows;
     _withoutAbortedMemo.set(rows, out);
   }
   return out;

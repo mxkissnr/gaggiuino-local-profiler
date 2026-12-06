@@ -100,6 +100,7 @@ const nl: Partial<Translations> = {
     ann_title:'Notities & Beoordeling', ann_coffee:'Koffie / Boon',
     ann_rating_star:(n)=>`${n} van 5 sterren`,
     shot_aborted:'Afgebroken',
+    shot_date_unknown:'Datum onbekend',
     shot_machine_number:(n)=>`Nr. ${n} op de machine`,
     quick_rating_title:'Beoordeel deze shot', quick_rating_hint:'1 ondrinkbaar · 3 prima · 5 het beste wat ik kan', quick_rating_later:'Later', quick_rating_done:'Klaar',
     ann_grinder:'Molen', ann_grinder_ph:'bijv. Niche Zero',

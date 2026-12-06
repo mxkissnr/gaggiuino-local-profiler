@@ -5,7 +5,7 @@
 // updateView() fills them and calls the builders here.
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
-import { esc, fmt, formatDate, html, joinHtml, scoreClass } from '../../utils.js';
+import { esc, fmt, formatDate, html, joinHtml, relativeTime, scoreClass } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { localeFor } from '../../constants.js';
 import { LIGHTNING_ICON_SVG } from '../../icons.js';
@@ -107,6 +107,23 @@ export function similarShotsTitle(count: number): string {
 
 // ── Compare ──────────────────────────────────────────────────────────────
 
+// #2289: when the shot was pulled, for the shot page header: relative under
+// a day ("3 hours ago"), else the date with the time.
+const SHOT_WHEN_RELATIVE_MS = 24 * 60 * 60 * 1000;
+export function shotWhenText(timestampS: number, nowMs: number, locale: string): string {
+  const ms = timestampS * 1000;
+  const age = nowMs - ms;
+  return age >= 0 && age < SHOT_WHEN_RELATIVE_MS
+    ? relativeTime(ms, nowMs, locale)
+    : formatDate(ms, locale, 'short', true);
+}
+
+// #2278: a picker row's date, or "Date unknown" for a shot the server marks
+// dateUnknown (machine clock not set) instead of a 1970 date.
+export function shotDateText(shot: ShotRow, locale: string): string {
+  return shot.dateUnknown === true ? t('shot_date_unknown') : formatDate(shot.timestamp * 1000, locale, 'short', true);
+}
+
 // The picker's rows: the newest shots other than the open one, newest first.
 export function comparePickerHtml(shots: readonly ShotRow[], primaryId: number | null): Html {
   const rows = shots
@@ -117,13 +134,21 @@ export function comparePickerHtml(shots: readonly ShotRow[], primaryId: number |
   const locale = localeFor(S.currentLang);
   return html`<div class="settings-group">${joinHtml(rows.map(s => {
     const name = s.profile?.name || s.profileName || t('profile_unknown');
-    const sub = [formatDate(s.timestamp * 1000, locale, 'short', true), beanLabel(s.annotation)].filter(Boolean).join(' · ');
+    const sub = [shotDateText(s, locale), beanLabel(s.annotation)].filter(Boolean).join(' · ');
     const score = calcShotScore(s);
     return html`<button type="button" class="settings-row" data-action="pick-compare-shot" data-id="${esc(s.id)}">
       <span class="settings-row-text"><span class="settings-row-title">${esc(name)} · Shot ${esc(s.nativeId ?? s.id)}</span><span class="settings-row-sub">${esc(sub)}</span></span>
       ${score !== null ? html`<span class="settings-row-value ${esc(scoreClass(score))}">${esc(score)}</span>` : html``}
     </button>`;
   }))}</div>`;
+}
+
+// #2278: the header shows "Date unknown" instead of a date for a shot the
+// server marks dateUnknown (machine clock not set); the caller passes false
+// in compare mode.
+export function syncShotDateBadge(dateUnknown: boolean): void {
+  const el = document.getElementById('shotDateUnknownBadge');
+  if (el) el.style.display = dateUnknown ? '' : 'none';
 }
 
 // The bar's compare button: opens the picker, or ends a running comparison.

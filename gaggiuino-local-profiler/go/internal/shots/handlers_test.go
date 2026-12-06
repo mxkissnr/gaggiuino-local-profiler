@@ -1408,3 +1408,67 @@ func TestListShotsPage_MarksAbortedShots(t *testing.T) {
 		}
 	})
 }
+
+// TestListShotsPage_MarksDateUnknownShots: a GET /api/shots row stamped
+// before 2020 (the beta test's shot at timestamp 16, a machine without a set
+// clock) is marked dateUnknown and keeps its raw timestamp; a real date is
+// not marked (#2278).
+func TestListShotsPage_MarksDateUnknownShots(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	dur := int64(300)
+	insertShot(t, sqlDB, 1, 16, &dur, "V60", nil, nil)
+	insertShot(t, sqlDB, 2, 1577836799, &dur, "V60", nil, nil)
+	insertShot(t, sqlDB, 3, 1577836800, &dur, "V60", nil, nil)
+
+	byID := map[float64]map[string]any{}
+	for _, row := range listShotsBody(t, mux) {
+		id, _ := row["id"].(float64)
+		byID[id] = row
+	}
+
+	t.Run("an unset clock is date unknown", func(t *testing.T) {
+		row, ok := byID[1]
+		if !ok {
+			t.Fatalf("shot 1 missing from the page; rows=%v", byID)
+		}
+		if got := row["dateUnknown"]; got != true {
+			t.Errorf("dateUnknown = %v, want true", got)
+		}
+		if got := row["timestamp"]; got != float64(16) {
+			t.Errorf("timestamp = %v, want the raw 16", got)
+		}
+	})
+
+	t.Run("the boundary stays exclusive", func(t *testing.T) {
+		if got := byID[2]["dateUnknown"]; got != true {
+			t.Errorf("shot at 1577836799: dateUnknown = %v, want true", got)
+		}
+		if got := byID[3]["dateUnknown"]; got != false {
+			t.Errorf("shot at 1577836800: dateUnknown = %v, want false", got)
+		}
+	})
+}
+
+// TestShotDateUnknown_Boundary pins the one rule (#2278): before
+// 2020-01-01 00:00 UTC, or no numeric timestamp at all, is date unknown.
+func TestShotDateUnknown_Boundary(t *testing.T) {
+	cases := []struct {
+		name string
+		shot Shot
+		want bool
+	}{
+		{"timestamp 16", Shot{"timestamp": int64(16)}, true},
+		{"last second of 2019", Shot{"timestamp": int64(1577836799)}, true},
+		{"first second of 2020", Shot{"timestamp": int64(1577836800)}, false},
+		{"decoded JSON number", Shot{"timestamp": float64(1764930000)}, false},
+		{"no timestamp", Shot{}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.shot.DateUnknown(); got != c.want {
+				t.Errorf("DateUnknown() = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
