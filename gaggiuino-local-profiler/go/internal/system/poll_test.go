@@ -1445,3 +1445,96 @@ func TestLogLines_ReadyBySwitchOnNamesTheMachine(t *testing.T) {
 		t.Errorf("log = %q, want a line containing %q", buf.String(), want)
 	}
 }
+
+// endPollBackoff lets the next poll of machine id run at once, as if its
+// #2296 backoff wait had run out.
+func endPollBackoff(p *Poller, id int64) {
+	p.state.mu.Lock()
+	p.state.machine(id).nextPollAfter = 0
+	p.state.mu.Unlock()
+}
+
+// TestPollMachine_UnreachableLogsOncePerOutage (#2296): a machine that keeps
+// failing the same way logs one error line per outage, a new error text logs
+// again, and the first good poll logs one recovery line.
+func TestPollMachine_UnreachableLogsOncePerOutage(t *testing.T) {
+	buf := captureLog(t)
+	p, _, other, _, otherFake := newTwoMachinePoller(t)
+	ctx := context.Background()
+	waitOver := func() { endPollBackoff(p, other.ID) }
+	errLines := func() int { return strings.Count(buf.String(), "live poll error") }
+
+	otherFake.setStatus(machines.Status{}, fmt.Errorf("dial tcp: lookup second-machine.invalid: no such host"))
+	for i := 0; i < 3; i++ {
+		waitOver()
+		p.pollMachine(ctx, other)
+	}
+	if got := errLines(); got != 1 {
+		t.Fatalf("error lines after 3 identical failures = %d, want 1; log = %q", got, buf.String())
+	}
+
+	otherFake.setStatus(machines.Status{}, fmt.Errorf("dial tcp: connect: connection refused"))
+	waitOver()
+	p.pollMachine(ctx, other)
+	if got := errLines(); got != 2 {
+		t.Fatalf("error lines after a new error text = %d, want 2", got)
+	}
+
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 0, 0, false, "Other Profile", 2), nil)
+	waitOver()
+	p.pollMachine(ctx, other)
+	want := fmt.Sprintf(`system: machine %d "Second": live poll recovered`, other.ID)
+	if strings.Count(buf.String(), want) != 1 {
+		t.Fatalf("log = %q, want one line %q", buf.String(), want)
+	}
+
+	otherFake.setStatus(machines.Status{}, fmt.Errorf("dial tcp: connect: connection refused"))
+	p.pollMachine(ctx, other)
+	if got := errLines(); got != 3 {
+		t.Fatalf("error lines after the next outage = %d, want 3 (same text, new outage)", got)
+	}
+}
+
+// TestPollMachine_BackoffSkipsTicksAndResets (#2296): after a failed poll the
+// machine is not asked again until its backoff wait has run out, the wait
+// grows 1, 2, 4, 8, 15, 30 s, and a good poll resets it.
+func TestPollMachine_BackoffSkipsTicksAndResets(t *testing.T) {
+	for streak, want := range map[int]time.Duration{
+		0: 0, 1: time.Second, 2: 2 * time.Second, 3: 4 * time.Second,
+		4: 8 * time.Second, 5: 15 * time.Second, 6: 30 * time.Second, 9: 30 * time.Second,
+	} {
+		if got := pollBackoff(streak); got != want {
+			t.Errorf("pollBackoff(%d) = %v, want %v", streak, got, want)
+		}
+	}
+
+	p, _, other, _, otherFake := newTwoMachinePoller(t)
+	ctx := context.Background()
+	state := func() (reachable *bool, streak int, next int64) {
+		p.state.mu.Lock()
+		defer p.state.mu.Unlock()
+		ms := p.state.machine(other.ID)
+		return ms.reachable, ms.failStreak, ms.nextPollAfter
+	}
+
+	otherFake.setStatus(machines.Status{}, fmt.Errorf("dial tcp: connect: connection refused"))
+	before := time.Now().UnixMilli()
+	p.pollMachine(ctx, other)
+	if _, streak, next := state(); streak != 1 || next < before+1000 || next > time.Now().UnixMilli()+1000 {
+		t.Fatalf("after one failure: streak %d next %d, want 1 and about now+1s", streak, next)
+	}
+
+	// The machine answers again, but the backoff wait is still running: the
+	// tick is skipped and the machine stays unreachable.
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 0, 0, false, "Other Profile", 2), nil)
+	p.pollMachine(ctx, other)
+	if reachable, streak, _ := state(); reachable == nil || *reachable || streak != 1 {
+		t.Fatalf("tick inside the backoff wait: reachable %v streak %d, want false and 1 (skipped)", reachable, streak)
+	}
+
+	endPollBackoff(p, other.ID)
+	p.pollMachine(ctx, other)
+	if reachable, streak, next := state(); reachable == nil || !*reachable || streak != 0 || next != 0 {
+		t.Fatalf("after a good poll: reachable %v streak %d next %d, want true, 0, 0", reachable, streak, next)
+	}
+}
