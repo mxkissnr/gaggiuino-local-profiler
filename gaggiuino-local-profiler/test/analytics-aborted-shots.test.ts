@@ -19,6 +19,7 @@ const scoreOf = (s: FactShot): number | null => {
 };
 
 const now = Math.floor(Date.now() / 1000);
+// Shot 1 to shot 3 is 100 s; the aborted shot 2 sits 10 s after shot 1.
 const rows: ShotRow[] = [
   { id: 1, timestamp: now - 400, score: 90 },
   { id: 2, timestamp: now - 390, score: null, aborted: true },
@@ -46,9 +47,15 @@ describe('statistics skip aborted shots (#2272)', () => {
   });
 
   it('measures the fastest follow-up between real shots only', () => {
-    S.shots = rows;
+    // computeFacts() returns [] below three facts, so the history carries a few
+    // one-shot facts (first hundred, total yield, longest shot) beside the gap.
+    const history: ShotRow[] = [
+      { id: 10, timestamp: now - 100000, score: 100, weight: 20000, duration: 700 },
+      ...rows,
+    ];
+    S.shots = history;
     const facts = computeFacts(_shots(), scoreOf, 'en-US');
     const refill = facts.find(f => f.id === 'quick_refill');
-    expect(refill?.rows).toContainEqual(['analytics_fact_row_gap', '100 s']);
+    expect(refill?.rows ?? []).toContainEqual(['analytics_fact_row_gap', '100 s']);
   });
 });
