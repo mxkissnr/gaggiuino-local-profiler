@@ -408,6 +408,9 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// can log "(none)" here even though the default machine appears a moment
 	// later on the first real request.
 	registry.LogRegistrySnapshot()
+	// #2316: rows a machine delete before #2316 left behind are only
+	// reported, never removed automatically.
+	registry.LogOrphanedMachineData()
 	profilesRepo := machines.NewProfilesRepository(sqlDB)
 	machinesHandlers := machines.NewHandlers(registry, hub, profilesRepo)
 	machinesHandlers.RegisterRoutes(mux)

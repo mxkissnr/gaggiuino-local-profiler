@@ -16,6 +16,7 @@ func (h *Handlers) registerRegistryRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/machines", h.createMachine)
 	mux.HandleFunc("PUT /api/machines/{id}", h.updateMachine)
 	mux.HandleFunc("DELETE /api/machines/{id}", h.deleteMachine)
+	mux.HandleFunc("GET /api/machines/{id}/delete-preview", h.deleteMachinePreview)
 	mux.HandleFunc("POST /api/machines/{id}/default", h.setDefaultMachine)
 	mux.HandleFunc("POST /api/machines/{id}/test", h.testMachine)
 }
@@ -120,11 +121,9 @@ func (h *Handlers) deleteMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	deleted, err := h.registry.DeleteMachine(id, h.disconnectLiveForHost)
 	if err != nil {
-		if errors.Is(err, ErrCannotDeleteDefault) || errors.Is(err, ErrCannotDeleteLastMachine) {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
+		if !writeDeleteGuardError(w, err) {
+			internalError(w, err)
 		}
-		internalError(w, err)
 		return
 	}
 	if !deleted {
@@ -133,6 +132,45 @@ func (h *Handlers) deleteMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	h.registry.LogRegistrySnapshot()
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// deleteMachinePreview serves GET /api/machines/{id}/delete-preview: the
+// counts the delete confirmation names (#2316), or the same 400 the delete
+// itself would answer.
+func (h *Handlers) deleteMachinePreview(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID64(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	counts, err := h.registry.DeletePreview(id)
+	if err != nil {
+		if !writeDeleteGuardError(w, err) {
+			internalError(w, err)
+		}
+		return
+	}
+	if counts == nil {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, counts)
+}
+
+// writeDeleteGuardError answers a refused machine delete with 400 and a code
+// the frontend turns into its own text (#2316); false for any other error.
+func writeDeleteGuardError(w http.ResponseWriter, err error) bool {
+	code := ""
+	switch {
+	case errors.Is(err, ErrCannotDeleteDefault):
+		code = "default_machine"
+	case errors.Is(err, ErrCannotDeleteLastMachine):
+		code = "last_machine"
+	default:
+		return false
+	}
+	writeValidationError(w, &ValidationError{Message: err.Error(), Code: code})
+	return true
 }
 
 func (h *Handlers) setDefaultMachine(w http.ResponseWriter, r *http.Request) {

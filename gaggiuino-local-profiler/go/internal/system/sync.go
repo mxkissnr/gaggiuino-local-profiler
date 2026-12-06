@@ -743,6 +743,9 @@ func (p *Poller) syncGaggiuinoMachineShots(ctx context.Context, machine *machine
 			return p.fetchShot(ctx, machineURL, native)
 		},
 		func(shot map[string]any, native int64) (bool, error) {
+			if p.machineDeleted(machine.ID) {
+				return false, errMachineDeleted
+			}
 			// #1142: some firmware reports the shot id as a JSON string. An
 			// unparseable one isn't a shot we can key, so skip it.
 			if _, ok := jsNumberToInt64(shot["id"]); !ok {
@@ -761,6 +764,18 @@ func (p *Poller) syncGaggiuinoMachineShots(ctx context.Context, machine *machine
 	}
 	p.syncNativeMaintenance(ctx, machine)
 	return nil
+}
+
+// errMachineDeleted stops an import whose machine was deleted while it ran
+// (#2316): the delete removed the machine's shots, and importing on would
+// leave rows no machine owns.
+var errMachineDeleted = errors.New("machine was deleted during the import")
+
+// machineDeleted reports whether the registry no longer has the machine. A
+// failed lookup is not a delete, so the import goes on.
+func (p *Poller) machineDeleted(id int64) bool {
+	m, err := p.registry.GetMachine(id)
+	return err == nil && m == nil
 }
 
 // syncGaggiMateShots pulls a GaggiMate (#952 Part B): probes reachability via
@@ -812,6 +827,9 @@ func (p *Poller) syncGaggiMateShots(ctx context.Context, machine *machines.Machi
 			return shot, status, err
 		},
 		func(shot map[string]any, native int64) (bool, error) {
+			if p.machineDeleted(machine.ID) {
+				return false, errMachineDeleted
+			}
 			p.stampShotFirmware(machine.ID, shot)
 			return true, nil
 		},

@@ -541,3 +541,52 @@ func TestHandlers_PartialUpdateKeepsUnconfiguredHost(t *testing.T) {
 		t.Fatalf("PUT result = %+v, want name Renamed and an empty host", body)
 	}
 }
+
+func TestHandlers_DeletePreviewCountsAndGuards(t *testing.T) {
+	h, registry, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	if err := registry.EnsureDefaultMachine(); err != nil {
+		t.Fatalf("EnsureDefaultMachine: %v", err)
+	}
+	def, _ := registry.GetDefaultMachine()
+	m2, err := registry.CreateMachine(MachineInput{Name: strPtr("Two"), Type: strPtr("gaggiuino"), Host: strPtr("two.local")})
+	if err != nil {
+		t.Fatalf("CreateMachine: %v", err)
+	}
+	seedMachineData(t, sqlDB, def.ID, 7)
+	seedMachineData(t, sqlDB, m2.ID, m2.ID*10_000_000+7)
+	if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, data, machine_id) VALUES (?, 2000, '{}', ?)`, m2.ID*10_000_000+8, m2.ID); err != nil {
+		t.Fatalf("seeding second shot: %v", err)
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO maintenance_log (id, ts, date, task, machine_id) VALUES (8, 2, '2026-01-02', 'descale', ?)`, m2.ID); err != nil {
+		t.Fatalf("seeding second log entry: %v", err)
+	}
+
+	rec := doRequest(mux, httptest.NewRequest(http.MethodGet, "/api/machines/"+strconv.FormatInt(m2.ID, 10)+"/delete-preview", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("preview status = %d, body = %s", rec.Code, rec.Body)
+	}
+	if got, want := strings.TrimSpace(rec.Body.String()), `{"shots":2,"maintenanceLog":2,"profiles":1,"orders":1}`; got != want {
+		t.Errorf("preview body = %s, want %s", got, want)
+	}
+	var shotsLeft int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM shots WHERE machine_id = ?`, m2.ID).Scan(&shotsLeft); err != nil || shotsLeft != 2 {
+		t.Errorf("shots of machine %d after the preview = %d, %v; want 2 (a preview deletes nothing)", m2.ID, shotsLeft, err)
+	}
+
+	for _, method := range []string{http.MethodGet, http.MethodDelete} {
+		path := "/api/machines/" + strconv.FormatInt(def.ID, 10)
+		if method == http.MethodGet {
+			path += "/delete-preview"
+		}
+		rec = doRequest(mux, httptest.NewRequest(method, path, nil))
+		if rec.Code != http.StatusBadRequest || decodeBody(t, rec.Body.Bytes())["code"] != "default_machine" {
+			t.Errorf("%s %s = %d %s, want 400 with code default_machine", method, path, rec.Code, rec.Body)
+		}
+	}
+
+	rec = doRequest(mux, httptest.NewRequest(http.MethodGet, "/api/machines/999/delete-preview", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("preview of unknown machine status = %d, want 404", rec.Code)
+	}
+}

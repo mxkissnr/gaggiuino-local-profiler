@@ -7270,7 +7270,7 @@ export interface paths {
             };
         };
         post?: never;
-        /** Remove a machine. The default machine (isDefault true) cannot be deleted. */
+        /** Remove a machine and all of its data in one transaction (#2316) - shots (trashed ones included) with their annotations and photos, maintenance tasks and log, cached profiles, orders and shot counter epochs. Machine backups are kept (listed as backups of deleted machines). The default machine (isDefault true) cannot be deleted. */
         delete: {
             parameters: {
                 query?: never;
@@ -7289,7 +7289,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Attempted to delete the default machine */
+                /** @description { error, code } with code default_machine (the default machine) or last_machine (the only machine) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7305,6 +7305,58 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/machines/{id}/delete-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What deleting the machine would remove with it (#2316), for the delete confirmation. Deletes nothing. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Counts of the machine's data */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MachineDeletePreview"];
+                    };
+                };
+                /** @description { error, code } with code default_machine or last_machine, exactly as the delete would answer */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Machine not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -9805,6 +9857,17 @@ export interface components {
             error?: string;
         } & {
             [key: string]: unknown;
+        };
+        /** @description GET /api/machines/{id}/delete-preview - the machine's data a delete removes (#2316); machine backups are kept and not counted. */
+        MachineDeletePreview: {
+            /** @description Stored shots, trashed ones included */
+            shots: number;
+            /** @description Maintenance log entries */
+            maintenanceLog: number;
+            /** @description Cached machine profiles */
+            profiles: number;
+            /** @description Drink orders */
+            orders: number;
         };
         /** @description POST/PUT /api/machines body — the Settings machine form's fields (go/internal/machines' MachineInput). */
         MachineSaveInput: {
