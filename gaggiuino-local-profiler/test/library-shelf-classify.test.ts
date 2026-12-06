@@ -640,4 +640,44 @@ describe('shelf toolbar chips (#2093)', () => {
     // the retired chip class.
     expect(list.innerHTML).not.toMatch(/(?<![\w-])(?:lib-shelf-chip|lib-shelf-view-btn)(?![\w-])|class="[^"]*\bactive\b/);
   });
+
+  // #2292: the filter chips and the sort looked the same. The chip groups are
+  // named, and the sort stays a dropdown with a visible label instead of
+  // turning into a third row of chips.
+  it('names the filter and view groups and keeps sort a labelled dropdown', async () => {
+    const { t } = await import('../public-src/i18n.js');
+    const sections = { innerHTML: '' };
+    const list = { innerHTML: '', querySelector: () => sections };
+    const sort = {
+      value: '',
+      options: [{ value: 'fresh' }, { value: 'name' }, { value: 'remaining' }],
+      dataset: {} as Record<string, string>,
+      style: { display: '' },
+      getAttribute: () => null,
+      addEventListener: vi.fn(),
+      insertAdjacentElement: vi.fn(),
+    };
+    g.document = {
+      getElementById: (id: string) => (id === 'beanListUI' ? list : id === 'libShelfSort' ? sort : null),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    };
+    S.coffeeLibrary = {
+      beans: [bean({ id: 1, name: 'Shelf Bean' })],
+      recipes: [],
+      grinders: [],
+    };
+
+    library.resetShelfPrefs();
+
+    expect(list.innerHTML).toContain(`<div class="lib-shelf-chips" role="group" aria-label="${t('lib_shelf_filter')}">`);
+    expect(list.innerHTML).toContain(`<div class="lib-shelf-views" role="group" aria-label="${t('lib_shelf_view')}">`);
+    expect(list.innerHTML).toContain(`<label for="libShelfSort" class="lib-shelf-sort-label">${t('lib_shelf_sort')}</label>`);
+    expect(list.innerHTML).toContain('<select id="libShelfSort" class="lib-shelf-sort">');
+    // The select is wired for changes but never hidden behind pills.
+    expect(sort.addEventListener).toHaveBeenCalledWith('change', expect.any(Function));
+    expect(sort.insertAdjacentElement).not.toHaveBeenCalled();
+    expect(sort.style.display).toBe('');
+    expect(sort.dataset.pillsBound).toBeUndefined();
+  });
 });
