@@ -58,6 +58,7 @@ const { loadNotifySettingsCard, saveNotifySettings } = await import('../public-s
 
 beforeEach(() => {
   S.currentLang = 'en';
+  S.ordersFeature = null;
   fetchSpy.mockReset();
   showToast.mockReset();
   g.window = { showToast };
@@ -77,6 +78,22 @@ describe('loadNotifySettingsCard', () => {
     fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({ enabled: true, notify_low_stock: false }) } as unknown as Response);
     await loadNotifySettingsCard();
     expect(list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked).toBe(true);
+    expect(list!.querySelector('[data-notify-key="notify_low_stock"]').checked).toBe(false);
+  });
+
+  it('does not request the orders settings while the orders feature is off (#2302)', async () => {
+    S.ordersFeature = false;
+    await loadNotifySettingsCard();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked).toBe(true);
+    expect(list!.querySelector('[data-notify-key="notify_low_stock"]').checked).toBe(true);
+  });
+
+  it('reads the orders settings while the orders feature is on (#2302)', async () => {
+    S.ordersFeature = true;
+    fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({ notify_low_stock: false }) } as unknown as Response);
+    await loadNotifySettingsCard();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(list!.querySelector('[data-notify-key="notify_low_stock"]').checked).toBe(false);
   });
 
