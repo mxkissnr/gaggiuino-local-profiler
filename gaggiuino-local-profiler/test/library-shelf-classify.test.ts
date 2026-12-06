@@ -109,6 +109,7 @@ describe('classifyBeanShelf (#1329 shelf layout)', () => {
     const b = bean({
       id: 1,
       remainingG: 0,
+      frozenG: 40,
       bags: [bag({
         stock_g: 250, consumedG: 250, remainingG: 0, current: true,
         frozenPortions: [{ id: 1, frozenAt: 1, portionCount: 4, portionWeight_g: 20, remainingCount: 2 }],
@@ -209,15 +210,29 @@ describe('shelfStock (#1330 one shelf)', () => {
     expect(shelfStock(b)).toEqual({ openG: null, pct: null, opened: false, sealedBags: 0, frozenG: 0 });
   });
 
-  it('sums unthawed frozen portions and ignores thawed ones', () => {
-    const b = bean({ id: 5, bags: [bag({
+  // The portions below add up to 36 g; the server value wins, the browser no
+  // longer sums them itself.
+  it('takes the frozen grams from the server', () => {
+    const b = bean({ id: 5, frozenG: 30, bags: [bag({
       id: 1, stock_g: 250, consumedG: 100, remainingG: 150, current: true,
       frozenPortions: [
         { id: 1, frozenAt: 1, portionCount: 4, portionWeight_g: 18, remainingCount: 2 },
         { id: 2, frozenAt: 1, portionCount: 2, portionWeight_g: 20, remainingCount: 1, thawedAt: 2 },
       ],
     })] });
-    expect(shelfStock(b).frozenG).toBe(36);
+    expect(shelfStock(b).frozenG).toBe(30);
+    expect(shelfStock(bean({ id: 6, bags: [] })).frozenG).toBe(0);
+  });
+
+  // #2293: every bag is used up and only frozen portions are left.
+  it('shows 0 g and an empty bar for a bean whose only stock is frozen', () => {
+    const b = bean({
+      id: 7,
+      remainingG: 0,
+      frozenG: 18.5,
+      bags: [bag({ id: 1, stock_g: 250, consumedG: 250, remainingG: 0, current: false })],
+    });
+    expect(shelfStock(b)).toEqual({ openG: 0, pct: 0, opened: false, sealedBags: 0, frozenG: 18.5 });
   });
 });
 
@@ -273,6 +288,7 @@ describe('renderShelfTile (#1330 one shelf)', () => {
       id: 21,
       name: 'Red Brick',
       roaster: 'Square Mile',
+      frozenG: 36,
       bags: [
         bag({
           id: 1, stock_g: 250, consumedG: 100, remainingG: 120, current: true,
@@ -344,6 +360,21 @@ describe('renderShelfRow (#1330 list view)', () => {
     expect(out).toContain('+1 full');
     expect(out).toContain('class="badge badge--accent"');
     expect(out).toContain('lib-shelf-bar');
+  });
+
+  // #2293: the list row of a frozen-only bean reads like every other row.
+  it('shows 0 g, an empty bar and the frozen grams on the list row of a frozen-only bean', () => {
+    const b = bean({
+      id: 32,
+      name: 'Frozen Only',
+      remainingG: 0,
+      frozenG: 18.5,
+      bags: [bag({ id: 1, stock_g: 250, consumedG: 250, remainingG: 0, current: false })],
+    });
+    const out = renderShelfRow(b, { muted: false });
+    expect(out).toContain('<span class="lib-shelf-stock-line">0 g</span>');
+    expect(out).toContain('<span class="lib-shelf-bar"><span class="lib-shelf-bar-fill low" style="width:0%"></span></span>');
+    expect(out).toMatch(/<span class="lib-shelf-frozen-line">.*18\.5 g<\/span>/s);
   });
 
   it('marks archive rows muted', () => {

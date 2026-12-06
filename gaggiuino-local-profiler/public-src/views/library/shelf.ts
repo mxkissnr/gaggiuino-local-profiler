@@ -25,14 +25,11 @@ export interface ShelfBuckets {
   emptyArchive: ShelfBean[];
 }
 
-// A portion is "in the freezer" while it has not been thawed and still has
-// count left — a thawed or fully-pulled portion no longer counts as stock.
+// A bean has stock in the freezer while the server reports frozen grams
+// (frozenG, computed by Go on read, #2293); thawed and used-up portions are
+// already left out there.
 export function hasFrozenInFreezer(b: ShelfBean): boolean {
-  const bags = Array.isArray(b.bags) ? b.bags : [];
-  return bags.some(bg => {
-    const frozen = Array.isArray(bg.frozenPortions) ? bg.frozenPortions : [];
-    return frozen.some(fp => !fp.thawedAt && (fp.remainingCount ?? fp.portionCount ?? 0) > 0);
-  });
+  return (b.frozenG ?? 0) > 0;
 }
 
 // Three shelves, each keeping the input order:
@@ -94,18 +91,14 @@ export function shelfStock(b: ShelfBean): ShelfStock {
   }
   const sealedBags = current ? upcoming.length : Math.max(0, upcoming.length - 1);
 
-  // Frozen stock is every portion not yet thawed that still has count left.
-  let frozenG = 0;
-  const bags = Array.isArray(b.bags) ? b.bags : [];
-  for (const bg of bags) {
-    const portions = Array.isArray(bg.frozenPortions) ? bg.frozenPortions : [];
-    for (const fp of portions) {
-      if (fp.thawedAt) continue;
-      const count = fp.remainingCount ?? fp.portionCount ?? 0;
-      if (count > 0) frozenG += count * (fp.portionWeight_g ?? 0);
-    }
+  // The grams still in the freezer come from the server (frozenG, #2293).
+  const frozenG = b.frozenG ?? 0;
+  // #2293: no bag left to open but portions still frozen: the stock line and
+  // bar show an empty bag (0 g) like every other card, the frozen line the rest.
+  if (shown == null && frozenG > 0) {
+    openG = 0;
+    pct = 0;
   }
-  frozenG = Math.round(frozenG * 10) / 10;
 
   return { openG, pct, opened, sealedBags, frozenG };
 }
