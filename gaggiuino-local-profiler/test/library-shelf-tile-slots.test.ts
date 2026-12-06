@@ -108,6 +108,16 @@ describe('shelf tile subgrid slots (#1460)', () => {
     expect(tile).toMatch(/<span class="lib-shelf-frozen-line">.*18\.5 g<\/span>/s);
   });
 
+  // #2292: the sort must not look like the filter chips next to it.
+  it('styles the shelf sort as the shared dropdown, not as a chip', () => {
+    const shared = CSS.match(/\.dialin-bean-select, \.lib-shelf-sort\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(shared).toContain('min-height: var(--ctl-height)');
+    expect(shared).toContain('border-radius: var(--radius-ctl)');
+    expect(shared).toContain('appearance: none');
+    expect(CSS).toMatch(/\.lib-shelf-sort-label\s*\{[^}]*color: var\(--gray-400\)/);
+    expect(CSS).not.toMatch(/\.lib-shelf-sort\s*\{\s*min-height:44px/);
+  });
+
   it('keeps the shelf tile on subgrid rows in the stylesheet', () => {
     const tile = CSS.match(/\.lib-shelf-tile\s*\{[^}]*\}/)?.[0] ?? '';
     expect(tile).toContain('grid-template-rows: subgrid');
