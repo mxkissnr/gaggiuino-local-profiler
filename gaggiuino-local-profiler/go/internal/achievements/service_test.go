@@ -394,3 +394,24 @@ func TestEvaluateEvent_BackupAndRestockUnlock(t *testing.T) {
 		t.Fatalf("restock should unlock after a restock on an empty bean")
 	}
 }
+
+// TestBuildContext_SkipsDateUnknownShots (#2278): a shot stamped before 2020
+// (machine clock not set; the beta test saw timestamp 16) counts for no
+// badge, so the badge rules never see it; a dated shot is kept.
+func TestBuildContext_SkipsDateUnknownShots(t *testing.T) {
+	env := newTestEnv(t)
+	env.insertShot(t, 5, 16, map[string]any{"datapoints": map[string]any{}}, nil)
+	env.insertShot(t, 6, time.Now().Unix(), map[string]any{"datapoints": map[string]any{}}, nil)
+	ctx, err := buildContext(env.svc.deps, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for _, s := range ctx.Shots {
+		id, _ := asInt64(s["id"])
+		ids = append(ids, id)
+	}
+	if len(ids) != 1 || ids[0] != 6 {
+		t.Errorf("context shot ids = %v, want [6]", ids)
+	}
+}

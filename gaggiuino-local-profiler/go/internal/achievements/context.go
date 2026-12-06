@@ -105,7 +105,9 @@ func buildContext(deps Deps, event *Event) (*Context, error) {
 	err = deps.Shots.EachScoredExcludingTrash(
 		func(s shots.Shot) *shots.Bean { return library.ScoreBean(s, beans) },
 		func(s shots.Shot, score *int) error {
-			if isDemoShot(s) {
+			// #2278: a shot without a real date (machine clock not set)
+			// counts for no badge.
+			if isDemoShot(s) || s.DateUnknown() {
 				return nil
 			}
 			scoredShots = append(scoredShots, contextShot(s, score))
