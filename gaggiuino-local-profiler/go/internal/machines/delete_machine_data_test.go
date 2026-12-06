@@ -188,23 +188,42 @@ func TestDeleteMachineRefusedKeepsAllData(t *testing.T) {
 }
 
 func TestLogOrphanedMachineDataReportsAndKeepsRows(t *testing.T) {
-	reg, sqlDB := newTestRegistry(t)
 	var buf bytes.Buffer
 	orig := log.Writer()
 	log.SetOutput(&buf)
 	t.Cleanup(func() { log.SetOutput(orig) })
 
-	seedMachineData(t, sqlDB, 9, 90_000_007)
-	reg.LogOrphanedMachineData()
+	// Before EnsureDefaultMachine seeds machine 1, every row of an older
+	// database would look orphaned, so an empty registry must stay silent.
+	emptyReg, emptyDB := newTestRegistry(t)
+	seedMachineData(t, emptyDB, 9, 90_000_007)
+	emptyReg.LogOrphanedMachineData()
 	if buf.Len() != 0 {
 		t.Fatalf("empty registry logged %q, want nothing", buf.String())
 	}
 
+	// A seeded registry whose machines own all their rows logs nothing.
+	reg, sqlDB := newTestRegistry(t)
 	if err := reg.EnsureDefaultMachine(); err != nil {
 		t.Fatalf("EnsureDefaultMachine: %v", err)
 	}
 	reg.LogOrphanedMachineData()
+	if buf.Len() != 0 {
+		t.Fatalf("clean registry logged %q, want nothing", buf.String())
+	}
+
+	// Rows of a machine the registry never had are reported, one line,
+	// and left in place.
+	seedMachineData(t, sqlDB, 9, 90_000_007)
+	reg.LogOrphanedMachineData()
 	got := buf.String()
+	const prefix = "machines: rows of deleted machines kept (not removed automatically): "
+	if !strings.Contains(got, prefix) {
+		t.Fatalf("orphan log %q lacks the prefix %q", got, prefix)
+	}
+	if n := strings.Count(strings.TrimRight(got, "\n"), "\n"); n != 0 {
+		t.Errorf("orphan log is %d lines, want one: %q", n+1, got)
+	}
 	for _, want := range []string{"shots=1", "maintenance=1", "maintenance_log=1", "orders=1", "machine_profiles=1", "shot_epochs=1"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("orphan log %q lacks %q", got, want)
@@ -217,5 +236,8 @@ func TestLogOrphanedMachineDataReportsAndKeepsRows(t *testing.T) {
 		if n != 1 {
 			t.Errorf("orphan check changed %s to %d row(s), want 1", table, n)
 		}
+	}
+	if n := backupRowsFor(t, sqlDB, 9); n != 1 {
+		t.Errorf("orphan check changed machine_backups to %d row(s), want 1", n)
 	}
 }
