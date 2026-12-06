@@ -38,3 +38,31 @@ describe('postRestore passphrase header (#1602)', () => {
     expect(Array.from(decoded)).toEqual(Array.from(new TextEncoder().encode('äö€')));
   });
 });
+
+describe('postRestore MQTT choice (#2288)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('sends X-GLP-Restore-Mqtt only when the MQTT choice is on', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await postRestore({ zipBytes: new ArrayBuffer(4), restoreMqtt: true });
+    await postRestore({ zipBytes: new ArrayBuffer(4) });
+
+    const headers = fetchMock.mock.calls.map(c => (c as unknown as [string, RequestInit])[1].headers as Record<string, string>);
+    expect(headers[0]?.['X-GLP-Restore-Mqtt']).toBe('true');
+    expect(headers[1]?.['X-GLP-Restore-Mqtt']).toBeUndefined();
+  });
+
+  it('a restoreMqtt key inside an uploaded .json bundle cannot opt in', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await postRestore({ bundle: { glp_backup: true, restoreMqtt: true } });
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect((JSON.parse(init.body as string) as { restoreMqtt?: unknown }).restoreMqtt).toBe(false);
+  });
+});
