@@ -1,0 +1,1 @@
+- **Deleting a machine now removes its shots, annotations, maintenance, orders, profiles and photos, so adding the machine again starts from an empty history.** Part of #2316

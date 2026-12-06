@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/config"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/img"
 )
 
 // Registry is one row per configured espresso machine, backed by the
@@ -305,8 +306,12 @@ var (
 	ErrCannotDeleteLastMachine = fmt.Errorf("cannot delete the last remaining machine")
 )
 
-// DeleteMachine deletes a machine. Returns (false, nil) if id doesn't
-// exist; onHostEvicted mirrors UpdateMachine's onHostChanged callback.
+// DeleteMachine deletes a machine together with all of its data (#2316).
+// Returns (false, nil) if id doesn't exist; onHostEvicted mirrors
+// UpdateMachine's onHostChanged callback. The rows go in one transaction
+// (deleteMachineData), so a failure leaves the machine and every row in
+// place. Its shot photos are removed after the commit, best-effort: a
+// leftover file is reclaimed by the start-up orphaned-image sweep.
 func (r *Registry) DeleteMachine(id int64, onHostEvicted func(host string)) (bool, error) {
 	existing, err := r.GetMachine(id)
 	if err != nil {
@@ -325,13 +330,122 @@ func (r *Registry) DeleteMachine(id int64, onHostEvicted func(host string)) (boo
 	if count <= 1 {
 		return false, ErrCannotDeleteLastMachine
 	}
-	if _, err := r.db.Exec(`DELETE FROM machines WHERE id = ?`, id); err != nil {
-		return false, fmt.Errorf("machines: deleting #%d: %w", id, err)
+	photos, err := r.deleteMachineData(id)
+	if err != nil {
+		return false, err
+	}
+	for _, ph := range photos {
+		img.Delete(img.DefaultImageDir, ph.id, ph.ext, "shot-")
 	}
 	if onHostEvicted != nil {
 		onHostEvicted(existing.Host)
 	}
 	return true, nil
+}
+
+// machineDataTables are the tables with a machine_id column (#2316).
+// deleteMachineData deletes the machine's rows from each of them and
+// LogOrphanedMachineData counts rows whose machine no longer exists. shots
+// is last: its children are deleted through it first (shotChildTables). A
+// new table with a machine_id column belongs in this list. machine_backups
+// is left out on purpose: a deleted machine's backups stay listed under
+// "Backups of deleted machines" (with their kv schedule entry) for download
+// or restore onto another machine.
+var machineDataTables = []string{"maintenance", "maintenance_log", "orders", "machine_profiles", "shot_epochs", "shots"}
+
+// shotChildTables hold rows keyed by a shot id. annotations also cascade
+// through their foreign key; trash and shot_score_cache have none.
+var shotChildTables = []string{"annotations", "trash", "shot_score_cache"}
+
+// shotPhoto is one stored shot photo: the shot id and its file extension.
+type shotPhoto struct {
+	id  int64
+	ext string
+}
+
+// deleteMachineData deletes the machine row and every row keyed by its id
+// (machine backups excepted, see machineDataTables) in one transaction and returns the photos of its shots (trashed ones
+// included), read before the rows go, for the caller to remove.
+func (r *Registry) deleteMachineData(id int64) ([]shotPhoto, error) {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("machines: starting delete of #%d: %w", id, err)
+	}
+	photos, err := machineShotPhotos(tx, id)
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	for _, table := range shotChildTables {
+		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE shot_id IN (SELECT id FROM shots WHERE machine_id = ?)`, id); err != nil {
+			tx.Rollback()
+			return nil, fmt.Errorf("machines: deleting %s of #%d: %w", table, id, err)
+		}
+	}
+	for _, table := range machineDataTables {
+		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE machine_id = ?`, id); err != nil {
+			tx.Rollback()
+			return nil, fmt.Errorf("machines: deleting %s of #%d: %w", table, id, err)
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM machines WHERE id = ?`, id); err != nil {
+		tx.Rollback()
+		return nil, fmt.Errorf("machines: deleting #%d: %w", id, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("machines: committing delete of #%d: %w", id, err)
+	}
+	return photos, nil
+}
+
+// machineShotPhotos lists the photos of the machine's shots. The rows are
+// read and closed before the caller's deletes run on the same transaction.
+func machineShotPhotos(tx *sql.Tx, id int64) ([]shotPhoto, error) {
+	rows, err := tx.Query(`SELECT id, json_extract(data, '$.image') FROM shots WHERE machine_id = ?`, id)
+	if err != nil {
+		return nil, fmt.Errorf("machines: listing shot photos of #%d: %w", id, err)
+	}
+	defer rows.Close()
+	var out []shotPhoto
+	for rows.Next() {
+		var (
+			shotID int64
+			ext    sql.NullString
+		)
+		if err := rows.Scan(&shotID, &ext); err != nil {
+			return nil, fmt.Errorf("machines: scanning shot photo of #%d: %w", id, err)
+		}
+		if ext.Valid && ext.String != "" {
+			out = append(out, shotPhoto{id: shotID, ext: ext.String})
+		}
+	}
+	return out, rows.Err()
+}
+
+// LogOrphanedMachineData logs, once at start-up, how many rows each
+// machine-keyed table holds for a machine id the registry no longer has:
+// data a machine delete before #2316 left behind. It only reports, it never
+// deletes. An empty registry is skipped: before EnsureDefaultMachine seeds
+// machine 1, every row of an older database would look orphaned.
+func (r *Registry) LogOrphanedMachineData() {
+	var machines int
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM machines`).Scan(&machines); err != nil || machines == 0 {
+		return
+	}
+	var found []string
+	for _, table := range machineDataTables {
+		var n int
+		if err := r.db.QueryRow(`SELECT COUNT(*) FROM ` + table + ` WHERE machine_id NOT IN (SELECT id FROM machines)`).Scan(&n); err != nil {
+			log.Printf("machines: counting orphaned rows in %s: %v", table, err)
+			continue
+		}
+		if n > 0 {
+			found = append(found, fmt.Sprintf("%s=%d", table, n))
+		}
+	}
+	if len(found) > 0 {
+		log.Printf("machines: rows of deleted machines kept (not removed automatically): %s", strings.Join(found, " "))
+	}
 }
 
 // validated is one restore-usable machine, decoded from a backup entry by
