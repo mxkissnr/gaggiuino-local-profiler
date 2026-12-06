@@ -377,17 +377,38 @@ describe('date-unknown shots (#2278)', () => {
     vi.useRealTimers();
   });
 
+  const rowOf = (id: number): string => {
+    const wrapper = collect(shotsEl, n => n.id === `wrapper-${id}`)[0];
+    if (wrapper === undefined) throw new Error(`missing wrapper ${id}`);
+    return collect(wrapper, n => n.classList.contains('shot'))[0]?.innerHTML ?? '';
+  };
+
   it('lists date-unknown shots under their own header with a badge instead of a time', () => {
     S.shots = [mkShot(1, 0), { ...mkShot(2, 0), timestamp: 16, dateUnknown: true }];
     renderSidebar();
-    const undatedSep = collect(shotsEl, n => n.classList.contains('day-sep') && n.dataset.dayKey === 'unknown')[0];
-    expect(undatedSep?.textContent).toContain('Date unknown');
+    const seps = collect(shotsEl, n => n.classList.contains('day-sep'));
+    const undatedSep = seps.find(n => n.dataset.dayKey === 'unknown');
+    if (undatedSep === undefined) throw new Error('missing date-unknown header');
+    expect(undatedSep.textContent).toContain('Date unknown');
+    // Headed like a day group: the shared section title with a counter.
+    expect(undatedSep.children[0]?.className).toBe('section-title__count');
+    expect(undatedSep.children[0]?.textContent).toBe('1');
+    // Last of the headers, i.e. after every dated group.
+    expect(seps.indexOf(undatedSep)).toBe(seps.length - 1);
     const monthHeaders = collect(shotsEl, n => n.classList.contains('sidebar-month-header'));
     expect(monthHeaders.map(n => n.textContent ?? '').join(' ')).not.toContain('1970');
-    const wrapper = collect(shotsEl, n => n.id === 'wrapper-2')[0];
-    if (wrapper === undefined) throw new Error('missing wrapper 2');
-    const row = collect(wrapper, n => n.classList.contains('shot'))[0]?.innerHTML ?? '';
+    const row = rowOf(2);
     expect(row).toContain('<span class="badge">Date unknown</span>');
     expect(row).not.toContain('shot-time');
+  });
+
+  it('marks the row in the score sort, where there are no group headers', () => {
+    S.currentSort = 'score';
+    S.shots = [mkShot(1, 0), { ...mkShot(2, 0), timestamp: 16, dateUnknown: true }];
+    renderSidebar();
+    expect(collect(shotsEl, n => n.classList.contains('day-sep')).length).toBe(0);
+    expect(rowOf(2)).toContain('<span class="badge">Date unknown</span>');
+    expect(rowOf(2)).not.toContain('shot-time');
+    expect(rowOf(1)).not.toContain('Date unknown');
   });
 });
