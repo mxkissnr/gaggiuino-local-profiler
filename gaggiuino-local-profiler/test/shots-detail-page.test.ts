@@ -686,17 +686,32 @@ const { syncShotDateBadge } = page;
 
 describe('date unknown badge on the shot page (#2278)', () => {
   it('shows the Date unknown badge only for a date-unknown shot', () => {
-    const g = globalThis as unknown as { document?: unknown };
-    const prevDocument = g.document;
+    const scope = globalThis as unknown as { document?: unknown };
+    const prevDocument = scope.document;
     const badge = { style: { display: 'none' } };
-    g.document = { getElementById: (id: string) => (id === 'shotDateUnknownBadge' ? badge : null) };
+    scope.document = { getElementById: (id: string) => (id === 'shotDateUnknownBadge' ? badge : null) };
     try {
       syncShotDateBadge(true);
       expect(badge.style.display).toBe('');
       syncShotDateBadge(false);
       expect(badge.style.display).toBe('none');
     } finally {
-      g.document = prevDocument;
+      scope.document = prevDocument;
     }
+  });
+
+  it('leaves a page without the badge untouched (#2278)', () => {
+    const scope = globalThis as unknown as { document?: unknown };
+    const prevDocument = scope.document;
+    scope.document = { getElementById: () => null };
+    try {
+      expect(() => syncShotDateBadge(true)).not.toThrow();
+    } finally {
+      scope.document = prevDocument;
+    }
+  });
+
+  it('passes false in compare mode, so a comparison never shows the badge (#2278)', () => {
+    expect(read('views/shots/index.ts')).toContain('syncShotDateBadge(!shotB && shotA.dateUnknown === true);');
   });
 });
