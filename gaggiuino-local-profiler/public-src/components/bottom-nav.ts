@@ -65,6 +65,13 @@ export const NAV_ITEMS: NavItem[] = [
 const NAV_ITEM_MAP: Record<string, NavItem> = Object.fromEntries(NAV_ITEMS.map(i => [i.id, i]));
 export const ALL_IDS = NAV_ITEMS.map(i => i.id);
 
+// #2285: a destination whose feature the server reports off (S.ordersFeature
+// from GET /api/status) is neither offered in the nav editor nor kept in the
+// main bar. null = not known yet, so nothing is dropped before the first poll.
+function isOffered(id: string): boolean {
+  return id !== 'orders' || S.ordersFeature !== false;
+}
+
 // Today's fixed set, reproduced exactly whenever the stored config is
 // missing, empty or corrupted — the regression-safety-net default.
 export const DEFAULT_MAIN_BAR = ['shots', 'live', 'library', 'analytics'];
@@ -88,7 +95,7 @@ export function getBottomNavConfig(): string[] {
   const seen = new Set<string>();
   const valid: string[] = [];
   for (const id of parsed as unknown[]) {
-    if (typeof id !== 'string' || !NAV_ITEM_MAP[id] || seen.has(id)) continue;
+    if (typeof id !== 'string' || !NAV_ITEM_MAP[id] || seen.has(id) || !isOffered(id)) continue;
     seen.add(id);
     valid.push(id);
   }
@@ -245,7 +252,7 @@ export interface SettingsRow {
 }
 
 export function computeSettingsRows(selected: string[] = getBottomNavConfig()): SettingsRow[] {
-  const unselected = ALL_IDS.filter(id => !selected.includes(id));
+  const unselected = ALL_IDS.filter(id => isOffered(id) && !selected.includes(id));
   return [...selected, ...unselected].map(id => {
     const isSelected = selected.includes(id);
     const selIdx = selected.indexOf(id);

@@ -21,6 +21,7 @@ import { openSetupWizard, shouldOpenSetupWizard } from '../views/setup-wizard.js
 import { handleTopbarLiveSnapshotEvent, handleTopbarPreheatUpdateEvent } from '../components/topbar-machine-icon.js';
 import { loadMqttSettings, renderMqttSettingsCard } from '../components/mqtt-settings.js';
 import { loadNotifySettingsCard } from '../components/notify-settings.js';
+import { renderBottomNavSettings } from '../components/bottom-nav.js';
 import { loadMcpSettingsCard } from '../components/mcp-settings.js';
 import { loadMachineControlSetting } from '../components/machine-control.js';
 import { loadShotDefaultsSettingsCard } from '../components/shot-defaults-settings.js';
@@ -208,6 +209,9 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
     { name: 'api token card', requires: ['token'], after: ['status'], run: renderApiTokenCard },
     // #2302: reads S.ordersFeature, which the status poll sets.
     { name: 'notify settings', requires: ['token'], after: ['status'], run: loadNotifySettingsCard },
+    // #2285: the nav editor was built before the status poll knew whether
+    // orders are on; rebuild it once that is known.
+    { name: 'nav settings', after: ['status'], run: renderBottomNavSettings },
     // #744: first-run setup wizard — auto-opens once S.machines is actually
     // known (after the machines load), not before, so a returning
     // multi-machine user never sees a false-positive flash of it.
