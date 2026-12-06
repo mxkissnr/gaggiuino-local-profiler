@@ -191,8 +191,20 @@ const trashTTL = 30 * 24 * time.Hour
 func trashDaysLeft(deletedAtMs int64, now time.Time) int {
 	const day = 24 * time.Hour
 	total := int(trashTTL / day)
-	left := total - int((now.UnixMilli()-deletedAtMs)/day.Milliseconds())
-	return max(0, min(total, left))
+	nowMs := now.UnixMilli()
+	// A future stamp (clock skew) counts as freshly trashed; both ends are
+	// checked before the narrowing so int(elapsed) cannot wrap.
+	if deletedAtMs >= nowMs {
+		return total
+	}
+	elapsed := (nowMs - deletedAtMs) / day.Milliseconds()
+	if elapsed <= 0 {
+		return total
+	}
+	if elapsed >= int64(total) {
+		return 0
+	}
+	return total - int(elapsed)
 }
 
 // PurgedShot is one shot permanently removed by PurgeExpiredTrash: its id and
