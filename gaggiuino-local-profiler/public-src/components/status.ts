@@ -152,6 +152,13 @@ async function _runStatusUpdate(machineId: string | number | null): Promise<void
     updateApiPortClosedBanner();
     const railDot = document.getElementById('railStatusDot');
     const timeEl = document.getElementById('syncTime') as HTMLElement;
+    // #2269: lastSync, machineOn and machineOnSince describe the default
+    // machine only, so the sync text is hidden while another machine is
+    // selected ('all'/null show the default machine).
+    const selectedId = machineId != null && machineId !== 'all' ? String(machineId) : null;
+    const selected = selectedId ? (s.machines ?? []).find(m => String(m.id) === selectedId) : undefined;
+    const showsDefault = !selected || !!selected.isDefault;
+    timeEl.hidden = !showsDefault;
     // #681: while the machine is on, show how long it's been on instead of
     // the last shot-sync clock time -- machineOnSince is the same
     // runtime.switchOnAt the backend already tracks for its elapsed-time
@@ -159,12 +166,12 @@ async function _runStatusUpdate(machineId: string | number | null): Promise<void
     // to the previous last-sync display whenever the machine is off (or on
     // a GLP version too old to send these fields, since they're only new
     // additive fields on this response).
-    if (s.machineOn && s.machineOnSince) {
+    if (showsDefault && s.machineOn && s.machineOnSince) {
       const totalMin = Math.max(0, Math.floor((Date.now() - s.machineOnSince) / 60000));
       const h = Math.floor(totalMin / 60);
       const m = totalMin % 60;
       timeEl.textContent = h > 0 ? t('machine_on_duration_hours', h, m) : t('machine_on_duration', m);
-    } else if (s.lastSync) {
+    } else if (showsDefault && s.lastSync) {
       timeEl.textContent = new Date(s.lastSync)
         .toLocaleTimeString(localeFor(S.currentLang), { hour: '2-digit', minute: '2-digit' });
     }
@@ -186,7 +193,7 @@ async function _runStatusUpdate(machineId: string | number | null): Promise<void
     // copy is gone.
     // #2079: the sync time stays readable as the dot's tooltip when the bar
     // compacts it away -- time first, the reachability/error text after it.
-    const dotTip = [timeEl.textContent?.trim(), dotTitle].filter(Boolean).join(' · ');
+    const dotTip = [showsDefault ? timeEl.textContent?.trim() : '', dotTitle].filter(Boolean).join(' · ');
     if (railDot) { railDot.className = dotClass; railDot.title = dotTip; }
     // #837: the topbar's ambient machine icon mirrors the same reachability
     // signal as its SSE-less fallback — a no-op whenever SSE is already
@@ -220,12 +227,11 @@ async function _runStatusUpdate(machineId: string | number | null): Promise<void
         ? `${subtitleName} · ${s.machineVersion}`
         : subtitleName;
     }
-    // #447: railMachineName (topbar) is the active/default machine, not
-    // the viewed shot's machine — it must always reflect the default machine,
-    // unlike machineSubtitle above. Since mobile opens straight into shot
-    // detail (#431), S.primaryShotId is almost always set, so bundling this
-    // into the same guard left it permanently blank on mobile.
-    const railName = displayNameFor(null);
+    // #2269: railMachineName (topbar) names the selected machine ('all'/null:
+    // the default one), like the status dot next to it. Written on every
+    // call, unlike machineSubtitle above, since mobile opens straight into
+    // shot detail (#431).
+    const railName = displayNameFor(machineId);
     const railNameEl = document.getElementById('railMachineName');
     if (railNameEl && railName) railNameEl.textContent = railName;
     if (s.glpVersion) {
