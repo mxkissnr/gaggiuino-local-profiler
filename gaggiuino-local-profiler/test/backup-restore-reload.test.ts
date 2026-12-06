@@ -194,49 +194,52 @@ async function runRestore(preview: Record<string, unknown>, result: Record<strin
   return real[0] ?? {};
 }
 
-describe('restore result (#2287)', () => {
-  it("lists every restored section with its count", async () => {
-    await runRestore({ shots: 3 }, { shots: 340, library: true, orders: 2, ordersTotal: 3, maintenance: 5, maintenanceTotal: 5, maintenanceLog: 20, maintenanceLogTotal: 20, machines: 2, settings: true, images: 141 }, ['shots', 'maintenance', 'orders', 'machines', 'settings']);
-    expect(String(alertMsg).split('\n')).toEqual([
-      'Restored:',
-      '340 shots · library',
-      '5 of 5 maintenance entries, 20 of 20 log entries',
-      '2 of 3 orders',
-      '2 machines',
-      'settings',
-      '141 images',
-    ]);
-  });
-});
-
-describe('restore MQTT choice (#2288)', () => {
-  it("offers the choice only when the dry run reports MQTT settings", async () => {
-    await runRestore({ settings: true, mqttPresent: false }, { settings: true }, ['settings']);
-    expect(doc.getElementById('backupRestoreMqttRow').style.display).toBe('none');
-    await runRestore({ settings: true, mqttPresent: true }, { settings: true }, ['settings']);
-    expect(doc.getElementById('backupRestoreMqttRow').style.display).toBe('');
-  });
-
-  it("keeps this install's MQTT settings unless the box is checked", async () => {
-    const opts = await runRestore({ settings: true, mqttPresent: true }, { settings: true, mqttPresent: true, mqttRestored: false, secretsPresent: true, secretsRestored: true }, ['settings']);
-    expect(opts.restoreMqtt).toBe(false);
-    // The box starts unchecked and the dry runs already carry the choice, so
-    // the preview can tell the user the login will be kept.
-    expect(doc.getElementById('backupRestoreMqttCb').checked).toBe(false);
-    const dry = (mocks.postRestore.mock.calls as unknown as [Record<string, unknown>][])
-      .map(c => c[0]).filter(o => o.dryRun);
-    expect(dry.length).toBeGreaterThan(0);
-    expect(dry.every(o => o.restoreMqtt === false)).toBe(true);
-    expect(String(alertMsg)).toContain('MQTT settings: this install kept its own.');
-    expect(String(alertMsg)).toContain('API token restored; this install keeps its MQTT login.');
-  });
-
-  it("sends the choice when the box is checked", async () => {
-    const opts = await runRestore({ settings: true, mqttPresent: true }, { settings: true, mqttPresent: true, mqttRestored: true, secretsPresent: true, secretsRestored: true }, ['settings'], () => {
-      doc.getElementById('backupRestoreMqttCb').checked = true;
+// The two blocks share the runRestore() driver above.
+describe('restore dialog (#2287, #2288)', () => {
+  describe('restore result (#2287)', () => {
+    it("lists every restored section with its count", async () => {
+      await runRestore({ shots: 3 }, { shots: 340, library: true, orders: 2, ordersTotal: 3, maintenance: 5, maintenanceTotal: 5, maintenanceLog: 20, maintenanceLogTotal: 20, machines: 2, settings: true, images: 141 }, ['shots', 'maintenance', 'orders', 'machines', 'settings']);
+      expect(String(alertMsg).split('\n')).toEqual([
+        'Restored:',
+        '340 shots · library',
+        '5 of 5 maintenance entries, 20 of 20 log entries',
+        '2 of 3 orders',
+        '2 machines',
+        'settings',
+        '141 images',
+      ]);
     });
-    expect(opts.restoreMqtt).toBe(true);
-    expect(String(alertMsg)).not.toContain('kept its own');
-    expect(String(alertMsg)).toContain('API token & MQTT login restored.');
+  });
+
+  describe('restore MQTT choice (#2288)', () => {
+    it("offers the choice only when the dry run reports MQTT settings", async () => {
+      await runRestore({ settings: true, mqttPresent: false }, { settings: true }, ['settings']);
+      expect(doc.getElementById('backupRestoreMqttRow').style.display).toBe('none');
+      await runRestore({ settings: true, mqttPresent: true }, { settings: true }, ['settings']);
+      expect(doc.getElementById('backupRestoreMqttRow').style.display).toBe('');
+    });
+
+    it("keeps this install's MQTT settings unless the box is checked", async () => {
+      const opts = await runRestore({ settings: true, mqttPresent: true }, { settings: true, mqttPresent: true, mqttRestored: false, secretsPresent: true, secretsRestored: true }, ['settings']);
+      expect(opts.restoreMqtt).toBe(false);
+      // The box starts unchecked and the dry runs already carry the choice, so
+      // the preview can tell the user the login will be kept.
+      expect(doc.getElementById('backupRestoreMqttCb').checked).toBe(false);
+      const dry = (mocks.postRestore.mock.calls as unknown as [Record<string, unknown>][])
+        .map(c => c[0]).filter(o => o.dryRun);
+      expect(dry.length).toBeGreaterThan(0);
+      expect(dry.every(o => o.restoreMqtt === false)).toBe(true);
+      expect(String(alertMsg)).toContain('MQTT settings: this install kept its own.');
+      expect(String(alertMsg)).toContain('API token restored; this install keeps its MQTT login.');
+    });
+
+    it("sends the choice when the box is checked", async () => {
+      const opts = await runRestore({ settings: true, mqttPresent: true }, { settings: true, mqttPresent: true, mqttRestored: true, secretsPresent: true, secretsRestored: true }, ['settings'], () => {
+        doc.getElementById('backupRestoreMqttCb').checked = true;
+      });
+      expect(opts.restoreMqtt).toBe(true);
+      expect(String(alertMsg)).not.toContain('kept its own');
+      expect(String(alertMsg)).toContain('API token & MQTT login restored.');
+    });
   });
 });
