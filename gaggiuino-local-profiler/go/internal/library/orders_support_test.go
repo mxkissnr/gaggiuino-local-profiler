@@ -429,3 +429,48 @@ func TestSimulateBagQueue_RemainingMatchesBeanRounding(t *testing.T) {
 		})
 	}
 }
+
+// TestDecorateBeanStatus_FrozenG covers #2293: the bean carries the grams still
+// in the freezer, summed over every bag. Thawed and used-up portions do not
+// count, a portion without a remaining count counts all its portions, and an
+// untracked bean gets the field too. Counts arrive as float64 from the
+// database and as int64 from a freeze handler.
+func TestDecorateBeanStatus_FrozenG(t *testing.T) {
+	bean := Entity{
+		"id": int64(1), "name": "Frozen",
+		"bags": []any{
+			Entity{
+				"id": int64(1), "stock_g": float64(250), "sortOrder": int64(0),
+				"frozenPortions": []any{
+					Entity{"id": int64(1), "frozenAt": float64(500), "portionCount": float64(4), "portionWeight_g": float64(18.5), "remainingCount": float64(2)},
+					Entity{"id": int64(2), "frozenAt": float64(500), "portionCount": float64(2), "portionWeight_g": float64(20), "remainingCount": float64(1), "thawedAt": float64(900)},
+					Entity{"id": int64(3), "frozenAt": float64(500), "portionCount": float64(3), "portionWeight_g": float64(20), "remainingCount": float64(0)},
+				},
+			},
+			Entity{
+				"id": int64(2), "stock_g": float64(250), "sortOrder": int64(1),
+				"frozenPortions": []any{
+					Entity{"id": int64(4), "frozenAt": int64(600), "portionCount": int64(2), "portionWeight_g": float64(17.3)},
+				},
+			},
+		},
+	}
+	got := decorateBeanStatus(bean, nil, []Entity{bean})
+	if got["frozenG"] != 71.6 {
+		t.Fatalf("frozenG = %v, want 71.6 (2 x 18.5 + 2 x 17.3)", got["frozenG"])
+	}
+
+	untracked := Entity{"id": int64(2), "name": "Untracked", "bags": []any{
+		Entity{"id": int64(5), "frozenPortions": []any{
+			Entity{"id": int64(6), "frozenAt": float64(500), "portionCount": float64(1), "portionWeight_g": float64(18), "remainingCount": float64(1)},
+		}},
+	}}
+	if got := decorateBeanStatus(untracked, nil, []Entity{untracked}); got["frozenG"] != 18.0 {
+		t.Fatalf("untracked frozenG = %v, want 18", got["frozenG"])
+	}
+
+	plain := Entity{"id": int64(3), "name": "Plain", "bags": []any{Entity{"id": int64(7), "stock_g": float64(250)}}}
+	if _, has := decorateBeanStatus(plain, nil, []Entity{plain})["frozenG"]; has {
+		t.Fatal("a bean with nothing frozen must not carry frozenG")
+	}
+}
