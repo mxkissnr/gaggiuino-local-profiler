@@ -8880,6 +8880,8 @@ export interface components {
             tempStabilityDev?: number | null;
             /** @description GET /api/shots rows only (#2272): true when the shot lasted under 8 s; such a shot has no score, and the statistics leave it out */
             aborted?: boolean;
+            /** @description GET /api/shots rows only (#2278): true when the shot timestamp lies before 2020-01-01 (a machine without a set clock); the timestamp stays raw, the shot list and shot page show Date unknown, and statistics, achievements and maintenance counts leave the shot out */
+            dateUnknown?: boolean;
             /** @description GET /api/shots/{id} only: id of the previous same-profile shot (null if none) */
             previousShotId?: number | null;
             /**

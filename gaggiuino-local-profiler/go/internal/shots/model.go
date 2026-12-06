@@ -126,6 +126,23 @@ func (s Shot) machineID() int64 {
 	return 1
 }
 
+// plausibleShotSince is 2020-01-01 00:00 UTC in Unix seconds (#2278). A
+// shot stamped earlier comes from a machine whose clock was not set (the
+// beta test imported one at timestamp 16, "January 1970"): GLP keeps the
+// raw timestamp, marks the shot "date unknown" and leaves it out of every
+// date-based count.
+const plausibleShotSince int64 = 1577836800
+
+// DateUnknown reports whether the shot's own timestamp (Unix seconds) lies
+// before 2020, or is missing, so the shot carries no real date (#2278). The
+// one rule for it: the GET /api/shots row flag and the achievements ask
+// here. The maintenance and grinder counters need no rule of their own: a
+// pre-2020 shot never lies after a service date.
+func (s Shot) DateUnknown() bool {
+	ts, _ := toFloat(s["timestamp"])
+	return int64(ts) < plausibleShotSince
+}
+
 // imageExt returns shot["image"] as a string, or "" if absent/not a
 // string/null.
 func (s Shot) imageExt() string {
