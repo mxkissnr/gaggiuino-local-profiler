@@ -42,7 +42,7 @@ export function newestUnratedShotId(shots: readonly QuickRatingShot[]): number |
   return newest && quickRatingValue(newest.annotation) === 0 ? newest.id : null;
 }
 
-/** The strip for one shot; withDismiss adds the Later/Done button (live view only). */
+/** The strip for one shot; withDismiss adds the Open shot and Later/Done buttons (live view only). */
 export function quickRatingHtml(shot: QuickRatingShot, withDismiss: boolean): Html {
   const rating = quickRatingValue(shot.annotation);
   const tag = tasteTagOf(shot.annotation as QuickRatingAnnotation);
@@ -51,6 +51,10 @@ export function quickRatingHtml(shot: QuickRatingShot, withDismiss: boolean): Ht
     html`<button type="button" class="star${n <= rating ? html` active` : html``}" data-action="quick-rate" data-id="${id}" data-val="${esc(n)}" aria-label="${esc(t('ann_rating_star', n))}" aria-pressed="${esc(String(n === rating))}">${STAR_ICON_SVG}</button>`));
   const chips = joinHtml(TASTE_TAGS.map(tg =>
     html`<button type="button" class="chip" aria-pressed="${esc(String(tg === tag))}" data-action="quick-taste" data-id="${id}" data-val="${esc(tg)}">${esc(t(TASTE_TAG_LABELS[tg]))}</button>`));
+  // #2270: the Live strip also opens the new shot (document delegation 'goto-shot').
+  const open = withDismiss
+    ? html`<button type="button" class="btn btn--tonal quick-rating-open" data-action="goto-shot" data-id="${id}">${esc(t('quick_rating_open'))}</button>`
+    : html``;
   const dismiss = withDismiss
     ? html`<button type="button" class="btn btn--quiet quick-rating-dismiss" data-action="quick-rate-dismiss">${esc(rating ? t('quick_rating_done') : t('quick_rating_later'))}</button>`
     : html``;
@@ -61,7 +65,7 @@ export function quickRatingHtml(shot: QuickRatingShot, withDismiss: boolean): Ht
       <div class="star-rating" role="group" aria-label="${esc(t('sort_rating'))}">${stars}</div>
     </div>
     <p class="settings-card-desc quick-rating-hint">${esc(t('quick_rating_hint'))}</p>
-    <div class="quick-rating-tags" role="group" aria-label="${esc(t('profile_dialin_symptom_prompt'))}">${chips}${dismiss}</div>
+    <div class="quick-rating-tags" role="group" aria-label="${esc(t('profile_dialin_symptom_prompt'))}">${chips}${open}${dismiss}</div>
     ${error}
   </div>`;
 }
