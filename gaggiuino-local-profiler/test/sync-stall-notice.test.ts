@@ -94,8 +94,11 @@ describe('stalled-sync notice (#2351)', () => {
     noteSyncStalls([{ id: 1 }, { id: 2, syncStalled: true }]);
     expect(notice(row1)).toBeNull();
     const box = notice(row2);
+    expect(box?.className).toBe('machine-row-sync-stall');
     expect(box?.attrs.role).toBe('status');
+    expect(box?.innerHTML).toContain(t('settings_machine_sync_stall_badge'));
     expect(box?.innerHTML).toContain(t('settings_machine_sync_stall_desc'));
+    expect(box?.innerHTML).toContain(t('settings_machine_sync_stall_action'));
     expect(box?.innerHTML).toContain('btn btn--tonal machine-row-sync-stall-action');
   });
 
