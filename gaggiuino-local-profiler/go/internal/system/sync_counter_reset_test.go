@@ -6,8 +6,10 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
@@ -1468,5 +1470,112 @@ func TestSyncStall_VerdictEndsTheCount(t *testing.T) {
 	p.noteResetVerdict(machineID, true)
 	if p.MachineStatus(machineID).SyncStalled {
 		t.Fatal("SyncStalled after the stall was answered, want false")
+	}
+}
+
+// postNewShotEpoch sends the stalled-sync button's request for machine id.
+func postNewShotEpoch(mux *http.ServeMux, id string) *httptest.ResponseRecorder {
+	return doPost(mux, "/api/machines/"+id+"/new-shot-epoch", "")
+}
+
+// TestNewShotEpoch_ImportsNewShotsUnderFreshNumbers pins #2351 end to end:
+// after the stall the button starts a new epoch through the automatic
+// reset's code, and the next sync imports the machine's new shots under
+// fresh GLP numbers without touching the shots GLP already holds.
+func TestNewShotEpoch_ImportsNewShotsUnderFreshNumbers(t *testing.T) {
+	p, repo, mux, machineID := newSyncStallTest(t, `[{"lastShotId":7}]`, stalledMachineShots())
+	syncDefaultTimes(t, p, syncStallCycles)
+
+	rec := postNewShotEpoch(mux, strconv.FormatInt(machineID, 10))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST new-shot-epoch = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	if got := decodeMap(t, rec.Body.Bytes())["epoch"]; got != float64(1) {
+		t.Fatalf("response epoch = %v, want 1", got)
+	}
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{Epoch: 1, Offset: 5})
+	if p.MachineStatus(machineID).SyncStalled {
+		t.Fatal("SyncStalled still true after the new epoch started")
+	}
+
+	syncDefaultTimes(t, p, 1)
+
+	for native := int64(6); native <= 7; native++ {
+		s, err := repo.FindByID(shots.ToGlobalShotID(machineID, 5+native))
+		if err != nil || s == nil {
+			t.Fatalf("FindByID(GLP number %d) = %v, %v; want the machine's shot %d", 5+native, s, err, native)
+		}
+		if s["machineShotId"] != native || s["shotEpoch"] != int64(1) {
+			t.Fatalf("GLP number %d: machineShotId %#v shotEpoch %#v, want %d and 1", 5+native, s["machineShotId"], s["shotEpoch"], native)
+		}
+	}
+	for native := int64(1); native <= 5; native++ {
+		s, err := repo.FindByID(shots.ToGlobalShotID(machineID, native))
+		if err != nil || s == nil {
+			t.Fatalf("stored shot %d gone after the new epoch: %v", native, err)
+		}
+		if s["timestamp"] != int64(1775000000+native*600) {
+			t.Fatalf("stored shot %d timestamp = %#v, want it unchanged", native, s["timestamp"])
+		}
+	}
+	assertShotCount(t, repo, 7)
+}
+
+// TestNewShotEpoch_DoubleClickStartsOneEpoch pins the #2351 idempotency:
+// requests that arrive together, and one after them, start one epoch.
+func TestNewShotEpoch_DoubleClickStartsOneEpoch(t *testing.T) {
+	p, repo, mux, machineID := newSyncStallTest(t, `[{"lastShotId":7}]`, stalledMachineShots())
+	syncDefaultTimes(t, p, syncStallCycles)
+	id := strconv.FormatInt(machineID, 10)
+
+	codes := make(chan int, 2)
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			codes <- postNewShotEpoch(mux, id).Code
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	ok := 0
+	for code := range codes {
+		if code == http.StatusOK {
+			ok++
+		} else if code != http.StatusConflict {
+			t.Fatalf("concurrent POST = %d, want 200 or 409", code)
+		}
+	}
+	if ok != 1 {
+		t.Fatalf("%d concurrent requests answered 200, want exactly 1", ok)
+	}
+
+	rec := postNewShotEpoch(mux, id)
+	if rec.Code != http.StatusConflict || decodeMap(t, rec.Body.Bytes())["code"] != "not_stalled" {
+		t.Fatalf("second click = %d %s, want 409 not_stalled", rec.Code, rec.Body.String())
+	}
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{Epoch: 1, Offset: 5})
+}
+
+// TestNewShotEpoch_RefusedWhileSyncIsNotStalled pins that the endpoint
+// cannot start an epoch for a machine whose sync works.
+func TestNewShotEpoch_RefusedWhileSyncIsNotStalled(t *testing.T) {
+	_, repo, mux, machineID := newSyncStallTest(t, `[{"lastShotId":7}]`, stalledMachineShots())
+
+	rec := postNewShotEpoch(mux, strconv.FormatInt(machineID, 10))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("POST new-shot-epoch = %d, want 409", rec.Code)
+	}
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+}
+
+// TestNewShotEpoch_ValidatesTheMachineID pins the 400/404 answers.
+func TestNewShotEpoch_ValidatesTheMachineID(t *testing.T) {
+	_, _, mux, _ := newSyncStallTest(t, `[{"lastShotId":7}]`, stalledMachineShots())
+	for id, want := range map[string]int{"abc": http.StatusBadRequest, "0": http.StatusBadRequest, "-3": http.StatusBadRequest, "999": http.StatusNotFound} {
+		if got := postNewShotEpoch(mux, id).Code; got != want {
+			t.Errorf("POST /api/machines/%s/new-shot-epoch = %d, want %d", id, got, want)
+		}
 	}
 }

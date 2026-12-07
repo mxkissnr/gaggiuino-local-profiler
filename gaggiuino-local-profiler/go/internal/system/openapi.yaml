@@ -4114,6 +4114,24 @@ paths:
         "200": { description: "{ ok: true, reachable: boolean, status? , error? }" }
         "404": { description: Machine not found }
 
+  /api/machines/{id}/new-shot-epoch:
+    post:
+      tags: [Machines]
+      summary: Start a new shot numbering for a machine whose sync is stalled (#2351)
+      description: >
+        Answers the Settings → Machines notice for a machine whose GET /api/status
+        machines[].syncStalled is true. Starts the machine's next counter epoch
+        through the same code as an automatic counter reset; the next sync imports
+        the machine's shots under new GLP numbers and leaves stored shots alone.
+        Acts only while the sync is stalled, so a repeated request starts nothing.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: "{ ok: true, epoch } with the new epoch number" }
+        "400": { description: The id is not a positive number }
+        "404": { description: Machine not found }
+        "409": { description: "{ error, code: not_stalled } when the machine's sync is not stalled; nothing changes" }
+
   /api/preheat:
     get:
       tags: [System]
