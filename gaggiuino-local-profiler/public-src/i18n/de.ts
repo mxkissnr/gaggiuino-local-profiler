@@ -17,7 +17,7 @@ const de: Partial<Translations> = {
     meta_duration:'Dauer',
     recipe_dose_yield:'Dosis → Yield', recipe_ratio:'Ratio', recipe_bean:'Bohne', recipe_grinder:'Mühle', recipe_grinder_grind:(g,s)=>g?`${g} · Mahlgrad ${s}`:`Mahlgrad ${s}`, recipe_grind_with_baseline:(g,s,p)=>g?`${g} · Mahlgrad ${s} (zuletzt ${p})`:`Mahlgrad ${s} (zuletzt ${p})`,
     process_pressure:'Druck (Ø)', process_flow:'Pumpenfluss (Ø)', process_temp:'Temperatur (Ø ±σ)',
-    process_pressure_target:'Druck (Ø / Ziel)', process_flow_target:'Pumpenfluss (Ø / Ziel)', process_temp_target:'Temperatur (Ø ±σ / Ziel)', shot_add_bean:'Bohne hinzufügen', shot_add_grinder:'Mühle hinzufügen',
+    process_pressure_target:'Druck (Ø / Ziel)', process_flow_target:'Pumpenfluss (Ø / Ziel)', process_temp_target:'Temperatur (Ø ±σ / Ziel)', shot_add_bean:'Bohne hinzufügen', shot_add_grinder:'Mühle hinzufügen', shot_add_dose:'Dosis hinzufügen',
     conn_error:'Verbindungsfehler',
     // #812 achievements: 56 open badges. The 7 secret ones are NOT here on
     // purpose — their copy is only sent to the browser once unlocked, so it

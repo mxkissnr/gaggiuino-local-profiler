@@ -211,6 +211,19 @@ describe('notes sheet at a field (#2164)', () => {
     expect(bean.focus.mock.invocationCallOrder[0]!).toBeGreaterThan(open);
   });
 
+  it('opens at the dose field (#2273)', () => {
+    installDoc(['shotNotesPanel']);
+    const dose = fieldEl();
+    els.annDose = dose as unknown as FakeEl;
+    setShots([shot(1)]);
+    S.primaryShotId = 1;
+    page.openShotNotes('dose');
+    expect(sheet.openDetailSheet).toHaveBeenCalledTimes(1);
+    expect(lastSheet().title).toBe(t('shot_notes_all'));
+    expect(dose.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(dose.box.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+  });
+
   it('opens at the grinder select when the library has grinders', () => {
     installDoc(['shotNotesPanel']);
     const grinder = fieldEl();
@@ -517,6 +530,10 @@ describe('Recipe figures from the served metrics (#2312)', () => {
       .toEqual({ doseYield: '- → 36.0 g', addDose: true, ratio: null, ey: null });
   });
 
+  it('updateView shows the add-dose button only when the figures ask for it (#2273)', () => {
+    expect(read('views/shots/index.ts')).toContain("toggleAttribute('hidden', !recipe.addDose)");
+  });
+
   it('no yield, no recipe figures', () => {
     const none = { doseYield: null, addDose: false, ratio: null, ey: null };
     expect(page.recipeFigures(null)).toEqual(none);
@@ -642,7 +659,8 @@ describe('shot page markup (#2152)', () => {
       expect(panel, id).toContain(`id="${id}"`);
       expect(layout, id).not.toContain(`id="${id}"`);
     }
-    expect(count(layout, 'data-shot-notes-open')).toBe(3);
+    // #2273 adds the yield card's Add dose button to the three sheet openers.
+    expect(count(layout, 'data-shot-notes-open')).toBe(4);
   });
 
   it('heads Notes, Coffee and Process with the shared section title', () => {
@@ -671,6 +689,14 @@ describe('shot page markup (#2152)', () => {
     expect(count(indexHtml, 'id="grinderDefaultHint"')).toBe(1);
     expect(read('style.css')).toContain('.settings-row-title--muted { color: var(--gray-400); }');
     expect(count(read('style.css'), '.settings-row-title--muted { color: var(--gray-400); }')).toBe(1);
+  });
+
+  it('the yield card offers to add a missing dose (#2273)', () => {
+    const card = between('id="doseYieldCard"', 'id="ratioCard"');
+    expect(card).toContain('id="addDoseBtn" data-shot-notes-open="dose"');
+    expect(card).toContain('class="btn btn--quiet recipe-card-action"');
+    expect(card).toContain(' hidden ');
+    expect(card).toContain('data-i18n="shot_add_dose"');
   });
 
   it('shows nothing twice', () => {
