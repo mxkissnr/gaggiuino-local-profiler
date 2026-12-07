@@ -349,6 +349,13 @@ describe('quick rating strip markup (#2226)', () => {
     expect(quickRatingHtml({ id: 1, timestamp: 1 }, false)).not.toContain('quick-rate-dismiss');
   });
 
+  it('offers Open shot in the live strip only (#2270)', () => {
+    const live = quickRatingHtml({ id: 12, timestamp: 1 }, true);
+    expect(live).toContain('data-action="goto-shot" data-id="12">Open shot<');
+    expect(live).toContain('class="btn btn--tonal quick-rating-open"');
+    expect(quickRatingHtml({ id: 12, timestamp: 1 }, false)).not.toContain('goto-shot');
+  });
+
   it('ignores stored values it does not know', () => {
     const markup = quickRatingHtml({ id: 1, timestamp: 1, annotation: { rating: 7, tasteTag: 'astringent' } }, true);
     expect(markup).not.toContain('star active');

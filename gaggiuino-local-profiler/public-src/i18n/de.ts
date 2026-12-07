@@ -102,7 +102,7 @@ const de: Partial<Translations> = {
     shot_aborted:'Abgebrochen',
     shot_date_unknown:'Datum unbekannt',
     shot_machine_number:(n)=>`Nr. ${n} an der Maschine`,
-    quick_rating_title:'Shot bewerten', quick_rating_hint:'1 untrinkbar · 3 in Ordnung · 5 das Beste, was ich hinbekomme', quick_rating_later:'Später', quick_rating_done:'Fertig',
+    quick_rating_title:'Shot bewerten', quick_rating_hint:'1 untrinkbar · 3 in Ordnung · 5 das Beste, was ich hinbekomme', quick_rating_later:'Später', quick_rating_done:'Fertig', quick_rating_open:'Shot öffnen',
     ann_grinder:'Mühle', ann_grinder_ph:'z.B. Niche Zero',
     ann_grind_setting:'Mahlgrad', ann_grind_ph:'z.B. 23 Clicks',
     ann_dose:'Dosis (g)', ann_dose_ph:'z.B. 18',
