@@ -11,6 +11,9 @@ import (
 // the device) through PUT; neither is behind the orders gate. /api/orders/settings keeps its 404 while orders are
 // off: the kiosk page and the integration's order card read it as "orders off".
 
+// TestOrdersSettings_404WhileOrdersOff pins that the gated route keeps its
+// "orders off" answer (the kiosk page and the integration's order card read
+// both the menu and settings 404 as the feature being off).
 func TestOrdersSettings_404WhileOrdersOff(t *testing.T) {
 	h, _, _ := newTestHandlers(t)
 	pointOptionsAt(t, `{"enable_orders":false}`)
@@ -26,6 +29,9 @@ func TestOrdersSettings_404WhileOrdersOff(t *testing.T) {
 	}
 }
 
+// TestNotifySettings_WorksWhileOrdersOff pins the card's whole round trip with
+// orders off: GET serves the three values, PUT stores the toggles into the
+// shared blob and leaves the other keys alone.
 func TestNotifySettings_WorksWhileOrdersOff(t *testing.T) {
 	h, repo, _ := newTestHandlers(t)
 	pointOptionsAt(t, `{"enable_orders":false}`)
@@ -73,6 +79,9 @@ func TestNotifySettings_WorksWhileOrdersOff(t *testing.T) {
 	}
 }
 
+// TestNotifySettings_PutRejectsBadInput pins the all-or-nothing PUT: any key
+// besides the two toggles (the read-only device included) or a non-boolean
+// toggle answers 400 and changes nothing.
 func TestNotifySettings_PutRejectsBadInput(t *testing.T) {
 	h, repo, _ := newTestHandlers(t)
 	pointOptionsAt(t, `{"enable_orders":false}`)

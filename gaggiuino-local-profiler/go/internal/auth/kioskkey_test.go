@@ -211,6 +211,9 @@ func TestRequireToken_KioskKeyAcceptedOnAllowList(t *testing.T) {
 	}
 }
 
+// TestRequireToken_KioskKeyRejectedOffAllowList pins every route the kiosk key
+// may not reach, the ungated /api/notify/settings included: it needs the full
+// API token even though it is not behind the orders gate.
 func TestRequireToken_KioskKeyRejectedOffAllowList(t *testing.T) {
 	store, _ := newKioskStore(t)
 	key, err := store.Get()
