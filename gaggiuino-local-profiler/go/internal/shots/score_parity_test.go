@@ -114,20 +114,32 @@ func TestScoreParityFixture(t *testing.T) {
 // TestNoExtractionMatchesParityFixture: over every fixture case a shot has no
 // score exactly when it has no extraction (#2248) or is aborted (#2272); the
 // no-extraction part is the rule GET /api/shots/{id} serves as noExtraction
-// (#2310).
+// (#2310). The per-case check is the invariant, so a new unscored fixture case
+// needs no edit here (#2330).
 func TestNoExtractionMatchesParityFixture(t *testing.T) {
-	var unscored []string
 	for _, c := range loadScoreParityCases(t) {
 		got := noExtraction(extractScoreSeries(c.Shot["datapoints"])) || isAbortedShot(Shot(c.Shot))
 		if got != (c.Expected == nil) {
 			t.Errorf("%s: noExtraction or aborted = %v, want %v", c.Name, got, c.Expected == nil)
 		}
-		if c.Expected == nil {
-			unscored = append(unscored, c.Name)
-		}
 	}
-	if len(unscored) != 3 || unscored[0] != "very short shot" || unscored[1] != "too little data" || unscored[2] != "pump never ran (#2242)" {
-		t.Errorf("unscored fixture cases = %q, want [very short shot, too little data, pump never ran (#2242)]", unscored)
+}
+
+// TestNoExtraction_UnscoredByEveryRegisteredModel: with the dev models
+// registered, no model scores a fixture case in which nothing was extracted,
+// so the score, the served noExtraction hint and the grind advice's "nothing
+// extracted" verdict agree for every real model (#2330).
+func TestNoExtraction_UnscoredByEveryRegisteredModel(t *testing.T) {
+	t.Cleanup(RegisterDevScoreModels())
+	for _, m := range loadScoreModels() {
+		for _, c := range loadScoreParityCases(t) {
+			if !noExtraction(extractScoreSeries(c.Shot["datapoints"])) {
+				continue
+			}
+			if got := m.Score(Shot(c.Shot), ScoreTargets{}).Score; got != nil {
+				t.Errorf("model %s, %s: score = %d, want null (nothing extracted)", m.ID, c.Name, *got)
+			}
+		}
 	}
 }
 
