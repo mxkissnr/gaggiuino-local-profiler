@@ -157,13 +157,14 @@ let _liveShownKey: LiveMachineKey | null = null;
 // recorded mode isn't blocked).
 let _liveSessionIsBrew: boolean | null = null;
 
+// #2270: how often the Live view looks for the shot a brew produced, 4 s
+// apart (4, 8 and 12 s after the brew end), before it gives up silently.
+const LIVE_SHOT_LOOKUPS = 3;
+
 // #2226: the shot the quick rating strip under the finished curve belongs to,
 // null = no strip. Set once the finished brew's shot has synced, cleared by
 // Later/Done and when the next brew starts. A shot id, never a machine scalar,
 // so a machine switch cannot point it at another machine's shot.
-// #2270: how often the Live view looks for the shot a brew produced, 4 s
-// apart (4, 8 and 12 s after the brew end), before it gives up silently.
-const LIVE_SHOT_LOOKUPS = 3;
 let _quickRateShotId: number | null = null;
 
 /** Draws the live quick rating strip from the shot list, or hides it. */
