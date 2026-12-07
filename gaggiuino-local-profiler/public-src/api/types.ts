@@ -94,6 +94,10 @@ export type MenuItem = components['schemas']['MenuItem'];
 export type OrdersSettings = components['schemas']['OrdersSettings'];
 /** Map of haUserId → notify service name ("notify.mobile_app_phone"). */
 export type NotifyMapping = components['schemas']['NotifyMapping'];
+/** GET/PUT /api/notify/settings (#2359): the Notifications card's values, served while orders are off too. */
+export type NotifySettings = components['schemas']['NotifySettings'];
+/** PUT /api/notify/settings body: only the keys being changed. */
+export type NotifySettingsUpdate = components['schemas']['NotifySettingsUpdate'];
 
 /**
  * POST /api/orders/settings body — a partial update: the backend only writes
