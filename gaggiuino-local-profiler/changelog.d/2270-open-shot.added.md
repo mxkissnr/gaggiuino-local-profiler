@@ -1,0 +1,1 @@
+- **The Live tab's quick-rating strip offers "Open shot", so the shot a brew just produced can be opened on the Shots page with its rating.** Part of #2270
