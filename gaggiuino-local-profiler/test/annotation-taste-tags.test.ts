@@ -353,6 +353,8 @@ describe('quick rating strip markup (#2226)', () => {
     const live = quickRatingHtml({ id: 12, timestamp: 1 }, true);
     expect(live).toContain('data-action="goto-shot" data-id="12">Open shot<');
     expect(live).toContain('class="btn btn--tonal quick-rating-open"');
+    // The secondary button sits before Later/Done, which keeps margin-left:auto.
+    expect(live.indexOf('quick-rating-open')).toBeLessThan(live.indexOf('quick-rate-dismiss'));
     expect(quickRatingHtml({ id: 12, timestamp: 1 }, false)).not.toContain('goto-shot');
   });
 
