@@ -505,7 +505,7 @@ const metrics = (over: Partial<ShotMetrics>): ShotMetrics => ({
 });
 
 describe('Recipe figures from the served metrics (#2312)', () => {
-  it('builds dose -> yield, ratio and EY from the served figures', () => {
+  it('recipe figures come from the served metrics (#2312)', () => {
     expect(page.recipeFigures(metrics({ doseG: 18, yieldG: 36.2, ratio: 36.2 / 18, eyPct: 20, eyBand: 'great' })))
       .toEqual({ doseYield: '18.0 g → 36.2 g', addDose: false, ratio: '1:2.0', ey: { text: 'EY 20.0 %', cls: 'score-great' } });
     expect(page.recipeFigures(metrics({ yieldG: 40, ratio: 2, eyPct: 17, eyBand: 'ok' })).ey?.cls).toBe('score-ok');
