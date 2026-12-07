@@ -168,7 +168,7 @@ func withMetrics(out Shot, m ShotMetrics) Shot {
 		"ratio":             opt(m.HasRatio, m.Ratio),
 		"eyPct":             opt(m.HasEY, m.EY),
 		"eyBand":            band,
-		"preinfusionS":      opt(m.HasPhases, m.PreininfusionSecs),
+		"preinfusionS":      opt(m.HasPhases, m.PreinfusionSecs),
 		"extractionS":       opt(m.HasPhases, m.ExtractionSecs),
 		"channeling":        m.Channeling,
 		"avgPressureBar":    opt(m.HasAvgPressure, m.AvgPressureBar),

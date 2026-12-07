@@ -1528,3 +1528,39 @@ func TestGetShot_ServesMetrics(t *testing.T) {
 		}
 	}
 }
+// TestWithMetrics_PinsEveryFigure pins the metrics object's 15 figures and
+// their null rules; naming ShotMetrics fields here also makes a field rename
+// a compile error rather than a silently missing key (#2312).
+func TestWithMetrics_PinsEveryFigure(t *testing.T) {
+	figures := []string{
+		"doseG", "yieldG", "ratio", "eyPct", "eyBand", "preinfusionS", "extractionS",
+		"avgPressureBar", "avgFlowMlS", "avgTempC", "sdTempC",
+		"targetPressureBar", "targetFlowMlS", "targetTempC",
+	}
+	m, ok := withMetrics(Shot{}, ShotMetrics{})["metrics"].(map[string]any)
+	if !ok {
+		t.Fatalf("withMetrics added no metrics object")
+	}
+	if got, has := m["channeling"]; !has || got != false {
+		t.Errorf("channeling = %v (present %v), want false", got, has)
+	}
+	for _, k := range figures {
+		v, has := m[k]
+		if !has {
+			t.Errorf("metrics lacks %q; keys = %v", k, m)
+		} else if v != nil {
+			t.Errorf("%s = %v, want null on a shot with no data", k, v)
+		}
+	}
+	if len(m) != len(figures)+1 {
+		t.Errorf("metrics has %d keys, want %d: %v", len(m), len(figures)+1, m)
+	}
+
+	var fm ShotMetrics
+	fm.HasEY, fm.EY = true, 20
+	fm.HasPhases, fm.PreinfusionSecs, fm.ExtractionSecs = true, 5, 23
+	full := withMetrics(Shot{}, fm)["metrics"].(map[string]any)
+	if full["eyBand"] != "great" || full["preinfusionS"] != 5.0 || full["extractionS"] != 23.0 {
+		t.Errorf("phases/EY = %v/%v/%v, want 5/23/great", full["preinfusionS"], full["extractionS"], full["eyBand"])
+	}
+}
