@@ -145,6 +145,43 @@ func withTimeTarget(out Shot, t *TimeTarget) Shot {
 	return out
 }
 
+// withMetrics adds the shot's derived figures (#2312) from ComputeShotMetrics,
+// the one Go rule for dose, yield (shotYield), ratio, extraction yield,
+// phases, channeling and the Process figures; the shot page only formats
+// them. A figure the shot has no data for is null. Only GET /api/shots/{id}
+// and its previousShot carry it; /shots.json keeps its shape for the HA
+// integration.
+func withMetrics(out Shot, m ShotMetrics) Shot {
+	opt := func(has bool, v float64) any {
+		if !has {
+			return nil
+		}
+		return v
+	}
+	var band any
+	if m.HasEY {
+		band = eyBand(m.EY)
+	}
+	out["metrics"] = map[string]any{
+		"doseG":             opt(m.HasDose, m.DoseG),
+		"yieldG":            opt(m.HasYield, m.YieldG),
+		"ratio":             opt(m.HasRatio, m.Ratio),
+		"eyPct":             opt(m.HasEY, m.EY),
+		"eyBand":            band,
+		"preinfusionS":      opt(m.HasPhases, m.PreininfusionSecs),
+		"extractionS":       opt(m.HasPhases, m.ExtractionSecs),
+		"channeling":        m.Channeling,
+		"avgPressureBar":    opt(m.HasAvgPressure, m.AvgPressureBar),
+		"avgFlowMlS":        opt(m.HasAvgFlow, m.AvgFlowMlS),
+		"avgTempC":          opt(m.HasTemp, m.AvgTempC),
+		"sdTempC":           opt(m.HasTemp, m.SdTempC),
+		"targetPressureBar": opt(m.HasTargetPressure, m.TargetPressureBar),
+		"targetFlowMlS":     opt(m.HasTargetFlow, m.TargetFlowMlS),
+		"targetTempC":       opt(m.HasTargetTemp, m.TargetTempC),
+	}
+	return out
+}
+
 // ── id parsing ──────────────────────────────────────────────────────────
 
 // jsParseInt mirrors JS's parseInt(s, 10); see jsnum.ParseInt.
@@ -419,11 +456,11 @@ func (h *Handlers) getShot(w http.ResponseWriter, r *http.Request) {
 
 	detail := h.service.DetailScorer()
 	shotDetail := detail(shot)
-	resp := withScoreHints(withTimeTarget(withScore(shot, shotDetail), shotDetail.TimeTarget), shotDetail)
+	resp := withMetrics(withScoreHints(withTimeTarget(withScore(shot, shotDetail), shotDetail.TimeTarget), shotDetail), ComputeShotMetrics(shot))
 	if previous != nil {
 		prevDetail := detail(previous)
 		resp["previousShotId"] = previous["id"]
-		resp["previousShot"] = withScoreHints(withTimeTarget(withScore(previous, prevDetail), prevDetail.TimeTarget), prevDetail)
+		resp["previousShot"] = withMetrics(withScoreHints(withTimeTarget(withScore(previous, prevDetail), prevDetail.TimeTarget), prevDetail), ComputeShotMetrics(previous))
 	} else {
 		resp["previousShotId"] = nil
 		resp["previousShot"] = nil

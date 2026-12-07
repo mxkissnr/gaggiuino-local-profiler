@@ -1472,3 +1472,59 @@ func TestShotDateUnknown_Boundary(t *testing.T) {
 		})
 	}
 }
+
+func TestGetShot_ServesMetrics(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+
+	dur := int64(280)
+	dp := shotWithDatapoints(280, 18)["datapoints"]
+	// Shot 1: no dose noted, so the ratio is null but the yield is served.
+	insertShot(t, sqlDB, 1, 1000, &dur, "Lever", map[string]any{"datapoints": dp}, nil)
+	// Shot 2: dose, an annotated total weight (wins over the curve) and TDS.
+	insertShot(t, sqlDB, 2, 2000, &dur, "Lever", map[string]any{"datapoints": dp},
+		map[string]any{"dose": 18.0, "totalWeight": 40.0, "tds": 9.0})
+
+	body := decodeBody(t, doJSON(t, mux, http.MethodGet, "/api/shots/2", nil).Body.Bytes())
+	m, ok := body["metrics"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected a metrics object, got %+v", body["metrics"])
+	}
+	if m["doseG"] != 18.0 || m["yieldG"] != 40.0 || m["eyPct"] != 20.0 || m["eyBand"] != "great" {
+		t.Errorf("shot 2 metrics = %+v, want dose 18, yield 40 (annotated total weight), EY 20 great", m)
+	}
+	if r, _ := m["ratio"].(float64); r < 2.222 || r > 2.223 {
+		t.Errorf("shot 2 ratio = %v, want 40/18", m["ratio"])
+	}
+	if m["preinfusionS"] != 5.0 || m["extractionS"] != 23.0 || m["channeling"] != false {
+		t.Errorf("shot 2 phases/channeling = %v/%v/%v, want 5/23/false", m["preinfusionS"], m["extractionS"], m["channeling"])
+	}
+
+	prev, ok := body["previousShot"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected previousShot object, got %+v", body["previousShot"])
+	}
+	pm, ok := prev["metrics"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected previousShot.metrics, got %+v", prev["metrics"])
+	}
+	if pm["yieldG"] != 36.0 {
+		t.Errorf("previousShot yieldG = %v, want 36 (highest scale weight)", pm["yieldG"])
+	}
+	for _, k := range []string{"doseG", "ratio", "eyPct", "eyBand", "avgFlowMlS", "targetTempC"} {
+		if v, has := pm[k]; !has || v != nil {
+			t.Errorf("previousShot %s = %v (present %v), want null", k, v, has)
+		}
+	}
+
+	rec := doJSON(t, mux, http.MethodGet, "/shots.json", nil)
+	var list []map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatalf("decode /shots.json: %v", err)
+	}
+	for _, s := range list {
+		if _, has := s["metrics"]; has {
+			t.Errorf("/shots.json row %v carries metrics; its shape is fixed for the HA integration", s["id"])
+		}
+	}
+}

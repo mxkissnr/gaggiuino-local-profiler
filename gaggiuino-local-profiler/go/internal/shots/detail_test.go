@@ -170,3 +170,46 @@ func TestComputeShotMetrics(t *testing.T) {
 		t.Errorf("ComputeShotMetrics(nil) = %+v, want a zero value", got)
 	}
 }
+
+func TestComputeShotMetrics_ProcessFigures(t *testing.T) {
+	shot := shotWithDatapoints(280, 18)
+	d := shot["datapoints"].(map[string]any)
+	d["pumpFlow"] = []any{float64(0), float64(1), float64(20), float64(30), float64(0), float64(0), float64(0), float64(0)}
+	d["temperature"] = []any{float64(920), float64(940), float64(920), float64(940), float64(920), float64(940), float64(920), float64(940)}
+	d["targetPressure"] = []any{float64(30), float64(90), float64(90), float64(60), float64(0), float64(0), float64(0), float64(0)}
+	d["targetPumpFlow"] = []any{float64(0), float64(0), float64(0), float64(0), float64(0), float64(0), float64(0), float64(0)}
+	d["targetTemperature"] = []any{float64(930), float64(930), float64(930), float64(930), float64(930), float64(930), float64(930), float64(930)}
+
+	m := ComputeShotMetrics(shot)
+	if !m.HasAvgFlow || m.AvgFlowMlS != 2.5 {
+		t.Errorf("AvgFlowMlS = %v (%v), want 2.5 (mean of the samples above 0.2 ml/s)", m.AvgFlowMlS, m.HasAvgFlow)
+	}
+	if !m.HasTemp || m.AvgTempC != 93 || m.SdTempC != 1 {
+		t.Errorf("temp = %v ± %v (%v), want 93 ± 1", m.AvgTempC, m.SdTempC, m.HasTemp)
+	}
+	if !m.HasTargetPressure || m.TargetPressureBar != 9 {
+		t.Errorf("TargetPressureBar = %v (%v), want 9 (the highest target)", m.TargetPressureBar, m.HasTargetPressure)
+	}
+	if !m.HasTargetFlow || m.TargetFlowMlS != 0 {
+		t.Errorf("TargetFlowMlS = %v (%v), want 0 (all-zero target falls back to its last value)", m.TargetFlowMlS, m.HasTargetFlow)
+	}
+	if !m.HasTargetTemp || m.TargetTempC != 93 {
+		t.Errorf("TargetTempC = %v (%v), want 93", m.TargetTempC, m.HasTargetTemp)
+	}
+
+	bare := ComputeShotMetrics(Shot{"duration": int64(100), "datapoints": map[string]any{}})
+	if bare.HasAvgFlow || bare.HasTemp || bare.HasTargetPressure || bare.HasTargetFlow || bare.HasTargetTemp {
+		t.Errorf("a shot without these series has no Process figures, got %+v", bare)
+	}
+}
+
+func TestEYBand(t *testing.T) {
+	for _, c := range []struct {
+		ey   float64
+		want string
+	}{{18, "great"}, {20, "great"}, {22, "great"}, {16, "ok"}, {17.9, "ok"}, {22.1, "ok"}, {24, "ok"}, {15.9, "bad"}, {24.1, "bad"}} {
+		if got := eyBand(c.ey); got != c.want {
+			t.Errorf("eyBand(%v) = %q, want %q", c.ey, got, c.want)
+		}
+	}
+}
