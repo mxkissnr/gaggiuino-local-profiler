@@ -88,7 +88,7 @@ func TestNotifySettings_PutRejectsBadInput(t *testing.T) {
 		"string toggle":              `{"notify_low_stock":"no"}`,
 		"number toggle":              `{"notify_preheat_ready":0}`,
 		"null toggle":                `{"notify_low_stock":null}`,
-		"a valid device (read-only)": `{"baristaNotifyService":"notify.mobile_app_pixel"}` ,
+		"a valid device (read-only)": `{"baristaNotifyService":"notify.mobile_app_pixel"}`,
 		"clearing the device":        `{"baristaNotifyService":null}`,
 		"other HA domain as device":  `{"baristaNotifyService":"light.turn_on"}`,
 		"toggle plus a device":       `{"notify_low_stock":false,"baristaNotifyService":"notify.x"}`,
