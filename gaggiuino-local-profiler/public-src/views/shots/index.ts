@@ -755,7 +755,10 @@ export async function updateView(): Promise<void> {
   const ratioCard     = _el('ratioCard');
   doseYieldCard.style.display = recipe.doseYield ? '' : 'none';
   _el('doseYieldVal').textContent = recipe.doseYield ?? '-';
-  document.getElementById('addDoseBtn')?.toggleAttribute('hidden', !recipe.addDose);
+  // #2273: the offer sits inside the yield card and only the figures decide
+  // it -- a yield without a dose shows it, a dose or compare mode hides it.
+  const addDoseBtn = document.getElementById('addDoseBtn');
+  addDoseBtn?.toggleAttribute('hidden', !recipe.addDose);
   ratioCard.style.display = recipe.ratio ? '' : 'none';
   _el('ratioVal').textContent = recipe.ratio ?? '-';
   const eySub = _el('eySub');
