@@ -1291,6 +1291,8 @@
         .recipe-card-label { display: block; font-size: var(--fs-1); color: var(--gray-500); order: 2; margin-top: var(--sp-1); }
         .recipe-card-value { display: block; font-size: var(--fs-4); font-weight: 700; color: var(--gray-100); line-height: 1.15; order: 1; }
         .recipe-card-sub   { display: block; font-size: var(--fs-1); color: var(--gray-500); order: 3; margin-top: 2px; }
+        .recipe-card-action { order: 3; align-self: flex-start; margin-top: var(--sp-1); }
+        .recipe-card-action[hidden] { display: none; }
 
         .chart-container { position: relative; height: clamp(320px, 55vh, 480px); width: 100%; }
 
