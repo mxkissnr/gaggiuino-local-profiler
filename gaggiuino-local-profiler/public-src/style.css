@@ -1929,6 +1929,9 @@
            widths; phones keep the bottom sheet with its grab handle. */
         .lib-sheet.detail-dialog { top: var(--dev-banner-h, 0px); bottom: 0; left: 0; right: 0; margin: auto; width: min(560px, calc(100vw - 48px)); height: fit-content; max-height: min(88vh, 820px); border-radius: var(--radius-lg); box-shadow: 0 8px 32px color-mix(in srgb, var(--scrim) 45%, transparent); }
         .detail-dialog .lib-sheet-grab { display: none; }
+        /* #2303: the new-achievement popup holds a line or two per badge, so
+           its dialog stays narrow and the page above it stays in view. */
+        .lib-sheet.detail-dialog:has(.ach-unlock-list) { width: min(420px, calc(100vw - 48px)); }
         @keyframes detail-pop-in { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: scale(1); } }
         @media (prefers-reduced-motion: no-preference) {
             .detail-pop { animation: detail-pop-in 140ms ease-out; }
