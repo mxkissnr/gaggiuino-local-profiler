@@ -183,11 +183,13 @@ export async function checkAchievementPopups(): Promise<void> {
       if (!items.length) { done(); return; }
       openDetailSheet({
         title: items.length === 1 ? t('popups_ach_title_one') : t('popups_ach_title_many', items.length),
-        body: html`<div class="whats-new-list" style="max-height:none">${joinHtml(items.map(b => html`
+        body: html`<div class="whats-new-list ach-unlock-list" style="max-height:none">${joinHtml(items.map(b => html`
           <div class="whats-new-entry">
             <h4 class="whats-new-version">${esc(badgeName(b) ?? '')}</h4>
             <p class="settings-card-desc">${esc(badgeDesc(b) ?? '')}</p>
           </div>`))}</div>`,
+        // #2303: a compact centred dialog on desktop, not the wide side panel.
+        dialog: true,
         onClose: done,
       });
     },

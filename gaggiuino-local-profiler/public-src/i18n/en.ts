@@ -138,7 +138,7 @@ const en: Translations = {
     machine_standby:'Standby',
     live_setup_toggle:'Set up shot', live_setup_reset:'Reset',
     live_setup_hint:"pre-fills the next shot's notes", live_ref_title:'Reference shot',
-    ref_label:'Reference:', ref_none:'— no reference shot —', ref_clear:`${CLOSE_ICON_SVG} Clear`,
+    ref_label:'Reference:', ref_none:'— no reference shot —', ref_clear:`${CLOSE_ICON_SVG} Remove reference`,
     ref_pressure:'Ref: Pressure', ref_flow:'Ref: Flow', ref_weight:'Ref: Weight', ref_temp:'Ref: Temp',
     chart_pressure:'Pressure', chart_flow:'Flow', chart_weightflow:'Weight Flow',
     chart_weight:'Weight', chart_weight_estimated:'Weight (estimated)', chart_temp:'Temperature',

@@ -138,7 +138,7 @@ const nl: Partial<Translations> = {
     machine_standby:'Standby',
     live_setup_toggle:'Shot instellen', live_setup_reset:'Resetten',
     live_setup_hint:'vult de notities van de volgende shot vooraf in', live_ref_title:'Referentieshot',
-    ref_label:'Referentie:', ref_none:'— geen referentieshot —', ref_clear:`${CLOSE_ICON_SVG} Verwijderen`,
+    ref_label:'Referentie:', ref_none:'— geen referentieshot —', ref_clear:`${CLOSE_ICON_SVG} Referentie verwijderen`,
     ref_pressure:'Ref: Druk', ref_flow:'Ref: Stroom', ref_weight:'Ref: Gewicht', ref_temp:'Ref: Temp',
     chart_pressure:'Druk', chart_flow:'Pompstroom', chart_weightflow:'Gewichtsstroom',
     chart_weight:'Gewicht', chart_weight_estimated:'Gewicht (geschat)', chart_temp:'Temperatuur',

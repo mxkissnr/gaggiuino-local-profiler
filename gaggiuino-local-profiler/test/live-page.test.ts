@@ -51,6 +51,7 @@ const { t } = await import('../public-src/i18n.js');
 const live = await import('../public-src/views/live.js');
 const { formatDate } = await import('../public-src/utils.js');
 const { localeFor } = await import('../public-src/constants.js');
+const charts = await import('../public-src/state/charts.js');
 
 // The DOM stand-in: only the members the live view reads or writes.
 interface FakeElement {
@@ -348,6 +349,71 @@ describe('reference chip (#2153)', () => {
     expect(S.refShotId).toBeNull();
     expect(el('refChip').textContent).toBe(t('ref_none'));
     expect(el('refClearBtn').style.display).toBe('none');
+  });
+});
+
+describe('right axis of the live chart (#2308)', () => {
+  // Datasets 0-3 live, 4-7 reference, in the order initLiveChart builds them.
+  function fakeChart() {
+    const axes = ['y', 'y', 'y1', 'y1', 'y', 'y', 'y1', 'y1'];
+    return {
+      data: { datasets: axes.map(yAxisID => ({ yAxisID, data: [] as { x: number; y: number | null }[] })) },
+      options: { scales: { x: { max: 60 }, y: { max: 12 }, y1: { max: 100 } } },
+      update: vi.fn(),
+      destroy: vi.fn(),
+    };
+  }
+
+  let installed: ReturnType<typeof fakeChart> | null = null;
+
+  function install(chart: ReturnType<typeof fakeChart>): void {
+    installed = chart;
+    charts.set('liveChart', chart as unknown as Parameters<typeof charts.set>[1]);
+  }
+
+  afterEach(() => {
+    // The file's own afterEach disposes the chart through disconnectLiveStream,
+    // which calls destroy() on the registry slot; run that teardown here while
+    // the fake is still installed so the disposal is observable and checked.
+    const chart = installed;
+    installed = null;
+    if (!chart) return;
+    live.disconnectLiveStream();
+    expect(chart.destroy).toHaveBeenCalled();
+  });
+
+  it('takes the highest point of every right-axis curve plus 5', () => {
+    expect(live.liveRightAxisMax([
+      { yAxisID: 'y1', data: [{ x: 0, y: 88 }, { x: 1, y: null }] },
+      { yAxisID: 'y1', data: [{ x: 0, y: 94.2 }] },
+      { yAxisID: 'y', data: [{ x: 0, y: 200 }] },
+    ])).toBe(100);
+    expect(live.liveRightAxisMax([{ yAxisID: 'y1', data: [{ x: 0, y: 40 }] }])).toBe(45);
+  });
+
+  it('stays at 100 while nothing is drawn on the right axis', () => {
+    expect(live.liveRightAxisMax([{ yAxisID: 'y1', data: [] }, { yAxisID: 'y', data: [{ x: 0, y: 9 }] }])).toBe(100);
+  });
+
+  it('covers a reference temperature above the live one during a brew', () => {
+    const chart = fakeChart();
+    chart.data.datasets[7]!.data = [{ x: 0, y: 96 }];
+    install(chart);
+    live.handleLiveData(brew());
+    expect(chart.options.scales.y1.max).toBe(101);
+  });
+
+  it('fits the axis when a reference is applied and again when it is removed', async () => {
+    const chart = fakeChart();
+    install(chart);
+    S.shots = [{ id: 7, timestamp: 1700000000, hasChartData: true, profileName: 'Turbo', annotation: {} }] as typeof S.shots;
+    curve.getShotCurve.mockResolvedValueOnce({ timeInShot: [0, 100], temperature: [930, 970], shotWeight: [0, 400] });
+    live.onRefShotChange('7');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chart.options.scales.y1.max).toBe(102);
+
+    live.clearReferenceShot();
+    expect(chart.options.scales.y1.max).toBe(100);
   });
 });
 

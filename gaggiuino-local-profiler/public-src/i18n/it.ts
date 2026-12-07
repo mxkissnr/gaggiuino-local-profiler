@@ -138,7 +138,7 @@ const it: Partial<Translations> = {
     machine_standby:'Standby',
     live_setup_toggle:'Configura bevanda', live_setup_reset:'Reimposta',
     live_setup_hint:'precompila le note del prossimo shot', live_ref_title:'Shot di riferimento',
-    ref_label:'Riferimento:', ref_none:'— nessuno shot di riferimento —', ref_clear:`${CLOSE_ICON_SVG} Rimuovi`,
+    ref_label:'Riferimento:', ref_none:'— nessuno shot di riferimento —', ref_clear:`${CLOSE_ICON_SVG} Rimuovi riferimento`,
     ref_pressure:'Rif: Pressione', ref_flow:'Rif: Flusso', ref_weight:'Rif: Peso', ref_temp:'Rif: Temp',
     chart_pressure:'Pressione', chart_flow:'Flusso', chart_weightflow:'Flusso peso',
     chart_weight:'Peso', chart_weight_estimated:'Peso (stimato)', chart_temp:'Temperatura',

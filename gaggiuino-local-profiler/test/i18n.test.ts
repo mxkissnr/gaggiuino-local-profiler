@@ -266,6 +266,30 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
         'profile_dialin_symptom_', 'theme_preset_',
     ];
 
+    it('no source writes a day unit next to a number outside the dictionaries (#2300)', () => {
+        const hits = sources.split('\n').filter(line => /\$\{(?:[^{}]|\{[^{}]*\})*\} ?d\b/.test(line));
+        expect(hits).toEqual([]);
+    });
+
+    it('German writes the day unit as a word (#2300)', () => {
+        const age = de.bag_frozen_portion_age as ((d: number) => string) | undefined;
+        const fresh = de.freshness_badge as ((d: number) => string) | undefined;
+        const best = de.bean_best_badge as ((from: number, until: number) => string) | undefined;
+        expect(age?.(1)).toBe('effektives Alter 1 Tag');
+        expect(age?.(12)).toBe('effektives Alter 12 Tage');
+        expect(fresh?.(1)).toBe('1 Tag');
+        expect(fresh?.(9)).toBe('9 Tage');
+        expect(best?.(3, 21)).toBe('optimal 3–21 Tage');
+        expect([de.analytics_range_7, de.analytics_range_30, de.analytics_range_90]).toEqual(['7 Tage', '30 Tage', '90 Tage']);
+    });
+
+    it('the reference clear button says what it removes (#2308)', () => {
+        const words = { de: 'Referenz entfernen', en: 'Remove reference', es: 'Quitar referencia', fr: 'Retirer la référence', it: 'Rimuovi riferimento', nl: 'Referentie verwijderen' };
+        for (const [name, dict] of Object.entries(LANGS)) {
+            expect(dict.ref_clear, name).toContain(words[name as keyof typeof words]);
+        }
+    });
+
     it('every language defines exactly the English key set', () => {
         const base = new Set(Object.keys(en));
         for (const [name, dict] of Object.entries(LANGS)) {

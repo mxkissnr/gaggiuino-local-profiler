@@ -484,7 +484,28 @@ function _applyRefDatasets(d: ShotSeries): void {
   if (ds5) ds5.data = d.flow;
   if (ds6) ds6.data = d.weight;
   if (ds7) ds7.data = d.temp;
+  _fitRightAxis(liveChart);
   liveChart.update('none');
+}
+
+// #2308: the right axis (weight and temperature) covers every curve drawn
+// on it, the live ones and the reference's, so a hotter reference never
+// runs off the top. 100 while nothing is drawn on it.
+export function liveRightAxisMax(datasets: readonly { yAxisID?: string | undefined; data: readonly unknown[] }[]): number {
+  let max = 0;
+  for (const ds of datasets) {
+    if (ds.yAxisID !== 'y1') continue;
+    for (const p of ds.data) {
+      const y = (p as { y?: unknown } | null)?.y;
+      if (typeof y === 'number' && y > max) max = y;
+    }
+  }
+  return max > 0 ? Math.ceil(max + 5) : 100;
+}
+
+function _fitRightAxis(chart: Chart<'line'>): void {
+  const y1 = chart.options.scales?.y1;
+  if (y1) y1.max = liveRightAxisMax(chart.data.datasets);
 }
 
 // ── Phase bar (#2153) ─────────────────────────────────────────────────────
@@ -655,6 +676,7 @@ export function clearReferenceShot(): void {
       const ds = liveChart.data.datasets[i];
       if (ds) ds.data = [];
     });
+    _fitRightAxis(liveChart);
     liveChart.update('none');
   }
   renderRefChip();
@@ -1293,9 +1315,7 @@ export function handleLiveData(msg: LiveMessage): void {
     if (scales) {
       scales.x!.max  = Math.max(maxTime + 5, 30);
 
-      const maxTemp = dp.temperature?.length
-        ? dp.temperature.reduce((m, v) => v > m ? v : m, 0) / 10 : 0;
-      scales.y1!.max = Math.ceil(maxTemp + 5) || 100;
+      _fitRightAxis(liveChart);
     }
 
     liveChart.update('none');
