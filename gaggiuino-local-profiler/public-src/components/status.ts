@@ -16,6 +16,7 @@ import { syncTopbarMachineIconFallback } from './topbar-machine-icon.js';
 import { applyDevScoreSettings } from './dev-score-settings.js';
 import { showToast } from './toast.js';
 import { confirmDialog } from './confirm-dialog.js';
+import { noteSyncStalls } from './sync-stall.js';
 
 // /api/status and /api/switch responses are plain fetch Responses, so their
 // parsed bodies are named here rather than left as `any`.
@@ -29,6 +30,9 @@ interface StatusMachineEntry {
   name?: string;
   isDefault?: boolean;
   firmwareName?: string | null;
+  // #2351: the machine's sync found no counter-reset verdict for several
+  // cycles in a row; Settings → Machines shows a notice at its row.
+  syncStalled?: boolean;
 }
 
 // Shape of the /api/status body this module reads (Response.json() is `any`,
@@ -210,6 +214,7 @@ async function _runStatusUpdate(machineId: string | number | null): Promise<void
     // to the hostname. The machines[] entries (unlike machineHostname) need no
     // auth token, so a name still renders on an unauthenticated response.
     const machineEntries = s.machines ?? [];
+    noteSyncStalls(machineEntries);
     const displayNameFor = (targetId?: string | number | null): string | null => {
       const wanted = targetId != null && targetId !== 'all' ? String(targetId) : null;
       const scoped = wanted ? machineEntries.find(m => String(m.id) === wanted) : undefined;
