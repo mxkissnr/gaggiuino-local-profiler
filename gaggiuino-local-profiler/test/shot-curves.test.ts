@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import type { ShotMetrics } from '../public-src/api/types.js';
 
 // state/index.ts/i18n.ts touch localStorage/navigator at module load — stub them
 // so the module graph imports under vitest's node environment (same pattern
@@ -111,5 +112,27 @@ describe('shot-curves cache (#957)', () => {
     expect(curves.getScoreHints(30)).toBeNull();
     curves.primeCurve(29, dp(29));
     expect(curves.getScoreHints(29)).toBeNull();
+  });
+
+  it('keeps the metrics of the detail response and its previousShot (#2312)', async () => {
+    const M30 = { doseG: 18, yieldG: 36 } as unknown as ShotMetrics;
+    const M29 = { doseG: 17, yieldG: 34 } as unknown as ShotMetrics;
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({
+        id: 30, datapoints: dp(30), metrics: M30,
+        previousShot: { id: 29, datapoints: dp(29), metrics: M29 },
+      }),
+    } as unknown as Response);
+    expect(curves.getShotMetrics(30)).toBeNull();
+    await curves.getShotCurve(30);
+    expect(curves.getShotMetrics(30)).toBe(M30);
+    expect(curves.getShotMetrics(29)).toBe(M29);
+    curves.evictCurve(30);
+    expect(curves.getShotMetrics(30)).toBeNull();
+    curves.primeCurve(29, dp(29));
+    expect(curves.getShotMetrics(29)).toBeNull();
+    curves.primeCurve(28, dp(28), undefined, M29);
+    expect(curves.getShotMetrics(28)).toBe(M29);
   });
 });

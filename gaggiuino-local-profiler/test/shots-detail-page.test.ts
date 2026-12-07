@@ -7,6 +7,7 @@
 // orders page test).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ShotLike } from '../public-src/views/shots/utils.js';
+import type { ShotMetrics } from '../public-src/api/types.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import postcss from 'postcss';
@@ -465,9 +466,9 @@ describe('Process targets (#2298)', () => {
 
   it('the shot page hands each target to the Process group', () => {
     const src = read('views/shots/index.ts');
-    expect(src).toContain('target: max(dA.targetPressure.map(p => p.y)),');
-    expect(src).toContain('target: avgActive(dA.targetFlow.map(p => p.y), 0.2),');
-    expect(src).toContain('target: avg(dA.targetTemp.map(p => p.y)),');
+    expect(src).toContain('target: mA?.targetPressureBar ?? null,');
+    expect(src).toContain('target: mA?.targetFlowMlS ?? null,');
+    expect(src).toContain('target: mA?.targetTempC ?? null,');
     expect(src).not.toContain("' ml/s')} / ${fmt(");
   });
 
@@ -491,6 +492,44 @@ describe('Process targets (#2298)', () => {
     expect(withoutTarget).not.toContain(t('process_flow_target'));
     expect(withoutTarget).not.toContain(t('process_temp_target'));
     expect(withoutTarget).not.toContain(t('process_pressure_target'));
+  });
+});
+
+// #2312: the Recipe zone reads the figures the server serves, so the page
+// keeps no rule of its own. Every field starts null/off unless overridden.
+const metrics = (over: Partial<ShotMetrics>): ShotMetrics => ({
+  doseG: null, yieldG: null, ratio: null, eyPct: null, eyBand: null,
+  preinfusionS: null, extractionS: null, channeling: false,
+  avgPressureBar: null, avgFlowMlS: null, avgTempC: null, sdTempC: null,
+  targetPressureBar: null, targetFlowMlS: null, targetTempC: null, ...over,
+});
+
+describe('Recipe figures from the served metrics (#2312)', () => {
+  it('builds dose -> yield, ratio and EY from the served figures', () => {
+    expect(page.recipeFigures(metrics({ doseG: 18, yieldG: 36.2, ratio: 36.2 / 18, eyPct: 20, eyBand: 'great' })))
+      .toEqual({ doseYield: '18.0 g → 36.2 g', addDose: false, ratio: '1:2.0', ey: { text: 'EY 20.0 %', cls: 'score-great' } });
+    expect(page.recipeFigures(metrics({ yieldG: 40, ratio: 2, eyPct: 17, eyBand: 'ok' })).ey?.cls).toBe('score-ok');
+    expect(page.recipeFigures(metrics({ yieldG: 40, ratio: 2, eyPct: 12, eyBand: 'bad' })).ey?.cls).toBe('score-bad');
+  });
+
+  it('shows the yield without a dose and offers to add one (#2273)', () => {
+    expect(page.recipeFigures(metrics({ yieldG: 36 })))
+      .toEqual({ doseYield: '- → 36.0 g', addDose: true, ratio: null, ey: null });
+  });
+
+  it('no yield, no recipe figures', () => {
+    const none = { doseYield: null, addDose: false, ratio: null, ey: null };
+    expect(page.recipeFigures(null)).toEqual(none);
+    expect(page.recipeFigures(undefined)).toEqual(none);
+    expect(page.recipeFigures(metrics({ doseG: 18 }))).toEqual(none);
+  });
+
+  it('the shot page computes no metrics itself (#2312)', () => {
+    const src = read('views/shots/index.ts');
+    for (const call of ['avgActive(', 'stddev(', 'detectPhases(', 'detectChanneling(', 'dA.weight.map']) {
+      expect(src).not.toContain(call);
+    }
+    expect(src).toContain('recipeFigures(shotB ? null : mA)');
   });
 });
 

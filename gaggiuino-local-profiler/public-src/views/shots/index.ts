@@ -7,8 +7,8 @@ import { listShots, sendShotToTrash, restoreShotFromTrash, deleteShotPermanently
 import { fetchMachineProfilesResponse, fetchMachineProfileResponse } from '../../api/machines.js';
 import { localeFor, phasePlugin, corsairPlugin, clearChartOnTouchEnd, buildGmPhaseRanges, buildRecordedGmPhaseRanges, exitReasonKey } from '../../constants.js';
 import {
-  esc, avg, avgActive, max, fmt, formatTimeLabel, formatDelta,
-  stddev, detectPhases, detectChanneling, scoreClass,
+  esc, max, fmt, formatTimeLabel, formatDelta,
+  scoreClass,
   chartColors, freshnessSourceLabelKey, resolveFreshness, html, joinHtml
 } from '../../utils.js';
 import { renderSidebar, updateSidebarHighlighting } from '../../components/sidebar.js';
@@ -17,12 +17,12 @@ import { calcShotScore, shotUsedBeanTarget, shotPressureNote, findPreviousCompar
 import type { ShotLike } from './utils.js';
 import { formatTimeWindow } from '../library/profile-time-target.js';
 import { mapShotDatapoints } from '../../utils.js';
-import { ensureCurves, getRawCurve, getCachedShotData, evictCurve } from '../../shot-curves.js';
+import { ensureCurves, getRawCurve, getCachedShotData, getShotMetrics, evictCurve } from '../../shot-curves.js';
 import { shotHasNoExtraction, _miniShotChart } from './grind.js';
 import { renderAnnotationPanel, annotationBusy, _applyShotDefaults } from './annotation.js';
 import { markDirty }                                          from '../../live-sync.js';
 import { updatePQChart }                                      from './charts.js';
-import { processGroupHtml, shotWhenText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, rememberShotVerdict } from './detail-page.js';
+import { processGroupHtml, shotWhenText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, rememberShotVerdict, recipeFigures } from './detail-page.js';
 import { updateMachineBanner, updateOnboardingPanel }          from '../../components/onboarding.js';
 import { GEAR_ICON_SVG, COFFEE_ICON_SVG, TARGET_ICON_SVG, LIGHTNING_ICON_SVG, SCALE_ICON_SVG, BAR_CHART_ICON_SVG } from '../../icons.js';
 import { loadShotImageBlobUrl, invalidateShotImage }          from '../../bean-image.js';
@@ -703,79 +703,64 @@ export async function updateView(): Promise<void> {
   const timeWindow = !shotB ? (shotA as ShotLike).timeTarget ?? null : null;
   _el('duration').innerText = formatTimeLabel(totalSecs) + (timeWindow ? ` / ${formatTimeWindow(timeWindow.minS, timeWindow.maxS)}` : '');
 
-  const pressureVals  = dA.pressure.map(p => p.y);
-  const pressureTimes = dA.pressure.map(p => p.x);
-  const avgPressure   = avgActive(pressureVals, 1.5);
-  const avgFlow       = avgActive(dA.flow.map(p => p.y), 0.2);
-  const tempVals      = dA.temp.map(p => p.y);
-  const sdTemp        = stddev(tempVals);
-  const avgTemp       = avg(tempVals);
-  const channeling    = !shotB && detectChanneling(pressureTimes, pressureVals);
+  // #2312: every figure below comes from the server's metrics (one Go rule);
+  // the page only formats them.
+  const mA    = getShotMetrics(shotA.id);
+  const mPrev = previousShot ? getShotMetrics(previousShot.id) : null;
+  const sdTemp     = mA?.sdTempC ?? null;
+  const channeling = !shotB && mA?.channeling === true;
 
   // #2152: the Process group, one row per value against its target. The
   // change against the compared shot (#402) is signed and neutral -- no
   // quality judgment, so no score colour -- and left out without one.
   const prevTitle = previousShot ? t('delta_vs_shot', previousShot.nativeId ?? previousShot.id) : '';
-  const deltaOf = (now: number | null, before: number | null, unit: string): string | null =>
-    dPrev && now != null && before != null ? formatDelta(now - before, 1, unit) : null;
+  const deltaOf = (now: number | null | undefined, before: number | null | undefined, unit: string): string | null =>
+    mPrev && now != null && before != null ? formatDelta(now - before, 1, unit) : null;
   // codeql[js/xss-through-dom] false positive: esc()/html already applied, see #760
   _el('shotProcess').innerHTML = processGroupHtml([
     {
       titleKey: 'process_pressure',
-      value: fmt(avgPressure, ' bar'),
-      target: max(dA.targetPressure.map(p => p.y)),
+      value: fmt(mA?.avgPressureBar, ' bar'),
+      target: mA?.targetPressureBar ?? null,
       unit: ' bar',
-      delta: deltaOf(avgPressure, dPrev ? avgActive(dPrev.pressure.map(p => p.y), 1.5) : null, ' bar'),
+      delta: deltaOf(mA?.avgPressureBar, mPrev?.avgPressureBar, ' bar'),
       deltaTitle: prevTitle,
       channeling,
     },
     {
       titleKey: 'process_flow',
-      value: fmt(avgFlow, ' ml/s'),
-      target: avgActive(dA.targetFlow.map(p => p.y), 0.2),
+      value: fmt(mA?.avgFlowMlS, ' ml/s'),
+      target: mA?.targetFlowMlS ?? null,
       unit: ' ml/s',
-      delta: deltaOf(avgFlow, dPrev ? avgActive(dPrev.flow.map(p => p.y), 0.2) : null, ' ml/s'),
+      delta: deltaOf(mA?.avgFlowMlS, mPrev?.avgFlowMlS, ' ml/s'),
       deltaTitle: prevTitle,
     },
     {
       titleKey: 'process_temp',
-      value: `${fmt(avgTemp, ' °C')}${sdTemp != null && sdTemp < 5 ? ` ±${sdTemp.toFixed(1)}` : ''}`,
-      target: avg(dA.targetTemp.map(p => p.y)),
+      value: `${fmt(mA?.avgTempC, ' °C')}${sdTemp != null && sdTemp < 5 ? ` ±${sdTemp.toFixed(1)}` : ''}`,
+      target: mA?.targetTempC ?? null,
       unit: ' °C',
-      delta: deltaOf(avgTemp, dPrev ? avg(dPrev.temp.map(p => p.y)) : null, ' °C'),
+      delta: deltaOf(mA?.avgTempC, mPrev?.avgTempC, ' °C'),
       deltaTitle: prevTitle,
     },
   ]);
 
-  const finalWeight = max(dA.weight.map(p => p.y));
   const ann         = shotA.annotation || {};
 
-  // Recipe zone (#398): dose -> yield + ratio (with EY as a sub-value) —
-  // both derived from the same dose/finalWeight pair, so they share one
-  // visibility condition (matches the old ratioItem/eyItem gating).
+  // Recipe zone (#398), #2312: dose -> yield, ratio and EY come from the
+  // server (the yield rule the share card and MCP use too). #2273: the yield
+  // shows without a dose and offers to add one; the ratio waits for a dose.
+  const recipe        = recipeFigures(shotB ? null : mA);
   const doseYieldCard = _el('doseYieldCard');
   const ratioCard     = _el('ratioCard');
-  if (ann.dose && finalWeight && !shotB) {
-    _el('doseYieldVal').textContent = `${fmt(parseFloat(String(ann.dose)), ' g')} → ${fmt(finalWeight, ' g')}`;
-    doseYieldCard.style.display = '';
-
-    const r = (finalWeight / ann.dose).toFixed(1);
-    _el('ratioVal').textContent = `1:${r}`;
-    const eySub = _el('eySub');
-    if (ann.tds) {
-      const ey   = (finalWeight * ann.tds) / ann.dose;
-      const eyOk = ey >= 18 && ey <= 22;
-      eySub.textContent = `EY ${ey.toFixed(1)} %`;
-      eySub.className   = 'recipe-card-sub ' + (eyOk ? 'score-great' : ey >= 16 && ey <= 24 ? 'score-ok' : 'score-bad');
-    } else {
-      eySub.textContent = '';
-      eySub.className   = 'recipe-card-sub';
-    }
-    ratioCard.style.display = '';
-  } else {
-    doseYieldCard.style.display = 'none';
-    ratioCard.style.display     = 'none';
-  }
+  doseYieldCard.style.display = recipe.doseYield ? '' : 'none';
+  _el('doseYieldVal').textContent = recipe.doseYield ?? '-';
+  document.getElementById('addDoseBtn')?.toggleAttribute('hidden', !recipe.addDose);
+  ratioCard.style.display = recipe.ratio ? '' : 'none';
+  _el('ratioVal').textContent = recipe.ratio ?? '-';
+  const eySub = _el('eySub');
+  eySub.textContent = recipe.ey?.text ?? '';
+  eySub.className   = recipe.ey ? `recipe-card-sub ${recipe.ey.cls}` : 'recipe-card-sub';
 
   // Bean + grinder + grind setting (#429) — the shot's own annotation,
   // shown regardless of compare mode. #838: when this is the newest shot for
@@ -844,7 +829,7 @@ export async function updateView(): Promise<void> {
 
   // Phases -> a compact sub-line on the Recipe zone's duration card (#398).
   // The GaggiMate named-phase lookup below upgrades this later if it lands.
-  const phases    = !shotB ? detectPhases(pressureTimes, pressureVals) : null;
+  const phases    = !shotB && mA?.preinfusionS != null && mA.extractionS != null ? { preinfusion: mA.preinfusionS, extraction: mA.extractionS } : null;
   const phasesSub = _el('phasesSub');
   phasesSub.textContent = phases
     ? `${t('phase_preinfusion')} ${formatTimeLabel(phases.preinfusion)} · ${t('phase_extraction')} ${formatTimeLabel(phases.extraction)}`
@@ -853,7 +838,7 @@ export async function updateView(): Promise<void> {
   // #1409: a v1.9.0+ GaggiMate shot records its own phase transitions, so the
   // chart is shaded from the log's timings (and names) instead of the
   // pressure-derived preinfusion/extraction split. Gaggiuino shots and older
-  // GaggiMate shots carry none and keep the detectPhases path.
+  // GaggiMate shots carry none and keep the served preinfusion/extraction split.
   const recordedTransitions = !shotB ? rawA.phaseTransitions : null;
   const endSecA = dA.rawTimes.at(-1) ?? 0;
   const recordedRanges = buildRecordedGmPhaseRanges(recordedTransitions, endSecA);
