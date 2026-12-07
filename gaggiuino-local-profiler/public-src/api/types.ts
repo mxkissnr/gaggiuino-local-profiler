@@ -65,6 +65,9 @@ export type HydratedShot = Omit<components['schemas']['HydratedShot'], 'datapoin
   previousShot?: HydratedShot | null;
 };
 
+/** A shot's derived figures (#2312), served by GET /api/shots/{id} and its previousShot. */
+export type ShotMetrics = components['schemas']['ShotMetrics'];
+
 /**
  * The shot-row fields the topbar's coffee-history panel reads from
  * `S.allShots` (#1351): the metadata projection plus the joined annotation.
