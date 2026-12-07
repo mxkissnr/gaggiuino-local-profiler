@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import type { ShotRow, SharedBean } from '../public-src/views/analytics/shared.js';
+import type { ShotMetrics } from '../public-src/api/types.js';
 
 // views/dialin.ts pulls in state/index.ts (localStorage/navigator at module load)
 // and i18n.ts — neither exists in the plain Node test environment, so stub the
@@ -220,8 +221,9 @@ describe('_dialinRowHtml (#1465)', () => {
     expect(out).not.toContain('dialin-grind-dir');
   });
 
-  it('spells out dose → yield and the ratio, the sub line and the row action', () => {
-    (g.window as Record<string, unknown>).getShotDataById = () => ({ pressure: [{ x: 1, y: 0.5 }, { x: 2, y: 9 }, { x: 3, y: 9 }] });
+  it('spells out dose → yield and the ratio, the sub line and the row action', async () => {
+    const { primeCurve, __resetCurveCacheForTests } = await import('../public-src/shot-curves.js');
+    primeCurve(2, {}, undefined, { avgPressureBar: 9 } as ShotMetrics);
     const s = shot(2, {
       weight: 362,
       annotation: { dose: 18, grindSetting: '12', grinder: 'Niche' },
@@ -232,6 +234,7 @@ describe('_dialinRowHtml (#1465)', () => {
     expect(out).toContain('score-great');
     expect(out).toContain('data-action="open-dialin-shot"');
     expect(out).toContain('Profil');
+    __resetCurveCacheForTests();
   });
 
   describe('row titles and the grind avatar (#2295)', () => {

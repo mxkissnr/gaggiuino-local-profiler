@@ -41,6 +41,8 @@ vi.mock('../public-src/api/shots.js', () => ({
 const getShotCurveMock = vi.fn((..._args: unknown[]) => Promise.resolve({}));
 vi.mock('../public-src/shot-curves.js', () => ({
   getShotCurve: (...args: unknown[]) => getShotCurveMock(...args) as unknown,
+  // #2312: the reference phases read the served metrics of the same shot.
+  getShotMetrics: () => null,
 }));
 
 vi.mock('../public-src/views/shots/annotation.js', () => ({

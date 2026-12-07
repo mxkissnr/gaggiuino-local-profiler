@@ -550,6 +550,23 @@ describe('Recipe figures from the served metrics (#2312)', () => {
   });
 });
 
+describe('dial-in wizard and exports render served metrics (#2312)', () => {
+  it('the remaining callers keep no TS metric math', () => {
+    for (const file of ['views/dialin-wizard.ts', 'views/shots/export.ts', 'views/live.ts', 'views/dialin.ts']) {
+      const src = read(file);
+      for (const call of ['calcBrewRatio(', 'detectChanneling(', 'detectPhases(', 'avgActive(']) {
+        expect(src, `${file} still calls ${call}`).not.toContain(call);
+      }
+    }
+  });
+
+  it('the CSV header names the served yield', () => {
+    const src = read('views/shots/export.ts');
+    expect(src).toContain("'Yield (g)'");
+    expect(src).not.toContain('Max Weight (g)');
+  });
+});
+
 describe('verdict line and similar shots (#2152)', () => {
   it('names the compared shot and whether it shares the bean', () => {
     expect(page.verdictComparisonText(null)).toBe('');
