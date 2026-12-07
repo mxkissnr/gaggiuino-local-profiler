@@ -700,34 +700,41 @@ func TestShotReadToolsShowBeanMix(t *testing.T) {
 		t.Fatalf("compare bean = %q, want the mix label", got)
 	}
 
+	// #2319: the analytics bean filter is an exact name, and a mixed shot
+	// counts in the totals but in no bean row, as in the app's statistics.
 	analytics := structured(t, call(t, session, "get_analytics_summary", map[string]any{
+		"since": "1970-01-01T00:00:00Z",
+		"until": "1970-01-02T00:00:00Z",
+		"bean":  "beta roast",
+	}))
+	if got := numberField(t, analytics, "shot_count"); got != 1 {
+		t.Fatalf("analytics bean=beta roast shot_count = %v, want 1 (any part matches)", got)
+	}
+	if got := len(objects(analytics, "top_beans")); got != 0 {
+		t.Fatalf("top_beans = %d entries, want 0 (a mixed shot has no bean row)", got)
+	}
+	partial := structured(t, call(t, session, "get_analytics_summary", map[string]any{
 		"since": "1970-01-01T00:00:00Z",
 		"until": "1970-01-02T00:00:00Z",
 		"bean":  "beta",
 	}))
-	if got := numberField(t, analytics, "shot_count"); got != 1 {
-		t.Fatalf("analytics bean=beta shot_count = %v, want 1 (any part matches)", got)
-	}
-	topBeans := objects(analytics, "top_beans")
-	if len(topBeans) != 1 {
-		t.Fatalf("top_beans = %d entries, want 1", len(topBeans))
-	}
-	if got, _ := topBeans[0].(map[string]any)["bean"].(string); got != "Alpha Blend + Beta Roast" {
-		t.Fatalf("top bean = %q, want the mix label", got)
+	if got := numberField(t, partial, "shot_count"); got != 0 {
+		t.Fatalf("analytics bean=beta shot_count = %v, want 0 (no substring match)", got)
 	}
 }
 
 func TestAggregateAnalytics(t *testing.T) {
+	pinLocal(t, time.UTC)
 	// 2026-01-05 is a Monday; +2d stays in the same ISO week, +8d moves to
 	// the next one.
 	monday := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC).Unix()
 	day := int64(86400)
 	samples := []analyticsSample{
-		{Timestamp: monday, Score: intptr(80), Rating: intptr(4), Ratio: floatptr(2.0), DurationS: floatptr(30), Bean: "Alpha"},
-		{Timestamp: monday + day, Score: intptr(90), Rating: intptr(5), Ratio: floatptr(2.5), DurationS: floatptr(28), Bean: "Alpha"},
-		{Timestamp: monday + 2*day, Score: intptr(70), Bean: "Beta"},
-		{Timestamp: monday + 8*day, Score: intptr(60), Bean: "Beta"},
-		{Timestamp: monday - 100, Score: intptr(10), Bean: "Ignored"},
+		{Timestamp: monday, Score: intptr(80), Rating: intptr(4), Ratio: floatptr(2.0), DurationS: floatptr(30), BeanKey: "name:alpha", BeanName: "Alpha"},
+		{Timestamp: monday + day, Score: intptr(90), Rating: intptr(5), Ratio: floatptr(2.5), DurationS: floatptr(28), BeanKey: "name:alpha", BeanName: "Alpha"},
+		{Timestamp: monday + 2*day, Score: intptr(70), BeanKey: "name:beta", BeanName: "Beta"},
+		{Timestamp: monday + 8*day, Score: intptr(60), BeanKey: "name:beta", BeanName: "Beta"},
+		{Timestamp: monday - 100, Score: intptr(10), BeanKey: "name:ignored", BeanName: "Ignored"},
 	}
 	out := aggregateAnalytics(samples, monday, monday+10*day)
 
@@ -766,6 +773,110 @@ func TestAggregateAnalytics(t *testing.T) {
 	}
 	if out.Weekly[1].WeekStart != "2026-01-12" || out.Weekly[1].Shots != 1 {
 		t.Fatalf("week[1] = %+v, want 2026-01-12 1 shot", out.Weekly[1])
+	}
+}
+
+// pinLocal sets time.Local for one test; the analytics weeks follow it.
+func pinLocal(t *testing.T, loc *time.Location) {
+	t.Helper()
+	prev := time.Local
+	time.Local = loc
+	t.Cleanup(func() { time.Local = prev })
+}
+
+// TestAnalyticsWeekStartsAtLocalMidnight is #2319: weeks start on Monday
+// 00:00 in the app's local time zone, not UTC. 00:30 Berlin on Monday
+// 2026-01-12 is still Sunday in UTC.
+func TestAnalyticsWeekStartsAtLocalMidnight(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatalf("LoadLocation(Europe/Berlin): %v", err)
+	}
+	pinLocal(t, berlin)
+	mondayEarly := time.Date(2026, 1, 12, 0, 30, 0, 0, berlin).Unix()
+	sundayLate := time.Date(2026, 1, 11, 23, 30, 0, 0, berlin).Unix()
+	out := aggregateAnalytics([]analyticsSample{
+		{Timestamp: sundayLate, Score: intptr(70)},
+		{Timestamp: mondayEarly, Score: intptr(90)},
+	}, sundayLate, mondayEarly+1)
+	if len(out.Weekly) != 2 {
+		t.Fatalf("weekly = %+v, want 2 weeks", out.Weekly)
+	}
+	if out.Weekly[0].WeekStart != "2026-01-05" || out.Weekly[1].WeekStart != "2026-01-12" {
+		t.Fatalf("week starts = %s, %s, want 2026-01-05, 2026-01-12", out.Weekly[0].WeekStart, out.Weekly[1].WeekStart)
+	}
+}
+
+// TestAnalyticsBeanGroupFollowsLibraryID is #2319: a shot groups under its
+// library bean's id with the bean's current name, so a renamed bean keeps
+// one row; an unlinked name groups case-insensitively; a mixed shot has no
+// bean row.
+func TestAnalyticsBeanGroupFollowsLibraryID(t *testing.T) {
+	pinLocal(t, time.UTC)
+	beans := []library.Entity{{"id": float64(1), "name": "Kenia AA"}}
+	annotated := func(ann map[string]any) shots.Shot { return shots.Shot{"annotation": ann} }
+	oldName := annotated(map[string]any{"beanId": float64(1), "coffee": "Kenia"})
+	newName := annotated(map[string]any{"beanId": float64(1), "coffee": "Kenia AA"})
+	unlinked := annotated(map[string]any{"coffee": "Gamma"})
+	unlinkedUpper := annotated(map[string]any{"coffee": "GAMMA"})
+	mixed := annotated(beanMixAnnotation())
+
+	var samples []analyticsSample
+	for i, shot := range []shots.Shot{oldName, newName, unlinked, unlinkedUpper, mixed} {
+		s := analyticsSample{Timestamp: int64(1000 + i), Score: intptr(80)}
+		s.BeanKey, s.BeanName, s.BeanID = analyticsBeanGroup(shot, beans)
+		samples = append(samples, s)
+	}
+	if samples[4].BeanKey != "" {
+		t.Fatalf("mixed shot key = %q, want empty", samples[4].BeanKey)
+	}
+	out := aggregateAnalytics(samples, 0, 2000)
+	if out.ShotCount != 5 {
+		t.Fatalf("shot_count = %d, want 5 (the mixed shot still counts)", out.ShotCount)
+	}
+	if len(out.TopBeans) != 2 {
+		t.Fatalf("top_beans = %+v, want 2 rows", out.TopBeans)
+	}
+	first := out.TopBeans[0]
+	if first.Bean != "Gamma" || first.Shots != 2 || first.BeanID != nil {
+		t.Fatalf("top bean[0] = %+v, want Gamma, 2 shots, no id", first)
+	}
+	second := out.TopBeans[1]
+	if second.Bean != "Kenia AA" || second.Shots != 2 || second.BeanID == nil || *second.BeanID != 1 {
+		t.Fatalf("top bean[1] = %+v, want Kenia AA, 2 shots, id 1", second)
+	}
+}
+
+// TestAnalyticsBeanFilterIsExact is #2319: the bean filter matches a whole
+// name (the library bean's current name or the name on the shot) or a bean
+// id, never a substring, and any part of a mixed shot.
+func TestAnalyticsBeanFilterIsExact(t *testing.T) {
+	beans := []library.Entity{
+		{"id": float64(1), "name": "Kenia"},
+		{"id": float64(2), "name": "Kenia Decaf"},
+	}
+	annotated := func(ann map[string]any) shots.Shot { return shots.Shot{"annotation": ann} }
+	kenia := annotated(map[string]any{"beanId": float64(1), "coffee": "Kenia"})
+	decaf := annotated(map[string]any{"beanId": float64(2), "coffee": "Kenia Decaf"})
+	renamed := annotated(map[string]any{"beanId": float64(1), "coffee": "Old Kenia"})
+	mixed := annotated(beanMixAnnotation())
+
+	byName := analyticsBeanFilter{name: "kenia"}
+	if !byName.matches(kenia, beans) || byName.matches(decaf, beans) {
+		t.Fatalf("name filter kenia: kenia=%v decaf=%v, want true false", byName.matches(kenia, beans), byName.matches(decaf, beans))
+	}
+	if !byName.matches(renamed, beans) {
+		t.Fatalf("name filter kenia misses a shot whose bean was renamed to Kenia")
+	}
+	byID := analyticsBeanFilter{id: 2}
+	if byID.matches(kenia, beans) || !byID.matches(decaf, beans) {
+		t.Fatalf("id filter 2: kenia=%v decaf=%v, want false true", byID.matches(kenia, beans), byID.matches(decaf, beans))
+	}
+	if !(analyticsBeanFilter{id: 2}).matches(mixed, nil) || !(analyticsBeanFilter{name: "beta roast"}).matches(mixed, nil) {
+		t.Fatalf("a mixed shot must match on any part, by id and by name")
+	}
+	if !(analyticsBeanFilter{}).matches(annotated(nil), nil) {
+		t.Fatalf("an empty filter must match every shot")
 	}
 }
 

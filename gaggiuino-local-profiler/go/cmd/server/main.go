@@ -70,6 +70,16 @@ import (
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/webapp"
 )
 
+// timeZoneLine is the startup log line naming the time zone every local-day
+// rule runs in (#2274): achievements, the statistics weeks, bean age and the
+// share card all read time.Local, which Go sets from TZ. Home Assistant passes
+// its configured zone; a standalone container needs TZ set. An unset, empty or
+// unknown TZ silently means UTC, so the line shows the zone actually in effect
+// next to the raw TZ value.
+func timeZoneLine(tz string, now time.Time) string {
+	return fmt.Sprintf("local time zone: %s (TZ=%q)", now.Format("MST -07:00"), tz)
+}
+
 // defaultPort is the port the add-on exposes (8099), confirmed against
 // config.yaml's exposed add-on port. Overridable via GLP_PORT for local/dev
 // runs of this binary outside the add-on container, same pattern as
@@ -122,6 +132,8 @@ func main() {
 	// developer tool while writing every line to stderr exactly as before.
 	logs := logbuf.New(500)
 	log.SetOutput(io.MultiWriter(os.Stderr, logs))
+
+	log.Print(timeZoneLine(os.Getenv("TZ"), time.Now()))
 
 	cfg := configFromEnv()
 	cfg.logs = logs
