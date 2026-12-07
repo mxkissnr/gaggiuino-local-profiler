@@ -398,6 +398,10 @@ Eine Alternative zur obigen WebSocket-Verbindung, um Live-Sensor-/Systemdaten vo
 
 Eine Maschine, deren Uhr nie gestellt wurde, versieht ihre Shots mit einer Zeit um den 1. Januar 1970. GLP behält einen solchen Shot genau so, wie die Maschine ihn geschickt hat, behandelt aber jeden Shot vor 2020 als „Datum unbekannt“: die Shot-Liste zeigt ihn unter einer eigenen Überschrift „Datum unbekannt“ nach allen datierten Shots, die Shot-Seite zeigt statt eines Datums ein Abzeichen „Datum unbekannt“, und Statistik, Dial-In und Achievements lassen ihn weg. Eine Wartungsaufgabe zählt ihn nur, solange sie noch kein letztes Datum hat, weil GLP nicht sagen kann, ob der Shot vor oder nach einer Wartung lag. Stelle die Uhr der Maschine, damit neue Shots ein echtes Datum bekommen.
 
+### Sync angehalten: neue Shots kommen nicht an
+
+GLP importiert neue Shots einer Maschine erst, wenn es ihre Shot-Nummern den bereits gespeicherten Shots zuordnen konnte. Kann die Maschine keinen dieser Shots mehr liefern, etwa nachdem ihre SD-Karte getauscht oder gelöscht oder ihr Shot-Zähler zurückgesetzt wurde, kann GLP nicht erkennen, ob die Nummern noch dieselben Shots meinen, und importiert lieber nichts, als Shots unter einer falschen Nummer abzulegen. Nach einigen Syncs ohne Antwort zeigt **Einstellungen → Maschinen** bei dieser Maschine **Sync angehalten** mit dem Button **Neue Shots importieren**. Er gibt den Shots der Maschine neue GLP-Nummern nach deinen vorhandenen Shots, die unverändert bleiben, und startet einen Sync. Das lässt sich nicht rückgängig machen.
+
 ### Bohnen-Frische und Fotos
 
 Unter **Einstellungen → Bohnen-Frische** legst du die Röstalter-Bereiche für das Frische-Badge auf den Bohnenkarten fest (Ausgasen, Höhepunkt, Nachlassen) sowie die Grammzahl, ab der ein Beutel als fast leer gilt. Der Tooltip des Badges zeigt deine eigenen Fenster; **Auf Standard zurücksetzen** stellt die eingebauten Werte wieder her. Der **Röstgrad** einer Bohne wählt ein passendes Fenster (jeder Röstgrad wird in der Karte einzeln bearbeitet), und eine Bohne kann ihr Optimal-Fenster mit einer optionalen **Optimal-zum-Verwenden**-Spanne (von/bis) überschreiben.

@@ -395,6 +395,10 @@ An alternative to the WebSocket connection above for getting live sensor/system 
 
 A machine whose clock was never set stamps its shots with a time near 1 January 1970. GLP keeps such a shot exactly as the machine sent it, but treats any shot dated before 2020 as "Date unknown": the shot list shows it under its own "Date unknown" header after all dated shots, the shot page shows a "Date unknown" badge instead of a date, and Statistics, Dial-In and achievements leave it out. A maintenance task counts it only while the task has no last date yet, because GLP cannot tell whether the shot came before or after a service. Set the machine's clock so new shots get a real date.
 
+### Sync paused: new shots do not arrive
+
+GLP imports a machine's new shots only after it has matched the machine's shot numbers to the shots it already holds. If the machine can no longer serve any of those shots, for example after its SD card was replaced or wiped or after its shot counter was reset, GLP cannot tell whether the numbers still mean the same shots and imports nothing rather than risk filing shots under the wrong number. After a few syncs in a row without an answer, **Settings → Machines** shows **Sync paused** at that machine with the button **Import new shots**. It gives the machine's shots new GLP numbers after your existing shots, which stay as they are, and starts a sync. It cannot be undone.
+
 ### Bean freshness and photos
 
 **Settings → Bean freshness** sets the roast-age bands behind the freshness badge on bean cards (degassing, peak, fading) and the number of grams left in a bag that counts as running low. The badge tooltip shows your own windows; **Reset to defaults** restores the built-in ones. A bean's **roast level** picks a matching window (each level is edited on its own in the card), and a bean can override its peak band with an optional **best for use** from/until range.
