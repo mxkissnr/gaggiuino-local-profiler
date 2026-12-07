@@ -1,10 +1,11 @@
 package shots
 
-// This file holds the shot-detail metrics math CalcShotScoreDetail (score.go)
-// does not already expose: getShotData()+calcBrewRatio() (dose->yield->ratio,
-// EY) and detectPhases() (the preinfusion/extraction split). The history-aware
-// comparative grind advice lives separately in comparative.go. The metrics
-// here do not use the library bean (#450); only the score does.
+// This file holds the shot metrics (#2312: the only implementation; the shot
+// page, dial-in wizard, live reference phases and exports render what GET
+// /api/shots/{id} serves): dose -> yield -> ratio, EY and its rating, the
+// preinfusion/extraction split, channeling and the Process figures. The
+// history-aware comparative grind advice lives separately in comparative.go.
+// The metrics here do not use the library bean (#450); only the score does.
 
 // ShotMetrics is the shot-detail page's derived recipe/duration/channeling
 // figures — a plain data struct (not pre-formatted strings), same division
