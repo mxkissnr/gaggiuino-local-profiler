@@ -460,6 +460,36 @@ func TestGetShot_ServesScoreHints(t *testing.T) {
 	}
 }
 
+// TestGetShot_NoExtractionFollowsActiveModelScore pins #2330: noExtraction
+// comes from the same score result as the served score, so a score model that
+// scores a shot without extraction serves its score with noExtraction false,
+// and classic serves no score with noExtraction true.
+func TestGetShot_NoExtractionFollowsActiveModelScore(t *testing.T) {
+	t.Cleanup(func() { SetScoreModelSource(nil) })
+	registerScoreModelForTest(t, testConstantModel())
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+
+	dur := int64(300)
+	// Three pressure samples: nothing extracted by the rule.
+	insertShot(t, sqlDB, 1, 1000, &dur, "Lever", map[string]any{"datapoints": map[string]any{
+		"pressure":   []any{40.0, 40.0, 40.0},
+		"timeInShot": []any{0.0, 10.0, 20.0},
+	}}, nil)
+
+	SetScoreModelSource(func() string { return "test_const" })
+	body := decodeBody(t, doJSON(t, mux, http.MethodGet, "/api/shots/1", nil).Body.Bytes())
+	if body["score"] != float64(7) || body["noExtraction"] != false {
+		t.Errorf("test_const model: score=%v noExtraction=%v, want 7/false", body["score"], body["noExtraction"])
+	}
+
+	SetScoreModelSource(func() string { return ClassicScoreModel })
+	body = decodeBody(t, doJSON(t, mux, http.MethodGet, "/api/shots/1", nil).Body.Bytes())
+	if body["score"] != nil || body["noExtraction"] != true {
+		t.Errorf("classic model: score=%v noExtraction=%v, want null/true", body["score"], body["noExtraction"])
+	}
+}
+
 // TestGetShotAdvice_ServesVerdictInRequestedLanguage pins the #2311 route:
 // the single-shot verdict comes back in ?lang=, with no comparative advice
 // when the shot has no annotated bean to compare against.

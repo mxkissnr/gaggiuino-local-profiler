@@ -120,16 +120,19 @@ func withScore(shot Shot, detail ScoreDetail) Shot {
 // withScoreHints adds the two score facts the shot page reads (#2310):
 // pressureNote, why the pressure part of a sub-5-bar shot was scored against
 // the profile's own target ("profile") or left out ("omitted"), else null; and
-// noExtraction, whether nothing was extracted (the rule that leaves a shot
-// without a score). Only GET /api/shots/{id} and its previousShot carry them;
-// /shots.json keeps its shape for the HA integration.
+// noExtraction, whether nothing was extracted. noExtraction follows the same
+// ScoreDetail that produced the served score (#2330): it is true only when that
+// score is null and the no-extraction rule holds, so a score model that scores
+// such a shot never shows a score and "nothing extracted" together. Only GET
+// /api/shots/{id} and its previousShot carry them; /shots.json keeps its shape
+// for the HA integration.
 func withScoreHints(out Shot, detail ScoreDetail) Shot {
 	if detail.PressureNote == "" {
 		out["pressureNote"] = nil
 	} else {
 		out["pressureNote"] = detail.PressureNote
 	}
-	out["noExtraction"] = noExtraction(extractScoreSeries(out["datapoints"]))
+	out["noExtraction"] = detail.Score == nil && noExtraction(extractScoreSeries(out["datapoints"]))
 	return out
 }
 
