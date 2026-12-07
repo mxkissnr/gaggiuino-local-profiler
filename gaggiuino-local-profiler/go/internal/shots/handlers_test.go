@@ -1528,6 +1528,7 @@ func TestGetShot_ServesMetrics(t *testing.T) {
 		}
 	}
 }
+
 // TestWithMetrics_PinsEveryFigure pins the metrics object's 15 figures and
 // their null rules; naming ShotMetrics fields here also makes a field rename
 // a compile error rather than a silently missing key (#2312).
