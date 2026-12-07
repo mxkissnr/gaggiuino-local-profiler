@@ -138,7 +138,7 @@ const de: Partial<Translations> = {
     machine_standby:'Standby',
     live_setup_toggle:'Bezug einstellen', live_setup_reset:'Zurücksetzen',
     live_setup_hint:'füllt die Notizen des nächsten Shots vor', live_ref_title:'Referenz-Shot',
-    ref_label:'Referenz:', ref_none:'— kein Referenz-Shot —', ref_clear:`${CLOSE_ICON_SVG} Löschen`,
+    ref_label:'Referenz:', ref_none:'— kein Referenz-Shot —', ref_clear:`${CLOSE_ICON_SVG} Referenz entfernen`,
     ref_pressure:'Ref: Druck', ref_flow:'Ref: Fluss', ref_weight:'Ref: Gewicht', ref_temp:'Ref: Temp',
     chart_pressure:'Druck', chart_flow:'Pumpenfluss', chart_weightflow:'Gewichtsfluss',
     chart_weight:'Gewicht', chart_weight_estimated:'Gewicht (geschätzt)', chart_temp:'Temperatur',

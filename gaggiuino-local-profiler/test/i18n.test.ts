@@ -283,6 +283,13 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
         expect([de.analytics_range_7, de.analytics_range_30, de.analytics_range_90]).toEqual(['7 Tage', '30 Tage', '90 Tage']);
     });
 
+    it('the reference clear button says what it removes (#2308)', () => {
+        const words = { de: 'Referenz entfernen', en: 'Remove reference', es: 'Quitar referencia', fr: 'Retirer la référence', it: 'Rimuovi riferimento', nl: 'Referentie verwijderen' };
+        for (const [name, dict] of Object.entries(LANGS)) {
+            expect(dict.ref_clear, name).toContain(words[name as keyof typeof words]);
+        }
+    });
+
     it('every language defines exactly the English key set', () => {
         const base = new Set(Object.keys(en));
         for (const [name, dict] of Object.entries(LANGS)) {
