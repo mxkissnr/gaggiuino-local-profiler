@@ -75,6 +75,7 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/switch/toggle", h.postSwitchToggle)
 	mux.HandleFunc("GET /api/openapi.json", h.getOpenAPI)
 	mux.HandleFunc("POST /api/sync", h.postSync)
+	mux.HandleFunc("POST /api/machines/{id}/new-shot-epoch", h.postNewShotEpoch)
 }
 
 // postSync serves POST /api/sync: a 30s-cooldown manual trigger of the

@@ -25,6 +25,7 @@ import type { Html } from '../utils.js';
 import type { MachineRecord } from '../state/index.js';
 import type { FirmwareProgress, FirmwareVersion, MachineDeletePreview, MachineSaveInput } from '../api/types.js';
 import { safeLocalStorage } from '../storage.js';
+import { applySyncStallNotice } from './sync-stall.js';
 
 // The edit form's theme selection (a preset key, or custom {a,b} stops), the
 // theme preset shape resolveTheme()/getThemePreset() hand back, and the
@@ -431,6 +432,8 @@ export function renderMachinesList(): void {
       row.querySelector<HTMLElement>('.machine-row-firmware-update')?.addEventListener('click', () => toggleMachineFirmwarePanel(row));
       void loadFirmwareStatus(m.id, row);
     }
+    // #2351: a re-render keeps the stalled-sync notice the last status poll asked for.
+    applySyncStallNotice(row, m.id);
     list.appendChild(row);
   });
 }

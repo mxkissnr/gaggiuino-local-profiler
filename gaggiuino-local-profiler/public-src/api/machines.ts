@@ -41,6 +41,11 @@ export function testMachine(id: string | number): Promise<Response> {
   return apiFetch(`api/machines/${pathSeg(id)}/test`, { method: 'POST' });
 }
 
+/** POST /api/machines/{id}/new-shot-epoch — the stalled-sync button (#2351); 409 with code not_stalled means nothing was left to do. */
+export function startNewShotEpoch(id: string | number): Promise<Response> {
+  return apiFetch(`api/machines/${pathSeg(id)}/new-shot-epoch`, { method: 'POST' });
+}
+
 /** POST /api/machines/{id}/default — reassign the default machine (#753). */
 export function setDefaultMachine(id: string | number): Promise<Response> {
   return apiFetch(`api/machines/${pathSeg(id)}/default`, { method: 'POST' });
