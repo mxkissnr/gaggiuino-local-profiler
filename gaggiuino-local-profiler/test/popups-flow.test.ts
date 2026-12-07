@@ -4,6 +4,7 @@
 // the parts working together — the shared seen markers, the saved switches and
 // the sheet that actually opens.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { getWhatsNewEntries } from '../public-src/shared/whats-new.js';
 
 const g = globalThis as unknown as Record<string, unknown>;
@@ -449,6 +450,20 @@ describe('achievement details', () => {
     expect(ctx.dom.host.innerHTML).toContain('Second badge');
     expect(ctx.dom.host.innerHTML).toContain('Third badge');
     expect(ctx.dom.host.innerHTML).toContain(ctx.i18n.t('popups_ach_title_many', 3));
+  });
+
+  it('opens new unlocks as a compact centred dialog (#2303)', async () => {
+    const ctx = await harness({
+      prefs: { 'popups.achievements_seen': 100 },
+      badges: [unlockedBadge('badge_a', 'First badge', 200)],
+    });
+    hideWhatsNew(ctx);
+    await ctx.boot();
+
+    expect(ctx.dom.host.innerHTML).toContain('detail-dialog');
+    expect(ctx.dom.host.innerHTML).toContain('class="whats-new-list ach-unlock-list"');
+    const css = readFileSync(new URL('../public-src/style.css', import.meta.url), 'utf8');
+    expect(css).toContain('.lib-sheet.detail-dialog:has(.ach-unlock-list) { width: min(420px, calc(100vw - 48px)); }');
   });
 
   it('uses the singular title for one new unlock', async () => {
