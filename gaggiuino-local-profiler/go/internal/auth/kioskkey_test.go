@@ -223,6 +223,8 @@ func TestRequireToken_KioskKeyRejectedOffAllowList(t *testing.T) {
 		{http.MethodDelete, "/api/orders/1"},
 		{http.MethodPost, "/api/orders/1/accept"},
 		{http.MethodPost, "/api/orders/settings"},
+		{http.MethodGet, "/api/notify/settings"},
+		{http.MethodPut, "/api/notify/settings"},
 		{http.MethodGet, "/api/orders/kiosk-key"},
 		{http.MethodPost, "/api/orders/kiosk-key/rotate"},
 		{http.MethodGet, "/api/shots"},
