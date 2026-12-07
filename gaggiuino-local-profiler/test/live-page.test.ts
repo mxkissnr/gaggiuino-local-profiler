@@ -177,16 +177,22 @@ describe('phase bar from the reference shot (#2153)', () => {
     })).toEqual(PHASES);
   });
 
-  it('falls back to the served preinfusion split (#2312)', () => {
-    const curve = {
-      timeInShot: [0, 10, 20, 30, 40, 50, 60, 70, 80, 90],
-      pressure: [5, 10, 15, 20, 20, 40, 90, 90, 90, 90],
-    };
-    expect(live.refPhaseRanges(curve, undefined, { preinfusionS: 5 })).toEqual([
+  // The pressure curve alone no longer splits the phases; the served
+  // preinfusion time does (#2312).
+  const splitCurve = {
+    timeInShot: [0, 10, 20, 30, 40, 50, 60, 70, 80, 90],
+    pressure: [5, 10, 15, 20, 20, 40, 90, 90, 90, 90],
+  };
+
+  it('falls back to the preinfusion and extraction split of the pressure curve', () => {
+    expect(live.refPhaseRanges(splitCurve, undefined, { preinfusionS: 5 })).toEqual([
       { name: t('phase_preinfusion'), t0: 0, t1: 5 },
       { name: t('phase_extraction'), t0: 5, t1: 9 },
     ]);
-    expect(live.refPhaseRanges(curve)).toEqual([]);
+  });
+
+  it('falls back to the served preinfusion split (#2312)', () => {
+    expect(live.refPhaseRanges(splitCurve)).toEqual([]);
   });
 
   it('has no phases without a curve', () => {
