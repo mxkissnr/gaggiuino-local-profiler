@@ -1,0 +1,1 @@
+- **The live chart's right axis now fits every weight and temperature curve on it, including a hotter reference shot, instead of running off the top.** Part of #2308
