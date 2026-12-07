@@ -7453,6 +7453,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/machines/{id}/new-shot-epoch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a new shot numbering for a machine whose sync is stalled (#2351)
+         * @description Answers the Settings → Machines notice for a machine whose GET /api/status machines[].syncStalled is true. Starts the machine's next counter epoch through the same code as an automatic counter reset; the next sync imports the machine's shots under new GLP numbers and leaves stored shots alone. Acts only while the sync is stalled, so a repeated request starts nothing.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description { ok: true, epoch } with the new epoch number */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The id is not a positive number */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Machine not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description { error, code: not_stalled } when the machine's sync is not stalled; nothing changes */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/preheat": {
         parameters: {
             query?: never;
@@ -9386,6 +9446,8 @@ export interface components {
                 firmwareVersion?: string | null;
                 /** @description Machine name set in the machine's firmware, when it reports one (#1454) */
                 firmwareName?: string | null;
+                /** @description #2351: true while the shot sync of this machine has found no counter-reset verdict for several cycles in a row, so it imports nothing; absent otherwise. POST /api/machines/{id}/new-shot-epoch resolves it */
+                syncStalled?: boolean;
                 on?: boolean | null;
                 /** @description #701 accent color, synced from Settings → Machines — either {preset} or {a,b} hex colors */
                 theme?: {

@@ -1000,6 +1000,8 @@
            flex-basis:100% puts the panel on its own line within .machine-row's
            flex-wrap without any extra wrapper. */
         .machine-row-firmware-panel { display:flex; flex-direction:column; gap: var(--sp-2); flex-basis:100%; }
+        /* #2351: the stalled-sync notice sits on its own line under the row's main button. */
+        .machine-row-sync-stall { display:flex; flex-direction:column; align-items:flex-start; gap: var(--sp-2); flex-basis:100%; padding: 0 0 var(--sp-2) var(--sp-4); }
         /* #2038: the "+ Add machine" row at the end of the list. */
         .settings-row-add .settings-row-title { color: var(--accent-ink); }
         #machinesList:not(:empty) + .settings-row-add { border-top: 1px solid var(--gray-800); }

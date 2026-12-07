@@ -739,6 +739,7 @@ components:
               lastError: { type: string, nullable: true, description: "Last poll/sync error for this machine (#1201); authenticated callers only (valid X-GLP-Token), like lastMachineError" }
               firmwareVersion: { type: string, nullable: true, description: "Cached firmware version for this machine (#1201)" }
               firmwareName: { type: string, nullable: true, description: "Machine name set in the machine's firmware, when it reports one (#1454)" }
+              syncStalled: { type: boolean, description: "#2351: true while the shot sync of this machine has found no counter-reset verdict for several cycles in a row, so it imports nothing; absent otherwise. POST /api/machines/{id}/new-shot-epoch resolves it" }
               on:        { type: boolean, nullable: true }
               theme:
                 type: object
@@ -4112,6 +4113,24 @@ paths:
       responses:
         "200": { description: "{ ok: true, reachable: boolean, status? , error? }" }
         "404": { description: Machine not found }
+
+  /api/machines/{id}/new-shot-epoch:
+    post:
+      tags: [Machines]
+      summary: Start a new shot numbering for a machine whose sync is stalled (#2351)
+      description: >
+        Answers the Settings → Machines notice for a machine whose GET /api/status
+        machines[].syncStalled is true. Starts the machine's next counter epoch
+        through the same code as an automatic counter reset; the next sync imports
+        the machine's shots under new GLP numbers and leaves stored shots alone.
+        Acts only while the sync is stalled, so a repeated request starts nothing.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: "{ ok: true, epoch } with the new epoch number" }
+        "400": { description: The id is not a positive number }
+        "404": { description: Machine not found }
+        "409": { description: "{ error, code: not_stalled } when the machine's sync is not stalled; nothing changes" }
 
   /api/preheat:
     get:

@@ -336,6 +336,11 @@ type machinePollState struct {
 	lastPollError string
 	failStreak    int
 	nextPollAfter int64
+	// syncUndecided counts the sync cycles in a row whose counter-reset
+	// check gave no verdict (#2351); from syncStallCycles on the machine's
+	// sync is stalled. Not reset on reconnect: it describes the sync, not
+	// the connection.
+	syncUndecided int
 }
 
 // pollBackoffSteps is the wait after the n-th failed live poll in a row
@@ -488,6 +493,9 @@ type Poller struct {
 	// is not downloaded again every cycle, or where the walk over GLP's
 	// stored shots resumes (#2315).
 	resetProbe sync.Map
+	// epochMu serialises starting a counter epoch (startNextShotEpoch,
+	// sync.go), so two answers to one stalled sync start one epoch (#2351).
+	epochMu sync.Mutex
 
 	// profilesRepo is the offline-profile-editor local cache/outbox, wired
 	// via SetProfilesRepo (profile_sync.go) — same rationale as shots
@@ -565,6 +573,9 @@ type MachinePollStatus struct {
 	LastError       *string
 	FirmwareVersion *string
 	FirmwareName    *string
+	// SyncStalled is true while the machine's sync has given no counter-reset
+	// verdict for syncStallCycles cycles in a row (#2351).
+	SyncStalled bool
 }
 
 // defaultMachineID resolves the configured default machine's id, or 0 when
@@ -603,7 +614,7 @@ func (p *Poller) MachineStatus(id int64) MachinePollStatus {
 	if ms == nil {
 		return MachinePollStatus{}
 	}
-	return MachinePollStatus{Reachable: ms.reachable, LastError: ms.lastError, FirmwareVersion: ms.version, FirmwareName: ms.firmwareName}
+	return MachinePollStatus{Reachable: ms.reachable, LastError: ms.lastError, FirmwareVersion: ms.version, FirmwareName: ms.firmwareName, SyncStalled: ms.syncUndecided >= syncStallCycles}
 }
 
 // MachineKnownOffline reports whether machine id can be treated as known
