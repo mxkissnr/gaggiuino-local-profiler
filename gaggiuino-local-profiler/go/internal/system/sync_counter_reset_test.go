@@ -1414,6 +1414,9 @@ func TestSyncStall_ThreeUndecidedCyclesMarkTheMachine(t *testing.T) {
 	if p.MachineStatus(machineID).SyncStalled {
 		t.Fatal("SyncStalled after 2 undecided cycles, want false")
 	}
+	if _, present := statusMachineEntry(t, mux, machineID)["syncStalled"]; present {
+		t.Fatal("/api/status machines[].syncStalled present after 2 undecided cycles, want the key absent")
+	}
 	syncDefaultTimes(t, p, 1)
 	if !p.MachineStatus(machineID).SyncStalled {
 		t.Fatal("SyncStalled after 3 undecided cycles = false, want true")
@@ -1442,6 +1445,7 @@ func TestSyncStall_NormalSyncShowsNoNotice(t *testing.T) {
 	if got, present := statusMachineEntry(t, mux, machineID)["syncStalled"]; present {
 		t.Fatalf("/api/status machines[].syncStalled = %v, want the key absent", got)
 	}
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
 	assertShotCount(t, repo, 7)
 }
 
@@ -1460,5 +1464,9 @@ func TestSyncStall_VerdictEndsTheCount(t *testing.T) {
 	p.noteResetVerdict(machineID, false)
 	if !p.MachineStatus(machineID).SyncStalled {
 		t.Fatal("SyncStalled after 3 undecided cycles in a row = false, want true")
+	}
+	p.noteResetVerdict(machineID, true)
+	if p.MachineStatus(machineID).SyncStalled {
+		t.Fatal("SyncStalled after the stall was answered, want false")
 	}
 }
