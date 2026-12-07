@@ -1,9 +1,11 @@
 // #614: notify_preheat_ready/notify_low_stock moved from the Orders admin
 // panel (only rendered when enable_orders: true) to an always-visible
-// "Notifications" Settings card. This tests that the card reads/writes the
-// same /api/orders/settings blob independently of views/orders.ts — same
-// apiFetch-spy pattern as the other settings-card tests, same fake-DOM
-// pattern as test/machines-settings-theme-form.test.ts.
+// "Notifications" Settings card. #2359: the card reads and writes them through
+// GET/PUT /api/notify/settings, which Go serves whether or not the orders
+// feature is on (every /api/orders* route answers 404 while it is off), and
+// shows the notify device they go to. Same apiFetch-spy pattern as the other
+// settings-card tests, same fake-DOM pattern as
+// test/machines-settings-theme-form.test.ts.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // vitest's node environment has no browser globals; stub them through a loose
@@ -37,24 +39,42 @@ class FakeList {
   }
   querySelectorAll(): FakeCheckbox[] { return this._boxes; }
 }
+
 class FakeButton {
   textContent = '';
   innerHTML = '';
+}
+
+// The device line (#notifySettingsTargetRow holding #notifySettingsTarget)
+// and the no-device hint (#notifySettingsNoTarget), both hidden in markup.
+class FakeLine {
+  hidden = true;
+  textContent = '';
 }
 
 const showToast = vi.fn();
 
 let list: FakeList | undefined;
 let btn: FakeButton;
+let targetRow: FakeLine;
+let target: FakeLine;
+let noTarget: FakeLine;
 g.document = {
   getElementById: (id: string) => {
     if (id === 'notifySettingsList') return list;
     if (id === 'notifySettingsSaveBtn') return btn;
+    if (id === 'notifySettingsTargetRow') return targetRow;
+    if (id === 'notifySettingsTarget') return target;
+    if (id === 'notifySettingsNoTarget') return noTarget;
     return undefined;
   },
 };
 
 const { loadNotifySettingsCard, saveNotifySettings } = await import('../public-src/components/notify-settings.js');
+
+function answer(body: unknown): void {
+  fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve(body) } as unknown as Response);
+}
 
 beforeEach(() => {
   S.currentLang = 'en';
@@ -64,37 +84,50 @@ beforeEach(() => {
   g.window = { showToast };
   list = new FakeList(['notify_preheat_ready', 'notify_low_stock']);
   btn = new FakeButton();
+  targetRow = new FakeLine();
+  target = new FakeLine();
+  noTarget = new FakeLine();
 });
 
 describe('loadNotifySettingsCard', () => {
-  it('checks both boxes when the settings blob has no explicit false (undefined == on, #603 convention)', async () => {
-    fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({ enabled: true }) } as unknown as Response);
-    await loadNotifySettingsCard();
-    expect(list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked).toBe(true);
-    expect(list!.querySelector('[data-notify-key="notify_low_stock"]').checked).toBe(true);
-  });
-
-  it('unchecks a box whose key is explicitly false in the settings blob', async () => {
-    fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({ enabled: true, notify_low_stock: false }) } as unknown as Response);
-    await loadNotifySettingsCard();
-    expect(list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked).toBe(true);
-    expect(list!.querySelector('[data-notify-key="notify_low_stock"]').checked).toBe(false);
-  });
-
-  it('does not request the orders settings while the orders feature is off (#2302)', async () => {
-    S.ordersFeature = false;
-    await loadNotifySettingsCard();
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked).toBe(true);
-    expect(list!.querySelector('[data-notify-key="notify_low_stock"]').checked).toBe(true);
-  });
-
-  it('reads the orders settings while the orders feature is on (#2302)', async () => {
-    S.ordersFeature = true;
-    fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({ notify_low_stock: false }) } as unknown as Response);
+  it('reads the notify settings route, not the orders settings route (#2359)', async () => {
+    answer({ notify_preheat_ready: true, notify_low_stock: true, baristaNotifyService: null });
     await loadNotifySettingsCard();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(list!.querySelector('[data-notify-key="notify_low_stock"]').checked).toBe(false);
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe('api/notify/settings');
+  });
+
+  it('loads the toggles while the orders feature is off (#2359)', async () => {
+    S.ordersFeature = false;
+    answer({ notify_preheat_ready: false, notify_low_stock: true, baristaNotifyService: 'notify.barista' });
+    await loadNotifySettingsCard();
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe('api/notify/settings');
+    expect(list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked).toBe(false);
+    expect(list!.querySelector('[data-notify-key="notify_low_stock"]').checked).toBe(true);
+  });
+
+  it('shows the notify device the server reports (#2359)', async () => {
+    answer({ notify_preheat_ready: true, notify_low_stock: true, baristaNotifyService: 'notify.mobile_app_pixel' });
+    await loadNotifySettingsCard();
+    expect(target.textContent).toBe('notify.mobile_app_pixel');
+    expect(targetRow.hidden).toBe(false);
+    expect(noTarget.hidden).toBe(true);
+  });
+
+  it('shows the no-device hint when the server reports no device (#2359)', async () => {
+    answer({ notify_preheat_ready: true, notify_low_stock: true, baristaNotifyService: null });
+    await loadNotifySettingsCard();
+    expect(targetRow.hidden).toBe(true);
+    expect(noTarget.hidden).toBe(false);
+  });
+
+  it('keeps both boxes on and shows no device line when the load fails', async () => {
+    fetchSpy.mockResolvedValue({ ok: false, status: 500, json: () => Promise.resolve({}) } as unknown as Response);
+    await loadNotifySettingsCard();
+    expect(list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked).toBe(true);
+    expect(list!.querySelector('[data-notify-key="notify_low_stock"]').checked).toBe(true);
+    expect(targetRow.hidden).toBe(true);
+    expect(noTarget.hidden).toBe(true);
   });
 
   it('is a no-op when the card is not in the DOM (e.g. view not yet rendered) — does not throw', async () => {
@@ -105,29 +138,26 @@ describe('loadNotifySettingsCard', () => {
 });
 
 describe('saveNotifySettings', () => {
-  it('POSTs only the two toggle keys — no settings GET and no enabled round-trip', async () => {
+  it('PUTs only the two toggle keys to the notify settings route (#2359)', async () => {
     list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked = true;
     list!.querySelector('[data-notify-key="notify_low_stock"]').checked = false;
     fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
-
     await saveNotifySettings();
-
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(fetchSpy).toHaveBeenNthCalledWith(1, 'api/orders/settings', {
-      method: 'POST',
+    expect(fetchSpy).toHaveBeenNthCalledWith(1, 'api/notify/settings', {
+      method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ notify_preheat_ready: true, notify_low_stock: false }),
     });
   });
 
-  it('does not clobber unrelated settings keys — only sends the two toggle keys', async () => {
+  it('saves while the orders feature is off without an error toast (#2359)', async () => {
+    S.ordersFeature = false;
     fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
-
     await saveNotifySettings();
-
-    const postCall = fetchSpy.mock.calls[0];
-    const postBody = JSON.parse(postCall?.[1]?.body as string) as Record<string, unknown>;
-    expect(postBody).toEqual({ notify_preheat_ready: false, notify_low_stock: false });
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe('api/notify/settings');
+    expect(showToast).not.toHaveBeenCalled();
+    expect(btn.innerHTML).toContain('Saved');
   });
 
   it('shows the saved confirmation as a drawn icon plus text, not a baked-in glyph (#811)', async () => {
@@ -138,11 +168,9 @@ describe('saveNotifySettings', () => {
     expect(btn.innerHTML).not.toContain('✓'); // no leftover '✓' glyph
   });
 
-  it('shows the error toast and not the saved state when the POST fails', async () => {
+  it('shows the error toast and not the saved state when the PUT fails', async () => {
     fetchSpy.mockResolvedValueOnce({ ok: false, status: 500, json: () => Promise.resolve({}) } as unknown as Response);
-
     await saveNotifySettings();
-
     expect(showToast).toHaveBeenCalledWith('Error: 500');
     expect(btn.innerHTML).not.toContain('Saved');
   });

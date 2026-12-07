@@ -206,8 +206,9 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
     { name: 'update check', requires: ['token'], after: ['status'], run: checkForUpdate },
     // Reads S.apiPortExposed, which the status poll sets.
     { name: 'api token card', requires: ['token'], after: ['status'], run: renderApiTokenCard },
-    // #2302: reads S.ordersFeature, which the status poll sets.
-    { name: 'notify settings', requires: ['token'], after: ['status'], run: loadNotifySettingsCard },
+    // #2359: the card's route is not gated on the orders feature, so it does
+    // not wait for the status poll.
+    { name: 'notify settings', requires: ['token'], run: loadNotifySettingsCard },
     // #2285: the nav editor was built before the status poll knew whether
     // orders are on; rebuild it once that is known.
     { name: 'nav settings', after: ['status'], run: renderBottomNavSettings },
