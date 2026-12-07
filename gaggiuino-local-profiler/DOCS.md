@@ -263,6 +263,7 @@ SCALE, Synology, …) running its own separate HA Container instance.
 ```bash
 docker run -d --name glp --restart unless-stopped \
   -p 8099:8099 -v ./data:/data \
+  -e TZ=Europe/Berlin \
   ghcr.io/mxkissnr/gaggiuino-local-profiler/amd64:latest
 ```
 
@@ -285,6 +286,7 @@ outside HA OS. GLP falls back to environment variables for both, all optional:
 | Env var | Replaces | Notes |
 |---|---|---|
 | `MACHINE_URL` | — | Only a display fallback: `GET /api/status` reports it as the machine URL while the default machine has no host. It does not configure a machine; set the host in Settings → Machines |
+| `TZ` | the time zone Home Assistant passes to the app | Your IANA time zone, e.g. `Europe/Berlin`; default `Etc/UTC`. Achievements, statistics weeks and bean age count days and hours in this zone; the log shows the zone in effect at startup (`local time zone: ...`) |
 | `GLP_SYNC_INTERVAL` | `sync_interval` app option | Minutes (a positive whole number), default `5` |
 | `GLP_PREHEAT_TIME` | `preheat_time` app option | Minutes (a positive whole number), default `20` |
 | `GLP_ENABLE_ORDERS` | `enable_orders` app option | `true`/`false`, default `false` |
