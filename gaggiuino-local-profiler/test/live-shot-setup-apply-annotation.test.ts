@@ -422,4 +422,39 @@ describe('quick rating strip after a brew (#2226)', () => {
     dismissLiveQuickRating();
     expect(host().style.display).toBe('none');
   });
+
+  it('shows the strip when the shot arrives on the second look (#2270)', async () => {
+    let loadDataCalls = 0;
+    window.loadData = () => {
+      loadDataCalls += 1;
+      S.shots = loadDataCalls >= 2
+        ? [
+          { id: 10, machineId: 1, timestamp: 0, annotation: {} },
+          { id: 12, machineId: 1, timestamp: 0, annotation: {} },
+        ]
+        : [{ id: 10, machineId: 1, timestamp: 0, annotation: {} }];
+      return Promise.resolve();
+    };
+    getLiveDataMock.mockReturnValue(liveDataResponse({ isLive: false, seq: 1, profileName: null }));
+    await fetchLiveData();
+
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(host().innerHTML ?? '').not.toContain('data-shot-id="12"');
+    expect(annotateShotMock).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(host().innerHTML ?? '').toContain('data-shot-id="12"');
+    expect(annotateShotMock.mock.calls[0]?.[0]).toBe(12);
+  });
+
+  it('stops looking after three tries (#2270)', async () => {
+    const loadData = vi.fn(() => Promise.resolve());
+    window.loadData = loadData;
+    getLiveDataMock.mockReturnValue(liveDataResponse({ isLive: false, seq: 1, profileName: null }));
+    await fetchLiveData();
+
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(loadData).toHaveBeenCalledTimes(3);
+    expect(annotateShotMock).not.toHaveBeenCalled();
+  });
 });
