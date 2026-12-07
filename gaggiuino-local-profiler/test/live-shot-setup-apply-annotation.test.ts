@@ -424,6 +424,7 @@ describe('quick rating strip after a brew (#2226)', () => {
   });
 
   it('shows the strip when the shot arrives on the second look (#2270)', async () => {
+    draftStore[draftKey(1)] = JSON.stringify({ grinder: 'Niche Zero' });
     let loadDataCalls = 0;
     window.loadData = () => {
       loadDataCalls += 1;
