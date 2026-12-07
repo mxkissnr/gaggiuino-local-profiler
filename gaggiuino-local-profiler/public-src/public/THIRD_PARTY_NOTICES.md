@@ -74,7 +74,7 @@ Converts the bundled world TopoJSON into the GeoJSON the Analytics map draws.
 - Source: https://github.com/topojson/topojson-client
 - Licence: https://github.com/topojson/topojson-client/blob/master/LICENSE
 
-### barcode-detector 3.2.4
+### barcode-detector 3.2.5
 
 Barcode scanning ponyfill used where the browser has no native BarcodeDetector.
 
@@ -83,7 +83,7 @@ Barcode scanning ponyfill used where the browser has no native BarcodeDetector.
 - Source: https://github.com/Sec-ant/barcode-detector
 - Licence: https://github.com/Sec-ant/barcode-detector/blob/main/LICENSE
 
-### zxing-wasm 3.1.6
+### zxing-wasm 3.1.8
 
 WebAssembly barcode decoder that barcode-detector runs.
 
