@@ -102,7 +102,7 @@ const en: Translations = {
     shot_aborted:'Aborted',
     shot_date_unknown:'Date unknown',
     shot_machine_number:(n)=>`No. ${n} on the machine`,
-    quick_rating_title:'Rate this shot', quick_rating_hint:'1 undrinkable · 3 fine · 5 the best I can make', quick_rating_later:'Later', quick_rating_done:'Done',
+    quick_rating_title:'Rate this shot', quick_rating_hint:'1 undrinkable · 3 fine · 5 the best I can make', quick_rating_later:'Later', quick_rating_done:'Done', quick_rating_open:'Open shot',
     ann_grinder:'Grinder', ann_grinder_ph:'e.g. Niche Zero',
     ann_grind_setting:'Grind setting', ann_grind_ph:'e.g. 23 Clicks',
     ann_dose:'Dose (g)', ann_dose_ph:'e.g. 18',

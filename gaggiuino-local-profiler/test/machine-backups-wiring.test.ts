@@ -280,3 +280,39 @@ describe('the shipped docs, styles and changelog (#1878)', () => {
     expect(pickWrap.slice(0, pickWrap.indexOf('}'))).toContain('min-height:44px');
   });
 });
+
+// #2284: renderMachinesList() runs several times during page load. The
+// firmware check a row starts must be shared by a later render of the same
+// machine while it is still running, and fetched again once it has settled.
+describe('firmware check during list re-renders (#2284)', () => {
+  S.currentLang = 'en';
+
+  beforeEach(async () => {
+    list.children.length = 0;
+    list.innerHTML = '';
+    apiMocks.getFirmwareVersion.mockReset();
+    // Let a check left running by a previous test settle so it is not shared
+    // into this one.
+    await new Promise(res => setTimeout(res, 0));
+    S.machines = [{ id: 1, name: 'Gaggia', type: 'gaggiuino', isDefault: true }];
+    S.allShots = [];
+  });
+
+  it('rows rendered while a firmware check runs share it', async () => {
+    let resolveVersion!: (value: FirmwareVersion | null) => void;
+    apiMocks.getFirmwareVersion.mockReturnValue(
+      new Promise<FirmwareVersion | null>(res => { resolveVersion = res; }),
+    );
+
+    renderMachinesList();
+    renderMachinesList();
+    expect(apiMocks.getFirmwareVersion).toHaveBeenCalledTimes(1);
+    expect(apiMocks.getFirmwareVersion).toHaveBeenCalledWith(1);
+
+    resolveVersion(null);
+    await new Promise(res => setTimeout(res, 0));
+
+    renderMachinesList();
+    expect(apiMocks.getFirmwareVersion).toHaveBeenCalledTimes(2);
+  });
+});
