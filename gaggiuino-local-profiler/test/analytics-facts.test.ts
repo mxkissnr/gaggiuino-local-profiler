@@ -284,7 +284,18 @@ describe('computeFacts longest_break (#1467)', () => {
     const lb = byId(facts, 'longest_break');
     expect(lb).toBeDefined();
     expect(lb?.big).toBe('3 days');
-    expect(lb?.rows[2]?.[1]).toContain('3 d');
+    expect(lb?.rows[2]?.[1]).toBe('3 days 0 h');
+  });
+
+  it('writes the gap with the language units (de, #2300)', () => {
+    const shots = [
+      ...pad100(at(2024, 3, 4, 10, 0)),
+      shot(at(2024, 3, 7, 15, 5), { duration: 300, score: 70 }),
+    ];
+    const facts = computeFacts(shots, scoreOf, 'de-DE');
+    const lb = byId(facts, 'longest_break');
+    expect(lb?.big).toBe('3 Tage');
+    expect(lb?.rows[2]?.[1]).toBe('3 Tage 5 h');
   });
 
   it('stays out below two days', () => {

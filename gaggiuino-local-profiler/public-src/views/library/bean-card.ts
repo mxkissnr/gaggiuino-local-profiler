@@ -122,7 +122,7 @@ export function beanFreshBadge(b: BeanListRow): Html {
   const sourceKey = freshnessSourceLabelKey(resolved);
   const sourceLabel = sourceKey ? t(sourceKey) : '';
   return (roastAge != null && shouldShowFreshBadge(b.stock_g, remaining))
-    ? html` <span class="${esc(freshBadgeClass(resolved.state))}" title="${esc(t('freshness_title', roastAge, resolved.windows.peakFrom, resolved.windows.peakUntil, sourceLabel))}">${esc(roastAge)}d</span>`
+    ? html` <span class="${esc(freshBadgeClass(resolved.state))}" title="${esc(t('freshness_title', roastAge, resolved.windows.peakFrom, resolved.windows.peakUntil, sourceLabel))}">${esc(t('freshness_badge', roastAge))}</span>`
     : esc('');
 }
 
@@ -244,7 +244,7 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
       ? resolveFreshness(fpAge, b.roastLevel, freshnessOverrideFrom(b)).state
       : null;
     const fpAgeBadge: Html = fpBand
-      ? html` <span class="${esc(freshBadgeClass(fpBand))}" title="${esc(t('bag_frozen_portion_age', fpAge))}">${esc(fpAge)}d</span>`
+      ? html` <span class="${esc(freshBadgeClass(fpBand))}" title="${esc(t('bag_frozen_portion_age', fpAge))}">${esc(t('freshness_badge', fpAge))}</span>`
       : esc('');
     if (fp.thawedAt) {
       const thawedStr = formatDate(fp.thawedAt, locale);

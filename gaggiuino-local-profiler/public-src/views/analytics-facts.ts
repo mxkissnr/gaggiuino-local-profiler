@@ -394,7 +394,7 @@ export function computeFacts(
         rows: [
           ['analytics_fact_row_before', from],
           ['analytics_fact_row_after', `${to} · ${score}`],
-          ['analytics_fact_row_gap', `${days} d ${hours} h`],
+          ['analytics_fact_row_gap', `${_formatNumber(locale, days)} ${_unit(locale, 'analytics_unit_days', days)} ${_formatNumber(locale, hours)} ${_unit(locale, 'analytics_unit_hours')}`],
         ],
       });
     }
