@@ -29,6 +29,7 @@ type statusMachine struct {
 	LastError       *string         `json:"lastError,omitempty"`
 	FirmwareVersion *string         `json:"firmwareVersion,omitempty"`
 	FirmwareName    *string         `json:"firmwareName,omitempty"`
+	SyncStalled     bool            `json:"syncStalled,omitempty"`
 	On              *bool           `json:"on"`
 	Theme           *machines.Theme `json:"theme"`
 }
@@ -57,6 +58,7 @@ func buildStatusMachines(list []machines.Machine, defaultReachable *bool, defaul
 		}
 		sm.FirmwareVersion = st.FirmwareVersion
 		sm.FirmwareName = st.FirmwareName
+		sm.SyncStalled = st.SyncStalled
 		if m.IsDefault {
 			if sm.Reachable == nil {
 				sm.Reachable = defaultReachable
