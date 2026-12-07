@@ -364,9 +364,23 @@ describe('right axis of the live chart (#2308)', () => {
     };
   }
 
+  let installed: ReturnType<typeof fakeChart> | null = null;
+
   function install(chart: ReturnType<typeof fakeChart>): void {
+    installed = chart;
     charts.set('liveChart', chart as unknown as Parameters<typeof charts.set>[1]);
   }
+
+  afterEach(() => {
+    // The file's own afterEach disposes the chart through disconnectLiveStream,
+    // which calls destroy() on the registry slot; run that teardown here while
+    // the fake is still installed so the disposal is observable and checked.
+    const chart = installed;
+    installed = null;
+    if (!chart) return;
+    live.disconnectLiveStream();
+    expect(chart.destroy).toHaveBeenCalled();
+  });
 
   it('takes the highest point of every right-axis curve plus 5', () => {
     expect(live.liveRightAxisMax([
