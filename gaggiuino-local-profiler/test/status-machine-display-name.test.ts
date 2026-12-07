@@ -27,12 +27,13 @@ interface FakeStatusElement {
   title: string;
   style: Record<string, string>;
   disabled: boolean;
+  hidden?: boolean;
 }
 
 function makeFakeDocument() {
   const registry = new Map<string, FakeStatusElement>();
   function makeElement(): FakeStatusElement {
-    return { className: '', textContent: '', title: '', style: {}, disabled: false };
+    return { className: '', textContent: '', title: '', style: {}, disabled: false, hidden: false };
   }
   return {
     getElementById: (id: string): FakeStatusElement => registry.get(id)!,
@@ -115,8 +116,8 @@ describe('topbar machine display name — #1454', () => {
     };
     await updateStatus(7);
     expect(doc.getElementById('machineSubtitle').textContent).toBe('GC-07 · 1.2.3');
-    // The rail always tracks the default machine, not the requested one (#447).
-    expect(doc.getElementById('railMachineName').textContent).toBe('Kitchen');
+    // The rail follows the requested machine too (#2269).
+    expect(doc.getElementById('railMachineName').textContent).toBe('GC-07');
   });
 
   it('subtitle uses the default entry when no machineId is given', async () => {

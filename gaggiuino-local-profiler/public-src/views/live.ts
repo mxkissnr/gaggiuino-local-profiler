@@ -157,6 +157,10 @@ let _liveShownKey: LiveMachineKey | null = null;
 // recorded mode isn't blocked).
 let _liveSessionIsBrew: boolean | null = null;
 
+// #2270: how often the Live view looks for the shot a brew produced, 4 s
+// apart (4, 8 and 12 s after the brew end), before it gives up silently.
+const LIVE_SHOT_LOOKUPS = 3;
+
 // #2226: the shot the quick rating strip under the finished curve belongs to,
 // null = no strip. Set once the finished brew's shot has synced, cleared by
 // Later/Done and when the next brew starts. A shot id, never a machine scalar,
@@ -1046,12 +1050,18 @@ function handleLiveTransitions(msg: LiveMessage): void {
     // #2247: the shown machine's real id ('all' shows the default machine).
     const machineId = typeof S.activeMachineId === 'number' ? S.activeMachineId : getDefaultMachineId();
     const priorNewestId = S.shots.reduce((max, s) => (s.machineId === machineId && s.id > max ? s.id : max), 0);
-    setTimeout(() => { void (async () => {
-      if (window.loadData) await window.loadData();
-      const newest = S.shots
-        .filter(s => s.machineId === machineId && s.id > priorNewestId)
-        .sort((a, b) => b.id - a.id)[0];
-      if (newest) {
+    const lookForShot = (attempt: number): void => {
+      setTimeout(() => { void (async () => {
+        if (window.loadData) await window.loadData();
+        const newest = S.shots
+          .filter(s => s.machineId === machineId && s.id > priorNewestId)
+          .sort((a, b) => b.id - a.id)[0];
+        if (!newest) {
+          // #2270: the import can take longer than 4 s; look again unless
+          // the next brew already started.
+          if (attempt < LIVE_SHOT_LOOKUPS && !S.liveWasLive) lookForShot(attempt + 1);
+          return;
+        }
         void _applyLiveSetupToShot(newest.id);
         // #2226: offer the quick rating for the shot this brew produced,
         // unless the next brew already started during the sync wait.
@@ -1059,8 +1069,9 @@ function handleLiveTransitions(msg: LiveMessage): void {
           _quickRateShotId = newest.id;
           renderLiveQuickRating();
         }
-      }
-    })(); }, 4000);
+      })(); }, 4000);
+    };
+    lookForShot(1);
   }
   S.liveWasLive = msg.isLive;
 }

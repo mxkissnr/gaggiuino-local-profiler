@@ -266,7 +266,16 @@ export function applyActiveMachineAccentTheme(): void {
   if (noteEl) noteEl.style.display = machineTheme ? '' : 'none';
 }
 
-export async function loadMachines(): Promise<void> {
+// #2284: page load asks for the machine list from several places at once;
+// concurrent calls join one request. A call after it finished loads again.
+let _machinesLoad: Promise<void> | null = null;
+
+export function loadMachines(): Promise<void> {
+  _machinesLoad ??= _loadMachines().finally(() => { _machinesLoad = null; });
+  return _machinesLoad;
+}
+
+async function _loadMachines(): Promise<void> {
   const list = document.getElementById('machinesList');
   if (list && list.innerHTML === '') list.innerHTML = html`<div class="loading-state">${tHtml('please_wait')}</div>`;
   try {
@@ -752,12 +761,19 @@ function stopAllFirmwarePolls(): void {
   _firmwarePolls.clear();
 }
 
+// #2284: renderMachinesList() runs several times during page load; rows of
+// the same machine share the firmware check that is still running.
+const _firmwareFetches = new Map<number, Promise<FirmwareVersion | null>>();
+
 async function loadFirmwareStatus(machineId: number, row: HTMLElement): Promise<void> {
-  try {
-    renderFirmwareRow(machineId, row, await machinesApi.getFirmwareVersion(machineId));
-  } catch {
-    renderFirmwareRow(machineId, row, null);
+  let request = _firmwareFetches.get(machineId);
+  if (!request) {
+    request = machinesApi.getFirmwareVersion(machineId)
+      .catch(() => null)
+      .finally(() => { _firmwareFetches.delete(machineId); });
+    _firmwareFetches.set(machineId, request);
   }
+  renderFirmwareRow(machineId, row, await request);
 }
 
 // Updates the row's firmware status in place: a neutral badge while checking,

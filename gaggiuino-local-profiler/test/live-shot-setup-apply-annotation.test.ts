@@ -422,4 +422,68 @@ describe('quick rating strip after a brew (#2226)', () => {
     dismissLiveQuickRating();
     expect(host().style.display).toBe('none');
   });
+
+  // #2270: a slow import finishes after the 4 s look. The Live view looks
+  // again at 8 and 12 s, and stops after three tries without a shot.
+  it('shows the strip when the shot arrives on the second look (#2270)', async () => {
+    draftStore[draftKey(1)] = JSON.stringify({ grinder: 'Niche Zero' });
+    let loadDataCalls = 0;
+    window.loadData = () => {
+      loadDataCalls += 1;
+      S.shots = loadDataCalls >= 2
+        ? [
+          { id: 10, machineId: 1, timestamp: 0, annotation: {} },
+          { id: 12, machineId: 1, timestamp: 0, annotation: {} },
+        ]
+        : [{ id: 10, machineId: 1, timestamp: 0, annotation: {} }];
+      return Promise.resolve();
+    };
+    getLiveDataMock.mockReturnValue(liveDataResponse({ isLive: false, seq: 1, profileName: null }));
+    await fetchLiveData();
+
+    // First look, 4 s after the brew end: the import has not landed yet.
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(loadDataCalls).toBe(1);
+    expect(host().innerHTML ?? '').not.toContain('data-shot-id="12"');
+    expect(annotateShotMock).not.toHaveBeenCalled();
+
+    // Second look, 8 s: the shot is there, so the strip shows and stops looking.
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(loadDataCalls).toBe(2);
+    expect(host().innerHTML ?? '').toContain('data-shot-id="12"');
+    expect(annotateShotMock.mock.calls[0]?.[0]).toBe(12);
+
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(loadDataCalls).toBe(2);
+  });
+
+  it('stops looking after three tries (#2270)', async () => {
+    const loadData = vi.fn(() => Promise.resolve());
+    window.loadData = loadData;
+    getLiveDataMock.mockReturnValue(liveDataResponse({ isLive: false, seq: 1, profileName: null }));
+    await fetchLiveData();
+
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(loadData).toHaveBeenCalledTimes(3);
+    expect(host().innerHTML ?? '').not.toContain('data-shot-id');
+    expect(annotateShotMock).not.toHaveBeenCalled();
+
+    // No fourth look, ever.
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(loadData).toHaveBeenCalledTimes(3);
+  });
+
+  it('a new brew stops the lookups of the finished one (#2270)', async () => {
+    window.loadData = () => Promise.resolve();
+    getLiveDataMock.mockReturnValue(liveDataResponse({ isLive: false, seq: 1, profileName: null }));
+    await fetchLiveData();
+
+    // The next brew starts before the second look fires.
+    await vi.advanceTimersByTimeAsync(4000);
+    getLiveDataMock.mockReturnValue(liveDataResponse({ isLive: true, seq: 2, profileName: null }));
+    await fetchLiveData();
+
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(annotateShotMock).not.toHaveBeenCalled();
+  });
 });

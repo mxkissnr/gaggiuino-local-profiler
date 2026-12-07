@@ -75,6 +75,8 @@ const NEW_KEYS = [
     'profile_dialin_symptom_prompt', 'profile_dialin_symptom_sour',
     'profile_dialin_symptom_bitter', 'profile_dialin_symptom_balanced',
     'taste_tag_thin',
+    // #2270: the Live strip's "Open shot" button, the strip's only new label.
+    'quick_rating_open',
 ];
 
 describe('i18n language files', () => {
