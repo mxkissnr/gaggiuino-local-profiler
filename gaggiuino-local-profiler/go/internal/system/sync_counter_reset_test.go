@@ -1523,39 +1523,46 @@ func TestNewShotEpoch_ImportsNewShotsUnderFreshNumbers(t *testing.T) {
 
 // TestNewShotEpoch_DoubleClickStartsOneEpoch pins the #2351 idempotency:
 // requests that arrive together, and one after them, start one epoch.
+//
+// The burst repeats on fresh machines, because a single burst often misses
+// the interleaving that used to start a second epoch: a click that checked
+// the stall before the winner cleared it and read the epoch after the winner
+// committed it.
 func TestNewShotEpoch_DoubleClickStartsOneEpoch(t *testing.T) {
-	p, repo, mux, machineID := newSyncStallTest(t, `[{"lastShotId":7}]`, stalledMachineShots())
-	syncDefaultTimes(t, p, syncStallCycles)
-	id := strconv.FormatInt(machineID, 10)
+	for round := range 5 {
+		p, repo, mux, machineID := newSyncStallTest(t, `[{"lastShotId":7}]`, stalledMachineShots())
+		syncDefaultTimes(t, p, syncStallCycles)
+		id := strconv.FormatInt(machineID, 10)
 
-	codes := make(chan int, 2)
-	var wg sync.WaitGroup
-	for range 2 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			codes <- postNewShotEpoch(mux, id).Code
-		}()
-	}
-	wg.Wait()
-	close(codes)
-	ok := 0
-	for code := range codes {
-		if code == http.StatusOK {
-			ok++
-		} else if code != http.StatusConflict {
-			t.Fatalf("concurrent POST = %d, want 200 or 409", code)
+		codes := make(chan int, 4)
+		var wg sync.WaitGroup
+		for range 4 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				codes <- postNewShotEpoch(mux, id).Code
+			}()
 		}
-	}
-	if ok != 1 {
-		t.Fatalf("%d concurrent requests answered 200, want exactly 1", ok)
-	}
+		wg.Wait()
+		close(codes)
+		ok := 0
+		for code := range codes {
+			if code == http.StatusOK {
+				ok++
+			} else if code != http.StatusConflict {
+				t.Fatalf("round %d: concurrent POST = %d, want 200 or 409", round, code)
+			}
+		}
+		if ok != 1 {
+			t.Fatalf("round %d: %d concurrent requests answered 200, want exactly 1", round, ok)
+		}
 
-	rec := postNewShotEpoch(mux, id)
-	if rec.Code != http.StatusConflict || decodeMap(t, rec.Body.Bytes())["code"] != "not_stalled" {
-		t.Fatalf("second click = %d %s, want 409 not_stalled", rec.Code, rec.Body.String())
+		rec := postNewShotEpoch(mux, id)
+		if rec.Code != http.StatusConflict || decodeMap(t, rec.Body.Bytes())["code"] != "not_stalled" {
+			t.Fatalf("round %d: click after the burst = %d %s, want 409 not_stalled", round, rec.Code, rec.Body.String())
+		}
+		assertEpoch(t, repo, machineID, shots.ShotEpoch{Epoch: 1, Offset: 5})
 	}
-	assertEpoch(t, repo, machineID, shots.ShotEpoch{Epoch: 1, Offset: 5})
 }
 
 // TestNewShotEpoch_RefusedWhileSyncIsNotStalled pins that the endpoint

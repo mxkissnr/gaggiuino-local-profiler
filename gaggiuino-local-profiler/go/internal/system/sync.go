@@ -357,6 +357,13 @@ func (p *Poller) backfillShots(
 func (p *Poller) startNextShotEpoch(machineID int64, epoch shots.ShotEpoch, effectiveMax int64) (next shots.ShotEpoch, started bool, err error) {
 	p.epochMu.Lock()
 	defer p.epochMu.Unlock()
+	return p.startNextShotEpochLocked(machineID, epoch, effectiveMax)
+}
+
+// startNextShotEpochLocked is startNextShotEpoch's body; the caller holds
+// epochMu. The user path holds the lock across its own stall check, so no
+// request can slip in between that check and the epoch comparison below.
+func (p *Poller) startNextShotEpochLocked(machineID int64, epoch shots.ShotEpoch, effectiveMax int64) (next shots.ShotEpoch, started bool, err error) {
 	cur, err := p.shots.CurrentShotEpoch(machineID)
 	if err != nil {
 		return shots.ShotEpoch{}, false, err

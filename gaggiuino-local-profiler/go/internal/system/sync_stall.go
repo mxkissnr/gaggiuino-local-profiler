@@ -33,20 +33,32 @@ func (p *Poller) noteResetVerdict(machineID int64, decided bool) {
 }
 
 // startEpochForStalledSync is the user's answer to a stalled sync (#2351):
-// it starts machineID's next counter epoch through startNextShotEpoch, the
-// same code an automatic reset runs, so the next sync imports the machine's
-// shots under fresh GLP numbers and leaves every stored shot alone. It acts
-// only while the sync is stalled; a second click, or a click after the sync
-// found a verdict on its own, starts nothing and reports started false.
+// it starts machineID's next counter epoch through startNextShotEpochLocked,
+// the automatic reset's own code under epochMu, so the next sync imports the
+// machine's shots under fresh GLP numbers and leaves every stored shot alone.
+// It acts only while the sync is stalled; a second click, or a click after
+// the sync found a verdict on its own, starts nothing and started is false.
+//
+// The stall check, the epoch read and the epoch comparison all run under
+// epochMu. Two clicks that both saw the stall therefore cannot start two
+// epochs: the winner compares its epoch and commits, and the loser then
+// either fails the stall re-check or fails the epoch comparison. Ephemeral
+// checks outside the lock would let a request read the epoch the winner had
+// just committed, match it under the lock and start another epoch.
 func (p *Poller) startEpochForStalledSync(machineID int64) (next shots.ShotEpoch, started bool, err error) {
-	if p.shots == nil || !p.MachineStatus(machineID).SyncStalled {
+	if p.shots == nil {
 		return shots.ShotEpoch{}, false, nil
 	}
-	blocklist, err := p.shots.GetBlocklist()
+	p.epochMu.Lock()
+	defer p.epochMu.Unlock()
+	if !p.MachineStatus(machineID).SyncStalled {
+		return shots.ShotEpoch{}, false, nil
+	}
+	epoch, err := p.shots.CurrentShotEpoch(machineID)
 	if err != nil {
 		return shots.ShotEpoch{}, false, err
 	}
-	epoch, err := p.shots.CurrentShotEpoch(machineID)
+	blocklist, err := p.shots.GetBlocklist()
 	if err != nil {
 		return shots.ShotEpoch{}, false, err
 	}
@@ -54,7 +66,7 @@ func (p *Poller) startEpochForStalledSync(machineID int64) (next shots.ShotEpoch
 	if err != nil {
 		return shots.ShotEpoch{}, false, err
 	}
-	next, started, err = p.startNextShotEpoch(machineID, epoch, effectiveSyncMax(machineID, epoch.Offset, maxLocalID, blocklist))
+	next, started, err = p.startNextShotEpochLocked(machineID, epoch, effectiveSyncMax(machineID, epoch.Offset, maxLocalID, blocklist))
 	if err != nil || !started {
 		return next, false, err
 	}
