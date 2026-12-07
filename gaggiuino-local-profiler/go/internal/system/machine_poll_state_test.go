@@ -122,6 +122,7 @@ func TestMachinePollState_VersionClearedOnRecovery(t *testing.T) {
 
 	fake.setStatus(machinesStatusZero(), errBoom)
 	p.pollViaGaggiuinoStatus(context.Background())
+	endPollBackoff(p, 1) // #2296: the next poll runs at once
 
 	fake.setStatus(okStatus(t, `{"softwareVersion":"3.0.0"}`, 93, 94, 1, 0, false, "Espresso", 1), nil)
 	p.pollViaGaggiuinoStatus(context.Background())

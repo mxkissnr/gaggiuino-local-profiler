@@ -153,6 +153,52 @@ func TestDeriveAndLiveData_MachineWarnings(t *testing.T) {
 	}
 }
 
+// TestLiveData_StandbyHidesTargetAndHeatingWarnings covers #2297: a
+// GaggiMate (simulator) in standby reported temperature 21, target 0 and the
+// active warnings flush and temperature, which the Live tab showed as
+// "21.0° / 0°" plus "Flush recommended · Temperature not stable". A target
+// or temperature of 0 stays null, and flush/temperature are dropped while
+// the machine is in standby or reports a not-ready system state; every other
+// warning stays.
+func TestLiveData_StandbyHidesTargetAndHeatingWarnings(t *testing.T) {
+	p, _ := newTestPoller(t, &fakeAdapter{})
+	all := []string{"water", "flush", "temperature", "descaling"}
+
+	p.runtime.SetMachineStatus(&MachineStatus{Temperature: 21, TargetTemperature: 0, Warnings: all})
+	p.runtime.SetStandby(true)
+	got := p.LiveData()
+	if got.Temperature == nil || *got.Temperature != 21 {
+		t.Fatalf("Temperature = %v, want 21", got.Temperature)
+	}
+	if got.TargetTemperature != nil {
+		t.Fatalf("TargetTemperature = %v, want nil for target 0", *got.TargetTemperature)
+	}
+	if strings.Join(got.MachineWarnings, ",") != "water,descaling" {
+		t.Fatalf("standby MachineWarnings = %v, want [water descaling]", got.MachineWarnings)
+	}
+
+	p.runtime.SetStandby(false)
+	p.runtime.SetMachineStatus(&MachineStatus{Temperature: 0, TargetTemperature: 93, Warnings: all, SystemState: "starting"})
+	got = p.LiveData()
+	if got.Temperature != nil || got.TargetTemperature == nil || *got.TargetTemperature != 93 {
+		t.Fatalf("Temperature/TargetTemperature = %v/%v, want nil/93", got.Temperature, got.TargetTemperature)
+	}
+	if strings.Join(got.MachineWarnings, ",") != "water,descaling" {
+		t.Fatalf("not-ready MachineWarnings = %v, want [water descaling]", got.MachineWarnings)
+	}
+
+	p.runtime.SetMachineStatus(&MachineStatus{Temperature: 90, TargetTemperature: 93, Warnings: all})
+	got = p.LiveData()
+	if strings.Join(got.MachineWarnings, ",") != "water,flush,temperature,descaling" {
+		t.Fatalf("ready MachineWarnings = %v, want all four", got.MachineWarnings)
+	}
+
+	p.runtime.SetMachineStatus(&MachineStatus{Warnings: nil})
+	if got = p.LiveData(); got.MachineWarnings == nil {
+		t.Fatalf("MachineWarnings = nil, want a non-nil empty array (#1409)")
+	}
+}
+
 // TestRawStatusFrom_SystemState covers #2139: a GaggiMate evt:status carries
 // the display's system state sys.s (firmware v1.9.0+). Only the six
 // non-ready states are kept, and the controller error code sys.c only for

@@ -47,12 +47,20 @@ func (p *Poller) buildLiveDataResponseFor(t liveTarget) LiveData {
 		t := rt.MachineStatus.Temperature
 		tt := rt.MachineStatus.TargetTemperature
 		pr := rt.MachineStatus.Pressure
-		temp, targetTemp, pressure = &t, &tt, &pr
+		// #2297: a reading of 0 or below means "none" (a GaggiMate in
+		// standby reports target 0), so it stays null instead of "/ 0°".
+		if t > 0 {
+			temp = &t
+		}
+		if tt > 0 {
+			targetTemp = &tt
+		}
+		pressure = &pr
 		waterLevel = rt.MachineStatus.WaterLevel // already *int, nil when HasWaterSensor=false (wl field not parsed)
-		warnings = append([]string{}, rt.MachineStatus.Warnings...)
 		updateAvailable = rt.MachineStatus.UpdateAvailable
 		systemState = rt.MachineStatus.SystemState
 		systemErrorCode = rt.MachineStatus.SystemErrorCode
+		warnings = liveMachineWarnings(rt.MachineStatus.Warnings, rt.Standby || systemState != "")
 	}
 
 	p.state.mu.Lock()
@@ -119,6 +127,26 @@ func (p *Poller) buildLiveDataResponseFor(t liveTarget) LiveData {
 
 		MachineControl: machineControl,
 	}
+}
+
+// heatingWarnings are the firmware warnings that only mean something while
+// the machine is up and heating or brewing (#2297): "flush recommended" and
+// "temperature not stable" from a cold machine in standby are noise.
+var heatingWarnings = map[string]bool{"flush": true, "temperature": true}
+
+// liveMachineWarnings copies the machine's active warning keys for the live
+// response; notReady (standby, or a GaggiMate system state other than
+// ready) drops heatingWarnings. Never nil, so machineWarnings stays a JSON
+// array (#1409).
+func liveMachineWarnings(src []string, notReady bool) []string {
+	out := []string{}
+	for _, k := range src {
+		if notReady && heatingWarnings[k] {
+			continue
+		}
+		out = append(out, k)
+	}
+	return out
 }
 
 // copyModeDatapoints deep-copies src's slices — same race reasoning as
