@@ -9386,6 +9386,8 @@ export interface components {
                 firmwareVersion?: string | null;
                 /** @description Machine name set in the machine's firmware, when it reports one (#1454) */
                 firmwareName?: string | null;
+                /** @description #2351: true while the shot sync of this machine has found no counter-reset verdict for several cycles in a row, so it imports nothing; absent otherwise. POST /api/machines/{id}/new-shot-epoch resolves it */
+                syncStalled?: boolean;
                 on?: boolean | null;
                 /** @description #701 accent color, synced from Settings → Machines — either {preset} or {a,b} hex colors */
                 theme?: {

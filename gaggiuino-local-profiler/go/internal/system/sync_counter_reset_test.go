@@ -1353,3 +1353,112 @@ func TestBackfillShots_ImportProbesOncePerNewLatest(t *testing.T) {
 	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
 	assertShotCount(t, repo, 8)
 }
+
+// newSyncStallTest wires the default machine with GLP holding its shots
+// 1..5 (epoch 0), a fake machine reporting latest with shotsByID, and the
+// system mux whose GET /api/status serves the machine's status (#2351).
+func newSyncStallTest(t *testing.T, latest string, shotsByID map[string]string) (*Poller, *shots.Repository, *http.ServeMux, int64) {
+	t.Helper()
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 1, 5)
+	srv := newSyncFakeMachine(t, latest, shotsByID)
+	withSyncTestServer(t, srv.URL)
+	mux := newSystemMux(NewHandlers(p, NewDemoService(sqlDB, repo, nil), testAPIToken))
+	return p, repo, mux, machineID
+}
+
+// stalledMachineShots is the #2351 machine: it serves none of the shots
+// 1..5 GLP holds any more (SD card replaced, or the old shots deleted on the
+// machine), only its new shots 6 and 7, so no stored shot can be compared
+// and every counter-reset check ends without a verdict.
+func stalledMachineShots() map[string]string {
+	return map[string]string{
+		"6": shotJSON("6", "1790000000"),
+		"7": shotJSON("7", "1790000600"),
+	}
+}
+
+// syncDefaultTimes runs the default machine's sync n times.
+func syncDefaultTimes(t *testing.T, p *Poller, n int) {
+	t.Helper()
+	for range n {
+		if err := p.syncDefaultMachineShots(context.Background()); err != nil {
+			t.Fatalf("syncDefaultMachineShots: %v", err)
+		}
+	}
+}
+
+// statusMachineEntry returns machine id's entry of GET /api/status machines[].
+func statusMachineEntry(t *testing.T, mux *http.ServeMux, id int64) map[string]any {
+	t.Helper()
+	body := decodeMap(t, doGet(mux, "/api/status").Body.Bytes())
+	list, _ := body["machines"].([]any)
+	for _, raw := range list {
+		if m, _ := raw.(map[string]any); m != nil && m["id"] == float64(id) {
+			return m
+		}
+	}
+	t.Fatalf("machine %d missing from /api/status machines[]: %v", id, body["machines"])
+	return nil
+}
+
+// TestSyncStall_ThreeUndecidedCyclesMarkTheMachine pins #2351: a sync that
+// cannot tell for three cycles in a row whether the counter was reset marks
+// the machine as stalled in its status, still without importing anything.
+func TestSyncStall_ThreeUndecidedCyclesMarkTheMachine(t *testing.T) {
+	p, repo, mux, machineID := newSyncStallTest(t, `[{"lastShotId":7}]`, stalledMachineShots())
+
+	syncDefaultTimes(t, p, 2)
+	if p.MachineStatus(machineID).SyncStalled {
+		t.Fatal("SyncStalled after 2 undecided cycles, want false")
+	}
+	syncDefaultTimes(t, p, 1)
+	if !p.MachineStatus(machineID).SyncStalled {
+		t.Fatal("SyncStalled after 3 undecided cycles = false, want true")
+	}
+	if got := statusMachineEntry(t, mux, machineID)["syncStalled"]; got != true {
+		t.Fatalf("/api/status machines[].syncStalled = %v, want true", got)
+	}
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+	assertShotCount(t, repo, 5)
+}
+
+// TestSyncStall_NormalSyncShowsNoNotice pins the other half of #2351: a
+// machine whose stored shots match keeps syncing and is never marked.
+func TestSyncStall_NormalSyncShowsNoNotice(t *testing.T) {
+	shotsByID := map[string]string{}
+	for i := 1; i <= 7; i++ {
+		shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), strconv.Itoa(1775000000+i*600))
+	}
+	p, repo, mux, machineID := newSyncStallTest(t, `[{"lastShotId":7}]`, shotsByID)
+
+	syncDefaultTimes(t, p, 4)
+
+	if p.MachineStatus(machineID).SyncStalled {
+		t.Fatal("SyncStalled = true for a machine that syncs normally")
+	}
+	if got, present := statusMachineEntry(t, mux, machineID)["syncStalled"]; present {
+		t.Fatalf("/api/status machines[].syncStalled = %v, want the key absent", got)
+	}
+	assertShotCount(t, repo, 7)
+}
+
+// TestSyncStall_VerdictEndsTheCount pins that only cycles in a row count: a
+// verdict in between starts the count again.
+func TestSyncStall_VerdictEndsTheCount(t *testing.T) {
+	p, _, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	p.noteResetVerdict(machineID, false)
+	p.noteResetVerdict(machineID, false)
+	p.noteResetVerdict(machineID, true)
+	p.noteResetVerdict(machineID, false)
+	p.noteResetVerdict(machineID, false)
+	if p.MachineStatus(machineID).SyncStalled {
+		t.Fatal("SyncStalled after a verdict and 2 undecided cycles, want false")
+	}
+	p.noteResetVerdict(machineID, false)
+	if !p.MachineStatus(machineID).SyncStalled {
+		t.Fatal("SyncStalled after 3 undecided cycles in a row = false, want true")
+	}
+}

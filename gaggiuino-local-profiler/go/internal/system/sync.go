@@ -223,18 +223,23 @@ func (p *Poller) backfillShots(
 		switch verdict {
 		case resetUnknown:
 			log.Printf("%s: cannot tell whether the machine's shot counter was reset (latest %d, local shots up to %d) — nothing imported this cycle", logs.prefix, latestNative, maxLocalID)
+			p.noteResetVerdict(machineID, false)
 			return false, nil
 		case resetYes:
-			offset := epoch.Offset + effectiveMax
-			next, serr := p.shots.StartShotEpoch(machineID, offset)
+			next, started, serr := p.startNextShotEpoch(machineID, epoch, effectiveMax)
 			if serr != nil {
 				return false, serr
 			}
-			log.Printf("%s: machine shot counter reset (latest %d, local shots up to %d) — new shots continue after shot %d (epoch %d)", logs.prefix, latestNative, maxLocalID, offset, next.Epoch)
+			if !started {
+				log.Printf("%s: the shot counter epoch changed during this cycle (now epoch %d) — nothing imported this cycle", logs.prefix, next.Epoch)
+				return false, nil
+			}
+			log.Printf("%s: machine shot counter reset (latest %d, local shots up to %d) — new shots continue after shot %d (epoch %d)", logs.prefix, latestNative, maxLocalID, next.Offset, next.Epoch)
 			epoch, maxLocalID = next, 0
 			effectiveMax = effectiveSyncMax(machineID, epoch.Offset, maxLocalID, blocklist)
 		}
 	}
+	p.noteResetVerdict(machineID, true)
 	if epoch.Offset+latestNative >= shots.MachineIDOffset {
 		log.Printf("%s: latest %d after offset %d leaves this machine's id range — skipped", logs.prefix, latestNative, epoch.Offset)
 		return false, nil
@@ -338,6 +343,33 @@ func (p *Poller) backfillShots(
 		p.resetProbe.Store(machineID, resetProbeState{key: key, noReset: true})
 	}
 	return false, nil
+}
+
+// startNextShotEpoch starts machineID's next counter epoch, whose numbers
+// continue after every number the current epoch used, stored or blocklisted
+// (effectiveMax, #2315). It is the one way an epoch starts: the automatic
+// reset in backfillShots and the user's answer to a stalled sync (#2351)
+// both call it. epoch is the epoch the caller decided on; when another call
+// started a newer one meanwhile (a double click, or a sync that found the
+// reset at the same time), nothing is started and started is false, so two
+// answers to one stall never start two epochs. A started epoch ends the
+// machine's stall.
+func (p *Poller) startNextShotEpoch(machineID int64, epoch shots.ShotEpoch, effectiveMax int64) (next shots.ShotEpoch, started bool, err error) {
+	p.epochMu.Lock()
+	defer p.epochMu.Unlock()
+	cur, err := p.shots.CurrentShotEpoch(machineID)
+	if err != nil {
+		return shots.ShotEpoch{}, false, err
+	}
+	if cur != epoch {
+		return cur, false, nil
+	}
+	next, err = p.shots.StartShotEpoch(machineID, epoch.Offset+effectiveMax)
+	if err != nil {
+		return shots.ShotEpoch{}, false, err
+	}
+	p.noteResetVerdict(machineID, true)
+	return next, true, nil
 }
 
 // resetVerdict is counterReset's answer (#2315).
