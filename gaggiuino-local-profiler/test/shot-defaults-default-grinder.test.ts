@@ -103,7 +103,7 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe('default grinder in shot defaults (#1954)', () => {
-  it('changing the setting changes the new shot', async () => {
+  it('changing the setting changes the new shot and the bean suggestion', async () => {
     expect(_applyShotDefaults({})?.grinder).toBe('');
 
     grinderSelect().value = '2';
