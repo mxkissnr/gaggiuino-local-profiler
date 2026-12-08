@@ -3,15 +3,16 @@
 // card of shot rows and one floating action button. Everything is a shared
 // building block — `.settings-bar`/`.settings-group`/`.settings-row` for the bar
 // and the rows, `analytics-verdict-*` for the verdict, `openDetailSheet` for the
-// shot details, `_beanGroup()` for the bean grouping and `avgActive()` so the
-// average pressure matches the shot page (CLAUDE.md regression rule b).
+// shot details and `_beanGroup()` for the bean grouping — the average
+// pressure matches the shot page (CLAUDE.md regression rule b).
 import { S } from '../state/index.js';
 import { t, tHtml } from '../i18n.js';
 import { localeFor } from '../constants.js';
-import { avgActive, esc, formatDate, formatDelta, formatTimeLabel, html, joinHtml, scoreClass, SCORE_STEPS } from '../utils.js';
+import { esc, formatDate, formatDelta, formatTimeLabel, html, joinHtml, scoreClass, SCORE_STEPS } from '../utils.js';
 import type { Html } from '../utils.js';
 import { safeLocalStorage } from '../storage.js';
 import { openDetailSheet } from '../components/detail-sheet.js';
+import { getShotMetrics } from '../shot-curves.js';
 import { COFFEE_ICON_SVG } from '../icons.js';
 import { _miniShotChart, _parseGrindNum } from './shots/grind.js';
 import type { GrindShot } from './shots/grind.js';
@@ -150,7 +151,7 @@ export function _dialinRowHtml(shot: ShotRow, older: ShotRow | undefined, score:
 
   const sub: string[] = yieldNum != null ? [when] : [];
   if (shot.duration) sub.push(`${(shot.duration / 10).toFixed(0)} s`);
-  const pressure = avgActive((window.getShotDataById?.(shot.id)?.pressure ?? []).map(pt => pt.y), 1.5);
+  const pressure = getShotMetrics(shot.id)?.avgPressureBar ?? null; // #2312: served
   if (pressure != null) sub.push(`${pressure.toFixed(1)} bar`);
   sub.push(...extra);
 

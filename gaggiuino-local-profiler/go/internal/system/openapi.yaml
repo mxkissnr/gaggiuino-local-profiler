@@ -242,10 +242,35 @@ components:
               properties:
                 minS: { type: integer }
                 maxS: { type: integer }
+            metrics:
+              description: "GET /api/shots/{id} and its previousShot only (#2312): the shot's derived figures, computed once in Go; never on /shots.json"
+              allOf:
+                - $ref: '#/components/schemas/ShotMetrics'
             previousShot:
               nullable: true
               allOf:
                 - $ref: '#/components/schemas/HydratedShot'
+
+    ShotMetrics:
+      type: object
+      description: "A shot's derived figures (#2312). Each number is null when the shot has no data for it. Yield is the annotated total weight, else the annotated yield, else the highest scale weight; the score still rates the ratio off the highest scale weight."
+      required: [doseG, yieldG, ratio, eyPct, eyBand, preinfusionS, extractionS, channeling, avgPressureBar, avgFlowMlS, avgTempC, sdTempC, targetPressureBar, targetFlowMlS, targetTempC]
+      properties:
+        doseG:             { type: number, nullable: true, description: Annotated dose in grams }
+        yieldG:            { type: number, nullable: true, description: Yield in grams }
+        ratio:             { type: number, nullable: true, description: Yield divided by dose; null without both }
+        eyPct:             { type: number, nullable: true, description: "Extraction yield in percent (yield x TDS / dose); null without TDS, dose or yield" }
+        preinfusionS:      { type: number, nullable: true, description: Seconds until the pressure first reached 3.5 bar (after 1 s); null when no split was found }
+        extractionS:       { type: number, nullable: true, description: Seconds from the end of preinfusion to the end of the shot }
+        eyBand:            { type: string, nullable: true, enum: [great, ok, bad], description: "Extraction yield rating: 18-22 % great, 16-24 % ok, else bad; null without an extraction yield" }
+        channeling:        { type: boolean, description: "Whether the pressure dropped by more than 1.5 bar within 3 s while above 5 bar" }
+        avgPressureBar:    { type: number, nullable: true, description: Mean pressure of the samples above 1.5 bar }
+        avgFlowMlS:        { type: number, nullable: true, description: Mean pump flow of the samples above 0.2 ml/s }
+        avgTempC:          { type: number, nullable: true, description: Mean temperature }
+        sdTempC:           { type: number, nullable: true, description: Standard deviation of the temperature }
+        targetPressureBar: { type: number, nullable: true, description: Highest target pressure }
+        targetFlowMlS:     { type: number, nullable: true, description: Mean target flow of the values above 0.2 ml/s }
+        targetTempC:       { type: number, nullable: true, description: Mean target temperature }
 
     ShotAdvice:
       type: object

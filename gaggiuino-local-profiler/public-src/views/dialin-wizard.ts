@@ -14,13 +14,12 @@ import { t, tHtml }              from '../i18n.js';
 import { saveBeanKnownGrind } from '../api/library.js';
 import { annotateShot }          from '../api/shots.js';
 import type { ShotAnnotationInput } from '../api/types.js';
-import { esc, html, detectChanneling, calcBrewRatio, parseBrewRatio } from '../utils.js';
+import { esc, html, parseBrewRatio } from '../utils.js';
 import { markFieldInvalid } from '../components/field-error.js';
 import type { Html } from '../utils.js';
 import { calcShotScore } from './shots/utils.js';
 import type { ShotLike } from './shots/utils.js';
-import { getShotCurve } from '../shot-curves.js';
-import { mapShotDatapoints } from '../utils.js';
+import { getShotCurve, getShotMetrics } from '../shot-curves.js';
 import { calcBestGrindCombosForBean, defaultGrinderName, suggestGrindDoseForBean,
          _miniShotChart } from './shots/grind.js';
 import { normalizeGrindToNow } from '../grind-zero.js';
@@ -237,12 +236,11 @@ function _sessionBand(s: DialinSession): DialinBand | null { return s.timeBand ?
 // ── Round evaluation ────────────────────────────────────────────────────
 
 async function _evalShot(shot: DialinShotRow): Promise<{ secs: number; channeling: boolean; ratio: number | null; score: number | null }> {
-  const data  = mapShotDatapoints(await getShotCurve(shot.id)); // #957: curve is lazy per shot
+  await getShotCurve(shot.id); // #957: curve is lazy per shot; #2312: its served metrics come with it
+  const m = getShotMetrics(shot.id);
   const secs  = (shot.duration || 0) / 10;
-  const pTimes = data.pressure.map(p => p.x);
-  const pAll   = data.pressure.map(p => p.y);
-  const channeling = detectChanneling(pTimes, pAll);
-  const ratio = calcBrewRatio(shot, data);
+  const channeling = m?.channeling === true;
+  const ratio = m?.ratio ?? null;
   const score = calcShotScore(shot);
   return { secs, channeling, ratio, score };
 }

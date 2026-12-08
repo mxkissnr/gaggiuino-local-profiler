@@ -17,7 +17,7 @@ const nl: Partial<Translations> = {
     meta_duration:'Duur',
     recipe_dose_yield:'Dosis → Opbrengst', recipe_ratio:'Ratio', recipe_bean:'Bonen', recipe_grinder:'Molen', recipe_grinder_grind:(g,s)=>g?`${g} · maalgraad ${s}`:`Maalgraad ${s}`, recipe_grind_with_baseline:(g,s,p)=>g?`${g} · maalgraad ${s} (laatst ${p})`:`Maalgraad ${s} (laatst ${p})`,
     process_pressure:'Druk (gem)', process_flow:'Pompstroom (gem)', process_temp:'Temperatuur (gem ±σ)',
-    process_pressure_target:'Druk (gem / doel)', process_flow_target:'Pompstroom (gem / doel)', process_temp_target:'Temperatuur (gem ±σ / doel)', shot_add_bean:'Boon toevoegen', shot_add_grinder:'Molen toevoegen',
+    process_pressure_target:'Druk (gem / doel)', process_flow_target:'Pompstroom (gem / doel)', process_temp_target:'Temperatuur (gem ±σ / doel)', shot_add_bean:'Boon toevoegen', shot_add_grinder:'Molen toevoegen', shot_add_dose:'Dosis toevoegen',
     conn_error:'Verbindingsfout',
     // #812 achievements: 56 open badges. The 7 secret ones are NOT here on
     // purpose — their copy is only sent to the browser once unlocked, so it

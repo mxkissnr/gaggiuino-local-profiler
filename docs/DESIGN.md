@@ -18,6 +18,7 @@ Statistics (#1467), maintenance (#1923) and the coffee library's shelf still fol
 ## Rules
 
 - **Nothing twice.** Every number or fact appears once per page. Before adding one, check the verdict, the other sections and the charts.
+- **Figures come from the server.** A number the server derives — a shot's average pressure, flow and temperature, its yield, ratio, EY rating, channeling and phase split — is shown as served, never recomputed on the page. The page formats it and picks the colour; the rule that produced it lives in Go.
 - **Use space well.** No empty boxes and no half-empty rows or columns. Desktop gets its own two-column layout with balanced columns, never a stretched phone view. Maps and charts zoom to the part that matters.
 - **Long periods stay calm.** Past a month or so, the score trend draws one point per calendar day — a 7-day rolling mean with a low/high band and month-first tick labels — and a day opens its own detail. On a phone the coffee year shows 22 weeks at a time, sized to fill the width, and pages back through the year with buttons beside the shown date range; wider screens show the whole year. It has a legend for the heat scale and the crema dot.
 - **Love for detail.** Every view gets small coffee touches (a crema dot for a 100, ice for frozen beans, cup streaks, travelling bean routes, fact cards). They respect `prefers-reduced-motion` and are never loud. Easter eggs never appear in release notes, docs or public issues.
