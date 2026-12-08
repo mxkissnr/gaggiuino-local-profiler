@@ -222,12 +222,6 @@ func recipeOf(page []Sample) Recipe {
 	return r
 }
 
-// dayKey is ts as a local calendar day key (#1467: never UTC, so a
-// late-evening shot stays on its own day).
-func dayKey(ts int64) string {
-	return time.Unix(ts, 0).In(time.Local).Format(dayKeyLayout)
-}
-
 // dayNum is ts's local calendar day as a serial day number, read back in UTC
 // so consecutive days differ by exactly one across a DST change and never
 // skip or repeat a day (the browser's _dayKeyNum rule).

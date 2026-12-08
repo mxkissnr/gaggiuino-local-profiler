@@ -125,12 +125,9 @@ func TestTrendKeepsLateEveningShotOnItsLocalDay(t *testing.T) {
 	}
 	pinLocal(t, loc)
 
-	// 23:30 local on 2026-01-05 is 22:30 UTC, on the next day in no local
-	// calendar; the key must stay on the local day.
+	// 23:30 local on 2026-01-05 is 22:30 UTC, already the next day in UTC;
+	// the day key must stay on the local calendar day.
 	ts := localTS(loc, 2026, time.January, 5, 23, 30)
-	if dayKey(ts) != "2026-01-05" {
-		t.Fatalf("dayKey = %q, want 2026-01-05", dayKey(ts))
-	}
 	trend := trendOf([]Sample{sampleAt(ts, 88)}, 90)
 	if len(trend.Days) != 1 || trend.Days[0].Date != "2026-01-05" {
 		t.Fatalf("Days = %+v, want only 2026-01-05", trend.Days)
