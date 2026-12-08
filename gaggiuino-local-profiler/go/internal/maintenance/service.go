@@ -269,6 +269,9 @@ func ComputeMaintenanceStats(shotsRepo *shots.Repository, libRepo *library.Repos
 		stat["shotsSince"] = shotsSince
 		stat["pct"] = pct
 		stat["status"] = status
+		// #2353: Go decides which tasks are shared equipment; the dashboard
+		// only reads this flag for its tiles and "shared" tag.
+		stat["global"] = IsGlobalTask(key)
 		if strings.HasPrefix(key, "grinder_") {
 			stat["gramsSince"] = int64(math.Round(gramsSince))
 		}
