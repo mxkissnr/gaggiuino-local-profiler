@@ -7,23 +7,18 @@ import (
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
-// Ported from the browser tests this package replaces, slice 6/14 of #2320:
-//
-//   - test/analytics-bean-shelf.test.ts: _computeBeanRanking's shelf fields
-//     (bean id, best, 100-count, first good shot, average time, trend) and
-//     _sortBeanShelfRows' order (TestBeanRowsOrder).
-//   - test/analytics-new-charts.test.ts: grouping, counting shots, averaging
-//     scores, ignoring shots without a bean, the newest grind and the trend
-//     window (TestBeanRowsCountAndAverage, TestBeanRowsLastGrindIsNewest,
-//     TestBeanRowsTrend).
-//   - test/analytics-bean-ranking-by-id.test.ts: one row for a renamed bean
-//     grouped by its resolved id (#1625), plus the same grouping in the
-//     dial-in progression (TestBeanRowsMergeRenamedBean,
-//     TestDialinGroupsByBeanKey).
-//
-// Those TypeScript files stay untouched in this slice; slice 7 switches the
+// Ported from the browser tests this package replaces, slice 6/14 of #2320.
+// TestBeanRowsOrder comes from _sortBeanShelfRows and the rest of the BeanRows
+// tests from _computeBeanRanking in test/analytics-bean-shelf.test.ts and
+// test/analytics-new-charts.test.ts: grouping, counting shots, averaging
+// scores, ignoring shots without a bean, the best score, the 100-count, the
+// first good shot, the average time, the newest grind and the trend window.
+// TestBeanRowsMergeRenamedBean and TestDialinGroupsByBeanKey come from
+// test/analytics-bean-ranking-by-id.test.ts and cover a renamed bean grouped
+// by its resolved id (#1625) in both the shelf and the dial-in progression.
+// Those TypeScript files stay untouched in this slice: slice 7 switches the
 // page to the report, and the last slice of #2320 deletes their code.
-//
+
 // beanShot is a Sample of the bean key/name at ts with score.
 func beanShot(id, ts int64, key, name string, score *int) Sample {
 	return Sample{ID: id, Timestamp: ts, BeanKey: key, BeanName: name, Score: score}
