@@ -69,7 +69,7 @@ function tile(task: string, overrides: TaskOverrides = {}, tileOverrides: TileOv
     d: taskData(overrides),
     machineId: tileOverrides.machineId ?? 1,
     machineName: tileOverrides.machineName ?? null,
-    isGlobal: tileOverrides.isGlobal ?? (task === 'waterfilter' || task.startsWith('grinder_')),
+    isGlobal: tileOverrides.isGlobal ?? false,
     showMachineTag: tileOverrides.showMachineTag ?? false,
   };
 }

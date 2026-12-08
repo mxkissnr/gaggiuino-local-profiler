@@ -216,7 +216,7 @@ func ComputeMaintenanceStats(shotsRepo *shots.Repository, libRepo *library.Repos
 			shotsSince, gramsSince = library.GrinderUsesSince(grinderUses, lastTs, grinderMatcher(task, grinderCount))
 		} else {
 			shotList := scopedShots
-			if isGlobalMaintenanceTask(key) {
+			if IsGlobalTask(key) {
 				shotList = globalShots
 			}
 			for _, ts := range shotList {
@@ -269,6 +269,9 @@ func ComputeMaintenanceStats(shotsRepo *shots.Repository, libRepo *library.Repos
 		stat["shotsSince"] = shotsSince
 		stat["pct"] = pct
 		stat["status"] = status
+		// #2353: Go decides which tasks are shared equipment; the dashboard
+		// only reads this flag for its tiles and "shared" tag.
+		stat["global"] = IsGlobalTask(key)
 		if strings.HasPrefix(key, "grinder_") {
 			stat["gramsSince"] = int64(math.Round(gramsSince))
 		}
@@ -452,7 +455,7 @@ func ComputeAllMachinesMaintenance(repo *Repository, shotsRepo *shots.Repository
 		}
 		tasks := map[string]Stat{}
 		for key, val := range stats {
-			if !isGlobalMaintenanceTask(key) {
+			if !IsGlobalTask(key) {
 				tasks[key] = val
 			}
 		}
@@ -473,7 +476,7 @@ func ComputeAllMachinesMaintenance(repo *Repository, shotsRepo *shots.Repository
 	}
 	global := map[string]Stat{}
 	for key, val := range referenceStats {
-		if isGlobalMaintenanceTask(key) {
+		if IsGlobalTask(key) {
 			global[key] = val
 		}
 	}

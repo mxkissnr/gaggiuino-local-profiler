@@ -6,7 +6,6 @@ import (
 	"log"
 	"math"
 	"sort"
-	"strings"
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -147,7 +146,7 @@ func getMaintenanceStatus(deps Deps, in maintenanceStatusInput) (maintenanceStat
 	machineTasks := map[string]maintenance.Stat{}
 	globalTasks := map[string]maintenance.Stat{}
 	for key, stat := range stats {
-		if isGlobalMaintenanceKey(key) {
+		if maintenance.IsGlobalTask(key) {
 			globalTasks[key] = stat
 		} else {
 			machineTasks[key] = stat
@@ -160,13 +159,6 @@ func getMaintenanceStatus(deps Deps, in maintenanceStatusInput) (maintenanceStat
 	})
 	out.Global = toTaskStatuses(globalTasks)
 	return out, nil
-}
-
-// isGlobalMaintenanceKey mirrors maintenance.isGlobalMaintenanceTask: the
-// water filter and every grinder_* task track shared equipment, not one
-// machine.
-func isGlobalMaintenanceKey(key string) bool {
-	return key == "waterfilter" || strings.HasPrefix(key, "grinder_")
 }
 
 func toTaskStatuses(tasks map[string]maintenance.Stat) []maintenanceTaskStatus {

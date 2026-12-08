@@ -55,6 +55,7 @@ interface MaintTaskOverrides {
   grinderName?: string | null;
   disabled?: boolean;
   label?: string | null;
+  global?: boolean;
 }
 const task = (status: string, overrides: MaintTaskOverrides = {}): MaintTaskFixture => ({
   status, pct: status === 'ok' ? 0.2 : status === 'soon' ? 0.85 : 1,
@@ -67,8 +68,8 @@ describe('_normalizeMaintTiles (#393)', () => {
     const data = {
       descaling: task('due', { threshold_shots: 200, shotsSince: 210 }),
       backflush: task('ok', { threshold_shots: 20, shotsSince: 5 }),
-      waterfilter: task('ok', { threshold_days: 90, daysSince: 10 }),
-      grinder_1: task('never', { grinderName: 'Niche Zero' }),
+      waterfilter: task('ok', { threshold_days: 90, daysSince: 10, global: true }),
+      grinder_1: task('never', { grinderName: 'Niche Zero', global: true }),
     };
     const tiles = _normalizeMaintTiles(data, 1);
     expect(tiles).toHaveLength(4);
@@ -244,6 +245,22 @@ describe('maintenance task rows (#1923)', () => {
     expect(html).not.toContain('toggle-maint-disabled');
   });
 
+  it('shows the shared tag exactly on the tasks the server flags as global (#2353)', () => {
+    const data = {
+      descaling: task('ok', { threshold_shots: 200, shotsSince: 10, global: false }),
+      waterfilter: task('ok', { threshold_days: 90, daysSince: 10, global: true }),
+      grinder_1: task('ok', { grinderName: 'Niche Zero', global: true }),
+      grinder_: task('ok', { global: false }),
+    };
+    renderMaintenanceDashboard(data, 1);
+    const rows = els.get('maintGrid')!.innerHTML.split('<button').slice(1);
+    const rowOf = (name: string): string => rows.find(r => r.includes(`data-task="${name}"`)) ?? '';
+    expect(rowOf('waterfilter')).toContain('<span class="badge">shared</span>');
+    expect(rowOf('grinder_1')).toContain('<span class="badge">shared</span>');
+    expect(rowOf('descaling')).not.toContain('<span class="badge">');
+    expect(rowOf('grinder_')).not.toContain('<span class="badge">');
+  });
+
   it('still shows the count text on the row', () => {
     const html = renderOne('backflush', { threshold_shots: 40, shotsSince: 12 });
     expect(html).toContain('12 / 40 Shots');
@@ -389,6 +406,23 @@ describe('renderMaintLog rows (#1923)', () => {
     expect(log.innerHTML).toContain('279 shots<br>all machines</span>');
     expect(log.innerHTML).toContain('120 shots</span>');
     expect((log.innerHTML.match(/all machines/g) || []).length).toBe(1);
+  });
+
+  it('tags a log row as shared only when the server counts all machines (#2353)', () => {
+    const saved = S.machines;
+    try {
+      S.machines = [{ id: 1, name: 'Linea' }];
+      renderMaintLog([
+        { id: 1, task: 'waterfilter', ts: 1767225600, machineId: 1, shotCountAtTime: 279, shotScope: 'all', notes: null },
+        { id: 2, task: 'backflush', ts: 1767225600, machineId: 1, shotCountAtTime: 271, shotScope: 'machine', notes: null },
+      ]);
+      const rows = log.innerHTML.split('class="maint-log-row"').slice(1);
+      expect(rows[0]).toContain('<span class="badge">shared</span>');
+      expect(rows[1]).not.toContain('shared');
+      expect(rows[1]).toContain('<span class="badge">Linea</span>');
+    } finally {
+      S.machines = saved;
+    }
   });
 
   it('offers no fold for eight entries or fewer', () => {

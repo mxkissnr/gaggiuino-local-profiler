@@ -9390,6 +9390,8 @@ export interface components {
             pct: number;
             /** @enum {string} */
             status: "never" | "ok" | "soon" | "due" | "paused";
+            /** @description Shared equipment (waterfilter and grinder tasks): counts the shots of every machine and is shown once for all machines */
+            global: boolean;
         };
         /** @description Keys are task names: `descaling`, `backflush`, `grouphead`, `gaskets`, `waterfilter`, `grinder_{id}`. */
         MaintenanceStats: {
