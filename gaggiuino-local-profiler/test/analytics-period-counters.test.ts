@@ -227,8 +227,8 @@ describe('analytics verdict machine scope (#1496)', () => {
 
   it('redraws the verdict from the cached report without a new request', () => {
     expect(analyticsShared._analyticsReport()).not.toBeNull();
-    els.verdictSub.textContent = 'stale';
+    els.verdictSub!.textContent = 'stale';
     buildSummaryKpis();
-    expect(els.verdictSub.textContent).toBe('3 shots in the last 30 days');
+    expect(els.verdictSub!.textContent).toBe('3 shots in the last 30 days');
   });
 });
