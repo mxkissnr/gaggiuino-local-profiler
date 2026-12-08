@@ -97,3 +97,119 @@ func TestGrindSuggestionRoute(t *testing.T) {
 		t.Fatalf("bad bean id: status %d", rec.Code)
 	}
 }
+
+// Ported from the frontend's prefill and start-grind tests (#2329).
+
+func lib(grinders []Entity, beans ...Entity) Library {
+	return Library{Grinders: grinders, Beans: beans}
+}
+
+func at(ts int64, grinder, setting string, dose float64) grindShot {
+	return grindShot{ts: ts, ann: map[string]any{"coffee": "Bean A", "grinder": grinder, "grindSetting": setting, "dose": dose}}
+}
+
+func TestSuggestPrefill_BestComboThenKnownThenLastShot(t *testing.T) {
+	q := beanQuery{id: 7, hasID: true, name: "Bean A"}
+	bean := Entity{"id": 7.0, "name": "Bean A", "knownGrindSettings": []any{map[string]any{"grinder": "Lagom", "grindSetting": "9"}}}
+	beanShots := []grindShot{at(3, "Niche", "17", 18.5), at(2, "Niche", "18", 18)}
+	combos := []GrindCombo{{Grinder: "Niche", GrindSetting: "18", AvgScore: 85, ShotCount: 3}}
+	if got := suggestPrefill(lib(nil, bean), q, beanShots, combos, false); got != (GrindPrefill{Grinder: "Niche", GrindSetting: "18", Dose: "18.5"}) {
+		t.Fatalf("best combo: %+v", got)
+	}
+	if got := suggestPrefill(lib(nil, bean), q, beanShots, nil, false); got != (GrindPrefill{Grinder: "Lagom", GrindSetting: "9", Dose: "18.5"}) {
+		t.Fatalf("known setting: %+v", got)
+	}
+	if got := suggestPrefill(lib(nil), q, beanShots, nil, false); got != (GrindPrefill{Grinder: "Niche", GrindSetting: "17", Dose: "18.5"}) {
+		t.Fatalf("last shot: %+v", got)
+	}
+	if got := suggestPrefill(lib(nil, bean), q, beanShots, combos, true); got != (GrindPrefill{Grinder: "Niche", GrindSetting: "17", Dose: "18.5"}) {
+		t.Fatalf("recent first: %+v", got)
+	}
+}
+
+func TestSuggestPrefill_DefaultGrinderOnlyUsesItsOwnSettings(t *testing.T) {
+	grinders := []Entity{{"name": "Niche", "isDefault": false}, {"name": "New Grinder", "isDefault": true}}
+	q := beanQuery{id: 7, hasID: true, name: "Bean A"}
+	bean := Entity{"id": 7.0, "name": "Bean A", "knownGrindSettings": []any{
+		map[string]any{"grinder": "Niche", "grindSetting": "18"},
+		map[string]any{"grinder": "New Grinder", "grindSetting": "24"},
+	}}
+	beanShots := []grindShot{at(3, "Niche", "17", 18)}
+	combos := []GrindCombo{{Grinder: "Niche", GrindSetting: "18", AvgScore: 90, ShotCount: 3}}
+	if got := suggestPrefill(lib(grinders, bean), q, beanShots, combos, false); got != (GrindPrefill{Grinder: "New Grinder", GrindSetting: "24", Dose: "18"}) {
+		t.Fatalf("got %+v", got)
+	}
+	if got := suggestPrefill(lib(grinders), q, beanShots, combos, true); got != (GrindPrefill{Grinder: "New Grinder", GrindSetting: "", Dose: "18"}) {
+		t.Fatalf("another grinder's setting must not leak: %+v", got)
+	}
+}
+
+func TestSuggestPrefill_ScaledGrinderGetsAValidSetting(t *testing.T) {
+	grinders := []Entity{{"name": "K6", "scale": map[string]any{"type": "stepped", "min": 0.0, "max": 60.0, "step": 1.0}}}
+	q := beanQuery{name: "Bean A"}
+	if got := suggestPrefill(lib(grinders), q, []grindShot{at(1, "K6", "33.4", 18)}, nil, false); got.GrindSetting != "33" {
+		t.Fatalf("snapped: %+v", got)
+	}
+	if got := suggestPrefill(lib(grinders), q, []grindShot{at(1, "K6", "99", 18)}, nil, false); got.GrindSetting != "" {
+		t.Fatalf("off the scale stays empty: %+v", got)
+	}
+}
+
+func TestDialinStartGrind_DefaultGrinderUsesThePrefill(t *testing.T) {
+	grinders := []Entity{{"name": "New Grinder", "isDefault": true}}
+	s := GrindSuggestion{Prefill: GrindPrefill{Grinder: "New Grinder", GrindSetting: "24"}}
+	got, err := dialinStartGrind(lib(grinders), nil, beanQuery{name: "Bean A"}, s, "New Grinder")
+	if err != nil || got == nil || *got != "24" {
+		t.Fatalf("got %v %v", got, err)
+	}
+	if got, _ := dialinStartGrind(lib(grinders), nil, beanQuery{}, GrindSuggestion{}, "New Grinder"); got != nil {
+		t.Fatalf("a bean-less session has no start grind: %v", *got)
+	}
+	if got, _ := dialinStartGrind(lib(grinders), nil, beanQuery{name: "Bean A"}, GrindSuggestion{}, "New Grinder"); got != nil {
+		t.Fatalf("an empty prefill gives no start grind: %v", *got)
+	}
+}
+
+func TestDialinStartGrind_ComboForGrinderThenKnown(t *testing.T) {
+	bean := Entity{"id": 7.0, "name": "Bean A", "knownGrindSettings": []any{map[string]any{"grinder": "Lagom", "grindSetting": "9.5"}}}
+	q := beanQuery{id: 7, hasID: true, name: "Bean A"}
+	s := GrindSuggestion{Combos: []GrindCombo{
+		{Grinder: "Niche", GrindSetting: "18", AvgScore: 90, ShotCount: 3},
+		{Grinder: "Lagom", GrindSetting: "10", AvgScore: 80, ShotCount: 3},
+	}}
+	if got, _ := dialinStartGrind(lib(nil, bean), nil, q, s, "lagom"); got == nil || *got != "10" {
+		t.Fatalf("combo on the session grinder: %v", got)
+	}
+	if got, _ := dialinStartGrind(lib(nil, bean), nil, q, s, "Comandante"); got == nil || *got != "18" {
+		t.Fatalf("best combo at all: %v", got)
+	}
+	if got, _ := dialinStartGrind(lib(nil, bean), nil, q, GrindSuggestion{}, "Lagom"); got == nil || *got != "9.5" {
+		t.Fatalf("known setting: %v", got)
+	}
+}
+
+func TestGrindSuggestionRoute_StartGrindFromTheGrindersLastShot(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	for _, row := range []struct {
+		id, ts  int64
+		machine int
+		ann     string
+	}{
+		{1, 1000, 1, `{"coffee":"Other","grinder":"Niche","grindSetting":"16"}`},
+		{2, 2000, 2, `{"coffee":"Else","grinder":"niche","grindSetting":"18"}`},
+		{3, 3000, 1, `{"coffee":"Else","grinder":"Lagom","grindSetting":"5"}`},
+	} {
+		if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (?, ?, 300, 'P', '{}', ?)`, row.id, row.ts, row.machine); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.Exec(`INSERT INTO annotations (shot_id, data) VALUES (?, ?)`, row.id, row.ann); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := httptest.NewRecorder()
+	newMux(h).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/library/grind-suggestion?grinder=Niche", nil))
+	body := decodeBody(t, rec.Body.Bytes())
+	if rec.Code != http.StatusOK || body["startGrind"] != "18" {
+		t.Fatalf("status %d, body %v", rec.Code, body)
+	}
+}
