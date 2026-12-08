@@ -331,6 +331,17 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 		}
 		return library.GrindNormalizer(lib.Grinders, grinder)
 	})
+	// #2328: an annotation stores its library grinder's id, derived from the
+	// grinder name on every save; same injection as the sources above. The
+	// start-up pass gives annotations saved before #2328 their grinder's id.
+	shots.SetGrindersSource(func() ([]map[string]any, error) {
+		lib, err := libRepo.GetLibrary()
+		if err != nil {
+			return nil, err
+		}
+		return lib.Grinders, nil
+	})
+	backfillGrinderIDs(libRepo, shotsRepo)
 	libraryHandlers := library.NewHandlers(libRepo, shotsRepo)
 	libraryHandlers.RegisterRoutes(mux)
 
@@ -912,6 +923,26 @@ func recomputeStoredBeanAgesOnce(sqlDB *sql.DB, repo *shots.Repository, load fun
 	log.Printf("bean ages: recomputed the stored age of %d shot(s) with the shared rule (#2100)", changed)
 	if err := db.SetKVBool(sqlDB, beanAgesRecomputedKey, true); err != nil {
 		log.Printf("bean ages: storing the recompute flag (the pass reruns next start): %v", err)
+	}
+}
+
+// backfillGrinderIDs runs the #2328 start-up pass: every annotation that
+// names a grinder but stores no grinderId gets the id of the library grinder
+// of that name. It never fails buildApp; an error is only logged and the next
+// start retries.
+func backfillGrinderIDs(libRepo *library.Repository, repo *shots.Repository) {
+	lib, err := libRepo.GetLibrary()
+	if err != nil {
+		log.Printf("grinder ids: library unavailable, leaving the pass for the next start: %v", err)
+		return
+	}
+	n, err := repo.BackfillGrinderIDs(lib.Grinders)
+	if err != nil {
+		log.Printf("grinder ids: storing the grinder id on old shots, leaving the pass for the next start: %v", err)
+		return
+	}
+	if n > 0 {
+		log.Printf("grinder ids: stored the library grinder id on %d shot(s) (#2328)", n)
 	}
 }
 

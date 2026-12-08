@@ -112,6 +112,7 @@ func ValidateAnnotation(body map[string]any) []ValidationIssue {
 	checkNumber(&issues, body, "score", true)
 	checkInt(&issues, body, "recipeId", true)
 	checkInt(&issues, body, "beanId", true)
+	checkInt(&issues, body, "grinderId", true)
 	checkInt(&issues, body, "beanBagId", true)
 	checkInt(&issues, body, "frozenPortionId", true)
 	checkInt(&issues, body, "basketId", true)

@@ -194,16 +194,46 @@ func (s *Scale) Map() map[string]any {
 
 // ForGrinder returns the scale of the named grinder, nil when it has none.
 func ForGrinder(grinders []map[string]any, name string) *Scale {
+	return Parse(FindGrinder(grinders, 0, name)["scale"])
+}
+
+// FindGrinder is the library grinder a shot annotation names (#2328): by id
+// when the annotation stores one (nil when that grinder left the library; the
+// name is not tried then), else the first grinder whose trimmed name matches
+// name, ignoring case. nil without a match.
+func FindGrinder(grinders []map[string]any, id int64, name string) map[string]any {
+	if id > 0 {
+		for _, g := range grinders {
+			if gid, ok := GrinderID(g); ok && gid == id {
+				return g
+			}
+		}
+		return nil
+	}
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil
 	}
 	for _, g := range grinders {
 		if n, _ := g["name"].(string); strings.EqualFold(strings.TrimSpace(n), name) {
-			return Parse(g["scale"])
+			return g
 		}
 	}
 	return nil
+}
+
+// GrinderID is a library grinder's id, false when it has no positive one.
+func GrinderID(g map[string]any) (int64, bool) {
+	var id int64
+	switch v := g["id"].(type) {
+	case float64:
+		id = int64(v)
+	case int64:
+		id = v
+	case int:
+		id = int64(v)
+	}
+	return id, id > 0
 }
 
 // Position returns the position a stored setting names (#2225): through the

@@ -54,6 +54,13 @@ func (h *Handlers) updateGrinder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
+	// #2328: shots store the grinder's id; their stored name follows a rename.
+	if _, renamed := body["name"]; renamed && h.shotsRepo != nil {
+		name, _ := grinder["name"].(string)
+		if _, err := h.shotsRepo.RenameAnnotationGrinder(id, name); err != nil {
+			log.Printf("library: renaming grinder %d on its shots: %v", id, err)
+		}
+	}
 	writeJSON(w, http.StatusOK, grinder)
 }
 
