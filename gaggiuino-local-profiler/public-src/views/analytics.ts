@@ -534,13 +534,14 @@ export function buildTrendChart() {
 
   const locale    = localeFor(S.currentLang);
   const avg       = trend.avg ?? 0;
+  const avgLine = { label: t('analytics_trend_avg', avg),
+    data: Array.from({ length: longView ? trend.days.length : trend.points.length }, () => avg),
+    borderColor: themeColor('--gray-500', '#a1a1aa'), borderDash: [4, 4],
+    pointRadius: 0, pointStyle: 'line' as const, fill: false, borderWidth: 2, order: 1 };
 
   if (longView) {
     const band = trend.days;
     const ok = themeColor('--ok', '#5cb98a');
-    const avgLine = { label: t('analytics_trend_avg', avg), data: band.map(() => avg),
-      borderColor: themeColor('--gray-500', '#a1a1aa'), borderDash: [4, 4],
-      pointRadius: 0, pointStyle: 'line' as const, fill: false, borderWidth: 2, order: 1 };
     // Anchor the popover at the tapped point (canvas-local x/y plus the canvas
     // offset) rather than the whole canvas.
     chartRegistry.set('trendChart', new Chart(ctx, {
@@ -616,9 +617,6 @@ export function buildTrendChart() {
   const gridColor  = themeColor('--gray-700', '#2b2f33');
   const pointColors = scoreData.map(_scoreChartColor);
   const pointRadii  = scoreData.map((sc, i) => (i === scoreData.length - 1 ? 6 : 4) + (sc >= 100 ? 1 : 0));
-  const avgLine   = { label: t('analytics_trend_avg', avg), data: scoreData.map(() => avg),
-    borderColor: themeColor('--gray-500', '#a1a1aa'), borderDash: [4, 4],
-    pointRadius: 0, pointStyle: 'line' as const, fill: false, borderWidth: 2, order: 1 };
 
   chartRegistry.set('trendChart', new Chart(ctx, {
     type: 'line',
