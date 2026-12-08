@@ -192,9 +192,10 @@ func (s *Scale) Map() map[string]any {
 	}
 }
 
-// ForGrinder returns the scale of the named grinder, nil when it has none.
-func ForGrinder(grinders []map[string]any, name string) *Scale {
-	return Parse(FindGrinder(grinders, 0, name)["scale"])
+// ForGrinder returns the scale of the grinder a shot names (FindGrinder: by
+// id when id > 0, else by name), nil when it has none.
+func ForGrinder(grinders []map[string]any, id int64, name string) *Scale {
+	return Parse(FindGrinder(grinders, id, name)["scale"])
 }
 
 // FindGrinder is the library grinder a shot annotation names (#2328): by id

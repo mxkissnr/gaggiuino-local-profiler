@@ -320,7 +320,7 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 		if err != nil {
 			return nil
 		}
-		return grindscale.ForGrinder(lib.Grinders, grinder)
+		return grindscale.ForGrinder(lib.Grinders, 0, grinder)
 	})
 	// #2311: the comparative grind advice compares settings on the grinder's
 	// current zero point; same injection as the scale source above.
@@ -329,7 +329,7 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 		if err != nil {
 			return nil
 		}
-		return library.GrindNormalizer(lib.Grinders, grinder)
+		return library.GrindNormalizer(lib.Grinders, 0, grinder)
 	})
 	// #2328: an annotation stores its library grinder's id, derived from the
 	// grinder name on every save; same injection as the sources above. The
