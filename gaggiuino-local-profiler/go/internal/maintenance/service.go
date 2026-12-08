@@ -216,7 +216,7 @@ func ComputeMaintenanceStats(shotsRepo *shots.Repository, libRepo *library.Repos
 			shotsSince, gramsSince = library.GrinderUsesSince(grinderUses, lastTs, grinderMatcher(task, grinderCount))
 		} else {
 			shotList := scopedShots
-			if isGlobalMaintenanceTask(key) {
+			if IsGlobalTask(key) {
 				shotList = globalShots
 			}
 			for _, ts := range shotList {
@@ -452,7 +452,7 @@ func ComputeAllMachinesMaintenance(repo *Repository, shotsRepo *shots.Repository
 		}
 		tasks := map[string]Stat{}
 		for key, val := range stats {
-			if !isGlobalMaintenanceTask(key) {
+			if !IsGlobalTask(key) {
 				tasks[key] = val
 			}
 		}
@@ -473,7 +473,7 @@ func ComputeAllMachinesMaintenance(repo *Repository, shotsRepo *shots.Repository
 	}
 	global := map[string]Stat{}
 	for key, val := range referenceStats {
-		if isGlobalMaintenanceTask(key) {
+		if IsGlobalTask(key) {
 			global[key] = val
 		}
 	}

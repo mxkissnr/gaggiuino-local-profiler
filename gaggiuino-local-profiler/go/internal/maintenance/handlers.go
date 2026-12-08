@@ -242,7 +242,7 @@ func ShotCountFor(shotsRepo *shots.Repository, task string, machineID int64) (in
 	// COUNT(*) instead of loading every shot just for len() (#1616).
 	var n int
 	var err error
-	if isGlobalMaintenanceTask(task) {
+	if IsGlobalTask(task) {
 		n, err = shotsRepo.CountExcludingTrash()
 	} else {
 		n, err = shotsRepo.CountExcludingTrashByMachine(machineID)
