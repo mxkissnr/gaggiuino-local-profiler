@@ -317,6 +317,26 @@ components:
         band: { $ref: '#/components/schemas/DialinBand' }
         converged: { type: boolean }
 
+    GrindCombo:
+      type: object
+      description: One grinder and grind setting a bean was pulled at, with the average score of those shots (#2329).
+      required: [grinder, grindSetting, avgScore, shotCount]
+      properties:
+        grinder: { type: string }
+        grindSetting: { type: string, description: "As the grinder's scale writes it" }
+        avgScore: { type: integer }
+        shotCount: { type: integer }
+
+    GrindSuggestion:
+      type: object
+      description: A bean's grind suggestions (#2329).
+      required: [combos]
+      properties:
+        combos:
+          type: array
+          description: Combos with at least three scored shots, best average first
+          items: { $ref: '#/components/schemas/GrindCombo' }
+
     ShotAdvice:
       type: object
       description: >
@@ -2160,6 +2180,26 @@ paths:
         "200": { description: Updated bean, content: { application/json: { schema: { $ref: '#/components/schemas/Bean' } } } }
         "404": { description: Not found }
 
+  /api/library/grind-suggestion:
+    get:
+      tags: [Library]
+      summary: A bean's grind suggestions
+      description: >
+        The bean's best grinder and grind-setting combos from its shot history,
+        on each grinder's scale and today's zero point (#2329). beanId is
+        optional; shots saved without a bean id match by name. The frontend
+        renders the answer as served.
+      parameters:
+        - { name: beanId, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: bean, in: query, schema: { type: string }, description: "The bean's name" }
+        - { name: grinder, in: query, schema: { type: string }, description: "The Dial-In session's grinder" }
+      responses:
+        "200":
+          description: The bean's grind suggestions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GrindSuggestion' }
+        "400": { description: Invalid bean ID }
   /api/library/bean/{id}/known-grind:
     post:
       tags: [Library]

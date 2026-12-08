@@ -93,6 +93,7 @@ func NewHandlers(repo *Repository, shotsRepo *shots.Repository) *Handlers {
 func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/library", h.getLibrary)
 	mux.HandleFunc("GET /api/library/beans-info", h.getBeansInfo)
+	mux.HandleFunc("GET /api/library/grind-suggestion", h.grindSuggestion)
 
 	mux.HandleFunc("POST /api/library/bean", h.createBean)
 	mux.HandleFunc("PUT /api/library/bean/{id}", h.updateBean)
