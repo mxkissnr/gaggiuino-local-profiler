@@ -219,8 +219,9 @@ describe('analytics period counters (#1496)', () => {
     expect(els.beanShelfCount.textContent).toBe('1 bean · 7 days');
 
     // The all-time filter names its period instead of a day count, and the
-    // count still follows the rows the report carries.
-    setAnalyticsFilter({ days: 0 });
+    // count still follows the rows the report carries. Set the filter directly
+    // so this step does not also kick off a page rebuild.
+    analyticsShared._pageFilter.days = 0;
     beansStub.value = [beanRow('A', 2), beanRow('B', 2)];
     await loadAnalyticsReport();
     buildBeanShelf();
