@@ -39,8 +39,8 @@ func NewService(shotSource ShotSource, lib LibrarySource) *Service {
 
 // Sample is the part of one shot the statistics read.
 type Sample struct {
-	Timestamp int64 // Unix seconds
-	MachineID int64 // 1 when the shot carries none
+	Timestamp int64  // Unix seconds
+	MachineID int64  // 1 when the shot carries none
 	Profile   string // profile.name, else top-level profileName
 	Coffee    string // bean name on the annotation
 	Score     *int
