@@ -3,6 +3,7 @@ package analytics
 import (
 	"testing"
 	"time"
+	_ "time/tzdata" // Europe/Berlin must load on hosts without a tz database
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
@@ -37,6 +38,8 @@ func mustInt(t *testing.T, got *int, want int, label string) {
 	}
 }
 
+// TestTrendDailyBandRollingWindow pins the seven-day band's mean, min and max
+// on every day from the first scored shot to the last.
 func TestTrendDailyBandRollingWindow(t *testing.T) {
 	pinLocal(t, time.UTC)
 	day := func(d int) int64 { return localTS(time.UTC, 2026, time.January, d, 8, 0) }
@@ -70,6 +73,8 @@ func TestTrendDailyBandRollingWindow(t *testing.T) {
 	}
 }
 
+// TestTrendDailyBandNullsEmptyWindows leaves the three figures nil on a day
+// whose seven-day window holds no shot.
 func TestTrendDailyBandNullsEmptyWindows(t *testing.T) {
 	pinLocal(t, time.UTC)
 	day := func(d int) int64 { return localTS(time.UTC, 2026, time.January, d, 8, 0) }
@@ -93,10 +98,13 @@ func TestTrendDailyBandNullsEmptyWindows(t *testing.T) {
 	}
 }
 
+// TestTrendDailyBandCrossesMonthAndDST walks one local day at a time over a
+// month change and the 2026-03-29 clock change, never skipping or repeating a
+// day.
 func TestTrendDailyBandCrossesMonthAndDST(t *testing.T) {
 	loc, err := time.LoadLocation("Europe/Berlin")
 	if err != nil {
-		t.Skipf("Europe/Berlin unavailable: %v", err)
+		t.Fatalf("LoadLocation(Europe/Berlin): %v", err)
 	}
 	pinLocal(t, loc)
 
@@ -118,10 +126,12 @@ func TestTrendDailyBandCrossesMonthAndDST(t *testing.T) {
 	}
 }
 
+// TestTrendKeepsLateEveningShotOnItsLocalDay keys a shot by its local calendar
+// day, so a late-evening brew stays on the day it was pulled.
 func TestTrendKeepsLateEveningShotOnItsLocalDay(t *testing.T) {
 	loc, err := time.LoadLocation("Europe/Berlin")
 	if err != nil {
-		t.Skipf("Europe/Berlin unavailable: %v", err)
+		t.Fatalf("LoadLocation(Europe/Berlin): %v", err)
 	}
 	pinLocal(t, loc)
 
@@ -134,6 +144,8 @@ func TestTrendKeepsLateEveningShotOnItsLocalDay(t *testing.T) {
 	}
 }
 
+// TestTrendLongOnlyFor90AndAll pins which periods take the long view and the
+// rounded mean, leaving unscored shots out of the points.
 func TestTrendLongOnlyFor90AndAll(t *testing.T) {
 	pinLocal(t, time.UTC)
 	day := func(d int) int64 { return localTS(time.UTC, 2026, time.January, d, 8, 0) }
@@ -185,6 +197,8 @@ func TestTrendLongOnlyFor90AndAll(t *testing.T) {
 	}
 }
 
+// TestTrendPointCarriesShotYield reads dose, yield and ratio from the shared
+// shot metrics; the list row's stored weight is never the yield.
 func TestTrendPointCarriesShotYield(t *testing.T) {
 	pinLocal(t, time.UTC)
 	shot := shots.Shot{
@@ -235,6 +249,8 @@ func recipeSample(dose, yieldG, dur, grind *float64) Sample {
 
 func floatPtr(v float64) *float64 { return &v }
 
+// TestRecipeAveragesAndRounding rounds dose and yield to 0.1 half up, the
+// ratio from those rounded values, and the time to whole seconds.
 func TestRecipeAveragesAndRounding(t *testing.T) {
 	r := recipeOf([]Sample{
 		recipeSample(floatPtr(18), floatPtr(36), floatPtr(28.4), nil),
@@ -253,6 +269,8 @@ func TestRecipeAveragesAndRounding(t *testing.T) {
 	mustInt(t, r.Time, 29, "Time")
 }
 
+// TestRecipeGrindRangeMixesStringAndNumber mixes numeric and free-text
+// settings, and gives min == max for a single setting.
 func TestRecipeGrindRangeMixesStringAndNumber(t *testing.T) {
 	pinLocal(t, time.UTC)
 	shotWith := func(setting any) Sample {
@@ -281,6 +299,7 @@ func TestRecipeGrindRangeMixesStringAndNumber(t *testing.T) {
 	}
 }
 
+// TestRecipeNullFields leaves every field nil when no shot carries it.
 func TestRecipeNullFields(t *testing.T) {
 	pinLocal(t, time.UTC)
 	s := sampleOf(shots.Shot{
