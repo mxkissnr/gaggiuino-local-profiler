@@ -24,7 +24,8 @@ import { renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange,
 import { safeLocalStorage } from '../storage.js';
 import { beanLabel } from '../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../shared/bean-mix.js';
-import { defaultGrinderName, suggestGrindDoseForBean } from './shots/grind.js';
+import { defaultGrinderName } from './shots/grind.js';
+import { getGrindSuggestion } from '../api/library.js';
 import { checkGrindField, getGrindFieldValue as grindFieldValue, grindSelectId,
          refreshGrindField, renderGrindField, tidyGrindField } from './shots/grind-field.js';
 
@@ -222,6 +223,18 @@ function _saveLiveSetupDraft(draft: LiveSetupDraft): void {
   renderLiveSetupSummary(draft);
 }
 
+// #2329: the server's prefill for the live setup draft; applied only while the
+// draft still names that bean and has no grinder or setting of its own.
+async function _applyServedPrefill(beanId: number | null, coffee: string | undefined): Promise<void> {
+  const p = (await getGrindSuggestion({ beanId, bean: coffee }).catch(() => null))?.prefill;
+  const d = _loadLiveSetupDraft();
+  if (!p || d.beanId !== beanId || d.grinder || d.grindSetting) return;
+  d.grinder = p.grinder;
+  d.grindSetting = p.grindSetting;
+  _saveLiveSetupDraft(d);
+  renderLiveShotSetupPanel();
+}
+
 // ── Next shot rows (#2153) ────────────────────────────────────────────────
 // The Live tab shows the draft as grouped rows (label left, value right);
 // any row opens the fields in the shared detail sheet. Text only, so a
@@ -304,9 +317,7 @@ export function renderLiveShotSetupPanel(): void {
     // default grinder's own history.
     if (!d.grinder && !d.grindSetting && d.beanId != null) {
       if (defaultGrinderName(S.coffeeLibrary)) {
-        const s = suggestGrindDoseForBean(d.coffee, S.coffeeLibrary, S.shots, { beanId: d.beanId });
-        d.grinder = s.grinder;
-        d.grindSetting = String(s.grindSetting);
+        void _applyServedPrefill(d.beanId, d.coffee); // #2329: the server picks the setting
       } else {
         const bean = (S.coffeeLibrary?.beans || []).find((b): b is Bean => b.id === d.beanId);
         const known = bean?.knownGrindSettings?.[0];

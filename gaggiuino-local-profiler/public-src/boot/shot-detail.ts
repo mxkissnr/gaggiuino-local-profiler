@@ -33,7 +33,7 @@ export function wireShotDetail(): void {
   document.getElementById('fsTabZeit')!.addEventListener('click', () => switchFsTab('zeit'));
   document.getElementById('fsTabPQ')!.addEventListener('click', () => switchFsTab('pq'));
   document.getElementById('closeFullscreenBtn')!.addEventListener('click', closeChartFullscreen);
-  document.getElementById('quickCloneBtn')!.addEventListener('click', quickClone);
+  document.getElementById('quickCloneBtn')!.addEventListener('click', () => { void quickClone(); });
   document.getElementById('annPhotoPickBtn')!.addEventListener('click', () => openPhotoInput(document.getElementById('annPhotoInput') as HTMLInputElement, { camera: false }));
   document.getElementById('annPhotoCameraBtn')!.addEventListener('click', () => openPhotoInput(document.getElementById('annPhotoInput') as HTMLInputElement, { camera: true }));
   showCameraButtons(['annPhotoCameraBtn']);
