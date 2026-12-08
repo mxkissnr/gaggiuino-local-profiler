@@ -108,8 +108,8 @@ export function _sortBeanShelfRows(rows: readonly ShelfRow[], key: 'score' | 'sh
   return copy;
 }
 
-// The library bean a shelf row belongs to: by the most recent shot's beanId
-// first, else by case-insensitive name.
+// The library bean a shelf row belongs to: by the row's beanId first, else by
+// case-insensitive name.
 function _matchLibraryBean(row: ShelfRow): SharedBean | null {
   const beans = _beans();
   if (row.beanId !== null) {

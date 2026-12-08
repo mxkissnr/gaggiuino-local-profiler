@@ -1,4 +1,18 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
+import type { AnalyticsReport } from '../public-src/api/analytics.js';
+
+// The shelf renders the Go report's bean rows (#2320), so the rendering tests
+// hand the analytics shared module a report through this stub.
+const reportStub = vi.hoisted(() => ({ beans: [] as AnalyticsReport['beans'] }));
+vi.mock('../public-src/api/analytics.js', () => ({
+  getAnalytics: vi.fn(() => Promise.resolve({
+    summary: { shots: 0, avgScore: null, delta: null, trendWarning: null },
+    trend: { long: false, avg: null, points: [], days: [] },
+    recipe: { dose: null, yield: null, ratio: null, time: null, grindMin: null, grindMax: null },
+    beans: reportStub.beans,
+    dialin: [],
+  } satisfies AnalyticsReport)),
+}));
 
 // The shelf loads its photos itself, straight from bean-image.ts — never through
 // views/library.ts (whose namespace isn't initialised yet when analytics
@@ -18,20 +32,9 @@ async function flushPromises(times = 10): Promise<void> {
 // state/index.ts/i18n.ts (localStorage/navigator at module load) and calls
 // window.calcShotScore at runtime, so stub a minimal scoring window.
 type Analytics = typeof import('../public-src/views/analytics.js');
-let _computeBeanRanking: Analytics['_computeBeanRanking'];
 let _sortBeanShelfRows: Analytics['_sortBeanShelfRows'];
 
-type ShotRow = Parameters<Analytics['_computeBeanRanking']>[0][number];
-type BeanRankRow = ReturnType<Analytics['_computeBeanRanking']>[number];
-
-interface ShotOverrides {
-  timestamp?: number | undefined;
-  duration?: number | undefined;
-  score?: number | undefined;
-  coffee?: string | null | undefined;
-  beanId?: number | null | undefined;
-  grindSetting?: string | number | null | undefined;
-}
+type ShelfRow = AnalyticsReport['beans'][number];
 
 beforeAll(async () => {
   Object.defineProperty(globalThis, 'localStorage', {
@@ -44,23 +47,16 @@ beforeAll(async () => {
   });
   Object.defineProperty(globalThis, 'window', {
     value: {
-      calcShotScore: (shot: ShotRow) => shot.score ?? null,
+      calcShotScore: (shot: { score?: number | undefined }) => shot.score ?? null,
       getShotData: () => ({}),
     },
     configurable: true, writable: true,
   });
-  ({ _computeBeanRanking, _sortBeanShelfRows } = await import('../public-src/views/analytics.js'));
+  ({ _sortBeanShelfRows } = await import('../public-src/views/analytics.js'));
 });
 
-const shot = (overrides: ShotOverrides = {}): ShotRow => ({
-  id: overrides.timestamp ?? 1,
-  timestamp: overrides.timestamp ?? 0,
-  duration: overrides.duration ?? 280,
-  score: overrides.score,
-  annotation: { coffee: overrides.coffee, beanId: overrides.beanId, grindSetting: overrides.grindSetting },
-});
-
-const row = (o: Partial<BeanRankRow> & { name: string }): BeanRankRow => ({
+const row = (o: Partial<ShelfRow> & { name: string }): ShelfRow => ({
+  key: o.key ?? `name:${o.name.toLowerCase()}`,
   name: o.name,
   beanId: o.beanId ?? null,
   shots: o.shots ?? 1,
@@ -73,83 +69,24 @@ const row = (o: Partial<BeanRankRow> & { name: string }): BeanRankRow => ({
   trend: o.trend ?? null,
 });
 
-describe('_computeBeanRanking shelf fields (#1467)', () => {
-  it('takes beanId from the most recent shot, null when it carries none', () => {
-    const withIds = _computeBeanRanking([
-      shot({ coffee: 'A', timestamp: 1, beanId: 7 }),
-      shot({ coffee: 'A', timestamp: 2, beanId: 9 }),
-      shot({ coffee: 'A', timestamp: 3 }),
-    ]);
-    expect(withIds[0]?.beanId).toBeNull();
-
-    const older = _computeBeanRanking([
-      shot({ coffee: 'B', timestamp: 1, beanId: 7 }),
-      shot({ coffee: 'B', timestamp: 2, beanId: 4 }),
-    ]);
-    expect(older[0]?.beanId).toBe(4);
-  });
-
-  it('reports best score, 100-count and the first ≥ 80 shot number', () => {
-    const rows = _computeBeanRanking([
-      shot({ coffee: 'A', timestamp: 1, score: 50 }),
-      shot({ coffee: 'A', timestamp: 2, score: 70 }),
-      shot({ coffee: 'A', timestamp: 3, score: 82 }),
-      shot({ coffee: 'A', timestamp: 4, score: 100 }),
-      shot({ coffee: 'A', timestamp: 5, score: 100 }),
-    ]);
-    expect(rows[0]?.best).toBe(100);
-    expect(rows[0]?.hundreds).toBe(2);
-    expect(rows[0]?.firstGood).toBe(3);
-  });
-
-  it('leaves best and firstGood null when nothing scored', () => {
-    const rows = _computeBeanRanking([
-      shot({ coffee: 'A', timestamp: 1 }),
-      shot({ coffee: 'A', timestamp: 2 }),
-    ]);
-    expect(rows[0]?.best).toBeNull();
-    expect(rows[0]?.hundreds).toBe(0);
-    expect(rows[0]?.firstGood).toBeNull();
-  });
-
-  it('averages brew time ignoring shots of 5 s or less', () => {
-    const rows = _computeBeanRanking([
-      shot({ coffee: 'A', timestamp: 1, duration: 280 }),
-      shot({ coffee: 'A', timestamp: 2, duration: 320 }),
-      shot({ coffee: 'A', timestamp: 3, duration: 10 }), // 1 s — ignored
-      shot({ coffee: 'A', timestamp: 4, duration: 40 }), // 4 s — ignored
-    ]);
-    expect(rows[0]?.avgTime).toBe(30);
-  });
-
-  it('leaves avgTime null when every shot is too short', () => {
-    const rows = _computeBeanRanking([
-      shot({ coffee: 'A', timestamp: 1, duration: 30 }),
-      shot({ coffee: 'A', timestamp: 2, duration: 50 }),
-    ]);
-    expect(rows[0]?.avgTime).toBeNull();
-  });
-});
-
 describe('_sortBeanShelfRows (#1467)', () => {
-  it('sorts by score descending with nulls last, ties by shot count', () => {
+  it('sorts by shot count and keeps the server order for equal counts', () => {
     const sorted = _sortBeanShelfRows([
-      row({ name: 'A', avgScore: 90, shots: 2 }),
-      row({ name: 'B', avgScore: null, shots: 5 }),
-      row({ name: 'C', avgScore: 90, shots: 4 }),
-      row({ name: 'D', avgScore: 70, shots: 1 }),
+      row({ name: 'A', shots: 2 }),
+      row({ name: 'B', shots: 5 }),
+      row({ name: 'C', shots: 2 }),
+    ], 'shots');
+    expect(sorted.map(r => r.name)).toEqual(['B', 'A', 'C']);
+  });
+
+  it('keeps the server order for the score sort', () => {
+    const sorted = _sortBeanShelfRows([
+      row({ name: 'C', avgScore: 90 }),
+      row({ name: 'A', avgScore: 90 }),
+      row({ name: 'D', avgScore: 70 }),
+      row({ name: 'B', avgScore: null }),
     ], 'score');
     expect(sorted.map(r => r.name)).toEqual(['C', 'A', 'D', 'B']);
-  });
-
-  it('sorts by shot count descending, score breaking ties', () => {
-    const sorted = _sortBeanShelfRows([
-      row({ name: 'A', avgScore: 90, shots: 2 }),
-      row({ name: 'B', avgScore: null, shots: 5 }),
-      row({ name: 'C', avgScore: 80, shots: 4 }),
-      row({ name: 'D', avgScore: 70, shots: 5 }),
-    ], 'shots');
-    expect(sorted.map(r => r.name)).toEqual(['D', 'B', 'C', 'A']);
   });
 
   it('does not mutate the input array', () => {
@@ -179,21 +116,17 @@ describe('bean shelf renders its own thumbnails (#1467)', () => {
     });
 
     const { S } = await import('../public-src/state/index.js');
-    S.shots = [{
-      id: 1,
-      // Within the default 30-day analytics window, so no filter change needed.
-      timestamp: Math.floor(Date.now() / 1000) - 60,
-      duration: 280,
-      score: 88,
-      annotation: { coffee: 'Bean A', beanId: 7 },
-    }];
+    S.shots = [];
     S.coffeeLibrary = {
       beans: [{ id: 7, name: 'Bean A', image: 'photo.jpg' }],
       grinders: [],
       recipes: [], milks: [], baskets: [], puckScreens: [],
     };
+    reportStub.beans = [row({ name: 'Bean A', beanId: 7, shots: 1, avgScore: 88 })];
 
     const { buildBeanShelf } = await import('../public-src/views/analytics.js');
+    const { loadAnalyticsReport } = await import('../public-src/views/analytics/shared.js');
+    await loadAnalyticsReport();
 
     // Installed only after the import chain has run: views/library/bags.ts wires a
     // document-level pointerdown handler behind a `typeof document !== 'undefined'`
@@ -249,7 +182,10 @@ describe('bean shelf sort chips (#2093)', () => {
     });
     const { S } = await import('../public-src/state/index.js');
     const { setBeanShelfSort } = await import('../public-src/views/analytics.js');
+    const { loadAnalyticsReport } = await import('../public-src/views/analytics/shared.js');
     S.shots = [];
+    reportStub.beans = [row({ name: 'Bean A', beanId: 7, shots: 3 })];
+    await loadAnalyticsReport();
 
     Object.defineProperty(globalThis, 'document', {
       value: {

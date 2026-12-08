@@ -4,15 +4,32 @@ import type { AnalyticsReport } from '../public-src/api/analytics.js';
 // The fixture is typed against the generated schema, so a drift between
 // GET /api/analytics and AnalyticsReport fails the typecheck here.
 const recipeStub = vi.hoisted(() => ({ value: null as AnalyticsReport['recipe'] | null }));
+// The bean shelf renders the report's rows (#2320), so each counter test sets
+// the rows it expects before loading the report.
+const beansStub = vi.hoisted(() => ({ value: [] as AnalyticsReport['beans'] }));
 
 vi.mock('../public-src/api/analytics.js', () => {
   return { getAnalytics: vi.fn((q: { days: number }) => Promise.resolve({
     summary: { shots: 3, avgScore: 80, delta: null, trendWarning: null },
     trend: { long: q.days === 90 || q.days === 0, avg: 80, points: [], days: [] },
     recipe: recipeStub.value ?? { dose: null, yield: null, ratio: null, time: null, grindMin: null, grindMax: null },
-    beans: [],
+    beans: beansStub.value,
     dialin: [],
   } satisfies AnalyticsReport)) };
+});
+
+const beanRow = (name: string, shots: number): AnalyticsReport['beans'][number] => ({
+  key: `name:${name.toLowerCase()}`,
+  name,
+  beanId: null,
+  shots,
+  avgScore: null,
+  best: null,
+  hundreds: 0,
+  avgTime: null,
+  firstGood: null,
+  lastGrind: null,
+  trend: null,
 });
 
 // Same headless harness as analytics-bean-shelf.test.ts / analytics-world-map-race.test.ts:
@@ -103,32 +120,33 @@ beforeEach(() => {
   S.activeMachineId = null;
   S.coffeeLibrary = { beans: [], grinders: [] };
   recipeStub.value = null;
+  beansStub.value = [];
 });
 
 describe('analytics period counters (#1496)', () => {
-  it('the bean shelf counter carries the count and the period, and follows the filter', () => {
+  it('the bean shelf counter carries the count and the period, and follows the filter', async () => {
     els.beanShelf = fakeEl();
     els.beanShelfCount = fakeEl();
-    S.shots = [
-      shot({ timestamp: NOW - DAY, score: 90, coffee: 'A' }),
-      shot({ timestamp: NOW - 2 * DAY, score: 88, coffee: 'A' }),
-      shot({ timestamp: NOW - 10 * DAY, score: 80, coffee: 'B' }),
-    ] as unknown as typeof S.shots;
 
     setAnalyticsFilter({ days: 30 });
+    beansStub.value = [beanRow('A', 2), beanRow('B', 1)];
+    await loadAnalyticsReport();
     buildBeanShelf();
     expect(els.beanShelfCount.textContent).toBe('2 beans · 30 days');
 
     setAnalyticsFilter({ days: 7 });
     // rebuildAnalyticsPage() is async now, so the builder runs here directly.
+    beansStub.value = [beanRow('A', 1)];
+    await loadAnalyticsReport();
     buildBeanShelf();
     expect(els.beanShelfCount.textContent).toBe('1 bean · 7 days');
   });
 
-  it('leaves the bean shelf counter empty when there are no rows', () => {
+  it('leaves the bean shelf counter empty when there are no rows', async () => {
     els.beanShelf = fakeEl();
     els.beanShelfCount = fakeEl();
     setAnalyticsFilter({ days: 30 });
+    await loadAnalyticsReport();
     buildBeanShelf();
     expect(els.beanShelfCount.textContent).toBe('');
   });
