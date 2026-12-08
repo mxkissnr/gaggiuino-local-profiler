@@ -62,6 +62,23 @@ function startSession(scale: unknown): SessionView {
   return session;
 }
 
+describe('the dial-in band follows the profile window (#1504)', () => {
+  beforeEach(() => { S.dialinSession = null; });
+
+  afterEach(() => { S.dialinSession = null; });
+
+  it("dialinBandFromShot reads the shot's window", () => {
+    expect(dialinBandFromShot({ timeTarget: { minS: 40, maxS: 48 } })).toEqual({ low: 40, high: 48 });
+    expect(dialinBandFromShot({ timeTarget: null })).toBeNull();
+    expect(dialinBandFromShot({})).toBeNull();
+    expect(dialinBandFromShot(null)).toBeNull();
+    expect(dialinBandFromShot(undefined)).toBeNull();
+    expect(dialinBandFromShot({ timeTarget: { minS: 48, maxS: 48 } })).toBeNull();
+    expect(dialinBandFromShot({ timeTarget: { minS: 48, maxS: 40 } })).toBeNull();
+    expect(dialinBandFromShot({ timeTarget: { minS: Number.NaN, maxS: 48 } })).toBeNull();
+  });
+});
+
 describe('the dial-in wizard shows the server next grind (#2372)', () => {
   beforeEach(() => { S.dialinSession = null; });
 
@@ -116,21 +133,5 @@ describe('the dial-in wizard shows the server next grind (#2372)', () => {
     delete session.timeBand;
     const noBand = dialinNextGrindRequest(session as unknown as ReqArgs[0], rounds);
     expect(noBand.band).toBeNull();
-  });
-});
-
-describe('the dial-in band follows the profile window (#1504)', () => {
-  beforeEach(() => { S.dialinSession = null; });
-  afterEach(() => { S.dialinSession = null; });
-
-  it("dialinBandFromShot reads the shot's window", () => {
-    expect(dialinBandFromShot({ timeTarget: { minS: 40, maxS: 48 } })).toEqual({ low: 40, high: 48 });
-    expect(dialinBandFromShot({ timeTarget: null })).toBeNull();
-    expect(dialinBandFromShot({})).toBeNull();
-    expect(dialinBandFromShot(null)).toBeNull();
-    expect(dialinBandFromShot(undefined)).toBeNull();
-    expect(dialinBandFromShot({ timeTarget: { minS: 48, maxS: 48 } })).toBeNull();
-    expect(dialinBandFromShot({ timeTarget: { minS: 48, maxS: 40 } })).toBeNull();
-    expect(dialinBandFromShot({ timeTarget: { minS: Number.NaN, maxS: 48 } })).toBeNull();
   });
 });
