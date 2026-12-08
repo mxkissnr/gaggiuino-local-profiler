@@ -1517,6 +1517,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/grind-suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A bean's grind suggestions
+         * @description The bean's best grinder and grind-setting combos from its shot history, on each grinder's scale and today's zero point (#2329). beanId is optional; shots saved without a bean id match by name. The frontend renders the answer as served.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    beanId?: number;
+                    /** @description The bean's name */
+                    bean?: string;
+                    /** @description The Dial-In session's grinder */
+                    grinder?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The bean's grind suggestions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GrindSuggestion"];
+                    };
+                };
+                /** @description Invalid bean ID */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/bean/{id}/known-grind": {
         parameters: {
             query?: never;
@@ -9143,6 +9195,19 @@ export interface components {
             reason: string;
             band: components["schemas"]["DialinBand"];
             converged: boolean;
+        };
+        /** @description One grinder and grind setting a bean was pulled at, with the average score of those shots (#2329). */
+        GrindCombo: {
+            grinder: string;
+            /** @description As the grinder's scale writes it */
+            grindSetting: string;
+            avgScore: number;
+            shotCount: number;
+        };
+        /** @description A bean's grind suggestions (#2329). */
+        GrindSuggestion: {
+            /** @description Combos with at least three scored shots, best average first */
+            combos: components["schemas"]["GrindCombo"][];
         };
         /** @description The grind advice GET /api/shots/{id}/advice serves (#2311): the shot's own verdict, its comparative advice and the shot it is compared with (#2327). Each may be null. */
         ShotAdvice: {
