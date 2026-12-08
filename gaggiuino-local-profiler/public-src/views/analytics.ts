@@ -533,9 +533,10 @@ export function buildTrendChart() {
   }
 
   const locale    = localeFor(S.currentLang);
+  const points    = trend.points;
+  const scoreData = points.map(p => p.score);
   const avg       = trend.avg ?? 0;
-  const avgLine = { label: t('analytics_trend_avg', avg),
-    data: Array.from({ length: longView ? trend.days.length : trend.points.length }, () => avg),
+  const avgLine   = { label: t('analytics_trend_avg', avg), data: scoreData.map(() => avg),
     borderColor: themeColor('--gray-500', '#a1a1aa'), borderDash: [4, 4],
     pointRadius: 0, pointStyle: 'line' as const, fill: false, borderWidth: 2, order: 1 };
 
@@ -555,7 +556,7 @@ export function buildTrendChart() {
           { label: t('analytics_trend_weekly'), data: band.map(d => d.mean), borderColor: ok, borderWidth: 2,
             pointRadius: 0, pointHoverRadius: 4, pointStyle: 'circle', fill: false, spanGaps: true,
             tension: 0.3, cubicInterpolationMode: 'monotone', order: 2 },
-          avgLine,
+          { ...avgLine, data: band.map(() => avg) },
         ],
       },
       options: {
@@ -609,8 +610,6 @@ export function buildTrendChart() {
   }
 
   // 7 and 30 days keep the per-shot line from #1467.
-  const points    = trend.points;
-  const scoreData = points.map(p => p.score);
   const labels    = points.map(p => new Date(p.timestamp * 1000).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' }));
   // #2201: each date once, thinned to fit; same width rule as the shot chart.
   const tickLabels = trendDateTickLabels(labels, window.innerWidth <= 600 ? 6 : 12);
