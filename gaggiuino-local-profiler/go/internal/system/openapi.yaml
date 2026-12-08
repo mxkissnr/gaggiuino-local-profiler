@@ -578,7 +578,7 @@ components:
         threshold_g/grinderName/disabled are grinder_* only, label is custom_*
         only, machineSyncedAt is descaling/backflush only, and gramsSince is
         only added for grinder_* tasks that track a gram threshold.
-      required: [lastDate, threshold_shots, threshold_days, daysSince, shotsSince, pct, status]
+      required: [lastDate, threshold_shots, threshold_days, daysSince, shotsSince, pct, status, global]
       properties:
         lastDate:        { type: string, nullable: true, description: "ISO timestamp of the last completion (a plain YYYY-MM-DD after a restore/import), null when never done" }
         threshold_shots: { type: integer, minimum: 1, maximum: 10000, nullable: true }
@@ -595,6 +595,7 @@ components:
         gramsSince:      { type: integer, description: "grinder_* only: grams dosed since last maintenance" }
         pct:             { type: number, minimum: 0, maximum: 1, description: "Progress toward threshold (0–1, capped at 1)" }
         status:          { type: string, enum: [never, ok, soon, due, paused] }
+        global:          { type: boolean, description: "Shared equipment (waterfilter and grinder tasks): counts the shots of every machine and is shown once for all machines" }
 
     MaintenanceStats:
       type: object
