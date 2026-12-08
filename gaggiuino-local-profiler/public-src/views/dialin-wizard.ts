@@ -167,7 +167,7 @@ export function closeDialinWizard(): void {
 // unless the user typed one meanwhile or the session moved on.
 async function _loadStartGrind(s: DialinSession | null): Promise<void> {
   if (!s) return;
-  let start: string | null = null;
+  let start: string | null;
   try {
     start = (await getGrindSuggestion({ beanId: s.beanId, bean: s.bean, grinder: s.grinder }))?.startGrind ?? null;
   } catch {
