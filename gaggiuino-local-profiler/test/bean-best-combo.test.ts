@@ -70,7 +70,7 @@ describe('bean card best combo (#2329)', () => {
   });
 
   it('leaves the slot empty without a combo or on a failed request', async () => {
-    getGrindSuggestion.mockResolvedValue(suggestion([]));
+    getGrindSuggestion.mockResolvedValue({ combos: [], prefill: null, recent: null, startGrind: null });
     const empty = rootWithSlot(7);
     await fillBestCombo(empty.root, { id: 7, name: 'Bean A' });
     expect(empty.slot.innerHTML).toBe('');
