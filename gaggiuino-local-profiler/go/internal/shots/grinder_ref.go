@@ -166,5 +166,8 @@ func (r *Repository) RenameAnnotationGrinder(grinderID int64, name string) (int,
 	if err != nil {
 		return 0, fmt.Errorf("shots: renaming grinder %d on its shots: %w", grinderID, err)
 	}
+	if n < 0 || n > math.MaxInt32 {
+		return 0, fmt.Errorf("shots: renaming grinder %d on its shots: unexpected row count %d", grinderID, n)
+	}
 	return int(n), nil
 }
