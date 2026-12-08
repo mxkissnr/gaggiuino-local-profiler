@@ -2,6 +2,7 @@
   "/api/maintenance": {
     "backflush": {
       "daysSince": 6,
+      "global": false,
       "machineSyncedAt": null,
       "pct": 0.6,
       "shotsSince": 18,
@@ -11,6 +12,7 @@
     },
     "descaling": {
       "daysSince": 20,
+      "global": false,
       "machineSyncedAt": null,
       "pct": 0.3333333333333333,
       "shotsSince": 55,
@@ -20,6 +22,7 @@
     },
     "gaskets": {
       "daysSince": null,
+      "global": false,
       "pct": 0,
       "shotsSince": 176,
       "status": "never",
@@ -28,6 +31,7 @@
     },
     "grinder_101": {
       "daysSince": 39,
+      "global": true,
       "gramsSince": 454,
       "grinderName": "Niche Zero",
       "pct": 0.155,
@@ -39,6 +43,7 @@
     },
     "grinder_102": {
       "daysSince": 35,
+      "global": true,
       "gramsSince": 416,
       "grinderName": "Mühle Pro",
       "pct": 0.025,
@@ -50,6 +55,7 @@
     },
     "grinder_103": {
       "daysSince": null,
+      "global": true,
       "gramsSince": 377,
       "grinderName": "DF64",
       "pct": 0.11,
@@ -61,6 +67,7 @@
     },
     "grinder_104": {
       "daysSince": null,
+      "global": true,
       "gramsSince": 0,
       "grinderName": "Retired Grinder",
       "pct": 0,
@@ -72,6 +79,7 @@
     },
     "grouphead": {
       "daysSince": 38,
+      "global": false,
       "pct": 0.31666666666666665,
       "shotsSince": 103,
       "status": "ok",
@@ -80,6 +88,7 @@
     },
     "waterfilter": {
       "daysSince": 30,
+      "global": true,
       "pct": 0.455,
       "shotsSince": 91,
       "status": "ok",
@@ -90,6 +99,7 @@
   "/api/maintenance?machine=1": {
     "backflush": {
       "daysSince": 6,
+      "global": false,
       "machineSyncedAt": null,
       "pct": 0.6,
       "shotsSince": 18,
@@ -99,6 +109,7 @@
     },
     "descaling": {
       "daysSince": 20,
+      "global": false,
       "machineSyncedAt": null,
       "pct": 0.3333333333333333,
       "shotsSince": 55,
@@ -108,6 +119,7 @@
     },
     "gaskets": {
       "daysSince": null,
+      "global": false,
       "pct": 0,
       "shotsSince": 176,
       "status": "never",
@@ -116,6 +128,7 @@
     },
     "grinder_101": {
       "daysSince": 39,
+      "global": true,
       "gramsSince": 454,
       "grinderName": "Niche Zero",
       "pct": 0.155,
@@ -127,6 +140,7 @@
     },
     "grinder_102": {
       "daysSince": 35,
+      "global": true,
       "gramsSince": 416,
       "grinderName": "Mühle Pro",
       "pct": 0.025,
@@ -138,6 +152,7 @@
     },
     "grinder_103": {
       "daysSince": null,
+      "global": true,
       "gramsSince": 377,
       "grinderName": "DF64",
       "pct": 0.11,
@@ -149,6 +164,7 @@
     },
     "grinder_104": {
       "daysSince": null,
+      "global": true,
       "gramsSince": 0,
       "grinderName": "Retired Grinder",
       "pct": 0,
@@ -160,6 +176,7 @@
     },
     "grouphead": {
       "daysSince": 38,
+      "global": false,
       "pct": 0.31666666666666665,
       "shotsSince": 103,
       "status": "ok",
@@ -168,6 +185,7 @@
     },
     "waterfilter": {
       "daysSince": 30,
+      "global": true,
       "pct": 0.455,
       "shotsSince": 91,
       "status": "ok",
@@ -178,6 +196,7 @@
   "/api/maintenance?machine=2": {
     "backflush": {
       "daysSince": 6,
+      "global": false,
       "machineSyncedAt": null,
       "pct": 0.6,
       "shotsSince": 18,
@@ -187,6 +206,7 @@
     },
     "descaling": {
       "daysSince": 20,
+      "global": false,
       "machineSyncedAt": null,
       "pct": 0.3333333333333333,
       "shotsSince": 55,
@@ -196,6 +216,7 @@
     },
     "gaskets": {
       "daysSince": null,
+      "global": false,
       "pct": 0,
       "shotsSince": 176,
       "status": "never",
@@ -204,6 +225,7 @@
     },
     "grinder_101": {
       "daysSince": 39,
+      "global": true,
       "gramsSince": 454,
       "grinderName": "Niche Zero",
       "pct": 0.155,
@@ -215,6 +237,7 @@
     },
     "grinder_102": {
       "daysSince": 35,
+      "global": true,
       "gramsSince": 416,
       "grinderName": "Mühle Pro",
       "pct": 0.025,
@@ -226,6 +249,7 @@
     },
     "grinder_103": {
       "daysSince": null,
+      "global": true,
       "gramsSince": 377,
       "grinderName": "DF64",
       "pct": 0.11,
@@ -237,6 +261,7 @@
     },
     "grinder_104": {
       "daysSince": null,
+      "global": true,
       "gramsSince": 0,
       "grinderName": "Retired Grinder",
       "pct": 0,
@@ -248,6 +273,7 @@
     },
     "grouphead": {
       "daysSince": 38,
+      "global": false,
       "pct": 0.31666666666666665,
       "shotsSince": 103,
       "status": "ok",
@@ -256,6 +282,7 @@
     },
     "waterfilter": {
       "daysSince": 30,
+      "global": true,
       "pct": 0.455,
       "shotsSince": 91,
       "status": "ok",
@@ -266,6 +293,7 @@
   "/api/maintenance?machine=all": {
     "backflush": {
       "daysSince": 6,
+      "global": false,
       "machineSyncedAt": null,
       "pct": 0.6,
       "shotsSince": 18,
@@ -275,6 +303,7 @@
     },
     "descaling": {
       "daysSince": 20,
+      "global": false,
       "machineSyncedAt": null,
       "pct": 0.3333333333333333,
       "shotsSince": 55,
@@ -284,6 +313,7 @@
     },
     "gaskets": {
       "daysSince": null,
+      "global": false,
       "pct": 0,
       "shotsSince": 176,
       "status": "never",
@@ -292,6 +322,7 @@
     },
     "grinder_101": {
       "daysSince": 39,
+      "global": true,
       "gramsSince": 454,
       "grinderName": "Niche Zero",
       "pct": 0.155,
@@ -303,6 +334,7 @@
     },
     "grinder_102": {
       "daysSince": 35,
+      "global": true,
       "gramsSince": 416,
       "grinderName": "Mühle Pro",
       "pct": 0.025,
@@ -314,6 +346,7 @@
     },
     "grinder_103": {
       "daysSince": null,
+      "global": true,
       "gramsSince": 377,
       "grinderName": "DF64",
       "pct": 0.11,
@@ -325,6 +358,7 @@
     },
     "grinder_104": {
       "daysSince": null,
+      "global": true,
       "gramsSince": 0,
       "grinderName": "Retired Grinder",
       "pct": 0,
@@ -336,6 +370,7 @@
     },
     "grouphead": {
       "daysSince": 38,
+      "global": false,
       "pct": 0.31666666666666665,
       "shotsSince": 103,
       "status": "ok",
@@ -344,6 +379,7 @@
     },
     "waterfilter": {
       "daysSince": 30,
+      "global": true,
       "pct": 0.455,
       "shotsSince": 91,
       "status": "ok",
