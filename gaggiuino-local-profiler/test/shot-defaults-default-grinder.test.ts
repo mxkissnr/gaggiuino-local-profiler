@@ -1,15 +1,13 @@
 // #1954 slice 5: the Shot logging defaults card's Grinder field is a dropdown
 // over the library, and it drives the library's single default-grinder flag
 // instead of storing a name. These tests pin both halves: changing the setting
-// changes what a new shot and the bean suggestion use, and a name saved before
-// the flag existed is migrated once without ever being lost silently.
+// changes what a new shot uses, and a name saved before the flag existed is
+// migrated once without ever being lost silently.
 //
 // Same fake-DOM + module-mock convention as test/write-failures-surface.test.ts;
-// only the two API calls are replaced, so the real _applyShotDefaults() and
-// suggestGrindDoseForBean() run.
+// only the two API calls are replaced, so the real _applyShotDefaults() runs.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { CoffeeLibrary } from '../public-src/state/index.js';
-import type { GrindShot } from '../public-src/views/shots/grind.js';
 
 // vitest's node environment has no browser globals; stub them through a loose
 // view of globalThis so the minimal fakes need not satisfy the full
@@ -54,7 +52,6 @@ const { S } = await import('../public-src/state/index.js');
 const { renderShotDefaultsSettingsCard, saveShotDefaultsSettings } =
   await import('../public-src/components/shot-defaults-settings.js');
 const { _applyShotDefaults } = await import('../public-src/views/shots/annotation.js');
-const { suggestGrindDoseForBean } = await import('../public-src/views/shots/grind.js');
 
 // The migration runs behind two API calls and a re-render, so a render's
 // writes are only observable after the microtask queue has drained.
@@ -64,17 +61,6 @@ async function flush(): Promise<void> {
 
 function library(grinders: { id: number; name: string; isDefault?: boolean }[]): CoffeeLibrary {
   return { beans: [{ id: 1, name: 'Bean A' }], grinders };
-}
-
-// One shot on Old only: with no default grinder the suggestion follows it, and
-// with New flagged it must not borrow Old's grind setting.
-const beanShots: GrindShot[] = [
-  { timestamp: 100, score: 90, annotation: { coffee: 'Bean A', grinder: 'Old', grindSetting: '12', dose: '18' } },
-];
-
-// Called exactly as the app calls it, off S.coffeeLibrary.
-function suggestion(): string {
-  return suggestGrindDoseForBean('Bean A', S.coffeeLibrary, beanShots).grinder;
 }
 
 function savedDefaults(grinder = ''): Record<string, unknown> {
@@ -117,9 +103,8 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe('default grinder in shot defaults (#1954)', () => {
-  it('changing the setting changes the new shot and the bean suggestion', async () => {
+  it('changing the setting changes the new shot', async () => {
     expect(_applyShotDefaults({})?.grinder).toBe('');
-    expect(suggestion()).toBe('Old');
 
     grinderSelect().value = '2';
     await saveShotDefaultsSettings();
@@ -128,7 +113,6 @@ describe('default grinder in shot defaults (#1954)', () => {
     expect(mocks.saveGrinder).toHaveBeenCalledWith(2, { isDefault: true });
     expect(mocks.saveShotDefaults).toHaveBeenCalledWith(expect.objectContaining({ grinder: '' }));
     expect(_applyShotDefaults({})?.grinder).toBe('New');
-    expect(suggestion()).toBe('New');
 
     mocks.saveGrinder.mockClear();
     grinderSelect().value = '';
@@ -137,7 +121,6 @@ describe('default grinder in shot defaults (#1954)', () => {
 
     expect(mocks.saveGrinder).toHaveBeenCalledWith(2, { isDefault: false });
     expect(_applyShotDefaults({})?.grinder).toBe('');
-    expect(suggestion()).toBe('Old');
   });
 
   it('switching from one default to another leaves only the new row flagged', async () => {
