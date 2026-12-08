@@ -267,7 +267,6 @@ describe('a saved scale changes behaviour, not only the stored value (#1961)', (
     expect(el('annGrindSetting').hidden).toBe(false);
     expect(el(grindSelectId('annGrindSetting')).hidden).toBe(true);
     expect(el('annGrindSetting').attrs.inputmode).toBe('decimal');
-
   });
 });
 
