@@ -218,7 +218,7 @@ export interface paths {
         };
         /**
          * Single shot by ID
-         * @description Also includes previousShotId/previousShot (#402), the most recent earlier shot on the same profile with its own score/usedBeanTarget computed, for same-profile auto-compare.
+         * @description Also includes previousShotId/previousShot (#402, #2327), the shot it is compared with (newest earlier shot on the same profile and machine and, when the shot names one bean, the same bean) with its own score/usedBeanTarget computed.
          */
         get: {
             parameters: {
@@ -257,7 +257,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Render a shareable PNG share-card for a shot */
+        /**
+         * Render a shareable PNG share-card for a shot
+         * @description The score change and the line naming the compared shot come from the server (#2327). Query parameters not listed here (verdict, verdictType, delta, vs from older app versions) are ignored.
+         */
         get: {
             parameters: {
                 query?: {
@@ -268,10 +271,6 @@ export interface paths {
                     theme?: string;
                     /** @description UI language for the card text (de/en/es/fr/it/nl, unknown falls back to en) */
                     lang?: string;
-                    /** @description Score change against the compared shot */
-                    delta?: number;
-                    /** @description The line naming the compared shot */
-                    vs?: string;
                 };
                 header?: never;
                 path: {
@@ -9015,7 +9014,7 @@ export interface components {
             aborted?: boolean;
             /** @description GET /api/shots rows only (#2278): true when the shot timestamp lies before 2020-01-01 (a machine without a set clock); the timestamp stays raw, the shot list and shot page show Date unknown, and statistics, achievements and maintenance counts leave the shot out */
             dateUnknown?: boolean;
-            /** @description GET /api/shots/{id} only: id of the previous same-profile shot (null if none) */
+            /** @description GET /api/shots/{id} only: id of the shot it is compared with (#2327: the newest earlier shot with the same profile on the same machine and, when the shot names one bean, the same bean; null if none) */
             previousShotId?: number | null;
             /**
              * @description GET /api/shots/{id} and its previousShot only (#2310): for a shot that never reached 5 bar, whether the pressure part was scored against the profile's own target (profile) or left out (omitted); null otherwise
@@ -9069,10 +9068,22 @@ export interface components {
             /** @description Mean target temperature */
             targetTempC: number | null;
         };
-        /** @description The grind advice GET /api/shots/{id}/advice serves (#2311): the shot's own verdict and its comparative advice. Either may be null. */
+        /** @description The grind advice GET /api/shots/{id}/advice serves (#2311): the shot's own verdict, its comparative advice and the shot it is compared with (#2327). Each may be null. */
         ShotAdvice: {
             verdict: components["schemas"]["ShotGrindVerdict"] | null;
             comparative: components["schemas"]["ShotComparativeAdvice"] | null;
+            /** @description #2327: the earlier shot the shot page and share card compare this shot with; null when there is none */
+            compare: components["schemas"]["ShotComparison"] | null;
+        };
+        ShotComparison: {
+            /** @description Global id of the compared shot */
+            shotId: number;
+            /** @description The number the app shows for it: the machine's own shot number, else the global id */
+            shotNumber: number;
+            /** @description true when the compared shot shares this shot's bean; false when only the profile matches (no bean, or a mixed shot) */
+            sameBean: boolean;
+            /** @description This shot's score minus the compared shot's; null when either has no score */
+            scoreDelta: number | null;
         };
         ShotComparativeAdvice: {
             /** @enum {string} */
