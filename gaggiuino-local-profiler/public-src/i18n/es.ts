@@ -997,6 +997,7 @@ const es: Partial<Translations> = {
     dialin_step_floor:'Un ajuste más fino está por debajo de la resolución de la mayoría de los molinillos — se considera calibrado.',
     dialin_safety_valve:'6 rondas sin convergencia clara — esta combinación de café/molinillo podría necesitar otro enfoque.',
     dialin_no_rounds:'Todavía no se ha evaluado ninguna ronda.',
+    dialin_no_extraction:'No se registró extracción: mantén el mismo ajuste de molienda y vuelve a extraer.',
     // Profile Dial-In wizard (#313)
     profile_dialin_start:'Iniciar dial-in',
     profile_time_target_title:'Tiempo objetivo',

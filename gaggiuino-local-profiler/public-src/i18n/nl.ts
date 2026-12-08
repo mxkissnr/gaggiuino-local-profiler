@@ -997,6 +997,7 @@ const nl: Partial<Translations> = {
     dialin_step_floor:'Een fijnere aanpassing zit onder de resolutie van de meeste molens — dit wordt als ingeregeld beschouwd.',
     dialin_safety_valve:'6 rondes zonder duidelijke convergentie — deze bonen/molen-combinatie heeft mogelijk een andere aanpak nodig.',
     dialin_no_rounds:'Nog geen ronde beoordeeld.',
+    dialin_no_extraction:'Geen extractie geregistreerd — houd dezelfde maalinstelling aan en zet opnieuw.',
     // Profile Dial-In wizard (#313)
     profile_dialin_start:'Dial-in starten',
     profile_time_target_title:'Doeltijd',
