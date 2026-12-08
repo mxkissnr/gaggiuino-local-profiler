@@ -6,13 +6,12 @@ import { localeFor } from '../constants.js';
 import { esc, formatDate, html, joinHtml, scoreClass, chartColors, themeColor } from '../utils.js';
 import type { Html } from '../utils.js';
 import { _equipmentName } from './shots/index.js';
-import { summaryLine } from './analytics-summary.js';
 import type { AnalyticsPageFilter } from './analytics-summary.js';
 import { WARNING_ICON_SVG } from '../icons.js';
 import { openDetailSheet } from '../components/detail-sheet.js';
 import type { DetailAnchorPoint } from '../components/detail-sheet.js';
 import type { ChartConfiguration, ScriptableScaleContext, TooltipItem } from 'chart.js';
-import { _chartCanvas, _counterPeriod, _counterText, _dateFromKey, _dayKeyNum, _dayKeyOf, _keyFromNum, _libCollection, _machineScopeSuffix, _machines, _mutedTickColor, _pageFilter, _pageShots, _profileNameOf, _saveAnalyticsFilter, _scoreChartColor, computeRecipeSummary } from './analytics/shared.js';
+import { _analyticsReport, _chartCanvas, _counterPeriod, _counterText, _dateFromKey, _dayKeyNum, _dayKeyOf, _keyFromNum, _libCollection, _machineScopeSuffix, _machines, _mutedTickColor, _pageFilter, _pageShots, _profileNameOf, _saveAnalyticsFilter, _scoreChartColor, computeRecipeSummary, loadAnalyticsReport } from './analytics/shared.js';
 import type { EquipKey, EquipStat, EquipStatEntry, ShotRow } from './analytics/shared.js';
 import { buildCalendar, openCalendarDayDetail } from './analytics/calendar.js';
 import { buildWorldMap } from './analytics/world-map.js';
@@ -39,7 +38,7 @@ export function setAnalyticsFilter(patch: Partial<AnalyticsPageFilter>): void {
   if (patch.days === 7 || patch.days === 30 || patch.days === 90 || patch.days === 0) _pageFilter.days = patch.days;
   if (typeof patch.query === 'string') _pageFilter.query = patch.query;
   _saveAnalyticsFilter();
-  rebuildAnalyticsPage();
+  void rebuildAnalyticsPage();
 }
 
 // ── "More insights" fold (#1467) ───────────────────────────────────────────
@@ -134,7 +133,7 @@ export function initAnalytics() {
     window.onAllShotMetaLoaded = () => { window.onAllShotMetaLoaded = null; initAnalytics(); };
   }
   initAnalyticsMoreFold();
-  rebuildAnalyticsPage();
+  void rebuildAnalyticsPage();
   buildCalendar();
   buildFacts();
 }
@@ -145,18 +144,18 @@ export function initAnalytics() {
 // (coffee year, lifetime facts) are rebuilt separately by initAnalytics(); the
 // folded charts run only while the fold is open, with the machine comparison
 // exempt from the empty state because it reads the whole history.
-export function rebuildAnalyticsPage(): void {
-  const empty = _pageShots().length === 0;
+export async function rebuildAnalyticsPage(): Promise<void> {
+  const report = await loadAnalyticsReport();
+  if (report === undefined) return; // a newer rebuild draws the page
+  const empty = !report || report.summary.shots === 0;
   const emptyEl = document.getElementById('analyticsFilterEmpty');
   if (emptyEl) {
     emptyEl.style.display = empty ? '' : 'none';
-    // #1962: "no shots" has three different reasons — the load failed, it is
-    // still running, or the filter really matches nothing. The markup's own
-    // data-i18n key is the third text, so it comes back after a reload.
+    // The server holds the whole history, so an empty period has exactly one
+    // reason: the filter matches nothing (or the request failed). The markup's
+    // own data-i18n key is that text, so it comes back after a reload.
     const ownKey = emptyEl.dataset.i18n ?? 'analytics_filter_empty';
-    emptyEl.textContent = empty && S.shotsLoadFailed ? t('error_load')
-      : empty && !S.allShotsLoaded ? t('loading')
-      : t(ownKey);
+    emptyEl.textContent = !report ? t('error_load') : t(ownKey);
   }
   document.querySelectorAll<HTMLElement>('[data-analytics-period]').forEach(el => {
     el.style.display = empty ? 'none' : '';
@@ -177,22 +176,19 @@ export function rebuildAnalyticsPage(): void {
 // ── Verdict header (#1467) ────────────────────────────────────────────────
 // Replaces the old one-line "Übersicht" card: a plain-language verdict on the
 // left (title + sub line) and the period's average score on the right. Reads
-// the period-filtered shots and passes the period length to summaryLine() so
-// its numbers match the toolbar.
+// the Go report (GET /api/analytics) so its numbers match the toolbar.
 export function buildSummaryKpis() {
   const titleEl = document.getElementById('verdictTitle');
   const subEl = document.getElementById('verdictSub');
   const scoreEl = document.getElementById('verdictScore');
   if (!titleEl || !subEl || !scoreEl) return;
 
-  const days = _pageFilter.days;
-  const summary = summaryLine(
-    _pageShots(),
-    s => (window.calcShotScore ? window.calcShotScore(s) : null),
-    Date.now(),
-    days,
-  );
+  // #2320: the verdict figures come from the Go report, not from the browser
+  // shot list, so the header matches what GET /api/analytics counted.
+  const summary = _analyticsReport()?.summary;
+  if (!summary) return;
 
+  const days = _pageFilter.days;
   const bucket = summary.delta?.bucket;
   titleEl.textContent = t(
     bucket === 'well-above' || bucket === 'above' ? 'analytics_verdict_title_up'
@@ -202,38 +198,24 @@ export function buildSummaryKpis() {
   );
 
   const period = days === 0 ? t('analytics_period_all') : t('analytics_period_days', days);
-  subEl.textContent = t('analytics_verdict_sub', summary.verdict.shots, period)
+  subEl.textContent = t('analytics_verdict_sub', summary.shots, period)
     + (summary.delta ? ` · ${t(`analytics_summary_delta_${summary.delta.bucket}`, summary.delta.avg7)}` : '')
     + _machineScopeSuffix();
 
-  const avg = summary.verdict.avgScore;
+  const avg = summary.avgScore;
   scoreEl.className = avg !== null ? `analytics-verdict-score-num ${scoreClass(avg)}` : 'analytics-verdict-score-num';
   scoreEl.textContent = avg !== null ? String(avg) : '—';
 
-  // Trend warning: check last 5 scored shots for declining trend
-  const scored = _pageShots().filter(s => window.calcShotScore && window.calcShotScore(s) != null);
   const warnEl = document.getElementById('trendWarning');
   if (warnEl) {
-    const recent = scored.slice(-5);
-    if (recent.length >= 3 && window.calcShotScore) {
-      const recentScores = recent.map(s => window.calcShotScore!(s) ?? 0);
-      const n = recentScores.length;
-      const xs = recentScores.map((_, i) => i);
-      const xm = (n - 1) / 2;
-      const ym = recentScores.reduce((a, b) => a + b, 0) / n;
-      const slope = xs.reduce((s, x, i) => s + (x - xm) * ((recentScores[i] ?? 0) - ym), 0) /
-                    xs.reduce((s, x) => s + (x - xm) ** 2, 0);
-      if (slope < -1.5) {
-        const drop = Math.abs(slope).toFixed(1);
-        warnEl.className = 'trend-warning';
-        // #811: the ⚠ glyph came out of the translated string; the icon is
-        // rendered here instead so translators never carry markup. `n`/`drop`
-        // are numbers computed above, so there is no untrusted input here.
-        warnEl.innerHTML = html`${WARNING_ICON_SVG} ${esc(t('analytics_trend_warning', n, drop))}`;
-        warnEl.style.display = '';
-      } else {
-        warnEl.style.display = 'none';
-      }
+    const warn = summary.trendWarning;
+    if (warn) {
+      warnEl.className = 'trend-warning';
+      // #811: the ⚠ glyph came out of the translated string; the icon is
+      // rendered here instead so translators never carry markup. `shots`/`drop`
+      // are numbers computed by the server, so there is no untrusted input.
+      warnEl.innerHTML = html`${WARNING_ICON_SVG} ${esc(t('analytics_trend_warning', warn.shots, warn.drop.toFixed(1)))}`;
+      warnEl.style.display = '';
     } else {
       warnEl.style.display = 'none';
     }

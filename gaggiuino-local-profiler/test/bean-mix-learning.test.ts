@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import type { GrindShot } from '../public-src/views/shots/grind.js';
 import type { ShotLike } from '../public-src/views/shots/utils.js';
-import type { SummaryShot } from '../public-src/views/analytics-summary.js';
 
 // Bean mix (#1837): a mixed shot records 2-4 beans in one dose and names only
 // its primary bean at the top level. It must therefore never feed per-bean
@@ -15,7 +14,6 @@ type GrindModule = typeof import('../public-src/views/shots/grind.js');
 type ShotUtils = typeof import('../public-src/views/shots/utils.js');
 type AnalyticsShared = typeof import('../public-src/views/analytics/shared.js');
 type BeanShelfModule = typeof import('../public-src/views/analytics/bean-shelf.js');
-type SummaryModule = typeof import('../public-src/views/analytics-summary.js');
 type BeanCardModule = typeof import('../public-src/views/library/bean-card.js');
 type RankShot = Parameters<BeanShelfModule['_computeBeanRanking']>[0][number];
 type BeanCardRow = Parameters<BeanCardModule['renderBeanCard']>[0];
@@ -29,7 +27,6 @@ let findPreviousShotForBean: ShotUtils['findPreviousShotForBean'];
 let isNewestShotForBean: ShotUtils['isNewestShotForBean'];
 let _beanGroup: AnalyticsShared['_beanGroup'];
 let _computeBeanRanking: BeanShelfModule['_computeBeanRanking'];
-let summaryLine: SummaryModule['summaryLine'];
 let renderBeanCard: BeanCardModule['renderBeanCard'];
 
 // These modules pull in state/index.ts and i18n.ts, which read
@@ -60,7 +57,6 @@ beforeAll(async () => {
   // bean-shelf.ts directly: views/analytics.ts pulls in chart.js for the whole
   // page, which this pure aggregation does not need.
   ({ _computeBeanRanking } = await import('../public-src/views/analytics/bean-shelf.js'));
-  ({ summaryLine } = await import('../public-src/views/analytics-summary.js'));
   ({ renderBeanCard } = await import('../public-src/views/library/bean-card.js'));
 });
 
@@ -214,30 +210,6 @@ describe('per-bean views skip mixed shots, overall stats keep them (#1837)', () 
     const rows = _computeBeanRanking(rankingShots);
     expect(rows).toHaveLength(1);
     expect(at(rows, 0)).toMatchObject({ name: 'Bean A', shots: 1, avgScore: 90 });
-  });
-
-  it('best bean of the period ignores mixed shots, the counts keep them', () => {
-    const now = Date.UTC(2024, 2, 20, 12);
-    const summaryShot = (id: number, beanId: number, coffee: string, score: number, mix?: typeof MIX): SummaryShot => ({
-      id,
-      timestamp: Math.floor(now / 1000) - id * 60,
-      score,
-      annotation: mix ? { beanId, coffee, beanMix: mix } : { beanId, coffee },
-    });
-    const shots = [
-      summaryShot(1, 7, 'Bean A', 70),
-      summaryShot(2, 7, 'Bean A', 72),
-      summaryShot(3, 8, 'Bean B', 60),
-      // Would lift Bean A's average to 81 if a mix counted as Bean A.
-      summaryShot(4, 7, 'Bean A', 100, MIX),
-    ];
-
-    const scoreOf = (s: SummaryShot): number | null => (typeof s.score === 'number' ? s.score : null);
-    const line = summaryLine(shots, scoreOf, now);
-    // Overall statistics still count the mixed shot.
-    expect(line.verdict.shots).toBe(4);
-    // The best bean averages only the single-bean Bean A shots.
-    expect(line.context).toEqual({ name: 'Bean A', avgScore: 71 });
   });
 
   it('the bean rating ignores the rating a mixed shot carries', () => {

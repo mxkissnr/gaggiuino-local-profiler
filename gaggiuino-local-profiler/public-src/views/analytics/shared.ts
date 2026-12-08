@@ -7,6 +7,8 @@ import { isBeanMix } from '../../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../../shared/bean-mix.js';
 import { filterAnalyticsShots } from '../analytics-summary.js';
 import type { AnalyticsPageFilter } from '../analytics-summary.js';
+import { getAnalytics } from '../../api/analytics.js';
+import type { AnalyticsReport } from '../../api/analytics.js';
 import type { LibraryRow, MachineRecord, ShotMeta } from '../../state/index.js';
 
 // state/index.ts types shot rows as metadata-only ShotMeta (id/timestamp plus
@@ -96,6 +98,32 @@ export function _saveAnalyticsFilter(): void {
 }
 
 export function getAnalyticsFilter(): AnalyticsPageFilter { return { ..._pageFilter }; }
+
+// #2320: the page's figures come from GET /api/analytics. One report per
+// rebuild; a newer request supersedes an older one, so a quick filter change
+// never paints stale numbers.
+let _report: AnalyticsReport | null = null;
+let _reportToken = 0;
+
+export function _analyticsReport(): AnalyticsReport | null { return _report; }
+
+// Resolves to the new report, null when the request failed, or undefined
+// when a newer request took over (the caller then draws nothing).
+export async function loadAnalyticsReport(): Promise<AnalyticsReport | null | undefined> {
+  const token = ++_reportToken;
+  const id = S.activeMachineId;
+  const machine = id === null || id === 'all' ? null : id;
+  try {
+    const report = await getAnalytics({ days: _pageFilter.days, query: _pageFilter.query, machine });
+    if (token !== _reportToken) return undefined;
+    _report = report;
+    return report;
+  } catch {
+    if (token !== _reportToken) return undefined;
+    _report = null;
+    return null;
+  }
+}
 
 // The profile label buildProfileChart() groups by — and the search matches.
 export function _profileNameOf(s: ShotRow): string { return s.profile?.name || s.profileName || 'Unbekannt'; }

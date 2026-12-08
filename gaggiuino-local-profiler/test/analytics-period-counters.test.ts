@@ -1,4 +1,8 @@
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+
+vi.mock('../public-src/api/analytics.js', () => ({
+  getAnalytics: vi.fn(async () => ({ summary: { shots: 3, avgScore: 80, delta: null, trendWarning: null } })),
+}));
 
 // Same headless harness as analytics-bean-shelf.test.ts / analytics-world-map-race.test.ts:
 // analytics.ts pulls in state/index.ts/i18n.ts (localStorage/navigator at module load) and
@@ -13,6 +17,8 @@ let buildWorldMap: Analytics['buildWorldMap'];
 let setAnalyticsFilter: Analytics['setAnalyticsFilter'];
 type State = typeof import('../public-src/state/index.js');
 let S: State['S'];
+type AnalyticsShared = typeof import('../public-src/views/analytics/shared.js');
+let loadAnalyticsReport: AnalyticsShared['loadAnalyticsReport'];
 
 interface ShotRow {
   id: number;
@@ -65,6 +71,7 @@ beforeAll(async () => {
   ({ buildBeanShelf, buildTrendChart, buildRecipeSummary, buildSummaryKpis, buildWorldMap, setAnalyticsFilter } =
     await import('../public-src/views/analytics.js'));
   ({ S } = await import('../public-src/state/index.js'));
+  ({ loadAnalyticsReport } = await import('../public-src/views/analytics/shared.js'));
   g.document = {
     getElementById: (id: string): FakeEl | null => els[id] ?? null,
     querySelectorAll: (): FakeEl[] => [],
@@ -147,11 +154,12 @@ describe('analytics verdict machine scope (#1496)', () => {
     ] as unknown as typeof S.shots;
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     els.verdictTitle = fakeEl();
     els.verdictSub = fakeEl();
     els.verdictScore = fakeEl();
     scoreShots();
+    await loadAnalyticsReport();
   });
 
   it('names "All machines" with two registered machines and no active one', () => {
