@@ -1,8 +1,14 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+import type { AnalyticsReport } from '../public-src/api/analytics.js';
 
-vi.mock('../public-src/api/analytics.js', () => ({
-  getAnalytics: vi.fn(() => Promise.resolve({ summary: { shots: 3, avgScore: 80, delta: null, trendWarning: null } })),
-}));
+// The fixture is typed against the generated schema, so a drift between
+// GET /api/analytics and AnalyticsReport fails the typecheck here.
+vi.mock('../public-src/api/analytics.js', () => {
+  const report: AnalyticsReport = {
+    summary: { shots: 3, avgScore: 80, delta: null, trendWarning: null },
+  };
+  return { getAnalytics: vi.fn(() => Promise.resolve(report)) };
+});
 
 // Same headless harness as analytics-bean-shelf.test.ts / analytics-world-map-race.test.ts:
 // analytics.ts pulls in state/index.ts/i18n.ts (localStorage/navigator at module load) and
@@ -18,7 +24,10 @@ let setAnalyticsFilter: Analytics['setAnalyticsFilter'];
 type State = typeof import('../public-src/state/index.js');
 let S: State['S'];
 type AnalyticsShared = typeof import('../public-src/views/analytics/shared.js');
+let analyticsShared: AnalyticsShared;
 let loadAnalyticsReport: AnalyticsShared['loadAnalyticsReport'];
+type AnalyticsApi = typeof import('../public-src/api/analytics.js');
+let getAnalytics: AnalyticsApi['getAnalytics'];
 
 interface ShotRow {
   id: number;
@@ -71,7 +80,9 @@ beforeAll(async () => {
   ({ buildBeanShelf, buildTrendChart, buildRecipeSummary, buildSummaryKpis, buildWorldMap, setAnalyticsFilter } =
     await import('../public-src/views/analytics.js'));
   ({ S } = await import('../public-src/state/index.js'));
-  ({ loadAnalyticsReport } = await import('../public-src/views/analytics/shared.js'));
+  analyticsShared = await import('../public-src/views/analytics/shared.js');
+  ({ loadAnalyticsReport } = analyticsShared);
+  ({ getAnalytics } = await import('../public-src/api/analytics.js'));
   g.document = {
     getElementById: (id: string): FakeEl | null => els[id] ?? null,
     querySelectorAll: (): FakeEl[] => [],
@@ -160,6 +171,11 @@ describe('analytics verdict machine scope (#1496)', () => {
     els.verdictTitle = fakeEl();
     els.verdictSub = fakeEl();
     els.verdictScore = fakeEl();
+    // The verdict text carries the period, so pin it instead of inheriting
+    // whatever the previous describe block left in the shared filter. Set the
+    // fields directly so this does not also kick off a page rebuild.
+    analyticsShared._pageFilter.days = 30;
+    analyticsShared._pageFilter.query = '';
     scoreShots();
     await loadAnalyticsReport();
   });
@@ -192,5 +208,27 @@ describe('analytics verdict machine scope (#1496)', () => {
     buildSummaryKpis();
     expect(els.verdictSub!.textContent).not.toContain('Alpha');
     expect(els.verdictSub!.textContent).not.toContain('All machines');
+    expect(els.verdictSub!.textContent).not.toContain('·');
+  });
+
+  it('renders the shot count, period and score from the Go report', () => {
+    S.machines = [{ id: 1, name: 'Alpha' }];
+    S.activeMachineId = 1;
+    buildSummaryKpis();
+    expect(els.verdictSub!.textContent).toBe('3 shots in the last 30 days');
+    expect(els.verdictScore!.textContent).toBe('80');
+    expect(els.verdictTitle!.textContent).toBe('Your statistics.');
+  });
+
+  it('asks the API for the period, query and machine of the page filter', async () => {
+    await loadAnalyticsReport();
+    expect(getAnalytics).toHaveBeenLastCalledWith({ days: 30, query: '', machine: null });
+  });
+
+  it('redraws the verdict from the cached report without a new request', () => {
+    expect(analyticsShared._analyticsReport()).not.toBeNull();
+    els.verdictSub.textContent = 'stale';
+    buildSummaryKpis();
+    expect(els.verdictSub.textContent).toBe('3 shots in the last 30 days');
   });
 });

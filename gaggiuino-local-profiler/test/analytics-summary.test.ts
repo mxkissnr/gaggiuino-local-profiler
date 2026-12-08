@@ -25,6 +25,24 @@ describe('filterAnalyticsShots', () => {
     expect(ids(0)).toEqual([1, 2, 3]);
   });
 
+  it('keeps a shot exactly on the period boundary', () => {
+    const boundary = Math.floor((now - 7 * 86400000) / 1000);
+    const shots: SummaryShot[] = [
+      { id: 1, timestamp: boundary },
+      { id: 2, timestamp: boundary - 1 },
+    ];
+    expect(filterAnalyticsShots(shots, { days: 7, query: '' }, now, nameOf).map(s => s.id)).toEqual([1]);
+  });
+
+  it('keeps a shot without annotation or profile name, but the search never matches it', () => {
+    const shots: SummaryShot[] = [
+      { id: 1, timestamp: ts(2024, 2, 15) },
+      { id: 2, timestamp: ts(2024, 2, 15), annotation: null, profileName: null },
+    ];
+    expect(filterAnalyticsShots(shots, { days: 30, query: '' }, now, nameOf).map(s => s.id)).toEqual([1, 2]);
+    expect(filterAnalyticsShots(shots, { days: 30, query: 'bean' }, now, nameOf)).toEqual([]);
+  });
+
   it('matches the query against bean name or profile name, case-insensitively', () => {
     const shots: SummaryShot[] = [
       { id: 1, timestamp: ts(2024, 2, 15), annotation: { coffee: 'Ethiopia Guji' }, profileName: 'Turbo' },
@@ -33,9 +51,21 @@ describe('filterAnalyticsShots', () => {
     const ids = (query: string) =>
       filterAnalyticsShots(shots, { days: 30, query }, now, nameOf).map(s => s.id);
     expect(ids('guji')).toEqual([1]);
+    expect(ids('Guji')).toEqual([1]);
     expect(ids('BRAZIL')).toEqual([2]);
+    expect(ids('ethiopia')).toEqual([1]);
     expect(ids('londin')).toEqual([2]);
+    expect(ids('LONDINIUM')).toEqual([2]);
     expect(ids('  ')).toEqual([1, 2]);
     expect(ids('nomatch')).toEqual([]);
+  });
+
+  it('reads the profile name through the projection the caller passes', () => {
+    const shots: SummaryShot[] = [
+      { id: 1, timestamp: ts(2024, 2, 15), profile: { name: 'Turbo' } },
+      { id: 2, timestamp: ts(2024, 2, 15), profile: { name: 'Londinium' } },
+    ];
+    const byProfile = (s: SummaryShot): string => s.profile?.name ?? '';
+    expect(filterAnalyticsShots(shots, { days: 30, query: 'turbo' }, now, byProfile).map(s => s.id)).toEqual([1]);
   });
 });
