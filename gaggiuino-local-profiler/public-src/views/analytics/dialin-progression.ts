@@ -2,37 +2,30 @@ import Chart from 'chart.js/auto';
 import * as chartRegistry from '../../state/charts.js';
 import { t, tHtml } from '../../i18n.js';
 import { esc, html, joinHtml, chartColors, themeColor } from '../../utils.js';
-import { _parseGrindNum } from '../shots/grind.js';
 import type { ChartConfiguration } from 'chart.js';
-import { _beanGroup, _beans, _chartCanvas, _mutedTickColor, _pageShots } from './shared.js';
+import { _analyticsReport, _chartCanvas, _mutedTickColor } from './shared.js';
 
 // ── Dial-in progression ─────────────────────────────────────────────────────
 // Per-bean line chart of grind setting and score across that bean's own shot
-// sequence, so a dial-in arc is visible independent of calendar time. Shots
-// are grouped by _beanGroup's key (beanId first, name fallback), so old and
-// new names of a renamed bean stay one series; the option label is the
+// sequence, so a dial-in arc is visible independent of calendar time. The Go
+// report groups the shots by bean key (beanId first, name fallback), so old
+// and new names of a renamed bean stay one series; the option label is the
 // library bean's current name. The <option> value is that key.
 export function buildDialinProgression() {
   const sel = document.getElementById('dialinProgressionBeanSelect') as HTMLSelectElement | null;
   if (!sel) return;
 
-  const beans = _beans();
-  const seen = new Map<string, string>();
-  for (const s of _pageShots()) {
-    const group = _beanGroup(s.annotation, beans);
-    if (!group) continue;
-    if (!seen.has(group.key)) seen.set(group.key, group.label);
-  }
-  const keys = [...seen.keys()].sort((a, b) => (seen.get(a) || '').localeCompare(seen.get(b) || ''));
+  const beans = _analyticsReport()?.dialin ?? [];
 
-  if (!keys.length) {
+  if (!beans.length) {
     sel.innerHTML = html``;
     _renderDialinProgressionChart(null);
     return;
   }
 
   const prevValue = sel.value;
-  sel.innerHTML = joinHtml(keys.map(k => html`<option value="${esc(k)}">${esc(seen.get(k) || '')}</option>`));
+  sel.innerHTML = joinHtml(beans.map(b => html`<option value="${esc(b.key)}">${esc(b.name)}</option>`));
+  const keys = beans.map(b => b.key);
   sel.value = keys.includes(prevValue) ? prevValue : keys[0] ?? '';
   _renderDialinProgressionChart(sel.value);
 }
@@ -54,10 +47,7 @@ function _renderDialinProgressionChart(beanKey: string | null): void {
     return;
   }
 
-  const beans = _beans();
-  const shots = _pageShots()
-    .filter(s => _beanGroup(s.annotation, beans)?.key === beanKey)
-    .sort((a, b) => a.timestamp - b.timestamp);
+  const shots = (_analyticsReport()?.dialin ?? []).find(b => b.key === beanKey)?.shots ?? [];
 
   if (shots.length < 2) {
     ctx.parentElement!.innerHTML = html`<p class="empty-note pad-top">${tHtml('analytics_no_trend')}</p>`;
@@ -65,8 +55,8 @@ function _renderDialinProgressionChart(beanKey: string | null): void {
   }
 
   const labels    = shots.map((_, i) => `#${i + 1}`);
-  const grindData = shots.map(s => _parseGrindNum(s.annotation?.grindSetting));
-  const scoreData = shots.map(s => window.calcShotScore ? window.calcShotScore(s) : null);
+  const grindData = shots.map(s => s.grind);
+  const scoreData = shots.map(s => s.score);
 
   chartRegistry.set('dialinProgressionChart', new Chart(ctx, {
     type: 'line',

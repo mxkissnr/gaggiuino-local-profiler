@@ -5,11 +5,15 @@ import { openDetailSheet } from '../../components/detail-sheet.js';
 import { shelfBagImage } from '../library/shelf.js';
 import type { ShelfBagImageBean } from '../library/shelf.js';
 import { loadBeanImageBlobUrl } from '../../bean-image.js';
-import { _beanGroup, _beans, _counterText, _pageShots } from './shared.js';
+import { _analyticsReport, _beanGroup, _beans, _counterText } from './shared.js';
 import type { SharedBean, ShotRow } from './shared.js';
+import type { AnalyticsReport } from '../../api/analytics.js';
 
-// One bean's aggregate for the "Beans by score" shelf (#1467) and its detail
-// sheet.
+// The row the shelf renders: the Go report's bean row (#2320).
+type ShelfRow = AnalyticsReport['beans'][number];
+
+// One bean's aggregate for the "Beans by score" shelf (#1467), built here for
+// the library bean comparison only (D1); the shelf itself renders ShelfRow.
 interface BeanRankRow {
   name: string;
   // The most recent shot's annotation.beanId, or null when it carried none.
@@ -28,6 +32,9 @@ interface BeanRankRow {
 // One shelf of beans, sorted by average score (or shot count), each tile a
 // tap away from the bean's detail sheet. Pure aggregation kept separate from
 // rendering (unit-testable without a DOM).
+//
+// Exported only for the library bean comparison (D1, slice 2); no Statistics
+// page code calls it after the Go report took over (#2320).
 export function _computeBeanRanking(shots: ShotRow[]): BeanRankRow[] {
   const beans = _beans();
   const byBean = new Map<string, { label: string; beanId: number | null; shots: ShotRow[] }>();
@@ -92,23 +99,18 @@ export function _computeBeanRanking(shots: ShotRow[]): BeanRankRow[] {
   return rows;
 }
 
-// Sort rows for the shelf. Score: descending, nulls last, ties broken by shot
-// count. Shots: descending, then the same score order.
-export function _sortBeanShelfRows(rows: BeanRankRow[], key: 'score' | 'shots'): BeanRankRow[] {
-  const scoreDesc = (a: BeanRankRow, b: BeanRankRow): number => {
-    if (a.avgScore == null && b.avgScore == null) return b.shots - a.shots;
-    if (a.avgScore == null) return 1;
-    if (b.avgScore == null) return -1;
-    return b.avgScore - a.avgScore || b.shots - a.shots;
-  };
+// Sort rows for the shelf. Score keeps the server order (the report arrives
+// sorted by average score, nulls last, then shot count); shots sorts by count
+// with a stable sort, so equal counts keep the server's score order.
+export function _sortBeanShelfRows(rows: readonly ShelfRow[], key: 'score' | 'shots'): ShelfRow[] {
   const copy = [...rows];
-  copy.sort(key === 'shots' ? (a, b) => b.shots - a.shots || scoreDesc(a, b) : scoreDesc);
+  if (key === 'shots') copy.sort((a, b) => b.shots - a.shots);
   return copy;
 }
 
 // The library bean a shelf row belongs to: by the most recent shot's beanId
 // first, else by case-insensitive name.
-function _matchLibraryBean(row: BeanRankRow): SharedBean | null {
+function _matchLibraryBean(row: ShelfRow): SharedBean | null {
   const beans = _beans();
   if (row.beanId !== null) {
     const byId = beans.find(b => b.id === row.beanId);
@@ -118,7 +120,7 @@ function _matchLibraryBean(row: BeanRankRow): SharedBean | null {
   return beans.find(b => String(b.name || '').toLowerCase() === name) ?? null;
 }
 
-function _shelfImageBean(row: BeanRankRow, bean: SharedBean | null): ShelfBagImageBean {
+function _shelfImageBean(row: ShelfRow, bean: SharedBean | null): ShelfBagImageBean {
   if (!bean) return { name: row.name };
   return {
     id: typeof bean.id === 'number' ? bean.id : null,
@@ -165,7 +167,7 @@ function _loadBeanShelfThumbnails(): void {
   });
 }
 
-function _beanShelfTile(row: BeanRankRow, rank: number): Html {
+function _beanShelfTile(row: ShelfRow, rank: number): Html {
   const bean = _matchLibraryBean(row);
   const avg = row.avgScore;
   const score = avg !== null
@@ -188,7 +190,7 @@ export function buildBeanShelf(): void {
   if (!el) return;
   _watchBeanShelfColumns();
 
-  const rows = _sortBeanShelfRows(_computeBeanRanking(_pageShots()), _beanShelfSort);
+  const rows = _sortBeanShelfRows(_analyticsReport()?.beans ?? [], _beanShelfSort);
   const countEl = document.getElementById('beanShelfCount');
   if (countEl) countEl.textContent = rows.length ? _counterText(t('analytics_counter_beans', rows.length)) : '';
   if (!rows.length) {
@@ -227,7 +229,7 @@ export function expandBeanShelf(): void {
 // Detail sheet for one bean on the shelf: its numbers, its dial-in figure and
 // trend — and, when the bean exists in the library, a shortcut to its sheet.
 export function openBeanShelfDetail(name: string, anchor: HTMLElement | null): void {
-  const row = _computeBeanRanking(_pageShots()).find(r => r.name === name);
+  const row = (_analyticsReport()?.beans ?? []).find(r => r.name === name);
   if (!row) return;
   const bean = _matchLibraryBean(row);
   const line = (lbl: string, val: Html): Html =>
