@@ -445,3 +445,26 @@ func TestSaveTask_ConcurrentWritesKeepEveryField(t *testing.T) {
 		}
 	}
 }
+
+// TestIsGlobalTask_EdgeCases pins the one shared-equipment rule (#2353):
+// the water filter and every grinder_<id> task are shared, a bare "grinder_"
+// without an id and every machine task are not.
+func TestIsGlobalTask_EdgeCases(t *testing.T) {
+	cases := map[string]bool{
+		"waterfilter": true,
+		"grinder_x":   true,
+		"grinder_12":  true,
+		"grinder_":    false,
+		"grinder":     false,
+		"descale":     false,
+		"descaling":   false,
+		"backflush":   false,
+		"custom_x":    false,
+		"":            false,
+	}
+	for key, want := range cases {
+		if got := IsGlobalTask(key); got != want {
+			t.Errorf("IsGlobalTask(%q) = %v, want %v", key, got, want)
+		}
+	}
+}

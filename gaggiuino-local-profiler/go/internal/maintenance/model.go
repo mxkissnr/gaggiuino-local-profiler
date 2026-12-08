@@ -48,12 +48,14 @@ func maintenanceDefaults() map[string]Task {
 	}
 }
 
-// isGlobalMaintenanceTask reports whether waterfilter and grinder_* tasks
-// track shared equipment (one water filter / one grinder used across
-// machines, #338) — they never split per machine
-// and always live under the sentinel machine_id 1, regardless of which
-// machine is currently active.
-func isGlobalMaintenanceTask(key string) bool {
+// IsGlobalTask reports whether a task tracks shared equipment (one water
+// filter / one grinder used across machines, #338): "waterfilter" and every
+// "grinder_<id>" key. Such tasks never split per machine, always live under
+// the sentinel machine_id 1 and count the shots of every machine. A bare
+// "grinder_" without an id is not shared. This is the only copy of the
+// rule (#2353): other packages call it and TypeScript reads what Go serves;
+// never copy it.
+func IsGlobalTask(key string) bool {
 	if key == "waterfilter" {
 		return true
 	}

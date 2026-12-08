@@ -79,7 +79,7 @@ func (r *Repository) GetMaintenance(machineID int64) (map[string]Task, error) {
 				continue
 			}
 			wantMachineID := machineID
-			if isGlobalMaintenanceTask(key) {
+			if IsGlobalTask(key) {
 				wantMachineID = globalMaintenanceMachineID
 			}
 			if rowMachineID != wantMachineID {
@@ -188,7 +188,7 @@ func valueOrDefault(t Task, key string, def any) any {
 // targets it directly.
 func (r *Repository) SaveTask(machineID int64, key string, t Task) error {
 	target := machineID
-	if isGlobalMaintenanceTask(key) {
+	if IsGlobalTask(key) {
 		target = globalMaintenanceMachineID
 	}
 	// One transaction for the read-modify-write (#2318). The no-op UPDATE
@@ -378,7 +378,7 @@ func (r *Repository) AddMaintenanceLogEntry(task, notes, machine string, shotCou
 // shotScopeFor names the scope ShotCountFor counts a task's shots in:
 // "all" for shared equipment, "machine" for everything else (#2294).
 func shotScopeFor(task string) string {
-	if isGlobalMaintenanceTask(task) {
+	if IsGlobalTask(task) {
 		return "all"
 	}
 	return "machine"

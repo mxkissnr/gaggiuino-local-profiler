@@ -7,7 +7,7 @@
 //
 // File layout:
 //
-//	model.go       Task type, MAINTENANCE_DEFAULTS, isGlobalMaintenanceTask,
+//	model.go       Task type, MAINTENANCE_DEFAULTS, IsGlobalTask,
 //	                canonicalTask
 //	repository.go  the `maintenance`/`maintenance_log` tables (including the
 //	                raw round-trip methods the backup domain calls)

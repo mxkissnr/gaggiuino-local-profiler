@@ -33,6 +33,8 @@ export interface MaintTaskData {
   grinderName?: string | null;
   disabled?: boolean;
   label?: string | null;
+  // #2353: shared equipment (waterfilter, grinder_*), decided by the server.
+  global?: boolean;
 }
 
 interface MaintMachineGroup {
@@ -101,12 +103,6 @@ function taskIconSvg(task: string): Html {
   const key = task.startsWith('grinder_') ? 'grinder' : task.startsWith('custom_') ? 'custom' : task;
   const path = TASK_ICON_PATHS[key] ?? html``;
   return html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">${path}</svg>`;
-}
-
-// waterfilter and grinder_* tasks are shared equipment, never split per
-// machine.
-function isGlobalTask(task: string): boolean {
-  return task === 'waterfilter' || task.startsWith('grinder_');
 }
 
 export function taskTitle(task: string, d: MaintTaskNames): string {
@@ -199,7 +195,9 @@ export function _normalizeMaintTiles(data: MaintResponse | null | undefined, sco
   } else {
     for (const [task, d] of Object.entries(data || {})) {
       if (!d || typeof d !== 'object') continue;
-      tiles.push({ task, d: d as MaintTaskData, machineId: scope, machineName: null, isGlobal: isGlobalTask(task), showMachineTag: false });
+      const td = d as MaintTaskData;
+      // #2353: the server's flag decides the "shared" tag, never the task name.
+      tiles.push({ task, d: td, machineId: scope, machineName: null, isGlobal: td.global === true, showMachineTag: false });
     }
   }
   return tiles;
@@ -672,7 +670,8 @@ export function renderMaintLog(entries: MaintLogEntry[]): void {
   const rowHtml = (e: MaintLogEntry): Html => {
     const dateStr   = formatDate(e.ts * 1000, locale);
     const isManual  = e.shotCountAtTime === null;
-    const machineTag = isGlobalTask(e.task)
+    // #2353: a shared-equipment entry counts all machines (server's shotScope).
+    const machineTag = e.shotScope === 'all'
       ? t('maint_shared_tag')
       : ((S.machines || []).find(m => m.id === e.machineId)?.name || e.machine || '');
     // #2294: a shared-equipment count covers every machine; say so under it.
