@@ -143,6 +143,13 @@ func (s Shot) DateUnknown() bool {
 	return int64(ts) < plausibleShotSince
 }
 
+// CountsInStatistics reports whether the shot counts in the statistics
+// (#2320): an aborted shot (#2272) and a shot without a real date (#2278)
+// stay in the shot list but count in no figure.
+func (s Shot) CountsInStatistics() bool {
+	return !isAbortedShot(s) && !s.DateUnknown()
+}
+
 // imageExt returns shot["image"] as a string, or "" if absent/not a
 // string/null.
 func (s Shot) imageExt() string {

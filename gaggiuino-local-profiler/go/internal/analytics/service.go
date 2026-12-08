@@ -1,0 +1,190 @@
+// Package analytics computes the shot statistics of the Statistics page and
+// the MCP analytics tool with one set of rules (#2320): beans group by
+// library bean id, local days and weeks follow time.Local (#2274), and an
+// aborted (#2272) or date-unknown (#2278) shot counts in no figure. Every
+// statistic reads Samples, built in one streamed pass over the history.
+package analytics
+
+import (
+	"fmt"
+	"math"
+	"strings"
+
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
+)
+
+// ShotSource is the one shot read the statistics need; *shots.Service
+// implements it.
+type ShotSource interface {
+	EachScoredExcludingTrash(lookup func(shots.Shot) *shots.Bean, fn func(shot shots.Shot, score *int) error) error
+}
+
+// LibrarySource reads the coffee library; *library.Repository implements it.
+type LibrarySource interface {
+	GetLibrary() (library.Library, error)
+}
+
+// Service computes the statistics. A nil library source means no library
+// beans: every bean then groups by the name on the shot.
+type Service struct {
+	shots   ShotSource
+	library LibrarySource
+}
+
+// NewService returns a Service reading shotSource and lib (lib may be nil).
+func NewService(shotSource ShotSource, lib LibrarySource) *Service {
+	return &Service{shots: shotSource, library: lib}
+}
+
+// Sample is the part of one shot the statistics read.
+type Sample struct {
+	Timestamp int64 // Unix seconds
+	MachineID int64 // 1 when the shot carries none
+	Score     *int
+	Rating    *int
+	Ratio     *float64 // yield / dose from shots.ComputeShotMetrics
+	DurationS *float64
+	// BeanKey groups the shot's bean ("id:<id>" or "name:<lower-cased name>");
+	// empty for a mixed shot or a shot without a bean. BeanName is the row
+	// label and BeanID the library id when the bean resolved to one.
+	BeanKey  string
+	BeanName string
+	BeanID   *int64
+}
+
+// Samples returns one Sample per counted shot of machineID (0 = every
+// machine), oldest first. keep, when non-nil, sees the raw shot and the
+// library beans and drops the shot when it returns false.
+func (s *Service) Samples(machineID int64, keep func(shot shots.Shot, beans []library.Entity) bool) ([]Sample, error) {
+	var beans []library.Entity
+	if s.library != nil {
+		lib, err := s.library.GetLibrary()
+		if err != nil {
+			return nil, fmt.Errorf("analytics: reading library: %w", err)
+		}
+		beans = lib.Beans
+	}
+	samples := []Sample{}
+	err := s.shots.EachScoredExcludingTrash(
+		func(shot shots.Shot) *shots.Bean { return library.ScoreBean(shot, beans) },
+		func(shot shots.Shot, score *int) error {
+			if !shot.CountsInStatistics() {
+				return nil
+			}
+			if machineID != 0 && machineOf(shot) != machineID {
+				return nil
+			}
+			if keep != nil && !keep(shot, beans) {
+				return nil
+			}
+			samples = append(samples, sampleOf(shot, score, beans))
+			return nil
+		})
+	if err != nil {
+		return nil, fmt.Errorf("analytics: reading shots: %w", err)
+	}
+	return samples, nil
+}
+
+// sampleOf copies what the statistics need out of shot, which is only valid
+// during the EachScoredExcludingTrash callback.
+func sampleOf(shot shots.Shot, score *int, beans []library.Entity) Sample {
+	s := Sample{
+		Timestamp: int64Of(shot["timestamp"]),
+		MachineID: machineOf(shot),
+	}
+	if score != nil {
+		v := *score
+		s.Score = &v
+	}
+	if r, ok := ratingValue(annotationOf(shot)["rating"]); ok {
+		s.Rating = &r
+	}
+	m := shots.ComputeShotMetrics(shot)
+	if m.HasRatio {
+		v := m.Ratio
+		s.Ratio = &v
+	}
+	if m.DurationSecs > 0 {
+		v := m.DurationSecs
+		s.DurationS = &v
+	}
+	s.BeanKey, s.BeanName, s.BeanID = BeanGroup(shot, beans)
+	return s
+}
+
+// BeanGroup is the group a shot's bean counts under (#1625, #2319): the
+// resolved library bean's id with its current name as the label, else the
+// lower-cased name on the shot. A mixed shot names several beans, so it
+// belongs to no bean row (#1837); a shot without a bean neither.
+func BeanGroup(shot shots.Shot, beans []library.Entity) (key, name string, id *int64) {
+	ann := annotationOf(shot)
+	if shots.IsBeanMix(ann) {
+		return "", "", nil
+	}
+	coffee, _ := ann["coffee"].(string)
+	if bean := library.ResolveBeanForShot(shot, beans); bean != nil {
+		bid := int64Of(bean["id"])
+		name, _ = bean["name"].(string)
+		if name == "" {
+			name = coffee
+		}
+		return fmt.Sprintf("id:%d", bid), name, &bid
+	}
+	if coffee == "" {
+		return "", "", nil
+	}
+	return "name:" + strings.ToLower(coffee), coffee, nil
+}
+
+func annotationOf(shot shots.Shot) map[string]any {
+	m, _ := shot["annotation"].(map[string]any)
+	return m
+}
+
+// machineOf is the shot's machine id; a shot without one belongs to
+// machine 1, as everywhere else in the app.
+func machineOf(shot shots.Shot) int64 {
+	if v := int64Of(shot["machineId"]); v > 0 {
+		return v
+	}
+	return 1
+}
+
+// int64Of reads a JSON number that may arrive as int64, int or float64 (a
+// legacy blob's own keys override the columns).
+func int64Of(v any) int64 {
+	switch n := v.(type) {
+	case int64:
+		return n
+	case int:
+		return int64(n)
+	case float64:
+		return int64(n)
+	}
+	return 0
+}
+
+// ratingValue parses a stored annotation rating as an integer in 1..5, the
+// MCP tools' rule (fractional and out-of-range values are no rating).
+func ratingValue(v any) (int, bool) {
+	switch n := v.(type) {
+	case float64:
+		if !(n >= 1 && n <= 5) || n != math.Trunc(n) {
+			return 0, false
+		}
+		return int(n), true
+	case int:
+		if n < 1 || n > 5 {
+			return 0, false
+		}
+		return n, true
+	case int64:
+		if n < 1 || n > 5 {
+			return 0, false
+		}
+		return int(n), true
+	}
+	return 0, false
+}

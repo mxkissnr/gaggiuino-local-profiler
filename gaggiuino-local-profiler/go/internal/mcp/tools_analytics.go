@@ -10,6 +10,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/analytics"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
@@ -17,8 +18,9 @@ import (
 // get_analytics_summary is a compact, Go-computed aggregate over the shot
 // history — deliberately not a port of the frontend analytics view. The
 // aggregation itself is the pure aggregateAnalytics function below (unit-
-// tested against a fixed sample set); getAnalyticsSummary only walks the
-// page cursor, maps rows to samples and applies the window.
+// tested against a fixed sample set); getAnalyticsSummary reads the counted
+// shots through the analytics package (aborted and date-unknown shots count
+// nowhere, #2320) and applies the window.
 //
 // Beans group and filter by library bean id and days and weeks follow the
 // app's local time zone (time.Local, set from TZ), the same rules as the app's
@@ -62,23 +64,6 @@ type analyticsSummaryOutput struct {
 	Weekly           []analyticsWeekStat `json:"weekly" jsonschema:"one entry per week that has shots, oldest first"`
 }
 
-// analyticsSample is the subset of a shot the aggregation needs. Keeping it
-// separate from shots.Shot makes the aggregation a pure function over a
-// fixed sample set, independent of the database.
-type analyticsSample struct {
-	Timestamp int64
-	Score     *int
-	Rating    *int
-	Ratio     *float64
-	DurationS *float64
-	// BeanKey groups the shot's bean ("id:<id>" or "name:<lower-cased name>");
-	// empty for a mixed shot or a shot without a bean. BeanName is the row
-	// label and BeanID the library id when the bean resolved to one.
-	BeanKey  string
-	BeanName string
-	BeanID   *int64
-}
-
 func registerAnalyticsTools(srv *mcpsdk.Server, deps Deps) {
 	mcpsdk.AddTool(srv, &mcpsdk.Tool{
 		Name:        "get_analytics_summary",
@@ -93,18 +78,8 @@ func registerAnalyticsTools(srv *mcpsdk.Server, deps Deps) {
 }
 
 func getAnalyticsSummary(deps Deps, in analyticsSummaryInput) (analyticsSummaryOutput, error) {
-	svc := deps.Shots
-	if svc == nil {
+	if deps.Shots == nil {
 		return analyticsSummaryOutput{}, fmt.Errorf("shot history is not available")
-	}
-	var beans []library.Entity
-	if deps.Library != nil {
-		lib, err := deps.Library.GetLibrary()
-		if err != nil {
-			log.Printf("mcp: get_analytics_summary: reading library: %v", err)
-			return analyticsSummaryOutput{}, fmt.Errorf("could not read the coffee library; try again")
-		}
-		beans = lib.Beans
 	}
 	until := time.Now().UTC()
 	if strings.TrimSpace(in.Until) != "" {
@@ -128,81 +103,20 @@ func getAnalyticsSummary(deps Deps, in analyticsSummaryInput) (analyticsSummaryO
 	sinceSec, untilSec := since.Unix(), until.Unix()
 	filter := analyticsBeanFilter{id: in.BeanID, name: strings.ToLower(strings.TrimSpace(in.Bean))}
 
-	var samples []analyticsSample
-	var cursor shots.Cursor
-	for {
-		page, err := svc.GetPage(cursor, shots.MaxPageLimit, in.MachineID)
-		if err != nil {
-			log.Printf("mcp: get_analytics_summary: reading shots: %v", err)
-			return analyticsSummaryOutput{}, fmt.Errorf("could not read shot history; try again")
-		}
-		if len(page.Rows) == 0 {
-			break
-		}
-		oldest := int64(0)
-		for _, row := range page.Rows {
-			ts, _ := row.Shot["timestamp"].(int64)
-			oldest = ts
-			if ts < sinceSec || ts >= untilSec {
-				continue
-			}
-			if !filter.matches(row.Shot, beans) {
-				continue
-			}
-			samples = append(samples, analyticsSampleOf(row, beans))
-		}
-		// Pages are newest-first: once the oldest row predates the window (or
-		// the history is exhausted) nothing older can match.
-		if !page.HasMore || oldest < sinceSec {
-			break
-		}
-		cursor = page.NextCursor
+	var lib analytics.LibrarySource
+	if deps.Library != nil {
+		lib = deps.Library
+	}
+	samples, err := analytics.NewService(deps.Shots, lib).Samples(in.MachineID, filter.matches)
+	if err != nil {
+		log.Printf("mcp: get_analytics_summary: %v", err)
+		return analyticsSummaryOutput{}, fmt.Errorf("could not read shot history; try again")
 	}
 
 	out := aggregateAnalytics(samples, sinceSec, untilSec)
 	out.Since = since.UTC().Format(time.RFC3339)
 	out.Until = until.UTC().Format(time.RFC3339)
 	return out, nil
-}
-
-func analyticsSampleOf(row shots.PageRow, beans []library.Entity) analyticsSample {
-	ts, _ := row.Shot["timestamp"].(int64)
-	s := analyticsSample{
-		Timestamp: ts,
-		Score:     row.Score,
-	}
-	s.BeanKey, s.BeanName, s.BeanID = analyticsBeanGroup(row.Shot, beans)
-	if r, ok := ratingOf(row.Shot); ok {
-		s.Rating = &r
-	}
-	m := shots.ComputeShotMetrics(row.Shot)
-	s.Ratio = optionalFloat(m.HasRatio, m.Ratio)
-	s.DurationS = optionalFloat(m.DurationSecs > 0, m.DurationSecs)
-	return s
-}
-
-// analyticsBeanGroup is the group a shot's bean counts under, the rule of the
-// app's statistics (analytics shared module _beanGroup, #1625): the resolved
-// library bean's id with its current name as the label, else the
-// lower-cased coffee name. A mixed shot names several beans, so it belongs to
-// no bean row (#1837); a shot without a bean neither.
-func analyticsBeanGroup(shot shots.Shot, beans []library.Entity) (key, name string, id *int64) {
-	if shots.IsBeanMix(annotationMap(shot)) {
-		return "", "", nil
-	}
-	coffee := annotationString(shot, "coffee")
-	if bean := library.ResolveBeanForShot(shot, beans); bean != nil {
-		bid := entityID(bean)
-		name = entityStr(bean, "name")
-		if name == "" {
-			name = coffee
-		}
-		return fmt.Sprintf("id:%d", bid), name, &bid
-	}
-	if coffee == "" {
-		return "", "", nil
-	}
-	return "name:" + strings.ToLower(coffee), coffee, nil
 }
 
 // analyticsBeanFilter is the summary's bean filter: id (bean_id) and name
@@ -266,7 +180,7 @@ func (f analyticsBeanFilter) matches(shot shots.Shot, beans []library.Entity) bo
 // whose timestamp falls in [sinceSec, untilSec). Deterministic output:
 // top beans by count descending then name ascending, weekly buckets oldest
 // first. Bean rows group by BeanKey; weeks are local (weekStartSeconds).
-func aggregateAnalytics(samples []analyticsSample, sinceSec, untilSec int64) analyticsSummaryOutput {
+func aggregateAnalytics(samples []analytics.Sample, sinceSec, untilSec int64) analyticsSummaryOutput {
 	out := analyticsSummaryOutput{
 		TopBeans: []analyticsBeanStat{},
 		Weekly:   []analyticsWeekStat{},
@@ -276,7 +190,7 @@ func aggregateAnalytics(samples []analyticsSample, sinceSec, untilSec int64) ana
 		ratingSum, ratioSum, durSum float64
 		ratingN, ratioN, durN       int
 		beanShots                   = map[string]int{}
-		beanFirst                   = map[string]analyticsSample{}
+		beanFirst                   = map[string]analytics.Sample{}
 		beanScoreSum, beanScoreN    = map[string]int{}, map[string]int{}
 		weekShots                   = map[int64]int{}
 		weekScoreSum, weekScoreN    = map[int64]int{}, map[int64]int{}

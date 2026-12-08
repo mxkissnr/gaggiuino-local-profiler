@@ -10,6 +10,7 @@ import (
 	"time"
 	_ "time/tzdata" // Europe/Berlin must load on hosts without a tz database
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/analytics"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/db"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
@@ -700,11 +701,22 @@ func TestShotReadToolsShowBeanMix(t *testing.T) {
 		t.Fatalf("compare bean = %q, want the mix label", got)
 	}
 
+	// #2320: a shot stamped before 2020 has no real date and counts in no
+	// statistic, so the analytics checks use dated copies of shots 1 and 2.
+	old := structured(t, call(t, session, "get_analytics_summary", map[string]any{
+		"since": "1970-01-01T00:00:00Z",
+		"until": "1970-01-02T00:00:00Z",
+	}))
+	if got := numberField(t, old, "shot_count"); got != 0 {
+		t.Fatalf("analytics over date-unknown shots shot_count = %v, want 0", got)
+	}
+	insertShot(t, sqlDB, 3, 1767225600, nil, beanMixAnnotation())
+	insertShot(t, sqlDB, 4, 1767225601, nil, map[string]any{"coffee": "Gamma Light"})
 	// #2319: the analytics bean filter is an exact name, and a mixed shot
 	// counts in the totals but in no bean row, as in the app's statistics.
 	analytics := structured(t, call(t, session, "get_analytics_summary", map[string]any{
-		"since": "1970-01-01T00:00:00Z",
-		"until": "1970-01-02T00:00:00Z",
+		"since": "2026-01-01T00:00:00Z",
+		"until": "2026-01-02T00:00:00Z",
 		"bean":  "beta roast",
 	}))
 	if got := numberField(t, analytics, "shot_count"); got != 1 {
@@ -714,8 +726,8 @@ func TestShotReadToolsShowBeanMix(t *testing.T) {
 		t.Fatalf("top_beans = %d entries, want 0 (a mixed shot has no bean row)", got)
 	}
 	partial := structured(t, call(t, session, "get_analytics_summary", map[string]any{
-		"since": "1970-01-01T00:00:00Z",
-		"until": "1970-01-02T00:00:00Z",
+		"since": "2026-01-01T00:00:00Z",
+		"until": "2026-01-02T00:00:00Z",
 		"bean":  "beta",
 	}))
 	if got := numberField(t, partial, "shot_count"); got != 0 {
@@ -729,7 +741,7 @@ func TestAggregateAnalytics(t *testing.T) {
 	// the next one.
 	monday := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC).Unix()
 	day := int64(86400)
-	samples := []analyticsSample{
+	samples := []analytics.Sample{
 		{Timestamp: monday, Score: intptr(80), Rating: intptr(4), Ratio: floatptr(2.0), DurationS: floatptr(30), BeanKey: "name:alpha", BeanName: "Alpha"},
 		{Timestamp: monday + day, Score: intptr(90), Rating: intptr(5), Ratio: floatptr(2.5), DurationS: floatptr(28), BeanKey: "name:alpha", BeanName: "Alpha"},
 		{Timestamp: monday + 2*day, Score: intptr(70), BeanKey: "name:beta", BeanName: "Beta"},
@@ -795,7 +807,7 @@ func TestAnalyticsWeekStartsAtLocalMidnight(t *testing.T) {
 	pinLocal(t, berlin)
 	mondayEarly := time.Date(2026, 1, 12, 0, 30, 0, 0, berlin).Unix()
 	sundayLate := time.Date(2026, 1, 11, 23, 30, 0, 0, berlin).Unix()
-	out := aggregateAnalytics([]analyticsSample{
+	out := aggregateAnalytics([]analytics.Sample{
 		{Timestamp: sundayLate, Score: intptr(70)},
 		{Timestamp: mondayEarly, Score: intptr(90)},
 	}, sundayLate, mondayEarly+1)
@@ -821,10 +833,10 @@ func TestAnalyticsBeanGroupFollowsLibraryID(t *testing.T) {
 	unlinkedUpper := annotated(map[string]any{"coffee": "GAMMA"})
 	mixed := annotated(beanMixAnnotation())
 
-	var samples []analyticsSample
+	var samples []analytics.Sample
 	for i, shot := range []shots.Shot{oldName, newName, unlinked, unlinkedUpper, mixed} {
-		s := analyticsSample{Timestamp: int64(1000 + i), Score: intptr(80)}
-		s.BeanKey, s.BeanName, s.BeanID = analyticsBeanGroup(shot, beans)
+		s := analytics.Sample{Timestamp: int64(1000 + i), Score: intptr(80)}
+		s.BeanKey, s.BeanName, s.BeanID = analytics.BeanGroup(shot, beans)
 		samples = append(samples, s)
 	}
 	if samples[4].BeanKey != "" {
