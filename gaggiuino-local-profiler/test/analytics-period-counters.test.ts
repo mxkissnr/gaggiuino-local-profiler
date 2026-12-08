@@ -3,11 +3,13 @@ import type { AnalyticsReport } from '../public-src/api/analytics.js';
 
 // The fixture is typed against the generated schema, so a drift between
 // GET /api/analytics and AnalyticsReport fails the typecheck here.
+const recipeStub = vi.hoisted(() => ({ value: null as AnalyticsReport['recipe'] | null }));
+
 vi.mock('../public-src/api/analytics.js', () => {
   return { getAnalytics: vi.fn((q: { days: number }) => Promise.resolve({
     summary: { shots: 3, avgScore: 80, delta: null, trendWarning: null },
     trend: { long: q.days === 90 || q.days === 0, avg: 80, points: [], days: [] },
-    recipe: { dose: null, yield: null, ratio: null, time: null, grindMin: null, grindMax: null },
+    recipe: recipeStub.value ?? { dose: null, yield: null, ratio: null, time: null, grindMin: null, grindMax: null },
   } satisfies AnalyticsReport)) };
 });
 
@@ -98,6 +100,7 @@ beforeEach(() => {
   S.machines = [];
   S.activeMachineId = null;
   S.coffeeLibrary = { beans: [], grinders: [] };
+  recipeStub.value = null;
 });
 
 describe('analytics period counters (#1496)', () => {
@@ -139,6 +142,9 @@ describe('analytics period counters (#1496)', () => {
     await loadAnalyticsReport();
     buildTrendChart();
     expect(els.trendCounter.textContent).toBe('30 days');
+    // The mocked report carries no points, so the card shows the empty note
+    // instead of a line drawn from the browser's shot list.
+    expect(chart.parentElement!.innerHTML).toContain('Not enough scored shots for trend.');
 
     setAnalyticsFilter({ days: 90 });
     await loadAnalyticsReport();
@@ -160,6 +166,34 @@ describe('analytics period counters (#1496)', () => {
 
     await buildWorldMap();
     expect(els.worldMapCount.textContent).toBe('30 days');
+  });
+
+  it('hides the recipe card when the report has no recipe rows', async () => {
+    els.recipeRows = fakeEl();
+    els.recipeCard = fakeEl();
+    els.recipeCount = fakeEl();
+
+    setAnalyticsFilter({ days: 30 });
+    await loadAnalyticsReport();
+    buildRecipeSummary();
+    expect(els.recipeCard.style.display).toBe('none');
+    expect(els.recipeRows.innerHTML).toBe('');
+    expect(els.recipeCount.textContent).toBe('30 days');
+  });
+
+  it('draws the recipe rows from the Go report', async () => {
+    els.recipeRows = fakeEl();
+    els.recipeCard = fakeEl();
+    els.recipeCount = fakeEl();
+    recipeStub.value = { dose: 18, yield: 36, ratio: 2, time: 27, grindMin: 12, grindMax: 15 };
+
+    setAnalyticsFilter({ days: 30 });
+    await loadAnalyticsReport();
+    buildRecipeSummary();
+    expect(els.recipeCard.style.display).toBe('');
+    expect(els.recipeRows.innerHTML).toContain('18.0 g → 36.0 g · 1:2.0');
+    expect(els.recipeRows.innerHTML).toContain('27 s');
+    expect(els.recipeRows.innerHTML).toContain('12–15');
   });
 });
 
