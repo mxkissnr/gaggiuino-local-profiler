@@ -677,7 +677,8 @@ describe('default grinder prefill (#1954)', () => {
   });
 });
 
-// #2329: the clone takes the bean's most recent setting from the server.
+// #2329: the clone takes the bean's most recent setting from the server, not
+// the best-combo prefill the annotation panel would use.
 describe('clone prefill from the served answer (#2329)', () => {
   it('clone fills the served recent setting', async () => {
     S.coffeeLibrary.grinders = [{ id: 2, name: 'Niche' }];
@@ -686,7 +687,10 @@ describe('clone prefill from the served answer (#2329)', () => {
       { id: 2, timestamp: 1700000100, annotation: {} },
     ];
     S.primaryShotId = 2;
-    serve(EMPTY_PREFILL, { grinder: 'Niche', grindSetting: '18', dose: '18.5' });
+    // A prefill for the same bean that must NOT reach the clone: "Last" means
+    // the bean's most recent setting, not its best-scoring combo.
+    serve({ grinder: 'Other Grinder', grindSetting: '9', dose: '15' },
+          { grinder: 'Niche', grindSetting: '18', dose: '18.5' });
 
     await quickClone();
 
