@@ -4,12 +4,11 @@ import type { AnalyticsReport } from '../public-src/api/analytics.js';
 // The fixture is typed against the generated schema, so a drift between
 // GET /api/analytics and AnalyticsReport fails the typecheck here.
 vi.mock('../public-src/api/analytics.js', () => {
-  const report: AnalyticsReport = {
+  return { getAnalytics: vi.fn((q: { days: number }) => Promise.resolve({
     summary: { shots: 3, avgScore: 80, delta: null, trendWarning: null },
-    trend: { long: false, avg: 80, points: [], days: [] },
+    trend: { long: q.days === 90 || q.days === 0, avg: 80, points: [], days: [] },
     recipe: { dose: null, yield: null, ratio: null, time: null, grindMin: null, grindMax: null },
-  };
-  return { getAnalytics: vi.fn(() => Promise.resolve(report)) };
+  } satisfies AnalyticsReport)) };
 });
 
 // Same headless harness as analytics-bean-shelf.test.ts / analytics-world-map-race.test.ts:
@@ -129,7 +128,7 @@ describe('analytics period counters (#1496)', () => {
     expect(els.beanShelfCount.textContent).toBe('');
   });
 
-  it('the trend counter shows the period, and the 7-day average in the long view', () => {
+  it('the trend counter shows the period, and the 7-day average in the long view', async () => {
     els.trendCounter = fakeEl();
     const chart = fakeEl();
     chart.parentElement = fakeEl();
@@ -137,10 +136,12 @@ describe('analytics period counters (#1496)', () => {
     S.shots = [shot({ timestamp: NOW - DAY, score: 90, coffee: 'A' })] as unknown as typeof S.shots;
 
     setAnalyticsFilter({ days: 30 });
+    await loadAnalyticsReport();
     buildTrendChart();
     expect(els.trendCounter.textContent).toBe('30 days');
 
     setAnalyticsFilter({ days: 90 });
+    await loadAnalyticsReport();
     buildTrendChart();
     expect(els.trendCounter.textContent).toBe('7-day average · 90 days');
   });
@@ -153,6 +154,7 @@ describe('analytics period counters (#1496)', () => {
     els.worldMapWrap = fakeEl();
 
     setAnalyticsFilter({ days: 30 });
+    await loadAnalyticsReport();
     buildRecipeSummary();
     expect(els.recipeCount.textContent).toBe('30 days');
 

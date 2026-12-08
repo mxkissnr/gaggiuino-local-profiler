@@ -11,8 +11,9 @@ import { WARNING_ICON_SVG } from '../icons.js';
 import { openDetailSheet } from '../components/detail-sheet.js';
 import type { DetailAnchorPoint } from '../components/detail-sheet.js';
 import type { ChartConfiguration, ScriptableScaleContext, TooltipItem } from 'chart.js';
-import { _analyticsReport, _chartCanvas, _counterPeriod, _counterText, _dateFromKey, _dayKeyNum, _dayKeyOf, _keyFromNum, _libCollection, _machineScopeSuffix, _machines, _mutedTickColor, _pageFilter, _pageShots, _profileNameOf, _saveAnalyticsFilter, _scoreChartColor, computeRecipeSummary, loadAnalyticsReport } from './analytics/shared.js';
+import { _analyticsReport, _chartCanvas, _counterPeriod, _counterText, _dateFromKey, _libCollection, _machineScopeSuffix, _machines, _mutedTickColor, _pageFilter, _pageShots, _profileNameOf, _saveAnalyticsFilter, _scoreChartColor, loadAnalyticsReport } from './analytics/shared.js';
 import type { EquipKey, EquipStat, EquipStatEntry, ShotRow } from './analytics/shared.js';
+import type { AnalyticsReport } from '../api/analytics.js';
 import { buildCalendar, openCalendarDayDetail } from './analytics/calendar.js';
 import { buildWorldMap } from './analytics/world-map.js';
 import { buildBeanShelf } from './analytics/bean-shelf.js';
@@ -436,13 +437,6 @@ export function _trendAxisMin(scores: number[]): number {
   return Math.max(0, Math.floor((Math.min(...scores) - 5) / 5) * 5);
 }
 
-// The trend switches from one point per shot to one point per calendar day for
-// the 90-day and whole-history periods; 7 and 30 days keep the per-shot line
-// (#1490).
-export function isLongTrendPeriod(days: number): boolean {
-  return days === 90 || days === 0;
-}
-
 // #2201: tick text for the per-shot trend (7 and 30 days). The axis has one
 // category per shot, so a day with several shots repeated its date. Only the
 // first shot of a day carries the date, and a date is left out while it is
@@ -458,57 +452,6 @@ export function trendDateTickLabels(labels: readonly string[], maxLabels: number
     lastShown = i;
     return label;
   });
-}
-
-export interface TrendDailyBand {
-  keys: string[];          // local calendar day keys, one per day, first → last shot
-  mean: (number | null)[]; // 7-day rolling mean score, null when the window has no shot
-  min: (number | null)[];  // lowest score in the same 7-day window
-  max: (number | null)[];  // highest score in the same 7-day window
-}
-
-// One entry per calendar day from the first to the last scored shot (#1490),
-// each carrying the seven-day window ending on that day (the day itself plus
-// the six before). A day whose window has no shot is null on all three series
-// so the caller can span the gap. Local day keys throughout, so a late-evening
-// shot stays on its own day and consecutive days differ by one across DST.
-export function trendDailyBand(
-  shots: readonly ShotRow[],
-  scoreOf: (s: ShotRow) => number | null,
-): TrendDailyBand {
-  const byDay = new Map<string, number[]>();
-  let first: number | null = null;
-  let last: number | null = null;
-  for (const s of shots) {
-    const sc = scoreOf(s);
-    if (sc === null) continue;
-    const n = _dayKeyNum(_dayKeyOf(s.timestamp));
-    if (first === null || n < first) first = n;
-    if (last === null || n > last) last = n;
-    const key = _keyFromNum(n);
-    const arr = byDay.get(key);
-    if (arr) arr.push(sc); else byDay.set(key, [sc]);
-  }
-
-  const keys: string[] = [];
-  const mean: (number | null)[] = [];
-  const min: (number | null)[] = [];
-  const max: (number | null)[] = [];
-  if (first === null || last === null) return { keys, mean, min, max };
-
-  for (let n = first; n <= last; n++) {
-    keys.push(_keyFromNum(n));
-    const win: number[] = [];
-    for (let w = n - 6; w <= n; w++) {
-      const arr = byDay.get(_keyFromNum(w));
-      if (arr) win.push(...arr);
-    }
-    if (win.length === 0) { mean.push(null); min.push(null); max.push(null); continue; }
-    mean.push(Math.round(win.reduce((a, b) => a + b, 0) / win.length));
-    min.push(Math.min(...win));
-    max.push(Math.max(...win));
-  }
-  return { keys, mean, min, max };
 }
 
 // Canvas can't paint `color-mix` or a CSS var, so the band fill needs the
@@ -530,36 +473,37 @@ function _withAlpha(color: string, alpha: number): string {
   return hex;
 }
 
+type TrendPoint = AnalyticsReport['trend']['points'][number];
+
 // Point popover for the score trend: the shot's recipe (score, brew time,
-// dose -> yield with ratio, grind, profile) plus a shortcut to the shot.
-function _openTrendShotDetail(shot: ShotRow, anchor: HTMLElement | DetailAnchorPoint | null): void {
+// dose -> yield with ratio, grind, profile) plus a shortcut to the shot. The
+// figures come from the Go report's trend point (#2320).
+function _openTrendShotDetail(point: TrendPoint, anchor: HTMLElement | DetailAnchorPoint | null): void {
   const locale = localeFor(S.currentLang);
-  const sc = window.calcShotScore ? window.calcShotScore(shot) : null;
-  const dose = shot.annotation?.dose;
-  const weight = shot.weight;
-  const yieldG = typeof weight === 'number' && weight > 0 ? weight / 10 : null;
-  const grind = shot.annotation?.grindSetting;
-  const profile = shot.profile?.name || shot.profileName || '';
+  const dose = point.dose;
+  const yieldG = point.yield;
+  const grind = point.grind;
+  const profile = point.profile;
   const row = (lbl: string, val: Html): Html =>
     html`<div class="bests-row"><span class="bests-lbl">${esc(lbl)}</span><span class="bests-val">${val}</span></div>`;
-  const scHtml = sc !== null ? html`<span class="${esc(scoreClass(sc))}">${esc(sc)}</span>` : esc('');
-  const recipeVal = dose != null && yieldG !== null
-    ? html`${esc(Number(dose).toFixed(1))} g → ${esc(yieldG.toFixed(1))} g${Number(dose) > 0 ? html` · 1:${esc((yieldG / Number(dose)).toFixed(1))}` : esc('')}`
+  const scHtml = html`<span class="${esc(scoreClass(point.score))}">${esc(point.score)}</span>`;
+  const recipeVal = dose !== null && yieldG !== null
+    ? html`${esc(dose.toFixed(1))} g → ${esc(yieldG.toFixed(1))} g${point.ratio !== null ? html` · 1:${esc(point.ratio.toFixed(1))}` : esc('')}`
     : esc('');
-  const durSecs = typeof shot.duration === 'number' && shot.duration > 0 ? Math.round(shot.duration / 10) : null;
+  const durSecs = point.durationS !== null ? Math.round(point.durationS) : null;
   // Screenshot review (#1467): only show rows that carry a value — a missing
   // field is omitted, not rendered as a "—" placeholder — while the open-shot
   // shortcut stays.
   openDetailSheet({
-    title: formatDate(shot.timestamp * 1000, locale, 'long', true),
-    sub: shot.annotation?.coffee || profile,
+    title: formatDate(point.timestamp * 1000, locale, 'long', true),
+    sub: point.coffee || profile,
     body: html`<div class="detail-rows">
-      ${sc !== null ? row(t('sort_score'), scHtml) : esc('')}
+      ${row(t('sort_score'), scHtml)}
       ${durSecs !== null ? row(t('analytics_recipe_time'), esc(`${durSecs} s`)) : esc('')}
-      ${dose != null && yieldG !== null ? row(t('recipe_dose_yield'), recipeVal) : esc('')}
-      ${grind != null && grind !== '' ? row(t('ann_grind_setting'), esc(String(grind))) : esc('')}
+      ${dose !== null && yieldG !== null ? row(t('recipe_dose_yield'), recipeVal) : esc('')}
+      ${grind !== '' ? row(t('ann_grind_setting'), esc(grind)) : esc('')}
       ${profile ? row(t('meta_profile'), esc(profile)) : esc('')}
-      <div class="bests-row"><span class="bests-lbl"></span><span class="bests-val"><button type="button" class="bests-link" data-action="goto-shot" data-id="${esc(shot.id)}">→</button></span></div>
+      <div class="bests-row"><span class="bests-lbl"></span><span class="bests-val"><button type="button" class="bests-link" data-action="goto-shot" data-id="${esc(point.id)}">→</button></span></div>
     </div>`,
     anchor,
   });
@@ -569,50 +513,48 @@ export function buildTrendChart() {
   // #814: resolved per render, never at module load — the value has to be
   // whatever the ACTIVE theme resolves to right now.
   const C = chartColors();
-  const src = _pageShots().filter(s => {
-    if (!window.calcShotScore) return false;
-    return window.calcShotScore(s) !== null;
-  });
-
   const ctx = _chartCanvas('trendChart');
   if (!ctx) return;
   chartRegistry.dispose('trendChart');
 
-  // #1490: 90 days and "All" draw one point per calendar day with a 7-day
-  // band; the heading carries the "7-day average" counter only for those.
-  const longView = isLongTrendPeriod(_pageFilter.days);
+  // #2320: the trend figures come from the Go report — points on 7 and 30
+  // days, one entry per calendar day on 90 days and "All".
+  const trend = _analyticsReport()?.trend;
+  if (!trend) return;
+
+  // #1490: the heading carries the "7-day average" counter only for the long view.
+  const longView = trend.long;
   const counterEl = document.getElementById('trendCounter');
   if (counterEl) counterEl.textContent = longView ? _counterText(t('analytics_trend_weekly')) : _counterPeriod();
 
-  if (src.length < 2) {
+  if (longView ? trend.days.filter(d => d.mean !== null).length < 2 : trend.points.length < 2) {
     ctx.parentElement!.innerHTML = html`<p class="empty-note pad-top">${tHtml('analytics_no_trend')}</p>`;
     return;
   }
 
   const locale    = localeFor(S.currentLang);
-  const scoreData = src.map(s => window.calcShotScore!(s) ?? 0);
-  const avg       = Math.round(scoreData.reduce((a, b) => a + b, 0) / scoreData.length);
-  const avgLine   = { label: t('analytics_trend_avg', avg), data: scoreData.map(() => avg),
-    borderColor: themeColor('--gray-500', '#a1a1aa'), borderDash: [4, 4],
-    pointRadius: 0, pointStyle: 'line' as const, fill: false, borderWidth: 2, order: 1 };
+  const avg       = trend.avg ?? 0;
 
   if (longView) {
-    const band = trendDailyBand(src, s => window.calcShotScore!(s));
+    const band = trend.days;
     const ok = themeColor('--ok', '#5cb98a');
+    const avgLine = { label: t('analytics_trend_avg', avg), data: band.map(() => avg),
+      borderColor: themeColor('--gray-500', '#a1a1aa'), borderDash: [4, 4],
+      pointRadius: 0, pointStyle: 'line' as const, fill: false, borderWidth: 2, order: 1 };
     // Anchor the popover at the tapped point (canvas-local x/y plus the canvas
     // offset) rather than the whole canvas.
     chartRegistry.set('trendChart', new Chart(ctx, {
       type: 'line',
       data: {
-        labels: band.keys,
+        labels: band.map(d => d.date),
         datasets: [
           // The band is two invisible lines; the lower one fills to the upper.
-          { label: '', data: band.max, borderWidth: 0, pointRadius: 0, backgroundColor: 'transparent', fill: false, spanGaps: true, order: 3 },
-          { label: '', data: band.min, borderWidth: 0, pointRadius: 0, backgroundColor: _withAlpha(ok, 0.16), fill: '-1', spanGaps: true, order: 3 },
-          { label: t('analytics_trend_weekly'), data: band.mean, borderColor: ok, borderWidth: 2,
+          { label: '', data: band.map(d => d.max), borderWidth: 0, pointRadius: 0, backgroundColor: 'transparent', fill: false, spanGaps: true, order: 3 },
+          { label: '', data: band.map(d => d.min), borderWidth: 0, pointRadius: 0, backgroundColor: _withAlpha(ok, 0.16), fill: '-1', spanGaps: true, order: 3 },
+          { label: t('analytics_trend_weekly'), data: band.map(d => d.mean), borderColor: ok, borderWidth: 2,
             pointRadius: 0, pointHoverRadius: 4, pointStyle: 'circle', fill: false, spanGaps: true,
             tension: 0.3, cubicInterpolationMode: 'monotone', order: 2 },
-          { ...avgLine, data: band.mean.map(() => avg) },
+          avgLine,
         ],
       },
       options: {
@@ -625,7 +567,7 @@ export function buildTrendChart() {
         onClick: (_: unknown, elements: { index: number; element?: { x?: number; y?: number } }[]) => {
           const first = elements[0];
           if (!first) return;
-          const dayKey = band.keys[first.index];
+          const dayKey = band[first.index]?.date;
           if (!dayKey) return;
           const el = first.element;
           if (el && typeof el.x === 'number' && typeof el.y === 'number') {
@@ -641,7 +583,7 @@ export function buildTrendChart() {
             filter: (item) => (item.dataset.label ?? '') !== '',
             callbacks: { title: (items) => {
               const i = items[0]?.dataIndex;
-              const dayKey = i != null ? band.keys[i] : undefined;
+              const dayKey = i != null ? band[i]?.date : undefined;
               return dayKey ? formatDate(_dateFromKey(dayKey), locale, 'long') : '';
             } },
           },
@@ -651,14 +593,14 @@ export function buildTrendChart() {
           // axis stays quiet however long the period is.
           x: { ticks: { color: _mutedTickColor(), font: { size: 10 }, autoSkip: false, maxRotation: 0,
               callback: (_value: string | number, index: number) => {
-                const dayKey = band.keys[index];
+                const dayKey = band[index]?.date;
                 if (!dayKey) return '';
                 const d = _dateFromKey(dayKey);
                 return d.getDate() === 1 ? d.toLocaleDateString(locale, { month: 'short' }) : '';
               } },
             // A line per day would drown the calm; the month labels carry the axis.
             grid: { display: false } },
-          y: { min: _trendAxisMin(scoreData), max: 100, ticks: { color: _mutedTickColor(), font: { size: 10 }, stepSize: 20 }, grid: { color: themeColor('--gray-700', '#2b2f33') } }
+          y: { min: _trendAxisMin(band.flatMap(d => d.min === null ? [] : [d.min])), max: 100, ticks: { color: _mutedTickColor(), font: { size: 10 }, stepSize: 20 }, grid: { color: themeColor('--gray-700', '#2b2f33') } }
         }
       }
     } satisfies ChartConfiguration<'line'>));
@@ -666,12 +608,17 @@ export function buildTrendChart() {
   }
 
   // 7 and 30 days keep the per-shot line from #1467.
-  const labels    = src.map(s => new Date(s.timestamp * 1000).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' }));
+  const points    = trend.points;
+  const scoreData = points.map(p => p.score);
+  const labels    = points.map(p => new Date(p.timestamp * 1000).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' }));
   // #2201: each date once, thinned to fit; same width rule as the shot chart.
   const tickLabels = trendDateTickLabels(labels, window.innerWidth <= 600 ? 6 : 12);
   const gridColor  = themeColor('--gray-700', '#2b2f33');
   const pointColors = scoreData.map(_scoreChartColor);
   const pointRadii  = scoreData.map((sc, i) => (i === scoreData.length - 1 ? 6 : 4) + (sc >= 100 ? 1 : 0));
+  const avgLine   = { label: t('analytics_trend_avg', avg), data: scoreData.map(() => avg),
+    borderColor: themeColor('--gray-500', '#a1a1aa'), borderDash: [4, 4],
+    pointRadius: 0, pointStyle: 'line' as const, fill: false, borderWidth: 2, order: 1 };
 
   chartRegistry.set('trendChart', new Chart(ctx, {
     type: 'line',
@@ -691,17 +638,17 @@ export function buildTrendChart() {
       responsive: true, maintainAspectRatio: false,
       onClick: (_: unknown, elements: { index: number; element?: { x?: number; y?: number } }[]) => {
         const first = elements[0];
-        const shot = first ? src[first.index] : undefined;
-        if (!shot) return;
+        const point = first ? points[first.index] : undefined;
+        if (!point) return;
         // Anchor the popover at the clicked point (canvas-local x/y plus the
         // canvas offset), not at the whole canvas, which on desktop would park
         // the popover beside the full-width chart.
         const el = first?.element;
         if (el && typeof el.x === 'number' && typeof el.y === 'number') {
           const rect = ctx.getBoundingClientRect();
-          _openTrendShotDetail(shot, { x: rect.left + el.x, y: rect.top + el.y });
+          _openTrendShotDetail(point, { x: rect.left + el.x, y: rect.top + el.y });
         } else {
-          _openTrendShotDetail(shot, ctx);
+          _openTrendShotDetail(point, ctx);
         }
       },
       plugins: {
@@ -722,8 +669,13 @@ export function buildTrendChart() {
 export function buildRecipeSummary() {
   const el = document.getElementById('recipeRows');
   if (!el) return;
-  const src = _pageShots().filter(s => window.calcShotScore ? window.calcShotScore(s) !== null : false);
-  const r = computeRecipeSummary(src);
+  // #2320: the averages come from the Go report's recipe section.
+  const r = _analyticsReport()?.recipe;
+  if (!r) {
+    const card = document.getElementById('recipeCard');
+    if (card) card.style.display = 'none';
+    return;
+  }
 
   const rows: Html[] = [];
   if (r.dose !== null && r.yield !== null) {
