@@ -109,18 +109,16 @@ func beanRowsOf(page []Sample) []BeanRow {
 			}
 		}
 
-		// The newest five scored shots against the up to five before them; four
-		// or fewer scored shots leave no non-overlapping pair to compare.
+		// The newest five scored shots against the up to five before them; the
+		// ranges never overlap, so fewer than seven scored shots leave fewer than
+		// two to compare with and give no trend.
 		if n := len(scored); n >= 7 {
 			from := n - 10
 			if from < 0 {
 				from = 0
 			}
-			prev5 := scored[from : n-5]
-			if len(prev5) >= 2 {
-				v := round1(meanOf(scored[n-5:]) - meanOf(prev5))
-				row.Trend = &v
-			}
+			v := round1(meanOf(scored[n-5:]) - meanOf(scored[from:n-5]))
+			row.Trend = &v
 		}
 
 		rows = append(rows, row)
