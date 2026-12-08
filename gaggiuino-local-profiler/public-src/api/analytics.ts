@@ -16,5 +16,6 @@ export function getAnalytics(q: AnalyticsQuery): Promise<AnalyticsReport> {
   const text = q.query.trim();
   if (text) params.set('q', text);
   if (q.machine !== null) params.set('machine', String(q.machine));
-  return apiFetchJson<AnalyticsReport>(`api/analytics?${params.toString()}`);
+  const qs = params.toString();
+  return apiFetchJson<AnalyticsReport>(`api/analytics?${qs}`);
 }
