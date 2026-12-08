@@ -58,6 +58,8 @@ var cardTextCatalog = map[string]map[string]string{
 		"no_extraction":          "Keine Extraktion aufgezeichnet.",
 		"aborted":                "Nach %s s abgebrochen – kein Score",
 		"grind_phase_time":       "Bezug endete nach Phasenzeit (%s s) – die Zeit sagt nichts über den Mahlgrad",
+		"vs_bean":                "ggü. Shot %d, dem letzten mit diesem Profil und dieser Bohne",
+		"vs_profile":             "ggü. Shot %d, dem letzten mit diesem Profil",
 	},
 	"en": {
 		"shot_id":                "Shot #%d",
@@ -106,6 +108,8 @@ var cardTextCatalog = map[string]map[string]string{
 		"no_extraction":          "No extraction recorded.",
 		"aborted":                "Aborted after %s s — not scored",
 		"grind_phase_time":       "Shot ended on phase time (%s s) — the time says nothing about the grind",
+		"vs_bean":                "vs. Shot %d, the last one with this profile and bean",
+		"vs_profile":             "vs. Shot %d, the last one with this profile",
 	},
 	"es": {
 		"shot_id":                "Shot #%d",
@@ -154,6 +158,8 @@ var cardTextCatalog = map[string]map[string]string{
 		"no_extraction":          "No se registró ninguna extracción.",
 		"aborted":                "Interrumpido a los %s s — sin puntuación",
 		"grind_phase_time":       "El shot terminó por tiempo de fase (%s s) — el tiempo no dice nada de la molienda",
+		"vs_bean":                "frente al Shot %d, el último con este perfil y este grano",
+		"vs_profile":             "frente al Shot %d, el último con este perfil",
 	},
 	"fr": {
 		"shot_id":                "Shot #%d",
@@ -202,6 +208,8 @@ var cardTextCatalog = map[string]map[string]string{
 		"no_extraction":          "Aucune extraction enregistrée.",
 		"aborted":                "Interrompu après %s s — non noté",
 		"grind_phase_time":       "Shot terminé sur le temps de phase (%s s) — la durée ne dit rien de la mouture",
+		"vs_bean":                "par rapport au Shot %d, le dernier avec ce profil et ce grain",
+		"vs_profile":             "par rapport au Shot %d, le dernier avec ce profil",
 	},
 	"it": {
 		"shot_id":                "Shot #%d",
@@ -250,6 +258,8 @@ var cardTextCatalog = map[string]map[string]string{
 		"no_extraction":          "Nessuna estrazione registrata.",
 		"aborted":                "Interrotto dopo %s s — nessun punteggio",
 		"grind_phase_time":       "Shot terminato per tempo di fase (%s s) — il tempo non dice nulla sulla macinatura",
+		"vs_bean":                "rispetto allo Shot %d, l'ultimo con questo profilo e questo grano",
+		"vs_profile":             "rispetto allo Shot %d, l'ultimo con questo profilo",
 	},
 	"nl": {
 		"shot_id":                "Shot #%d",
@@ -298,6 +308,8 @@ var cardTextCatalog = map[string]map[string]string{
 		"no_extraction":          "Geen extractie vastgelegd.",
 		"aborted":                "Afgebroken na %s s — geen score",
 		"grind_phase_time":       "Shot eindigde op fasetijd (%s s) — de tijd zegt niets over de maalgraad",
+		"vs_bean":                "t.o.v. Shot %d, de laatste met dit profiel en deze boon",
+		"vs_profile":             "t.o.v. Shot %d, de laatste met dit profiel",
 	},
 }
 
@@ -346,6 +358,16 @@ func cardTextf(lang, key string, args ...any) string {
 		return text
 	}
 	return fmt.Sprintf(text, args...)
+}
+
+// comparisonText is the line naming the compared shot (#2327), the
+// shot page's verdict sub line in lang.
+func comparisonText(lang string, c *Comparison) string {
+	key := "vs_profile"
+	if c.SameBean {
+		key = "vs_bean"
+	}
+	return cardTextf(lang, key, c.ShotNumber)
 }
 
 // cardDate formats a Unix timestamp in the app's local time zone, with the

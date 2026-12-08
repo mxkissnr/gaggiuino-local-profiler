@@ -541,6 +541,60 @@ func TestGetShotAdvice_ServesVerdictInRequestedLanguage(t *testing.T) {
 	}
 }
 
+// TestGetShotAdvice_ServesCompare pins #2327: the advice route serves the
+// shot the page compares with (null for the first shot of a profile), with
+// a null scoreDelta when the shots have no score.
+func TestGetShotAdvice_ServesCompare(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, nil)
+	insertShot(t, sqlDB, 2, 2000, nil, "V60", nil, nil)
+
+	body := decodeBody(t, doJSON(t, mux, http.MethodGet, "/api/shots/2/advice", nil).Body.Bytes())
+	cmp, ok := body["compare"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected a compare object, got %+v", body["compare"])
+	}
+	if cmp["shotId"] != 1.0 || cmp["shotNumber"] != 1.0 || cmp["sameBean"] != false {
+		t.Errorf("compare = %+v, want shotId 1, shotNumber 1, sameBean false", cmp)
+	}
+	if v, has := cmp["scoreDelta"]; !has || v != nil {
+		t.Errorf("scoreDelta = %v (present %v), want null", v, has)
+	}
+
+	first := decodeBody(t, doJSON(t, mux, http.MethodGet, "/api/shots/1/advice", nil).Body.Bytes())
+	if v, has := first["compare"]; !has || v != nil {
+		t.Errorf("first shot: compare = %v (present %v), want null", v, has)
+	}
+}
+
+// TestGetComparison_ScoreDelta: the delta is this shot's score minus the
+// compared one's, and nil when either score is unknown (#2327).
+func TestGetComparison_ScoreDelta(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, nil)
+	insertShot(t, sqlDB, 2, 2000, nil, "V60", nil, nil)
+	shot, err := h.service.GetByID(2)
+	if err != nil || shot == nil {
+		t.Fatalf("GetByID(2) = %v, %v", shot, err)
+	}
+	scores := map[int64]*int{1: new(int), 2: new(int)}
+	*scores[1], *scores[2] = 70, 82
+	detail := func(s Shot) ScoreDetail { return ScoreDetail{Score: scores[s.id()]} }
+
+	cmp, err := h.service.GetComparison(shot, detail)
+	if err != nil || cmp == nil {
+		t.Fatalf("GetComparison = %v, %v", cmp, err)
+	}
+	if cmp.ShotID != 1 || cmp.SameBean || cmp.ScoreDelta == nil || *cmp.ScoreDelta != 12 {
+		t.Errorf("comparison = %+v (delta %v), want shot 1, sameBean false, delta 12", cmp, cmp.ScoreDelta)
+	}
+	scores[1] = nil
+	if cmp, _ := h.service.GetComparison(shot, detail); cmp == nil || cmp.ScoreDelta != nil {
+		t.Errorf("comparison without the earlier score = %+v, want a nil delta", cmp)
+	}
+}
+
 // TestGetAdvice_SiblingsIncludeTimestampAndDuration pins part of finding 2:
 // the advice route serves each sibling's own timestamp and duration, so the
 // page can label a thumb whose shot is not in the loaded page.

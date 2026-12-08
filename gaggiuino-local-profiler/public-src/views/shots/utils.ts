@@ -216,31 +216,8 @@ export function shotPressureNote(shot: ShotLike | null | undefined): ScoreHints[
   return getScoreHints(shot?.id)?.pressureNote ?? null;
 }
 
-// ── Same-profile auto-compare (#402) ────────────────────────────────────────
-
-// Client-side mirror of ShotRepository.findPreviousByProfile: most recent
-// shot before `shot` with the same profile name on the same machine. Reads
-// from the already-loaded S.shots (bulk shots.json, score included) instead
-// of a second network round-trip against GET /api/shots/:id — every shot
-// needed for the ghost curve/delta chips is already in memory once the shot
-// list has loaded.
-export function findPreviousShot(shots: ShotLike[], shot: ShotLike): ShotLike | null {
-  if (!shot || !shot.profileName) return null;
-  const machineId = shot.machineId ?? 1;
-  let prev: ShotLike | null = null;
-  for (const s of shots) {
-    if (s.id === shot.id) continue;
-    if ((s.machineId ?? 1) !== machineId) continue;
-    if (s.profileName !== shot.profileName) continue;
-    if ((s.timestamp as number) >= (shot.timestamp as number)) continue;
-    if (!prev || (s.timestamp as number) > (prev.timestamp as number)) prev = s;
-  }
-  return prev;
-}
-
 // ── Bean grind-setting baseline (#429) ──────────────────────────────────────
-// Same "most recent shot before this one" shape as findPreviousShot, but
-// scoped to the same bean (annotation.coffee) instead of the same profile —
+// The most recent shot before this one with the same bean (annotation.coffee) —
 // used for the "Letzter Mahlgrad" reference chip so the grind advice for the
 // newest shot of a bean can be read against what was actually dialed in last.
 // #456: two shots are "the same bean" when their resolved beans share an id;
@@ -272,32 +249,6 @@ export function findPreviousShotForBean(shots: ShotLike[], shot: ShotLike): Shot
     if (!prev || (s.timestamp as number) > (prev.timestamp as number)) prev = s;
   }
   return prev;
-}
-
-// #2152: the shot the verdict measures its delta against (and the Process
-// deltas and the ghost curve with it): the most recent earlier shot with the
-// same profile on the same machine and, when this shot names one bean, the
-// same bean (_sameBean above). A shot without a bean, or a mixed one, falls
-// back to the same profile alone; `sameBean` tells the verdict which it was.
-export function findPreviousComparableShot(shots: ShotLike[], shot: ShotLike): { shot: ShotLike; sameBean: boolean } | null {
-  const ann = shot?.annotation;
-  const oneBean = !!ann && (!!ann.coffee || ann.beanId != null) && !isBeanMix(ann);
-  if (!oneBean) {
-    const prev = findPreviousShot(shots, shot);
-    return prev ? { shot: prev, sameBean: false } : null;
-  }
-  if (!shot.profileName) return null;
-  const machineId = shot.machineId ?? 1;
-  let prev: ShotLike | null = null;
-  for (const s of shots) {
-    if (s.id === shot.id) continue;
-    if ((s.machineId ?? 1) !== machineId) continue;
-    if (s.profileName !== shot.profileName) continue;
-    if (!_sameBean(ann, s.annotation)) continue;
-    if ((s.timestamp as number) >= (shot.timestamp as number)) continue;
-    if (!prev || (s.timestamp as number) > (prev.timestamp as number)) prev = s;
-  }
-  return prev ? { shot: prev, sameBean: true } : null;
 }
 
 // True when `shot` is the most recent shot recorded for its own bean — the

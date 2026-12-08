@@ -3,10 +3,8 @@ package shots
 import (
 	"fmt"
 	"math"
-	"net/url"
 	"strconv"
 	"strings"
-	"unicode"
 )
 
 // card_model.go holds the share card's data extraction (from the shot's
@@ -34,8 +32,8 @@ type cardModel struct {
 
 // cardVerdict is what the card draws as its verdict: the sentence and arrow
 // from the shot's own grind advice (ShotGrindAdvice, the one the shot page
-// shows, #2311) and, passed in by the app, the score change against the
-// compared shot and the line naming it. Every field is optional.
+// shows, #2311) and, from the server's comparison (#2327), the score change
+// against the compared shot and the line naming it. Every field is optional.
 type cardVerdict struct {
 	kind  string // "finer" or "coarser" (draws ↓ / ↑), else ""
 	text  string // the verdict sentence
@@ -43,25 +41,17 @@ type cardVerdict struct {
 	vs    string // the line naming the compared shot
 }
 
-const cardVsMaxRunes = 80
-
-// parseCardVerdict reads the compared shot's score change (an integer in
-// -100..100) and line (trimmed, control characters dropped, capped) from the
-// card's query. The sentence and arrow are never read from the query
-// (#2311): shotCardVerdict takes them from the shot's own grind advice.
-func parseCardVerdict(q url.Values) cardVerdict {
-	v := cardVerdict{vs: cardParamText(q.Get("vs"), cardVsMaxRunes)}
-	if d, err := strconv.Atoi(q.Get("delta")); err == nil && d >= -100 && d <= 100 {
-		v.delta = &d
-	}
-	return v
-}
-
 // shotCardVerdict is the card's verdict for shot: the sentence of its grind
-// advice in lang, with the arrow for a finer/coarser advice, plus the delta
-// and vs line from q.
-func shotCardVerdict(shot Shot, target *TimeTarget, lang string, q url.Values) cardVerdict {
-	v := parseCardVerdict(q)
+// advice in lang, with the arrow for a finer/coarser advice, plus the score
+// change and the compared-shot line from cmp (nil: none). Like the shot page,
+// the card shows the delta and the line only when both shots have a score.
+// Nothing is read from the request query (#2311, #2327).
+func shotCardVerdict(shot Shot, target *TimeTarget, lang string, cmp *Comparison) cardVerdict {
+	var v cardVerdict
+	if cmp != nil && cmp.ScoreDelta != nil {
+		v.delta = cmp.ScoreDelta
+		v.vs = comparisonText(lang, cmp)
+	}
 	if a := ShotGrindAdvice(shot, target, lang); a != nil {
 		v.text = a.Text
 		if a.Type == "finer" || a.Type == "coarser" {
@@ -69,23 +59,6 @@ func shotCardVerdict(shot Shot, target *TimeTarget, lang string, q url.Values) c
 		}
 	}
 	return v
-}
-
-// cardParamText trims s, drops control and replacement characters and cuts
-// it to max runes, the last one an ellipsis.
-func cardParamText(s string, max int) string {
-	var b strings.Builder
-	for _, r := range strings.TrimSpace(s) {
-		if unicode.IsControl(r) || r == unicode.ReplacementChar {
-			continue
-		}
-		b.WriteRune(r)
-	}
-	r := []rune(b.String())
-	if len(r) > max {
-		return string(r[:max-1]) + "…"
-	}
-	return string(r)
 }
 
 func newCardModel(shot Shot, score *int, format, accent, theme, lang string, deps cardDeps) *cardModel {

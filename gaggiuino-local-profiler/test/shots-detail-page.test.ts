@@ -6,7 +6,6 @@
 // comparison line and the similar-shots title. Fake DOM, no jsdom (same style as the
 // orders page test).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { ShotLike } from '../public-src/views/shots/utils.js';
 import type { ShotMetrics } from '../public-src/api/types.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -45,13 +44,12 @@ vi.mock('../public-src/views/shots/annotation.js', () => ann);
 const list = vi.hoisted(() => ({ toggleCompare: vi.fn<(id: number) => void>() }));
 vi.mock('../public-src/components/sidebar.js', () => list);
 
-const card = vi.hoisted(() => ({ shareCard: vi.fn<(format?: string, verdict?: unknown) => Promise<void>>(() => Promise.resolve()) }));
+const card = vi.hoisted(() => ({ shareCard: vi.fn<(format?: string) => Promise<void>>(() => Promise.resolve()) }));
 vi.mock('../public-src/views/shots/export.js', () => card);
 
 const { S } = await import('../public-src/state/index.js');
 const { t } = await import('../public-src/i18n.js');
 const page = await import('../public-src/views/shots/detail-page.js');
-const { findPreviousComparableShot } = await import('../public-src/views/shots/utils.js');
 const { formatDate } = await import('../public-src/utils.js');
 const { shotWhenText, shotDateText } = page;
 
@@ -347,7 +345,7 @@ describe('Coffee rows (#2164)', () => {
 describe('share menu (#2165)', () => {
   it('shares the chosen format without a sheet', () => {
     page.chooseShareFormat('story');
-    expect(card.shareCard).toHaveBeenCalledWith('story', null);
+    expect(card.shareCard).toHaveBeenCalledWith('story');
     expect(sheet.openDetailSheet).not.toHaveBeenCalled();
     expect(sheet.closeDetailSheet).not.toHaveBeenCalled();
   });
@@ -356,28 +354,17 @@ describe('share menu (#2165)', () => {
     expect('openShotShare' in page).toBe(false);
   });
 
-  it('shares the remembered verdict of the open shot (#2166)', () => {
-    const v = { delta: -11, vs: 'vs shot 306' };
-    S.primaryShotId = 7;
-    page.rememberShotVerdict(7, v);
-    page.chooseShareFormat('square');
-    expect(card.shareCard).toHaveBeenCalledWith('square', v);
-  });
-
-  it('drops a verdict remembered for another shot (#2166)', () => {
-    const v = { delta: -11, vs: 'vs shot 306' };
-    page.rememberShotVerdict(8, v);
+  it('shares the card without client-side verdict values (#2327)', () => {
     S.primaryShotId = 7;
     page.chooseShareFormat('square');
-    expect(card.shareCard).toHaveBeenCalledWith('square', null);
-  });
-
-  it('updateView records the verdict for the share card (#2166)', () => {
+    expect(card.shareCard).toHaveBeenCalledWith('square');
+    expect('rememberShotVerdict' in page).toBe(false);
+    expect('cardVerdictFor' in page).toBe(false);
     const view = read('views/shots/index.ts');
-    const exp = read('views/shots/export.ts');
-    expect(view).toContain('rememberShotVerdict(shotA.id, {');
-    expect(view).toContain('rememberShotVerdict(shotA.id, null);');
-    expect(exp).toContain("getPropertyValue('--accent')");
+    expect(view).not.toContain('rememberShotVerdict');
+    expect(view).not.toContain('findPreviousComparableShot');
+    expect(view).toContain('const compare = shotAdvice?.compare ?? null;');
+    expect(read('views/shots/export.ts')).toContain("getPropertyValue('--accent')");
   });
 });
 
@@ -570,51 +557,14 @@ describe('dial-in wizard and exports render served metrics (#2312)', () => {
 describe('verdict line and similar shots (#2152)', () => {
   it('names the compared shot and whether it shares the bean', () => {
     expect(page.verdictComparisonText(null)).toBe('');
-    expect(page.verdictComparisonText({ shot: { id: 20000041, nativeId: 41 }, sameBean: true }))
+    expect(page.verdictComparisonText({ shotNumber: 41, sameBean: true }))
       .toBe('vs. Shot 41, the last one with this profile and bean');
-    expect(page.verdictComparisonText({ shot: { id: 41 }, sameBean: false }))
+    expect(page.verdictComparisonText({ shotNumber: 41, sameBean: false }))
       .toBe('vs. Shot 41, the last one with this profile');
   });
 
   it('titles the similar shots fold with their number', () => {
     expect(page.similarShotsTitle(4)).toBe('Similar shots · 4');
-  });
-});
-
-describe('the shot the verdict compares against (#2152)', () => {
-  function at(id: number, ts: number, over: Partial<ShotLike> = {}): ShotLike {
-    return { id, machineId: 1, profileName: 'Adaptive', timestamp: ts, annotation: { beanId: 1, coffee: 'Guji' }, ...over };
-  }
-
-  beforeEach(() => {
-    S.coffeeLibrary = { beans: [{ id: 1, name: 'Guji' }, { id: 2, name: 'Santos' }], grinders: [] };
-  });
-
-  it('takes the newest earlier shot with the same profile, machine and bean', () => {
-    const shots = [
-      at(1, 100),
-      at(2, 200, { annotation: { beanId: 2, coffee: 'Santos' } }),
-      at(3, 250, { profileName: 'Blooming' }),
-      at(4, 150, { machineId: 2 }),
-      at(5, 300),
-    ];
-    expect(findPreviousComparableShot(shots, shots[4]!)).toEqual({ shot: shots[0], sameBean: true });
-  });
-
-  it('compares nothing for the first shot of a bean on that profile', () => {
-    const shots = [at(1, 100, { annotation: { beanId: 2, coffee: 'Santos' } }), at(2, 200)];
-    expect(findPreviousComparableShot(shots, shots[1]!)).toBeNull();
-  });
-
-  it('falls back to the same profile for a shot without a bean', () => {
-    const shots = [at(1, 100), at(2, 200, { annotation: {} })];
-    expect(findPreviousComparableShot(shots, shots[1]!)).toEqual({ shot: shots[0], sameBean: false });
-  });
-
-  it('falls back to the same profile for a mixed shot', () => {
-    const mix = { beanId: 1, coffee: 'Guji', beanMix: [{ beanId: 1, coffee: 'Guji', grams: 9 }, { beanId: 2, coffee: 'Santos', grams: 9 }] };
-    const shots = [at(1, 100, { annotation: { beanId: 2, coffee: 'Santos' } }), at(2, 200, { annotation: mix })];
-    expect(findPreviousComparableShot(shots, shots[1]!)).toEqual({ shot: shots[0], sameBean: false });
   });
 });
 
@@ -626,6 +576,25 @@ const between = (from: string, to: string): string => {
   const end = start === -1 ? -1 : indexHtml.indexOf(to, start);
   return end === -1 ? '' : indexHtml.slice(start, end);
 };
+
+// #2152, #2327: the rule itself (same profile and machine, same bean when the
+// shot names one) lives in Go (Service.GetPreviousComparable); the page only
+// reads the shot the server serves with the advice.
+describe('the shot the verdict compares against (#2152)', () => {
+  it('takes the newest earlier shot with the same profile, machine and bean', async () => {
+    const view = read('views/shots/index.ts');
+    expect(view).toContain('const compare = shotAdvice?.compare ?? null;');
+    expect(view).toContain('const previousShot = compare ? { id: compare.shotId, number: compare.shotNumber } : null;');
+    expect(view).toContain("await ensureCurves([shotA.id, shotB && shotB.id].filter(Boolean));");
+    expect(view).toContain("t('delta_vs_shot', previousShot.number)");
+    expect(view).toContain("t('chart_prev_suffix', previousShot.number)");
+    expect(view).toContain('const mPrev = previousShot ? getShotMetrics(previousShot.id) : null;');
+    const utils = await import('../public-src/views/shots/utils.js');
+    expect('findPreviousComparableShot' in utils).toBe(false);
+    expect('findPreviousShot' in utils).toBe(false);
+    expect(read('views/shots/utils.ts')).not.toContain('findPreviousComparableShot');
+  });
+});
 
 describe('shot page markup (#2152)', () => {
   const bar = between('<div class="shot-bar">', '<div class="shot-layout">');

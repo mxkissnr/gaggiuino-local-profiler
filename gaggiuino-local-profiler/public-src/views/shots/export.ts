@@ -8,7 +8,6 @@ import { beanLabel } from '../../shared/bean-mix.js';
 import { showToast } from '../../components/toast.js';
 import { _equipmentName, _libCollection, _shots } from './shared.js';
 import type { ShotRow } from './shared.js';
-import type { CardVerdict } from './detail-page.js';
 
 // ── CSV Export ────────────────────────────────────────────────────────────
 
@@ -221,7 +220,7 @@ async function _downloadJSON_blob(content: string, filename: string, mime: strin
 
 // ── Share card ────────────────────────────────────────────────────────────
 
-export async function shareCard(format = 'square', verdict: CardVerdict | null = null): Promise<void> {
+export async function shareCard(format = 'square'): Promise<void> {
   const shotId = S.primaryShotId;
   if (!shotId) return;
   try {
@@ -235,9 +234,6 @@ export async function shareCard(format = 'square', verdict: CardVerdict | null =
     const theme  = root.dataset.theme || 'dark';
     const r = await getShotCard(shotId, {
       format, accent, theme, lang: S.currentLang,
-      // exactOptionalPropertyTypes: the compared-shot fields are left out
-      // entirely rather than sent as undefined.
-      ...(verdict ? { delta: verdict.delta, vs: verdict.vs } : {}),
     });
     if (!r.ok) {
       const err = await r.json().catch(() => ({})) as { error?: string };

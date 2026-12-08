@@ -451,7 +451,7 @@ func (h *Handlers) getShot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	previous, err := h.service.GetPreviousByProfile(shot)
+	previous, _, err := h.service.GetPreviousComparable(shot)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Internal server error")
 		return
@@ -493,9 +493,23 @@ func (h *Handlers) getAdvice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := r.URL.Query().Get("lang")
-	resp := map[string]any{"verdict": nil, "comparative": nil}
-	if a := ShotGrindAdvice(shot, h.service.ComputeScoreDetail(shot).TimeTarget, lang); a != nil {
+	resp := map[string]any{"verdict": nil, "comparative": nil, "compare": nil}
+	detail := h.service.DetailScorer()
+	if a := ShotGrindAdvice(shot, detail(shot).TimeTarget, lang); a != nil {
 		resp["verdict"] = map[string]any{"type": a.Type, "icon": a.Icon, "text": a.Text}
+	}
+	// #2327: the earlier shot the page compares this one with (ghost curve,
+	// Process deltas, score delta chip and its line).
+	cmp, err := h.service.GetComparison(shot, detail)
+	if err != nil {
+		log.Printf("shots: comparison for shot %d failed: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "Internal server error")
+		return
+	}
+	if cmp != nil {
+		resp["compare"] = map[string]any{
+			"shotId": cmp.ShotID, "shotNumber": cmp.ShotNumber, "sameBean": cmp.SameBean, "scoreDelta": cmp.ScoreDelta,
+		}
 	}
 	comp, err := h.service.GetComparativeGrindAdvice(shot, lang)
 	if err != nil {
@@ -554,10 +568,20 @@ func (h *Handlers) getCard(w http.ResponseWriter, r *http.Request) {
 	accent := r.URL.Query().Get("accent")
 	theme := r.URL.Query().Get("theme")
 	lang := r.URL.Query().Get("lang")
-	detail := h.service.ComputeScoreDetail(shot)
-	verdict := shotCardVerdict(shot, detail.TimeTarget, lang, r.URL.Query())
+	// #2327: the score change and the compared-shot line come from the
+	// server's comparison. Older cached frontends still send delta and vs
+	// in the query; they are ignored, like verdict and verdictType (#2311).
+	detail := h.service.DetailScorer()
+	shotDetail := detail(shot)
+	cmp, err := h.service.GetComparison(shot, detail)
+	if err != nil {
+		log.Printf("shots: comparison for share card of shot %d failed: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "Internal server error")
+		return
+	}
+	verdict := shotCardVerdict(shot, shotDetail.TimeTarget, lang, cmp)
 
-	png, err := renderShareCard(shot, detail.Score, format, accent, theme, lang, verdict, h.card)
+	png, err := renderShareCard(shot, shotDetail.Score, format, accent, theme, lang, verdict, h.card)
 	if err != nil {
 		log.Printf("shots: share-card render for shot %d failed: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "Internal server error")
