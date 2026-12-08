@@ -254,7 +254,7 @@ describe('maintenance task rows (#1923)', () => {
     };
     renderMaintenanceDashboard(data, 1);
     const rows = els.get('maintGrid')!.innerHTML.split('<button').slice(1);
-    const rowOf = (name: string): string => rows.find(r => r.includes(`data-task="${name}"`)) ?? '';
+    const rowOf = (name: string): string => rows.find(r => r.includes(`data-task="${name}" data-machine-id=`)) ?? '';
     expect(rowOf('waterfilter')).toContain('<span class="badge">shared</span>');
     expect(rowOf('grinder_1')).toContain('<span class="badge">shared</span>');
     expect(rowOf('descaling')).not.toContain('<span class="badge">');
