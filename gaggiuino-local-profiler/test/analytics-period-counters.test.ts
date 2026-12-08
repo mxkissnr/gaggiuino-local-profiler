@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 
 vi.mock('../public-src/api/analytics.js', () => ({
-  getAnalytics: vi.fn(async () => ({ summary: { shots: 3, avgScore: 80, delta: null, trendWarning: null } })),
+  getAnalytics: vi.fn(() => Promise.resolve({ summary: { shots: 3, avgScore: 80, delta: null, trendWarning: null } })),
 }));
 
 // Same headless harness as analytics-bean-shelf.test.ts / analytics-world-map-race.test.ts:
@@ -103,6 +103,8 @@ describe('analytics period counters (#1496)', () => {
     expect(els.beanShelfCount.textContent).toBe('2 beans · 30 days');
 
     setAnalyticsFilter({ days: 7 });
+    // rebuildAnalyticsPage() is async now, so the builder runs here directly.
+    buildBeanShelf();
     expect(els.beanShelfCount.textContent).toBe('1 bean · 7 days');
   });
 
