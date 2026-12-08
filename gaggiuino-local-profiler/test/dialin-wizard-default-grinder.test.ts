@@ -58,6 +58,16 @@ function suggestion(startGrind: string | null) {
   return { combos: [], prefill: empty, recent: empty, startGrind };
 }
 
+// A suggestion the test releases by hand, to keep the request in flight.
+function deferredSuggestion() {
+  let release: (value: ReturnType<typeof suggestion>) => void = () => {};
+  const promise = new Promise<ReturnType<typeof suggestion>>(resolve => { release = resolve; });
+  return { promise, release };
+}
+
+// Lets every pending microtask settle, so an answered request has landed.
+const flushTasks = (): Promise<void> => new Promise<void>(resolve => { setTimeout(resolve, 0); });
+
 describe('dial-in wizard start grind with a default grinder (#1954)', () => {
   beforeEach(() => {
     S.dialinSession = null;
@@ -135,27 +145,32 @@ describe('dial-in wizard start grind with a default grinder (#1954)', () => {
       [{ id: 1, name: 'Bean A' }],
     );
 
+    // A start grind from the caller is final: the wizard inherits it as the
+    // pending value and never asks the server to compute one.
     openDialinWizard({ beanName: 'Bean A', beanId: 1, startGrind: 33 });
+    await flushTasks();
 
     expect(session().startGrind).toBe(33);
-    await Promise.resolve();
+    expect(session().pendingGrind).toBe(33);
     expect(grindSuggestion).not.toHaveBeenCalled();
   });
 
   it('does not overwrite a start grind once the session left setup', async () => {
-    let resolveSuggestion: (value: ReturnType<typeof suggestion>) => void = () => {};
-    grindSuggestion.mockReturnValue(new Promise<ReturnType<typeof suggestion>>(resolve => { resolveSuggestion = resolve; }));
+    const pending = deferredSuggestion();
+    grindSuggestion.mockReturnValue(pending.promise);
     S.coffeeLibrary = library(
       [{ name: 'New Grinder', isDefault: true }],
       [{ id: 1, name: 'Bean A' }],
     );
 
     openDialinWizard({ beanName: 'Bean A', beanId: 1 });
+    // The wizard moves on while the request is still in flight; the late
+    // answer must not touch a session that is no longer in setup.
     session().status = 'active';
-    resolveSuggestion(suggestion('24'));
-    await Promise.resolve();
-    await Promise.resolve();
+    pending.release(suggestion('24'));
+    await flushTasks();
 
+    expect(session().startGrind).toBe('');
     expect(session().pendingGrind).toBe('');
   });
 });
