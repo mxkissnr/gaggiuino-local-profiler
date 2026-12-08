@@ -134,7 +134,8 @@ describe('analytics period counters (#1496)', () => {
   it('the trend counter shows the period, and the 7-day average in the long view', async () => {
     els.trendCounter = fakeEl();
     const chart = fakeEl();
-    chart.parentElement = fakeEl();
+    const wrap = fakeEl();
+    chart.parentElement = wrap;
     els.trendChart = chart;
     S.shots = [shot({ timestamp: NOW - DAY, score: 90, coffee: 'A' })] as unknown as typeof S.shots;
 
@@ -144,7 +145,7 @@ describe('analytics period counters (#1496)', () => {
     expect(els.trendCounter.textContent).toBe('30 days');
     // The mocked report carries no points, so the card shows the empty note
     // instead of a line drawn from the browser's shot list.
-    expect(chart.parentElement!.innerHTML).toContain('Not enough scored shots for trend.');
+    expect(wrap.innerHTML).toContain('Not enough scored shots for trend.');
 
     setAnalyticsFilter({ days: 90 });
     await loadAnalyticsReport();
