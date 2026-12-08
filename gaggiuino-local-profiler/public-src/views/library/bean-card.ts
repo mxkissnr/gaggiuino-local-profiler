@@ -378,14 +378,16 @@ export function bestComboRowHtml(combo: GrindCombo): Html {
 // #2329: fills the bean card's best-combo slot with the server's best combo;
 // no combo or a failed request leaves the slot empty.
 export async function fillBestCombo(root: ParentNode, bean: { id: number; name?: string | null }): Promise<void> {
+  // No slot means this card is not on the page: skip the request entirely.
+  const slot = root.querySelector<HTMLElement>(`[data-best-combo-bean="${bean.id}"]`);
+  if (!slot) return;
   let combo: GrindCombo | undefined;
   try {
     combo = (await libraryApi.getGrindSuggestion({ beanId: bean.id, bean: bean.name ?? '' }))?.combos[0];
   } catch {
     return;
   }
-  const slot = root.querySelector<HTMLElement>(`[data-best-combo-bean="${bean.id}"]`);
-  if (!combo || !slot) return;
+  if (!combo) return;
   // codeql[js/xss-through-dom] false positive: esc()/escapeHtml() already applied, see #760
   slot.innerHTML = bestComboRowHtml(combo);
 }

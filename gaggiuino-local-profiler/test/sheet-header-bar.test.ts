@@ -383,7 +383,7 @@ describe('bean form sheet saves (#1489, #2135)', () => {
 
   it('"Save and add bag" asks for the new bag with the roast date filled in (#1933)', async () => {
     setupHome();
-    const fetchMock = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response(
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(
       JSON.stringify({ id: 7, name: 'New Bean', roaster: 'Kaffee Braun', bags: [], flavors: [] }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     )));
@@ -399,9 +399,7 @@ describe('bean form sheet saves (#1489, #2135)', () => {
     // painted bag form also proves the create submit path ran.
     await vi.waitFor(() =>
       expect(doc.body.querySelector('#beanSheet')?.innerHTML).toContain('id="newBagForm7"'));
-    // The sheet also asks for the bean's served best combo (#2329), so count
-    // only the create's POST.
-    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
 
     // "Save and add bag" keeps the "add a bag" path: the fresh bean's
     // sheet opens with its inline bag form, now holding the roast date.

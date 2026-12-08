@@ -80,4 +80,10 @@ describe('bean card best combo (#2329)', () => {
     await fillBestCombo(failed.root, { id: 7, name: 'Bean A' });
     expect(failed.slot.innerHTML).toBe('');
   });
+
+  it('asks the server only when the card carries a slot', async () => {
+    const root = { querySelector: () => null } as unknown as ParentNode;
+    await fillBestCombo(root, { id: 7, name: 'Bean A' });
+    expect(getGrindSuggestion).not.toHaveBeenCalled();
+  });
 });
