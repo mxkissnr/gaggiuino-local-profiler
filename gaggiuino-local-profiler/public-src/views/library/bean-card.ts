@@ -1,5 +1,6 @@
 import { t, tHtml } from '../../i18n.js';
 import * as libraryApi from '../../api/library.js';
+import type { GrindCombo } from '../../api/library.js';
 import { S } from '../../state/index.js';
 import type { ShotMeta } from '../../state/index.js';
 import { localeFor, countryName } from '../../constants.js';
@@ -9,8 +10,6 @@ import { generateBeanQR } from '../../glp-qr.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
 import { showToast } from '../../components/toast.js';
 import { miniWheelSvg, flavorChipsHtml } from '../../components/flavor-mini-wheel.js';
-import { getGrindSuggestion } from '../../api/library.js';
-import type { GrindCombo } from '../../api/library.js';
 import { isBeanMix } from '../../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../../shared/bean-mix.js';
 import { COFFEE_ICON_SVG, SNOWFLAKE_ICON_SVG, STAR_ICON_SVG, EDIT_ICON_SVG } from '../../icons.js';
@@ -381,7 +380,7 @@ export function bestComboRowHtml(combo: GrindCombo): Html {
 export async function fillBestCombo(root: ParentNode, bean: { id: number; name?: string | null }): Promise<void> {
   let combo: GrindCombo | undefined;
   try {
-    combo = (await getGrindSuggestion({ beanId: bean.id, bean: bean.name ?? '' }))?.combos[0];
+    combo = (await libraryApi.getGrindSuggestion({ beanId: bean.id, bean: bean.name ?? '' }))?.combos[0];
   } catch {
     return;
   }
