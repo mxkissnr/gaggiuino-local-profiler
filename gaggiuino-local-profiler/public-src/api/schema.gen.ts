@@ -385,6 +385,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dialin/next-grind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The Dial-In wizard's next grind
+         * @description Evaluates each round's shot (duration, channeling, nothing extracted, score) and returns the wizard's next step on the grinder's scale (#2372). A round whose shot extracted nothing, or no longer exists, gives no grind step. The wizard renders the answer as served.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DialinNextGrindRequest"];
+                };
+            };
+            responses: {
+                /** @description The next step */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DialinSuggestion"];
+                    };
+                };
+                /** @description Invalid JSON body, a shot id below 1 or more than 50 rounds */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/shots/{id}/chart.png": {
         parameters: {
             query?: never;
@@ -9067,6 +9117,32 @@ export interface components {
             targetFlowMlS: number | null;
             /** @description Mean target temperature */
             targetTempC: number | null;
+        };
+        /** @description An extraction-time window in seconds. */
+        DialinBand: {
+            low: number;
+            high: number;
+        };
+        /** @description The Dial-In wizard's session for POST /api/dialin/next-grind (#2372): its grinder, its time window (null for the default 25-32 s) and its rounds, oldest first. */
+        DialinNextGrindRequest: {
+            grinder?: string;
+            band?: components["schemas"]["DialinBand"] | null;
+            rounds: {
+                shotId: number;
+                /** @description The grind position the round was pulled at */
+                grindSetting: number;
+            }[];
+        };
+        /** @description The wizard's next step (#2372). reason is the wizard's text key; converged ends the session after this round. */
+        DialinSuggestion: {
+            /** @enum {string} */
+            type: "finer" | "coarser" | "hold" | "converged" | "insufficient-data";
+            /** @description Grind position for the next round; null when none */
+            nextGrind: number | null;
+            delta: number;
+            reason: string;
+            band: components["schemas"]["DialinBand"];
+            converged: boolean;
         };
         /** @description The grind advice GET /api/shots/{id}/advice serves (#2311): the shot's own verdict, its comparative advice and the shot it is compared with (#2327). Each may be null. */
         ShotAdvice: {

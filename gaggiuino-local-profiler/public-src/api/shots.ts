@@ -1,4 +1,4 @@
-import { apiFetch, jsonOrNull, pathSeg } from './fetch.js';
+import { apiFetch, jsonBody, jsonOrNull, pathSeg } from './fetch.js';
 import type { components } from './schema.gen.js';
 import type { HydratedShot, ShotAnnotationInput, ShotDefaults } from './types.js';
 
@@ -180,4 +180,13 @@ export function getShotCard(id: number, { format, accent, theme, lang }: ShotCar
 /** DELETE /api/shots/{id}/image — remove the shot's photo. */
 export function deleteShotImage(id: number): Promise<Response> {
   return apiFetch(shotImageUrl(id), { method: 'DELETE' });
+}
+
+export type DialinSuggestion = components['schemas']['DialinSuggestion'];
+export type DialinNextGrindRequest = components['schemas']['DialinNextGrindRequest'];
+
+// The Dial-In wizard's next grind, decided by the server (#2372); null when
+// the request fails.
+export async function getDialinNextGrind(body: DialinNextGrindRequest): Promise<DialinSuggestion | null> {
+  return jsonOrNull<DialinSuggestion>(await apiFetch('api/dialin/next-grind', jsonBody(body)));
 }
