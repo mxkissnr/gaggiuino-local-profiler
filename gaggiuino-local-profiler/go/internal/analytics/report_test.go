@@ -257,20 +257,24 @@ func TestAnalyticsRouteValidatesQuery(t *testing.T) {
 		}
 	}
 
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/analytics", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/analytics status = %d, want 200", rec.Code)
-	}
-	var body struct {
-		Summary *struct {
-			Shots *int `json:"shots"`
-		} `json:"summary"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode body %q: %v", rec.Body.String(), err)
-	}
-	if body.Summary == nil || body.Summary.Shots == nil {
-		t.Fatalf("body summary = %+v, want an object with shots", body.Summary)
+	// The toolbar sends every parameter, empty ones included: days falls back
+	// to 30 and machine "all" to every machine.
+	for _, target := range []string{"/api/analytics", "/api/analytics?days=&q=&machine=", "/api/analytics?days=90&machine=all"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", target, rec.Code)
+		}
+		var body struct {
+			Summary *struct {
+				Shots *int `json:"shots"`
+			} `json:"summary"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("GET %s decode body %q: %v", target, rec.Body.String(), err)
+		}
+		if body.Summary == nil || body.Summary.Shots == nil {
+			t.Fatalf("GET %s summary = %+v, want an object with shots", target, body.Summary)
+		}
 	}
 }
