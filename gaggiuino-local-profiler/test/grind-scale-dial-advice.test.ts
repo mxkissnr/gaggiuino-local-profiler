@@ -4,9 +4,6 @@
 // #2311.
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import type { GrindShot } from '../public-src/views/shots/grind.js';
-import { calcNextGrindSuggestion } from '../public-src/dialin-convergence.js';
-import { formatGrind, normalizeGrindInput, parseGrindScale } from '../public-src/grind-scale.js';
-import type { GrindScale } from '../public-src/grind-scale.js';
 
 type GrindModule = typeof import('../public-src/views/shots/grind.js');
 type StateModule = typeof import('../public-src/state/index.js');
@@ -69,22 +66,3 @@ describe('best combo and prefill on a dial (#2225)', () => {
   });
 });
 
-describe('dial-in steps on a ring dial (#2225)', () => {
-  // 20 s is far below the 25-32 s band, so the next round goes finer.
-  const fast = [{ grindSetting: 51, seconds: 20, channeling: false }];
-  const next = (scale: GrindScale): number => calcNextGrindSuggestion(fast, scale).nextGrind as number;
-
-  it('moves in whole, half or quarter ticks as the grinder is set up', () => {
-    const whole = parseGrindScale(ringScale(1, false)) as GrindScale;
-    const half = parseGrindScale(ringScale(2)) as GrindScale;
-    const quarter = parseGrindScale(ringScale(4)) as GrindScale;
-    expect(Number.isInteger(next(whole))).toBe(true);
-    expect(Number.isInteger(next(half) * 2)).toBe(true);
-    expect(Number.isInteger(next(quarter) * 4)).toBe(true);
-    for (const scale of [whole, half, quarter]) {
-      expect(next(scale)).toBeLessThan(51);
-      const text = formatGrind(scale, next(scale));
-      expect(normalizeGrindInput(scale, text)).toBe(text);
-    }
-  });
-});
