@@ -622,9 +622,9 @@ export async function updateView(): Promise<void> {
   if (!shotA) return;
 
   // #957: curve data is lazy per shot now. Fetch the ones this render needs
-  // (A, the B comparand, the previous same-profile shot for the ghost curve)
-  // before building anything that reads a sample series. A newer updateView()
-  // call supersedes this one via the token guard.
+  // (A and the B comparand; the compared shot for the ghost curve arrives with
+  // the advice below) before building anything that reads a sample series. A
+  // newer updateView() call supersedes this one via the token guard.
   const token = ++_updateViewToken;
   // Captured before any await: the language this render requests and then
   // uses, so a setLang() during the request cannot mix the two.
