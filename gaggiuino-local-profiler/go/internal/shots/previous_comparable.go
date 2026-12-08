@@ -116,3 +116,28 @@ func (r *Repository) earlierSameProfile(shotID int64, profileName string, machin
 	}
 	return out, rows.Err()
 }
+
+// Comparison is what the shot page and the share card show about the
+// comparable shot (#2327): which shot it is, whether it shares the bean, and
+// the score change against it.
+type Comparison struct {
+	ShotID     int64 // the compared shot's global id
+	ShotNumber int64 // the number the app shows for it: the machine's own shot number, else the id
+	SameBean   bool
+	ScoreDelta *int // this shot's score minus the compared one's; nil when either has no score
+}
+
+// GetComparison returns shot's Comparison, or nil when no earlier shot is
+// comparable. detail scores both shots (pass the request's DetailScorer).
+func (s *Service) GetComparison(shot Shot, detail func(Shot) ScoreDetail) (*Comparison, error) {
+	prev, sameBean, err := s.GetPreviousComparable(shot)
+	if err != nil || prev == nil {
+		return nil, err
+	}
+	c := &Comparison{ShotID: prev.id(), ShotNumber: nativeShotID(prev), SameBean: sameBean}
+	if a, b := detail(shot).Score, detail(prev).Score; a != nil && b != nil {
+		d := *a - *b
+		c.ScoreDelta = &d
+	}
+	return c, nil
+}
