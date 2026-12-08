@@ -95,6 +95,7 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/shots/{id}", h.getShot)
 	mux.HandleFunc("GET /api/shots/{id}/card", h.getCard)
 	mux.HandleFunc("GET /api/shots/{id}/advice", h.getAdvice)
+	mux.HandleFunc("POST /api/dialin/next-grind", h.dialinNextGrind)
 	mux.HandleFunc("GET /api/shots/{id}/chart.png", h.getChartPNG)
 	mux.HandleFunc("POST /api/shots/{id}/annotate", h.annotate)
 	mux.HandleFunc("POST /api/shots/{id}/trash", h.trash)
@@ -1069,4 +1070,44 @@ func (h *Handlers) deleteImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "shot": updated})
+}
+
+// dialinNextGrindRequest is POST /api/dialin/next-grind's body (#2372): the
+// session's grinder, its time window (null for the default) and its rounds,
+// oldest first.
+type dialinNextGrindRequest struct {
+	Grinder string             `json:"grinder"`
+	Band    *DialinBand        `json:"band"`
+	Rounds  []DialinRoundInput `json:"rounds"`
+}
+
+// dialinMaxRequestRounds bounds one request; the wizard ends a session after
+// six rounds.
+const dialinMaxRequestRounds = 50
+
+// dialinNextGrind serves POST /api/dialin/next-grind — the Dial-In wizard's
+// next grind (#2372). The wizard renders the answer; it decides nothing.
+func (h *Handlers) dialinNextGrind(w http.ResponseWriter, r *http.Request) {
+	body, ok := httputil.DecodeJSONBody[dialinNextGrindRequest](w, r, jsonBodyLimit)
+	if !ok {
+		return
+	}
+	if len(body.Rounds) > dialinMaxRequestRounds {
+		writeError(w, http.StatusBadRequest, "Too many rounds")
+		return
+	}
+	for _, rd := range body.Rounds {
+		if rd.ShotID <= 0 {
+			writeError(w, http.StatusBadRequest, "Invalid shot ID")
+			return
+		}
+	}
+	out, err := h.service.DialinNextGrind(body.Grinder, body.Band, body.Rounds)
+	if err != nil {
+		log.Printf("shots: dial-in next grind failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "Internal server error")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
 }

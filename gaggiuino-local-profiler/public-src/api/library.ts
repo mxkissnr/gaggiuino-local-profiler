@@ -1,4 +1,5 @@
 import { apiFetch, apiFetchJson, jsonBody, jsonOrNull, pathSeg } from './fetch.js';
+import type { components } from './schema.gen.js';
 import type {
   AdjustFrozenPortionInput, BagUpdateInput, Basket, Bean, CoffeeLibrary, FreezePortionsInput,
   Grinder, Milk, NewBagInput, PuckScreen, Recipe, ReorderBagsInput, ThawPortionInput,
@@ -208,4 +209,20 @@ export function deletePuckScreenById(id: number): Promise<Response> {
  */
 export function scanBarcode(barcode: string): Promise<Response> {
   return apiFetch(`api/library/scan/${pathSeg(barcode)}`);
+}
+
+// ── Grind suggestions (#2329) ────────────────────────────────────────────
+
+export type GrindSuggestion = components['schemas']['GrindSuggestion'];
+export type GrindCombo = components['schemas']['GrindCombo'];
+export type GrindPrefill = components['schemas']['GrindPrefill'];
+
+// A bean's grind suggestions, decided by the server (#2329): best combos, the
+// annotation prefill and the Dial-In start grind. null when the request fails.
+export async function getGrindSuggestion(q: { beanId?: number | null; bean?: string | null; grinder?: string | null }): Promise<GrindSuggestion | null> {
+  const params = new URLSearchParams();
+  if (q.beanId != null) params.set('beanId', String(q.beanId));
+  if (q.bean) params.set('bean', q.bean);
+  if (q.grinder) params.set('grinder', q.grinder);
+  return jsonOrNull<GrindSuggestion>(await apiFetch(`api/library/grind-suggestion?${params}`));
 }

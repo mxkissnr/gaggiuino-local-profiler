@@ -997,6 +997,7 @@ const it: Partial<Translations> = {
     dialin_step_floor:'Una regolazione più fine sarebbe sotto la risoluzione della maggior parte dei macinacaffè — considerato calibrato.',
     dialin_safety_valve:'6 round senza convergenza chiara — questa combinazione caffè/macinacaffè potrebbe richiedere un altro approccio.',
     dialin_no_rounds:'Nessun round ancora valutato.',
+    dialin_no_extraction:'Nessuna estrazione registrata: mantieni la stessa macinatura ed estrai di nuovo.',
     // Profile Dial-In wizard (#313)
     profile_dialin_start:'Avvia dial-in',
     profile_time_target_title:'Tempo obiettivo',

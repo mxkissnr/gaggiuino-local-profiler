@@ -997,6 +997,7 @@ const en: Translations = {
     dialin_step_floor:'Any finer adjustment is below most grinders’ resolution — treating this as dialed in.',
     dialin_safety_valve:'6 rounds without clear convergence — this bean/grinder combo may need a different approach.',
     dialin_no_rounds:'No round evaluated yet.',
+    dialin_no_extraction:'No extraction recorded — keep the same grind setting and pull again.',
     // Profile Dial-In wizard (#313)
     profile_dialin_start:'Start dial-in',
     profile_time_target_title:'Target time',

@@ -4,6 +4,13 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { installBootStubs, stub } from './helpers/boot-stub-dom.js';
 
+// #2329: the annotation bean handler and quickClone take their prefill from
+// the server, so the library API call is mocked here.
+vi.mock('../public-src/api/library.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../public-src/api/library.js')>()),
+  getGrindSuggestion: vi.fn(),
+}));
+
 // #1960: the annotation panel's grinder is a select-with-"Other…" field now.
 // annotation.ts pulls in state/index.ts (which reads localStorage/navigator at
 // module load) and, through boot/annotation.ts, the whole views/shots barrel.
@@ -102,7 +109,19 @@ const {
   getGrinderFieldValue, scheduleAutoSave, flushAutoSave, annotationBusy,
 } = await import('../public-src/views/shots/annotation.js');
 const { wireAnnotationPanel } = await import('../public-src/boot/annotation.js');
+const { getGrindSuggestion } = await import('../public-src/api/library.js');
+const grindSuggestion = vi.mocked(getGrindSuggestion);
 const mix = await import('../public-src/views/shots/annotation-mix.js');
+
+const EMPTY_PREFILL = { grinder: '', grindSetting: '', dose: '' };
+
+function serve(prefill = EMPTY_PREFILL, recent = EMPTY_PREFILL): void {
+  grindSuggestion.mockResolvedValue({ combos: [], prefill, recent, startGrind: null });
+}
+
+// The served answer lands in a microtask, so the handler's result needs one
+// macrotask to settle before it can be asserted on.
+const settle = (): Promise<void> => new Promise<void>(resolve => { setTimeout(resolve, 0); });
 
 interface GrinderPayload { grinder: string }
 
@@ -129,6 +148,8 @@ async function idle(): Promise<void> {
 
 beforeEach(() => {
   fetchSpy.mockClear();
+  grindSuggestion.mockReset();
+  serve();
   els = {};
   for (const id of ANN_IDS) els[id] = makeEl();
   g.document = {
@@ -248,8 +269,9 @@ describe('annotation grinder dropdown (#1960)', () => {
       { id: 2, timestamp: 1700000100, annotation: {} },
     ];
     S.primaryShotId = 2;
+    serve(EMPTY_PREFILL, { grinder: 'Rare Grinder', grindSetting: '22', dose: '18' });
 
-    quickClone();
+    await quickClone();
 
     expect(el('annGrinder').value).toBe('__other__');
     expect(el('annGrinderOther').value).toBe('Rare Grinder');
@@ -258,18 +280,20 @@ describe('annotation grinder dropdown (#1960)', () => {
     expect(savedPayload().grinder).toBe('Rare Grinder');
   });
 
-  it('shows a bean-suggested grinder outside the library under "Other…"', () => {
+  it('shows a bean-suggested grinder outside the library under "Other…"', async () => {
     setGrinders(['Niche Zero']);
     S.shots = [
       { id: 1, timestamp: 1700000000, annotation: { coffee: 'Bean A', beanId: 11, grinder: 'Rare Grinder', grindSetting: '22' } },
       { id: 2, timestamp: 1700000100, annotation: {} },
     ];
     S.primaryShotId = 2;
+    serve({ grinder: 'Rare Grinder', grindSetting: '22', dose: '' });
     renderAnnotationPanel({ id: 2, timestamp: 1700000100, annotation: {} });
 
     wireAnnotationPanel();
     el('annCoffee').value = 'Bean A';
     fire(el('annCoffee'), 'change');
+    await settle();
 
     expect(el('annGrinder').value).toBe('__other__');
     expect(el('annGrinderOther').value).toBe('Rare Grinder');

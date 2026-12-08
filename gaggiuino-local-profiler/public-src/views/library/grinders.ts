@@ -13,7 +13,6 @@ import { cropAndUploadPhoto, adjustPhoto, savedPhotoRow } from '../../photo-uplo
 import type { PhotoCropShape } from '../../photo-upload.js';
 import { openLightbox } from '../../components/lightbox.js';
 import { loadGrinderImageBlobUrl, invalidateGrinderImage } from '../../bean-image.js';
-import { currentGrinderZeroPoint } from '../../grind-zero.js';
 import { markFieldInvalid } from '../../components/field-error.js';
 import { bindFormAutosave } from '../../components/form-autosave.js';
 import { renderGrinderScaleForm, readGrinderScaleForm } from '../shots/grind-field.js';
@@ -66,8 +65,17 @@ function _el(id: string): HTMLElement {
   return document.getElementById(id) as HTMLElement;
 }
 
+// The zero point shown for a grinder: the newest entry of its history (#2329:
+// display only; grind settings are moved to it on the server).
+function _currentZeroPoint(grinder: { zeroPointHistory?: unknown } | null | undefined): number | null {
+  const history = Array.isArray(grinder?.zeroPointHistory) ? grinder.zeroPointHistory as { zeroPoint: number; since: number }[] : [];
+  let newest: { zeroPoint: number; since: number } | null = null;
+  for (const e of history) if (!newest || e.since >= newest.since) newest = e;
+  return newest ? newest.zeroPoint : null;
+}
+
 function _zeroPointValue(grinder: GrinderRow | null | undefined): string {
-  const zeroPoint = currentGrinderZeroPoint(grinder);
+  const zeroPoint = _currentZeroPoint(grinder);
   return zeroPoint != null ? String(zeroPoint) : '';
 }
 
@@ -87,7 +95,7 @@ export function renderGrinderList(): void {
   // codeql[js/xss-through-dom] false positive: esc()/escapeHtml() already applied, see #760
   el.innerHTML = joinHtml(grinders.map(g => {
     const extra = [g.burrType, g.purchaseDate].filter(Boolean).join(' · ');
-    const zeroPoint = currentGrinderZeroPoint(g);
+    const zeroPoint = _currentZeroPoint(g);
     return html`
     <div class="lib-item">
       ${g.image ? html`<img class="lib-grinder-thumb" data-grinder-id="${esc(g.id)}" alt="">` : html``}
@@ -251,7 +259,7 @@ async function _persistGrinder(): Promise<boolean> {
         // For "now" inserts (sinceMs=0) the backend deduplicates on value;
         // for retroactive inserts we always send (dedup is on exact since+value pair).
         const isRetroactive = sinceMs > 0;
-        if (!Number.isNaN(zeroPoint) && (isRetroactive || zeroPoint !== currentGrinderZeroPoint(saved))) {
+        if (!Number.isNaN(zeroPoint) && (isRetroactive || zeroPoint !== _currentZeroPoint(saved))) {
           const updated = await libraryApi.setGrinderZeroPoint(editId, zeroPoint, isRetroactive ? sinceMs : undefined);
           if (updated) saved = _asRow(updated);
         }

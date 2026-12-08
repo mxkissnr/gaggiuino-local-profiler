@@ -126,8 +126,6 @@ g.Option = FakeOption;
 const { S } = await import('../public-src/state/index.js');
 const { openGrinderForm, saveGrinder } = await import('../public-src/views/library/grinders.js');
 const { renderGrindField, grindSelectId, getGrindFieldValue, checkGrindField } = await import('../public-src/views/shots/grind-field.js');
-const { scaleForGrinder } = await import('../public-src/grind-scale.js');
-const { calcNextGrindSuggestion } = await import('../public-src/dialin-convergence.js');
 g.document = doc;
 
 // The whole module is mocked (not spied on): grinders.ts reads it through a
@@ -242,8 +240,6 @@ describe('saving the scale from the grinder form (#1961)', () => {
 });
 
 describe('a saved scale changes behaviour, not only the stored value (#1961)', () => {
-  const rounds = [{ grindSetting: 8, seconds: 20 }];
-
   it('moves in whole clicks on stepped and on a 0.1 grid on stepless', async () => {
     openGrinderForm(null);
     el('grinderFormName').value = 'K6';
@@ -256,10 +252,6 @@ describe('a saved scale changes behaviour, not only the stored value (#1961)', (
     renderGrindField('annGrindSetting', 'K6', '8');
     expect(el('annGrindSetting').hidden).toBe(true);
     expect(el(grindSelectId('annGrindSetting')).hidden).toBe(false);
-
-    const stepped = calcNextGrindSuggestion(rounds, scaleForGrinder(libraryGrinders(), 'K6'));
-    expect(stepped.nextGrind).toBe(6);
-    expect(stepped.delta).toBe(-2);
 
     const saved = libraryGrinders()[0];
     if (!saved) throw new Error('no grinder was stored');
@@ -275,10 +267,6 @@ describe('a saved scale changes behaviour, not only the stored value (#1961)', (
     expect(el('annGrindSetting').hidden).toBe(false);
     expect(el(grindSelectId('annGrindSetting')).hidden).toBe(true);
     expect(el('annGrindSetting').attrs.inputmode).toBe('decimal');
-
-    const stepless = calcNextGrindSuggestion(rounds, scaleForGrinder(libraryGrinders(), 'K6'));
-    expect(stepless.nextGrind).toBe(7.7);
-    expect(stepless.delta).toBe(-0.3);
   });
 });
 
