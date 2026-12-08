@@ -67,23 +67,6 @@ describe('the dial-in wizard shows the server next grind (#2372)', () => {
 
   afterEach(() => { S.dialinSession = null; });
 
-  it('accepting moves to the served next grind on the grinder scale', () => {
-    const session = startSession(STEPLESS);
-    session.reviewRound!.suggestion = { type: 'finer', nextGrind: 8.1, delta: -0.2, reason: 'dialin_suggest_finer', band: { low: 25, high: 32 }, converged: false };
-    dialinAcceptNext();
-    expect(session.pendingGrind).toBe('8.1');
-    expect(session.rounds).toHaveLength(1);
-    expect(session.reviewRound).toBeNull();
-  });
-
-  it('without a scale the served number becomes the pending grind', () => {
-    const session = startSession(undefined);
-    session.reviewRound!.suggestion = { type: 'finer', nextGrind: 8.1, delta: -0.2, reason: 'dialin_suggest_finer', band: { low: 25, high: 32 }, converged: false };
-    dialinAcceptNext();
-    expect(session.pendingGrind).toBe(8.1);
-    expect(typeof session.pendingGrind).toBe('number');
-  });
-
   it('a converged answer ends the session', () => {
     const session = startSession(STEPLESS);
     session.reviewRound!.suggestion = { type: 'converged', nextGrind: null, delta: 0, reason: 'dialin_converged_hold', band: { low: 25, high: 32 }, converged: true };
@@ -101,6 +84,23 @@ describe('the dial-in wizard shows the server next grind (#2372)', () => {
     expect(session.status).toBe('active');
   });
 
+  it('without a scale the served number becomes the pending grind', () => {
+    const session = startSession(undefined);
+    session.reviewRound!.suggestion = { type: 'finer', nextGrind: 8.1, delta: -0.2, reason: 'dialin_suggest_finer', band: { low: 25, high: 32 }, converged: false };
+    dialinAcceptNext();
+    expect(session.pendingGrind).toBe(8.1);
+    expect(typeof session.pendingGrind).toBe('number');
+  });
+
+  it('accepting moves to the served next grind on the grinder scale', () => {
+    const session = startSession(STEPLESS);
+    session.reviewRound!.suggestion = { type: 'finer', nextGrind: 8.1, delta: -0.2, reason: 'dialin_suggest_finer', band: { low: 25, high: 32 }, converged: false };
+    dialinAcceptNext();
+    expect(session.pendingGrind).toBe('8.1');
+    expect(session.rounds).toHaveLength(1);
+    expect(session.reviewRound).toBeNull();
+  });
+
   it('the request carries the grinder, the session band and every round', () => {
     const session = startSession(STEPLESS);
     session.timeBand = { low: 40, high: 48 };
@@ -113,7 +113,7 @@ describe('the dial-in wizard shows the server next grind (#2372)', () => {
       rounds: [{ shotId: 42, grindSetting: 8.3 }],
     });
 
-    session.timeBand = null;
+    delete session.timeBand;
     const noBand = dialinNextGrindRequest(session as unknown as ReqArgs[0], rounds);
     expect(noBand.band).toBeNull();
   });
