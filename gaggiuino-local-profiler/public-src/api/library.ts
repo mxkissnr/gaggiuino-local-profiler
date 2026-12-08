@@ -224,5 +224,5 @@ export async function getGrindSuggestion(q: { beanId?: number | null; bean?: str
   if (q.beanId != null) params.set('beanId', String(q.beanId));
   if (q.bean) params.set('bean', q.bean);
   if (q.grinder) params.set('grinder', q.grinder);
-  return jsonOrNull<GrindSuggestion>(await apiFetch(`api/library/grind-suggestion?${params.toString()}`));
+  return jsonOrNull<GrindSuggestion>(await apiFetch(`api/library/grind-suggestion?${params}`));
 }
