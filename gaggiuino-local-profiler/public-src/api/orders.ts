@@ -1,11 +1,12 @@
 import { apiFetch, apiFetchJson, pathSeg } from './fetch.js';
 import type {
-  MenuItem, MilkStock, NotifyMapping, NotifyMappingView, NotifyService, Order, OrderStats,
-  OrdersSettings, OrdersSettingsUpdate, QueueEta,
+  MenuItem, MilkStock, NotifyMapping, NotifyMappingView, NotifyService, NotifySettings,
+  NotifySettingsUpdate, Order, OrderStats, OrdersSettings, OrdersSettingsUpdate, QueueEta,
 } from './types.js';
 
 // Typed client for the `orders` domain (go/internal/orders — every /api/orders*
-// route, plus the deliberately-ungated GET /api/menu that package also owns).
+// route, plus the deliberately-ungated GET /api/menu and /api/notify/settings
+// that package also owns).
 // Package A3b of the TS migration (#1110).
 //
 // Same contract as api/shots.ts: URL building and the JSON-headers boilerplate
@@ -29,6 +30,30 @@ export function postOrdersSettings(settings: OrdersSettingsUpdate): Promise<Resp
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(settings),
+  });
+}
+
+// ── Notification settings (#2359) ────────────────────────────────────────
+
+/**
+ * GET /api/notify/settings — the preheat-ready and low-stock toggles and the
+ * notify device they go to. Not gated on the orders feature, unlike every
+ * /api/orders* route.
+ */
+export function getNotifySettings(): Promise<NotifySettings> {
+  return apiFetchJson<NotifySettings>('api/notify/settings');
+}
+
+/**
+ * PUT /api/notify/settings — a partial update of the two toggles; the device
+ * is read-only here. Go rejects any other key or a bad value with 400 and
+ * stores nothing.
+ */
+export function putNotifySettings(update: NotifySettingsUpdate): Promise<Response> {
+  return apiFetch('api/notify/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(update),
   });
 }
 

@@ -7783,6 +7783,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notify/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Notification toggles for preheat ready and low stock, and the device they go to
+         * @description Not gated on the orders feature (#2359): these two notifications fire whether or not orders are on. Reads the same stored settings as `/api/orders/settings`, reduced to these three values.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Notification settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotifySettings"];
+                    };
+                };
+            };
+        };
+        /**
+         * Update the preheat-ready and low-stock toggles
+         * @description Partial update merged into the stored settings. The device is read-only on this route. Any other key (`baristaNotifyService` included) or a non-boolean toggle rejects the whole body and stores nothing.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NotifySettingsUpdate"];
+                };
+            };
+            responses: {
+                /** @description Updated notification settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotifySettings"];
+                    };
+                };
+                /** @description Unknown key or invalid value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/version": {
         parameters: {
             query?: never;
@@ -9438,6 +9511,20 @@ export interface components {
             notify_new_order?: boolean;
             /** @description Default true (absent = on) */
             notify_order_status?: boolean;
+        };
+        /** @description #2359: the Settings -> Notifications card's values, stored in the same blob as OrdersSettings and served whether or not the orders feature is on */
+        NotifySettings: {
+            /** @description Notify when the machine has finished preheating (absent in storage = on) */
+            notify_preheat_ready: boolean;
+            /** @description Notify when a bean's stock runs low (absent in storage = on) */
+            notify_low_stock: boolean;
+            /** @description notify.<service> that receives both, the same device as the barista's new-order notification; null = no device, nothing is sent */
+            baristaNotifyService: string | null;
+        };
+        /** @description Partial update of the two toggles; the device is read-only here (chosen in the Orders panel) */
+        NotifySettingsUpdate: {
+            notify_preheat_ready?: boolean;
+            notify_low_stock?: boolean;
         };
         /** @description Map of haUserId → notify service name (e.g. "notify.mobile_app_phone") */
         NotifyMapping: {

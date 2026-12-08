@@ -1586,8 +1586,9 @@
              since notify_preheat_ready/notify_low_stock fire regardless of
              Orders being enabled (internal/system's preheat notifier,
              internal/library's low-stock scan). Always visible; reads/writes
-             the same /api/orders/settings blob as the Orders panel's
-             remaining 3 order-specific toggles (components/notify-settings.js). -->
+             them through GET/PUT /api/notify/settings, which Go serves whether
+             or not orders are on (#2359), and shows the device they go to
+             (components/notify-settings.ts fills it). -->
         <div class="settings-card">
             <h3 class="card-title" data-i18n="settings_notify_title">Benachrichtigungen</h3>
             <p class="settings-card-desc" data-i18n="settings_notify_desc">Welche automatischen Benachrichtigungen der Maschine und der Kaffee-Bibliothek sollen gesendet werden?</p>
@@ -1601,6 +1602,11 @@
                     <label for="ntSettingsLowStock" data-i18n="orders_type_low_stock">Bohnen-Bestand niedrig</label>
                 </div>
             </div>
+            <!-- #2359: the device both notifications go to. The script shows
+                 the row with the service name, or the no-device line. -->
+            <p class="settings-card-desc" id="notifySettingsTargetRow" hidden><span data-i18n="settings_notify_target">Gesendet an</span> <span id="notifySettingsTarget"></span></p>
+            <p class="settings-card-desc" id="notifySettingsNoTarget" data-i18n="settings_notify_target_none" hidden>Kein Gerät festgelegt, daher wird nichts gesendet.</p>
+            <p class="settings-card-desc" data-i18n="settings_notify_target_hint">Das Gerät wählst du unter Bestellungen → Kiosk-Link und Benachrichtigungen → Barista-Benachrichtigung.</p>
             <div class="orders-notify-actions">
                 <button type="button" class="btn btn--tonal" id="notifySettingsSaveBtn" data-i18n="orders_types_save">Speichern</button>
             </div>

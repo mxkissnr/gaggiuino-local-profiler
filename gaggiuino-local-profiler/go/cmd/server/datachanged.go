@@ -113,6 +113,8 @@ func buildDataRoutes() map[string]sse.Route {
 	add("PUT /api/orders/menu/{id}", routeOrders)
 	add("DELETE /api/orders/menu/{id}", routeOrders)
 	add("POST /api/orders/settings", routeOrders)
+	// #2359: the same stored settings blob, written by the Notifications card.
+	add("PUT /api/notify/settings", routeOrders)
 	add("POST /api/orders/notify-mapping", routeOrders)
 	add("POST /api/orders/{id}/accept", routeOrders)
 	add("POST /api/orders/{id}/decline", routeOrders)

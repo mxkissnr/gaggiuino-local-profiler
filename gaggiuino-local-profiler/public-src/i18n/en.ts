@@ -416,6 +416,7 @@ const en: Translations = {
     settings_bottom_nav:'Mobile bottom navigation', settings_bottom_nav_desc:'Choose up to 4 destinations for the bottom navigation bar on mobile. Everything else lands under "More".',
     settings_bottom_nav_checkbox_label:(name)=>`Show ${name} in the bar`, settings_bottom_nav_move_up:(name)=>`Move ${name} up`, settings_bottom_nav_move_down:(name)=>`Move ${name} down`,
     settings_notify_title:'Notifications', settings_notify_desc:'Which automatic notifications from the machine and coffee library should be sent?',
+    settings_notify_target:'Sent to', settings_notify_target_none:'No device set, so nothing is sent.', settings_notify_target_hint:'Choose the device under Orders → Kiosk link and notifications → Barista notification.',
     settings_mcp_title:'AI assistants (MCP)', settings_mcp_desc:'Let AI assistants such as Claude read your shots, beans and analytics through the built-in MCP server.', settings_mcp_enabled:'Enable the MCP server', settings_mcp_write:'Allow write tools — these change your data', settings_mcp_dev:'Allow developer tools — large, raw diagnostic output',
     settings_shot_defaults_title:'Shot logging defaults', settings_shot_defaults_desc:'Auto-prefilled when opening a new, not-yet-annotated shot — stays fully editable.',
     sd_grinder_hint:'Picking a bean, clone last and guided dial-in use this grinder and only its grind settings for that bean. Blank if it has none yet.',

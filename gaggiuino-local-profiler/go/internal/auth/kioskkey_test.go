@@ -211,6 +211,9 @@ func TestRequireToken_KioskKeyAcceptedOnAllowList(t *testing.T) {
 	}
 }
 
+// TestRequireToken_KioskKeyRejectedOffAllowList pins every route the kiosk key
+// may not reach, the ungated /api/notify/settings included: it needs the full
+// API token even though it is not behind the orders gate.
 func TestRequireToken_KioskKeyRejectedOffAllowList(t *testing.T) {
 	store, _ := newKioskStore(t)
 	key, err := store.Get()
@@ -223,6 +226,8 @@ func TestRequireToken_KioskKeyRejectedOffAllowList(t *testing.T) {
 		{http.MethodDelete, "/api/orders/1"},
 		{http.MethodPost, "/api/orders/1/accept"},
 		{http.MethodPost, "/api/orders/settings"},
+		{http.MethodGet, "/api/notify/settings"},
+		{http.MethodPut, "/api/notify/settings"},
 		{http.MethodGet, "/api/orders/kiosk-key"},
 		{http.MethodPost, "/api/orders/kiosk-key/rotate"},
 		{http.MethodGet, "/api/shots"},

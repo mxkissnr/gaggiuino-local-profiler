@@ -720,6 +720,23 @@ components:
         notify_new_order:     { type: boolean, description: "Default true (absent = on)" }
         notify_order_status:  { type: boolean, description: "Default true (absent = on)" }
 
+    NotifySettings:
+      type: object
+      description: "#2359: the Settings -> Notifications card's values, stored in the same blob as OrdersSettings and served whether or not the orders feature is on"
+      required: [notify_preheat_ready, notify_low_stock, baristaNotifyService]
+      properties:
+        notify_preheat_ready: { type: boolean, description: "Notify when the machine has finished preheating (absent in storage = on)" }
+        notify_low_stock:     { type: boolean, description: "Notify when a bean's stock runs low (absent in storage = on)" }
+        baristaNotifyService: { type: string, nullable: true, description: "notify.<service> that receives both, the same device as the barista's new-order notification; null = no device, nothing is sent" }
+
+    NotifySettingsUpdate:
+      type: object
+      description: Partial update of the two toggles; the device is read-only here (chosen in the Orders panel)
+      additionalProperties: false
+      properties:
+        notify_preheat_ready: { type: boolean }
+        notify_low_stock:     { type: boolean }
+
     NotifyMapping:
       type: object
       description: Map of haUserId → notify service name (e.g. "notify.mobile_app_phone")
@@ -4308,6 +4325,37 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { type: object } }
+
+  /api/notify/settings:
+    get:
+      tags: [System]
+      summary: Notification toggles for preheat ready and low stock, and the device they go to
+      description: >
+        Not gated on the orders feature (#2359): these two notifications fire
+        whether or not orders are on. Reads the same stored settings as
+        `/api/orders/settings`, reduced to these three values.
+      responses:
+        "200":
+          description: Notification settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotifySettings' }
+    put:
+      tags: [System]
+      summary: Update the preheat-ready and low-stock toggles
+      description: >
+        Partial update merged into the stored settings. The device is
+        read-only on this route. Any other key (`baristaNotifyService`
+        included) or a non-boolean toggle rejects the whole body and stores
+        nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotifySettingsUpdate' }
+      responses:
+        "200": { description: Updated notification settings, content: { application/json: { schema: { $ref: '#/components/schemas/NotifySettings' } } } }
+        "400": { description: Unknown key or invalid value }
 
   /api/version:
     get:
