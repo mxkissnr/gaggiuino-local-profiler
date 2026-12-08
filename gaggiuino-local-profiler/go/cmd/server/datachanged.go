@@ -182,6 +182,7 @@ func buildDataIgnored() map[string]string {
 	// elsewhere; achievements are not synced live.
 	add("POST /api/backup", "writes only achievement unlocks; achievements are not part of live sync")
 	add("POST /api/import/paste", "parses pasted product data for the bean form; nothing is stored")
+	add("POST /api/dialin/next-grind", "computes the Dial-In wizard's next grind; nothing is stored")
 	add("POST /api/sync", "a manual shot pull: new shots arrive through the status poll's revision")
 	add("POST /api/machines/{id}/new-shot-epoch", "starts a new shot numbering for a stalled sync: new shots arrive through the next sync and the status poll's revision")
 	add("POST /api/preheat/ready-by", "preheat-update already carries the resulting status")
