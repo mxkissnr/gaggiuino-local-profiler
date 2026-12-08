@@ -69,30 +69,64 @@ const row = (o: Partial<ShelfRow> & { name: string }): ShelfRow => ({
   trend: o.trend ?? null,
 });
 
-describe('_sortBeanShelfRows (#1467)', () => {
-  it('sorts by shot count and keeps the server order for equal counts', () => {
-    const sorted = _sortBeanShelfRows([
-      row({ name: 'A', shots: 2 }),
-      row({ name: 'B', shots: 5 }),
-      row({ name: 'C', shots: 2 }),
-    ], 'shots');
-    expect(sorted.map(r => r.name)).toEqual(['B', 'A', 'C']);
-  });
+describe('bean shelf sort chips (#2093)', () => {
+  it('marks the chosen sort through aria-pressed and never toggles a class', async () => {
+    const chip = (sort: 'score' | 'shots') => ({
+      dataset: { sort },
+      attrs: {} as Record<string, string>,
+      setAttribute(name: string, value: string): void { this.attrs[name] = value; },
+      classList: {
+        toggle: (): void => { throw new Error('a sort chip must not toggle a class'); },
+        add: (): void => { throw new Error('a sort chip must not toggle a class'); },
+        remove: (): void => { throw new Error('a sort chip must not toggle a class'); },
+      },
+    });
+    const score = chip('score');
+    const shots = chip('shots');
+    const beanShelf = { innerHTML: '' };
+    const count = { textContent: '' };
+    const chipQuery = '[data-action="set-bean-shelf-sort"]';
+    vi.resetModules();
 
-  it('keeps the server order for the score sort', () => {
-    const sorted = _sortBeanShelfRows([
-      row({ name: 'C', avgScore: 90 }),
-      row({ name: 'A', avgScore: 90 }),
-      row({ name: 'D', avgScore: 70 }),
-      row({ name: 'B', avgScore: null }),
-    ], 'score');
-    expect(sorted.map(r => r.name)).toEqual(['C', 'A', 'D', 'B']);
-  });
+    // Leave document undefined during the import (views/library/bags.ts wires a
+    // document-level pointerdown handler at load time), then hand the shelf a
+    // minimal stand-in for the render that setBeanShelfSort triggers.
+    Object.defineProperty(globalThis, 'document', { value: undefined, configurable: true, writable: true });
+    Object.defineProperty(globalThis, 'window', {
+      value: { calcShotScore: (s: { score?: number }) => s.score ?? null, getShotData: () => ({}) },
+      configurable: true, writable: true,
+    });
+    const { S } = await import('../public-src/state/index.js');
+    const { setBeanShelfSort } = await import('../public-src/views/analytics.js');
+    const { loadAnalyticsReport } = await import('../public-src/views/analytics/shared.js');
+    S.shots = [];
+    S.coffeeLibrary = { beans: [{ id: 7, name: 'Bean A' }], grinders: [], recipes: [], milks: [], baskets: [], puckScreens: [] };
+    reportStub.beans = [row({ name: 'Bean A', beanId: 7, shots: 3 })];
+    await loadAnalyticsReport();
 
-  it('does not mutate the input array', () => {
-    const rows = [row({ name: 'A', avgScore: 50 }), row({ name: 'B', avgScore: 90 })];
-    _sortBeanShelfRows(rows, 'score');
-    expect(rows.map(r => r.name)).toEqual(['A', 'B']);
+    Object.defineProperty(globalThis, 'document', {
+      value: {
+        getElementById: (id: string) => (id === 'beanShelf' ? beanShelf : id === 'beanShelfCount' ? count : null),
+        querySelectorAll: (selector: string) => (selector === chipQuery ? [score, shots] : []),
+        querySelector: (): null => null,
+        addEventListener: (): void => {},
+        removeEventListener: (): void => {},
+        documentElement: { lang: 'en' },
+      },
+      configurable: true, writable: true,
+    });
+
+    setBeanShelfSort('shots');
+    expect(shots.attrs['aria-pressed']).toBe('true');
+    expect(score.attrs['aria-pressed']).toBe('false');
+
+    setBeanShelfSort('score');
+    expect(score.attrs['aria-pressed']).toBe('true');
+    expect(shots.attrs['aria-pressed']).toBe('false');
+
+    // Each switch redraws from the mocked report, not from page shots.
+    expect(beanShelf.innerHTML).toContain('analytics-shelf-tile');
+    expect(count.textContent).toContain('1 bean');
   });
 });
 
@@ -153,58 +187,38 @@ describe('bean shelf renders its own thumbnails (#1467)', () => {
   });
 });
 
-describe('bean shelf sort chips (#2093)', () => {
-  it('marks the chosen sort through aria-pressed and never toggles a class', async () => {
-    const chip = (sort: 'score' | 'shots') => ({
-      dataset: { sort },
-      attrs: {} as Record<string, string>,
-      setAttribute(name: string, value: string): void { this.attrs[name] = value; },
-      classList: {
-        toggle: (): void => { throw new Error('a sort chip must not toggle a class'); },
-        add: (): void => { throw new Error('a sort chip must not toggle a class'); },
-        remove: (): void => { throw new Error('a sort chip must not toggle a class'); },
-      },
-    });
-    const score = chip('score');
-    const shots = chip('shots');
-    const beanShelf = { innerHTML: '' };
-    const count = { textContent: '' };
-    const chipQuery = '[data-action="set-bean-shelf-sort"]';
-    vi.resetModules();
+describe('_sortBeanShelfRows (#1467)', () => {
+  it('sorts by shot count and keeps the server order for equal counts', () => {
+    const serverOrder = [
+      row({ name: 'A', shots: 2, avgScore: 88 }),
+      row({ name: 'B', shots: 5, avgScore: 70 }),
+      row({ name: 'C', shots: 2, avgScore: 91 }),
+    ];
+    const sorted = _sortBeanShelfRows(serverOrder, 'shots');
+    expect(sorted.map(r => r.name)).toEqual(['B', 'A', 'C']);
+    // Equal counts keep the score order the server sent (A before C), not a
+    // fresh comparison of their own scores.
+    expect(sorted.map(r => r.shots)).toEqual([5, 2, 2]);
+    expect(sorted.map(r => r.avgScore)).toEqual([70, 88, 91]);
+  });
 
-    // Leave document undefined during the import (views/library/bags.ts wires a
-    // document-level pointerdown handler at load time), then hand the shelf a
-    // minimal stand-in for the render that setBeanShelfSort triggers.
-    Object.defineProperty(globalThis, 'document', { value: undefined, configurable: true, writable: true });
-    Object.defineProperty(globalThis, 'window', {
-      value: { calcShotScore: (s: { score?: number }) => s.score ?? null, getShotData: () => ({}) },
-      configurable: true, writable: true,
-    });
-    const { S } = await import('../public-src/state/index.js');
-    const { setBeanShelfSort } = await import('../public-src/views/analytics.js');
-    const { loadAnalyticsReport } = await import('../public-src/views/analytics/shared.js');
-    S.shots = [];
-    reportStub.beans = [row({ name: 'Bean A', beanId: 7, shots: 3 })];
-    await loadAnalyticsReport();
+  it('keeps the server order for the score sort', () => {
+    const serverOrder = [
+      row({ name: 'C', avgScore: 90 }),
+      row({ name: 'A', avgScore: 90 }),
+      row({ name: 'D', avgScore: 70 }),
+      row({ name: 'B', avgScore: null }),
+    ];
+    const sorted = _sortBeanShelfRows(serverOrder, 'score');
+    // No client-side ranking: the report already ranks by average score with
+    // nulls last, so the shelf keeps that order even across ties.
+    expect(sorted.map(r => r.name)).toEqual(serverOrder.map(r => r.name));
+    expect(sorted).not.toBe(serverOrder);
+  });
 
-    Object.defineProperty(globalThis, 'document', {
-      value: {
-        getElementById: (id: string) => (id === 'beanShelf' ? beanShelf : id === 'beanShelfCount' ? count : null),
-        querySelectorAll: (selector: string) => (selector === chipQuery ? [score, shots] : []),
-        querySelector: (): null => null,
-        addEventListener: (): void => {},
-        removeEventListener: (): void => {},
-        documentElement: { lang: 'en' },
-      },
-      configurable: true, writable: true,
-    });
-
-    setBeanShelfSort('shots');
-    expect(shots.attrs['aria-pressed']).toBe('true');
-    expect(score.attrs['aria-pressed']).toBe('false');
-
-    setBeanShelfSort('score');
-    expect(score.attrs['aria-pressed']).toBe('true');
-    expect(shots.attrs['aria-pressed']).toBe('false');
+  it('does not mutate the input array', () => {
+    const rows = [row({ name: 'A', avgScore: 50 }), row({ name: 'B', avgScore: 90 })];
+    _sortBeanShelfRows(rows, 'score');
+    expect(rows.map(r => r.name)).toEqual(['A', 'B']);
   });
 });

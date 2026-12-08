@@ -13,11 +13,12 @@ import { describe, it, expect, beforeAll } from 'vitest';
 // instead of its own headless-node short-circuit, and throws matching
 // against an undefined UA otherwise.
 type Analytics = typeof import('../public-src/views/analytics.js');
+let _computeBeanRanking: Analytics['_computeBeanRanking'];
 let _computeMachineComparison: Analytics['_computeMachineComparison'];
 
 // views/analytics.ts's ShotRow interface isn't exported; derive it from a
 // helper under test so the fixtures stay shape-checked against it.
-type ShotRow = Parameters<Analytics['_computeMachineComparison']>[0][number];
+type ShotRow = Parameters<Analytics['_computeBeanRanking']>[0][number];
 
 interface ShotOverrides {
   id?: number | undefined;
@@ -47,7 +48,7 @@ beforeAll(async () => {
     },
     configurable: true, writable: true,
   });
-  ({ _computeMachineComparison } = await import('../public-src/views/analytics.js'));
+  ({ _computeBeanRanking, _computeMachineComparison } = await import('../public-src/views/analytics.js'));
 });
 
 const shot = (overrides: ShotOverrides = {}): ShotRow => ({
@@ -58,6 +59,54 @@ const shot = (overrides: ShotOverrides = {}): ShotRow => ({
   score: overrides.score,
   annotation: { coffee: overrides.coffee, beanId: overrides.beanId, grindSetting: overrides.grindSetting },
   datapoints: overrides.datapoints,
+});
+
+describe('_computeBeanRanking (#394)', () => {
+  it('groups shots by bean, counting shots and averaging scores', () => {
+    const shots = [
+      shot({ coffee: 'Bean A', score: 80, timestamp: 100 }),
+      shot({ coffee: 'Bean A', score: 90, timestamp: 200 }),
+      shot({ coffee: 'Bean B', score: 70, timestamp: 150 }),
+    ];
+    const rows = _computeBeanRanking(shots);
+    const a = rows.find(r => r.name === 'Bean A');
+    const b = rows.find(r => r.name === 'Bean B');
+    expect(a?.shots).toBe(2);
+    expect(a?.avgScore).toBe(85);
+    expect(b?.shots).toBe(1);
+    expect(b?.avgScore).toBe(70);
+  });
+
+  it('ignores shots with no bean annotated', () => {
+    const shots = [shot({ coffee: undefined, score: 90 })];
+    expect(_computeBeanRanking(shots)).toEqual([]);
+  });
+
+  it('picks the most recent annotated shot\'s grind setting, not the first or best-scoring one', () => {
+    const shots = [
+      shot({ coffee: 'Bean A', grindSetting: '18', timestamp: 100, score: 95 }),
+      shot({ coffee: 'Bean A', grindSetting: '19.5', timestamp: 300, score: 60 }),
+      shot({ coffee: 'Bean A', grindSetting: undefined, timestamp: 200, score: 80 }),
+    ];
+    const [row] = _computeBeanRanking(shots);
+    expect(row?.lastGrind).toBe('19.5');
+  });
+
+  it('computes a null trend with fewer than 4 scored shots', () => {
+    const shots = [
+      shot({ coffee: 'Bean A', score: 80, timestamp: 1 }),
+      shot({ coffee: 'Bean A', score: 82, timestamp: 2 }),
+      shot({ coffee: 'Bean A', score: 84, timestamp: 3 }),
+    ];
+    expect(_computeBeanRanking(shots)[0]?.trend).toBeNull();
+  });
+
+  it('computes trend as last-5 average minus previous-5 average', () => {
+    // 10 scored shots: first 5 average 70, last 5 average 90 -> trend +20
+    const shots = [70, 70, 70, 70, 70, 90, 90, 90, 90, 90].map((score, i) =>
+      shot({ coffee: 'Bean A', score, timestamp: i }));
+    expect(_computeBeanRanking(shots)[0]?.trend).toBe(20);
+  });
 });
 
 describe('_computeMachineComparison (#394)', () => {

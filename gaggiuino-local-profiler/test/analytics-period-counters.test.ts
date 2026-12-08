@@ -123,7 +123,84 @@ beforeEach(() => {
   beansStub.value = [];
 });
 
+
+describe('analytics verdict machine scope (#1496)', () => {
+  function scoreShots(): void {
+    S.shots = [
+      shot({ timestamp: NOW - DAY, score: 90, coffee: 'A' }),
+      shot({ timestamp: NOW - 2 * DAY, score: 88, coffee: 'A' }),
+    ] as unknown as typeof S.shots;
+  }
+
+  beforeEach(async () => {
+    els.verdictTitle = fakeEl();
+    els.verdictSub = fakeEl();
+    els.verdictScore = fakeEl();
+    // The verdict text carries the period, so pin it instead of inheriting
+    // whatever the previous describe block left in the shared filter. Set the
+    // fields directly so this does not also kick off a page rebuild.
+    analyticsShared._pageFilter.days = 30;
+    analyticsShared._pageFilter.query = '';
+    scoreShots();
+    await loadAnalyticsReport();
+  });
+
+  it('names "All machines" with two registered machines and no active one', () => {
+    S.machines = [{ id: 1, name: 'Alpha' }, { id: 2, name: 'Beta' }];
+    S.activeMachineId = 'all';
+    buildSummaryKpis();
+    expect(els.verdictSub!.textContent).toContain('All machines');
+  });
+
+  it('names the active machine when one is selected', () => {
+    S.machines = [{ id: 1, name: 'Alpha' }, { id: 2, name: 'Beta' }];
+    S.activeMachineId = 2;
+    buildSummaryKpis();
+    expect(els.verdictSub!.textContent).toContain('· Beta');
+    expect(els.verdictSub!.textContent).not.toContain('Alpha');
+  });
+
+  it('falls back to "#<id>" when the active machine has no name', () => {
+    S.machines = [{ id: 1, name: 'Alpha' }, { id: 2 }];
+    S.activeMachineId = 2;
+    buildSummaryKpis();
+    expect(els.verdictSub!.textContent).toContain('· #2');
+  });
+
+  it('adds no machine part with a single machine', () => {
+    S.machines = [{ id: 1, name: 'Alpha' }];
+    S.activeMachineId = 1;
+    buildSummaryKpis();
+    expect(els.verdictSub!.textContent).not.toContain('Alpha');
+    expect(els.verdictSub!.textContent).not.toContain('All machines');
+    expect(els.verdictSub!.textContent).not.toContain('·');
+  });
+
+  it('renders the shot count, period and score from the Go report', () => {
+    S.machines = [{ id: 1, name: 'Alpha' }];
+    S.activeMachineId = 1;
+    buildSummaryKpis();
+    expect(els.verdictSub!.textContent).toBe('3 shots in the last 30 days');
+    expect(els.verdictScore!.textContent).toBe('80');
+    expect(els.verdictTitle!.textContent).toBe('Your statistics.');
+  });
+
+  it('asks the API for the period, query and machine of the page filter', async () => {
+    await loadAnalyticsReport();
+    expect(getAnalytics).toHaveBeenLastCalledWith({ days: 30, query: '', machine: null });
+  });
+
+  it('redraws the verdict from the cached report without a new request', () => {
+    expect(analyticsShared._analyticsReport()).not.toBeNull();
+    els.verdictSub!.textContent = 'stale';
+    buildSummaryKpis();
+    expect(els.verdictSub!.textContent).toBe('3 shots in the last 30 days');
+  });
+});
+
 describe('analytics period counters (#1496)', () => {
+  // The shelf row count comes from the report since #2320, so the period
+  // suffix and the count must both follow the mocked response.
   it('the bean shelf counter carries the count and the period, and follows the filter', async () => {
     els.beanShelf = fakeEl();
     els.beanShelfCount = fakeEl();
@@ -140,6 +217,14 @@ describe('analytics period counters (#1496)', () => {
     await loadAnalyticsReport();
     buildBeanShelf();
     expect(els.beanShelfCount.textContent).toBe('1 bean · 7 days');
+
+    // The all-time filter names its period instead of a day count, and the
+    // count still follows the rows the report carries.
+    setAnalyticsFilter({ days: 0 });
+    beansStub.value = [beanRow('A', 2), beanRow('B', 2)];
+    await loadAnalyticsReport();
+    buildBeanShelf();
+    expect(els.beanShelfCount.textContent).toBe('2 beans · all time');
   });
 
   it('leaves the bean shelf counter empty when there are no rows', async () => {
@@ -215,79 +300,5 @@ describe('analytics period counters (#1496)', () => {
     expect(els.recipeRows.innerHTML).toContain('18.0 g → 36.0 g · 1:2.0');
     expect(els.recipeRows.innerHTML).toContain('27 s');
     expect(els.recipeRows.innerHTML).toContain('12–15');
-  });
-});
-
-describe('analytics verdict machine scope (#1496)', () => {
-  function scoreShots(): void {
-    S.shots = [
-      shot({ timestamp: NOW - DAY, score: 90, coffee: 'A' }),
-      shot({ timestamp: NOW - 2 * DAY, score: 88, coffee: 'A' }),
-    ] as unknown as typeof S.shots;
-  }
-
-  beforeEach(async () => {
-    els.verdictTitle = fakeEl();
-    els.verdictSub = fakeEl();
-    els.verdictScore = fakeEl();
-    // The verdict text carries the period, so pin it instead of inheriting
-    // whatever the previous describe block left in the shared filter. Set the
-    // fields directly so this does not also kick off a page rebuild.
-    analyticsShared._pageFilter.days = 30;
-    analyticsShared._pageFilter.query = '';
-    scoreShots();
-    await loadAnalyticsReport();
-  });
-
-  it('names "All machines" with two registered machines and no active one', () => {
-    S.machines = [{ id: 1, name: 'Alpha' }, { id: 2, name: 'Beta' }];
-    S.activeMachineId = 'all';
-    buildSummaryKpis();
-    expect(els.verdictSub!.textContent).toContain('All machines');
-  });
-
-  it('names the active machine when one is selected', () => {
-    S.machines = [{ id: 1, name: 'Alpha' }, { id: 2, name: 'Beta' }];
-    S.activeMachineId = 2;
-    buildSummaryKpis();
-    expect(els.verdictSub!.textContent).toContain('· Beta');
-    expect(els.verdictSub!.textContent).not.toContain('Alpha');
-  });
-
-  it('falls back to "#<id>" when the active machine has no name', () => {
-    S.machines = [{ id: 1, name: 'Alpha' }, { id: 2 }];
-    S.activeMachineId = 2;
-    buildSummaryKpis();
-    expect(els.verdictSub!.textContent).toContain('· #2');
-  });
-
-  it('adds no machine part with a single machine', () => {
-    S.machines = [{ id: 1, name: 'Alpha' }];
-    S.activeMachineId = 1;
-    buildSummaryKpis();
-    expect(els.verdictSub!.textContent).not.toContain('Alpha');
-    expect(els.verdictSub!.textContent).not.toContain('All machines');
-    expect(els.verdictSub!.textContent).not.toContain('·');
-  });
-
-  it('renders the shot count, period and score from the Go report', () => {
-    S.machines = [{ id: 1, name: 'Alpha' }];
-    S.activeMachineId = 1;
-    buildSummaryKpis();
-    expect(els.verdictSub!.textContent).toBe('3 shots in the last 30 days');
-    expect(els.verdictScore!.textContent).toBe('80');
-    expect(els.verdictTitle!.textContent).toBe('Your statistics.');
-  });
-
-  it('asks the API for the period, query and machine of the page filter', async () => {
-    await loadAnalyticsReport();
-    expect(getAnalytics).toHaveBeenLastCalledWith({ days: 30, query: '', machine: null });
-  });
-
-  it('redraws the verdict from the cached report without a new request', () => {
-    expect(analyticsShared._analyticsReport()).not.toBeNull();
-    els.verdictSub!.textContent = 'stale';
-    buildSummaryKpis();
-    expect(els.verdictSub!.textContent).toBe('3 shots in the last 30 days');
   });
 });
