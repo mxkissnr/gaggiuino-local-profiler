@@ -556,6 +556,7 @@ describe('bean mix rows (#1837)', () => {
     twoBeans(10, 8);
     // Bean C has a dose of its own in its history, so the panel's bean handler
     // would overwrite the mix's sum with 20 were it not for the guard.
+    serve({ grinder: '', grindSetting: '', dose: '20' });
     S.shots = [
       { id: 1, timestamp: 1700000000, annotation: {} },
       { id: 2, timestamp: 1700000100, annotation: { coffee: 'Bean C', beanId: 13, dose: 20 } },

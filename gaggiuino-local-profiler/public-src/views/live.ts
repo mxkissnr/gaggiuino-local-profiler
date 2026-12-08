@@ -226,7 +226,7 @@ function _saveLiveSetupDraft(draft: LiveSetupDraft): void {
 // #2329: the server's prefill for the live setup draft; applied only while the
 // draft still names that bean and has no grinder or setting of its own.
 async function _applyServedPrefill(beanId: number | null, coffee: string | undefined): Promise<void> {
-  const p = (await getGrindSuggestion({ beanId, bean: coffee }).catch(() => null))?.prefill;
+  const p = (await getGrindSuggestion({ beanId, bean: coffee ?? null }).catch(() => null))?.prefill;
   const d = _loadLiveSetupDraft();
   if (!p || d.beanId !== beanId || d.grinder || d.grindSetting) return;
   d.grinder = p.grinder;
