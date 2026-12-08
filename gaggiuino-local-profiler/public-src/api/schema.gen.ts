@@ -8062,6 +8062,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Statistics page figures for one period, search and machine (#2320)
+         * @description The Statistics page's verdict header, computed in Go: the shot count and mean score of the selected period, the last 7 days against that mean and the recent trend warning. The period is a rolling window of the last days x 24 h (0 = whole history); future-dated shots count nowhere.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Rolling period in days, 0 = whole history. */
+                    days?: 0 | 7 | 30 | 90;
+                    /** @description Free-text search over the bean and profile names (case-insensitive substring). */
+                    q?: string;
+                    /** @description Filter to one machine id. Omit or "all" for every machine. */
+                    machine?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The Statistics page figures */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnalyticsReport"];
+                    };
+                };
+                /** @description Invalid days or machine parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/achievements": {
         parameters: {
             query?: never;
@@ -9067,6 +9120,36 @@ export interface components {
             targetFlowMlS: number | null;
             /** @description Mean target temperature */
             targetTempC: number | null;
+        };
+        /** @description Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics. */
+        AnalyticsReport: {
+            summary: components["schemas"]["AnalyticsSummary"];
+        };
+        /** @description The verdict header (#2320): the window's shot count and mean score, the last 7 days against that mean, and the recent trend warning. */
+        AnalyticsSummary: {
+            /** @description Counted shots in the window */
+            shots: number;
+            /** @description Mean score of the window's scored shots; null without a scored shot */
+            avgScore: number | null;
+            /** @description The last 7 days against the window average; null with fewer than 3 scored shots in the last 7 days or when the window is 7 days */
+            delta: components["schemas"]["AnalyticsDelta"] | null;
+            /** @description Set when the newest scored shots' score is falling faster than 1.5 points per shot; null otherwise */
+            trendWarning: components["schemas"]["AnalyticsTrendWarning"] | null;
+        };
+        AnalyticsDelta: {
+            /**
+             * @description How far the last 7 days sit above or below the window average
+             * @enum {string}
+             */
+            bucket: "well-above" | "above" | "on-par" | "below" | "well-below";
+            /** @description Mean score of the last 7 days' scored shots */
+            avg7: number;
+        };
+        AnalyticsTrendWarning: {
+            /** @description How many scored shots the trend was fitted on (3 to 5) */
+            shots: number;
+            /** @description The fitted drop in points per shot */
+            drop: number;
         };
         /** @description The grind advice GET /api/shots/{id}/advice serves (#2311): the shot's own verdict, its comparative advice and the shot it is compared with (#2327). Each may be null. */
         ShotAdvice: {

@@ -272,6 +272,46 @@ components:
         targetFlowMlS:     { type: number, nullable: true, description: Mean target flow of the values above 0.2 ml/s }
         targetTempC:       { type: number, nullable: true, description: Mean target temperature }
 
+    AnalyticsReport:
+      type: object
+      description: "Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics."
+      required: [summary]
+      properties:
+        summary:
+          $ref: '#/components/schemas/AnalyticsSummary'
+
+    AnalyticsSummary:
+      type: object
+      description: "The verdict header (#2320): the window's shot count and mean score, the last 7 days against that mean, and the recent trend warning."
+      required: [shots, avgScore, delta, trendWarning]
+      properties:
+        shots: { type: integer, description: "Counted shots in the window" }
+        avgScore: { type: integer, nullable: true, description: "Mean score of the window's scored shots; null without a scored shot" }
+        delta:
+          nullable: true
+          description: "The last 7 days against the window average; null with fewer than 3 scored shots in the last 7 days or when the window is 7 days"
+          allOf:
+            - $ref: '#/components/schemas/AnalyticsDelta'
+        trendWarning:
+          nullable: true
+          description: "Set when the newest scored shots' score is falling faster than 1.5 points per shot; null otherwise"
+          allOf:
+            - $ref: '#/components/schemas/AnalyticsTrendWarning'
+
+    AnalyticsDelta:
+      type: object
+      required: [bucket, avg7]
+      properties:
+        bucket: { type: string, enum: [well-above, above, on-par, below, well-below], description: "How far the last 7 days sit above or below the window average" }
+        avg7: { type: integer, description: "Mean score of the last 7 days' scored shots" }
+
+    AnalyticsTrendWarning:
+      type: object
+      required: [shots, drop]
+      properties:
+        shots: { type: integer, description: "How many scored shots the trend was fitted on (3 to 5)" }
+        drop: { type: number, description: "The fitted drop in points per shot" }
+
     ShotAdvice:
       type: object
       description: >
@@ -4462,6 +4502,37 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/ProfileTimeTarget' }
         "400": { description: Validation error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /api/analytics:
+    get:
+      tags: [Shots]
+      summary: Statistics page figures for one period, search and machine (#2320)
+      description: >
+        The Statistics page's verdict header, computed in Go: the shot count and
+        mean score of the selected period, the last 7 days against that mean and
+        the recent trend warning. The period is a rolling window of the last
+        days x 24 h (0 = whole history); future-dated shots count nowhere.
+      parameters:
+        - name: days
+          in: query
+          description: Rolling period in days, 0 = whole history.
+          schema: { type: integer, enum: [0, 7, 30, 90], default: 30 }
+        - name: q
+          in: query
+          description: Free-text search over the bean and profile names (case-insensitive substring).
+          schema: { type: string }
+        - name: machine
+          in: query
+          description: Filter to one machine id. Omit or "all" for every machine.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The Statistics page figures
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsReport'
+        "400": { description: "Invalid days or machine parameter" }
 
   /api/achievements:
     get:

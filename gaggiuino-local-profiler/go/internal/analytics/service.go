@@ -41,6 +41,8 @@ func NewService(shotSource ShotSource, lib LibrarySource) *Service {
 type Sample struct {
 	Timestamp int64 // Unix seconds
 	MachineID int64 // 1 when the shot carries none
+	Profile   string // profile.name, else top-level profileName
+	Coffee    string // bean name on the annotation
 	Score     *int
 	Rating    *int
 	Ratio     *float64 // yield / dose from shots.ComputeShotMetrics
@@ -90,9 +92,12 @@ func (s *Service) Samples(machineID int64, keep func(shot shots.Shot, beans []li
 // sampleOf copies what the statistics need out of shot, which is only valid
 // during the EachScoredExcludingTrash callback.
 func sampleOf(shot shots.Shot, score *int, beans []library.Entity) Sample {
+	coffee, _ := annotationOf(shot)["coffee"].(string)
 	s := Sample{
 		Timestamp: int64Of(shot["timestamp"]),
 		MachineID: machineOf(shot),
+		Profile:   profileOf(shot),
+		Coffee:    coffee,
 	}
 	if score != nil {
 		v := *score
@@ -136,6 +141,18 @@ func BeanGroup(shot shots.Shot, beans []library.Entity) (key, name string, id *i
 		return "", "", nil
 	}
 	return "name:" + strings.ToLower(coffee), coffee, nil
+}
+
+// profileOf is the shot's profile name: profile.name, else the top-level
+// profileName (a Gaggiuino history shot may carry only one of them).
+func profileOf(shot shots.Shot) string {
+	if p, ok := shot["profile"].(map[string]any); ok {
+		if n, _ := p["name"].(string); n != "" {
+			return n
+		}
+	}
+	n, _ := shot["profileName"].(string)
+	return n
 }
 
 func annotationOf(shot shots.Shot) map[string]any {
