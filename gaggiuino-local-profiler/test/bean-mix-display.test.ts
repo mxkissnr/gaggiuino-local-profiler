@@ -30,6 +30,8 @@ vi.mock('../public-src/shot-curves.js', () => ({
     targetTemperature: [900, 900, 900, 900],
   })),
   getCachedShotData: vi.fn(() => null),
+  // #2312: the exports read the served metrics filled by the curve fetch.
+  getShotMetrics: vi.fn(() => null),
   ensureCurves: vi.fn(() => Promise.resolve()),
   evictCurve: vi.fn(),
 }));

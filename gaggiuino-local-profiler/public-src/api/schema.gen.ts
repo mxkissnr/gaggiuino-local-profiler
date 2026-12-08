@@ -8956,7 +8956,45 @@ export interface components {
                 minS?: number;
                 maxS?: number;
             } | null;
+            /** @description GET /api/shots/{id} and its previousShot only (#2312): the shot's derived figures, computed once in Go; never on /shots.json */
+            metrics?: components["schemas"]["ShotMetrics"];
             previousShot?: components["schemas"]["HydratedShot"] | null;
+        };
+        /** @description A shot's derived figures (#2312). Each number is null when the shot has no data for it. Yield is the annotated total weight, else the annotated yield, else the highest scale weight; the score still rates the ratio off the highest scale weight. */
+        ShotMetrics: {
+            /** @description Annotated dose in grams */
+            doseG: number | null;
+            /** @description Yield in grams */
+            yieldG: number | null;
+            /** @description Yield divided by dose; null without both */
+            ratio: number | null;
+            /** @description Extraction yield in percent (yield x TDS / dose); null without TDS, dose or yield */
+            eyPct: number | null;
+            /** @description Seconds until the pressure first reached 3.5 bar (after 1 s); null when no split was found */
+            preinfusionS: number | null;
+            /** @description Seconds from the end of preinfusion to the end of the shot */
+            extractionS: number | null;
+            /**
+             * @description Extraction yield rating: 18-22 % great, 16-24 % ok, else bad; null without an extraction yield
+             * @enum {string|null}
+             */
+            eyBand: "great" | "ok" | "bad" | null;
+            /** @description Whether the pressure dropped by more than 1.5 bar within 3 s while above 5 bar */
+            channeling: boolean;
+            /** @description Mean pressure of the samples above 1.5 bar */
+            avgPressureBar: number | null;
+            /** @description Mean pump flow of the samples above 0.2 ml/s */
+            avgFlowMlS: number | null;
+            /** @description Mean temperature */
+            avgTempC: number | null;
+            /** @description Standard deviation of the temperature */
+            sdTempC: number | null;
+            /** @description Highest target pressure */
+            targetPressureBar: number | null;
+            /** @description Mean target flow of the values above 0.2 ml/s */
+            targetFlowMlS: number | null;
+            /** @description Mean target temperature */
+            targetTempC: number | null;
         };
         /** @description The grind advice GET /api/shots/{id}/advice serves (#2311): the shot's own verdict and its comparative advice. Either may be null. */
         ShotAdvice: {

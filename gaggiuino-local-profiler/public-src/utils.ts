@@ -462,20 +462,6 @@ export function parseBrewRatio(brewRatio: string | number | null | undefined): n
   return captured !== undefined ? parseFloat(captured) : null;
 }
 
-// Final weight / annotated dose; null when either side is missing or absurd.
-export function calcBrewRatio(
-  shot: { annotation?: { dose?: string | number | null } | null } | null | undefined,
-  data: { weight?: { y: number }[] } | null | undefined,
-): number | null {
-  const dose = parseFloat(String(shot?.annotation?.dose ?? ''));
-  if (!dose || dose < 5 || dose > 30) return null;
-  const w = data?.weight;
-  const yieldG = w?.length ? w.at(-1)?.y ?? null : null;
-  if (!yieldG || yieldG < 5) return null;
-  const ratio = yieldG / dose;
-  return ratio > 0.5 && ratio < 6 ? ratio : null;
-}
-
 // ── Bean identity (#456) ───────────────────────────────────────────────────
 // Resolve an annotation to its library bean, preferring the stable beanId
 // link over the free-text coffee name — the rule the backend's
@@ -614,12 +600,6 @@ export function avg(arr: number[] | null | undefined): number | null {
   return arr.reduce((a, b) => a + b, 0) / arr.length;
 }
 
-export function avgActive(arr: number[] | null | undefined, t: number = 0.5): number | null {
-  if (!arr?.length) return null;
-  const active = arr.filter(v => v > t);
-  return active.length ? active.reduce((a, b) => a + b, 0) / active.length : arr.at(-1) ?? null;
-}
-
 export function max(arr: number[] | null | undefined): number | null {
   if (!arr?.length) return null;
   return arr.reduce((m, v) => v > m ? v : m);
@@ -632,12 +612,6 @@ export function safeLast(arr: (number | null | undefined)[] | null | undefined):
     if (v != null && !isNaN(v)) return v;
   }
   return null;
-}
-
-export function stddev(arr: number[] | null | undefined): number | null {
-  if (!arr?.length) return null;
-  const m = arr.reduce((a, b) => a + b, 0) / arr.length;
-  return Math.sqrt(arr.reduce((a, b) => a + (b - m) ** 2, 0) / arr.length);
 }
 
 // ── Formatting ────────────────────────────────────────────────────────────
@@ -722,36 +696,6 @@ export function mapShotDatapoints(datapoints: ShotDatapoints | null | undefined)
     temp:           mapToXY(t, d.temperature),
     targetTemp:     mapToXY(t, d.targetTemperature),
   };
-}
-
-// ── Phase detection ───────────────────────────────────────────────────────
-export function detectPhases(times: number[], pressures: number[]): { preinfusion: number; extraction: number } | null {
-  if (!times?.length || pressures?.length < 5) return null;
-  const THRESH = 3.5;
-  const endIdx = pressures.findIndex((p, i) => (times[i] ?? 0) >= 1 && p >= THRESH);
-  if (endIdx <= 0) return null;
-  const preinfusion = times[endIdx];
-  const lastTime = times[times.length - 1];
-  if (preinfusion === undefined || lastTime === undefined) return null;
-  if (preinfusion < 1.5) return null;
-  return { preinfusion, extraction: lastTime - preinfusion };
-}
-
-// ── Channeling detection ──────────────────────────────────────────────────
-export function detectChanneling(times: number[], pressures: number[]): boolean {
-  if (!times?.length || pressures?.length < 5) return false;
-  for (let i = 1; i < pressures.length; i++) {
-    const pPrev = pressures[i - 1];
-    const pCur = pressures[i];
-    const tPrev = times[i - 1];
-    const tCur = times[i];
-    if (pPrev === undefined || pCur === undefined || tPrev === undefined || tCur === undefined) continue;
-    if (pPrev < 5) continue;
-    const dt = tCur - tPrev;
-    if (dt <= 0 || dt > 3) continue;
-    if (pPrev - pCur > 1.5) return true;
-  }
-  return false;
 }
 
 // ── Date helpers ──────────────────────────────────────────────────────────

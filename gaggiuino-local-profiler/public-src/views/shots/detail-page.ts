@@ -17,6 +17,7 @@ import { shareCard } from './export.js';
 import { calcShotScore } from './utils.js';
 import { _shots } from './shared.js';
 import type { ShotRow } from './shared.js';
+import type { ShotMetrics } from '../../api/types.js';
 
 // Two arrows: compare with another shot.
 const ICON_COMPARE = html`<svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>`;
@@ -197,6 +198,30 @@ function _whenSaved(fn: () => void, tries = 50): void {
   setTimeout(() => _whenSaved(fn, tries - 1), 100);
 }
 
+// #2312: the class each served EY rating gets (the shared score colours).
+const EY_BAND_CLASS = { great: 'score-great', ok: 'score-ok', bad: 'score-bad' } as const;
+
+export interface RecipeFigures {
+  doseYield: string | null;
+  addDose: boolean;
+  ratio: string | null;
+  ey: { text: string; cls: string } | null;
+}
+
+// The Recipe zone's dose -> yield, ratio and EY texts from the served
+// metrics (#2312). #2273: a shot with a yield but no dose still shows the
+// yield ("- → 36.0 g") and offers to add the dose; ratio and EY wait for a
+// dose. No yield, no figures.
+export function recipeFigures(m: ShotMetrics | null | undefined): RecipeFigures {
+  if (m?.yieldG == null) return { doseYield: null, addDose: false, ratio: null, ey: null };
+  return {
+    doseYield: `${fmt(m.doseG, ' g')} → ${fmt(m.yieldG, ' g')}`,
+    addDose: m.doseG == null,
+    ratio: m.ratio != null ? `1:${m.ratio.toFixed(1)}` : null,
+    ey: m.eyPct != null && m.eyBand != null ? { text: `EY ${m.eyPct.toFixed(1)} %`, cls: EY_BAND_CLASS[m.eyBand] } : null,
+  };
+}
+
 // #2164: the Coffee rows open the notes sheet at their own field. Each entry
 // lists the control ids to try in order; the first one that is shown gets the
 // focus (the grinder falls back to its free-text input when the library has
@@ -204,6 +229,7 @@ function _whenSaved(fn: () => void, tries = 50): void {
 const NOTES_FIELDS: Record<string, readonly string[]> = {
   bean: ['annCoffee'],
   grinder: ['annGrinder', 'annGrinderOther'],
+  dose: ['annDose'],
 };
 
 function _focusNotesField(field: string): void {

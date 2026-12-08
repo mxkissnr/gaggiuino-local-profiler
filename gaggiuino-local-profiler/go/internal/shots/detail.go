@@ -1,10 +1,11 @@
 package shots
 
-// This file holds the shot-detail metrics math CalcShotScoreDetail (score.go)
-// does not already expose: getShotData()+calcBrewRatio() (dose->yield->ratio,
-// EY) and detectPhases() (the preinfusion/extraction split). The history-aware
-// comparative grind advice lives separately in comparative.go. The metrics
-// here do not use the library bean (#450); only the score does.
+// This file holds the shot metrics (#2312: the only implementation; the shot
+// page, dial-in wizard, live reference phases and exports render what GET
+// /api/shots/{id} serves): dose -> yield -> ratio, EY and its rating, the
+// preinfusion/extraction split, channeling and the Process figures. The
+// history-aware comparative grind advice lives separately in comparative.go.
+// The metrics here do not use the library bean (#450); only the score does.
 
 // ShotMetrics is the shot-detail page's derived recipe/duration/channeling
 // figures — a plain data struct (not pre-formatted strings), same division
@@ -39,6 +40,24 @@ type ShotMetrics struct {
 
 	HasAvgPressure bool
 	AvgPressureBar float64
+
+	// #2312: the shot page's Process figures. AvgTempC and SdTempC share
+	// HasTemp (mean and population standard deviation of every sample).
+	HasAvgFlow bool
+	AvgFlowMlS float64
+
+	HasTemp  bool
+	AvgTempC float64
+	SdTempC  float64
+
+	HasTargetPressure bool
+	TargetPressureBar float64
+
+	HasTargetFlow bool
+	TargetFlowMlS float64
+
+	HasTargetTemp bool
+	TargetTempC   float64
 }
 
 // avgActive returns the mean of every value above threshold, falling back to
@@ -127,6 +146,18 @@ func shotYield(shot Shot) (float64, bool) {
 	return 0, false
 }
 
+// eyBand rates an extraction yield against the usual espresso window (#2312,
+// moved from the shot page): 18-22 % "great", 16-24 % "ok", else "bad".
+func eyBand(ey float64) string {
+	switch {
+	case ey >= 18 && ey <= 22:
+		return "great"
+	case ey >= 16 && ey <= 24:
+		return "ok"
+	}
+	return "bad"
+}
+
 // ComputeShotMetrics derives the dose/yield/ratio/EY/duration/phase metrics
 // from shot's own datapoints/annotation/duration — the same raw fields
 // CalcShotScoreDetail (score.go) already reads, so a shot with too little data
@@ -145,6 +176,25 @@ func ComputeShotMetrics(shot Shot) ShotMetrics {
 	if avgP, ok := avgActive(pressures, 1.5); ok {
 		m.AvgPressureBar = avgP
 		m.HasAvgPressure = true
+	}
+
+	// #2312: the Process figures the shot page shows — flow and the flow
+	// target as active means (as pressure above), temperature as a plain mean
+	// with its spread, the pressure target as its highest value.
+	if v, ok := avgActive(divAll(floatSlice(d["pumpFlow"]), 10), 0.2); ok {
+		m.AvgFlowMlS, m.HasAvgFlow = v, true
+	}
+	if temps := divAll(floatSlice(d["temperature"]), 10); len(temps) > 0 {
+		m.AvgTempC, m.SdTempC, m.HasTemp = avg(temps), stddev(temps), true
+	}
+	if tp := divAll(floatSlice(d["targetPressure"]), 10); len(tp) > 0 {
+		m.TargetPressureBar, m.HasTargetPressure = maxOf(tp), true
+	}
+	if v, ok := avgActive(divAll(floatSlice(d["targetPumpFlow"]), 10), 0.2); ok {
+		m.TargetFlowMlS, m.HasTargetFlow = v, true
+	}
+	if tt := divAll(floatSlice(d["targetTemperature"]), 10); len(tt) > 0 {
+		m.TargetTempC, m.HasTargetTemp = avg(tt), true
 	}
 
 	if durationRaw, ok := toFloat(shot["duration"]); ok {

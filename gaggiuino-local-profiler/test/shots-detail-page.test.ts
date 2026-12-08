@@ -7,6 +7,7 @@
 // orders page test).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ShotLike } from '../public-src/views/shots/utils.js';
+import type { ShotMetrics } from '../public-src/api/types.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import postcss from 'postcss';
@@ -208,6 +209,19 @@ describe('notes sheet at a field (#2164)', () => {
     expect(bean.box.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
     const open = sheet.openDetailSheet.mock.invocationCallOrder[0]!;
     expect(bean.focus.mock.invocationCallOrder[0]!).toBeGreaterThan(open);
+  });
+
+  it('opens at the dose field (#2273)', () => {
+    installDoc(['shotNotesPanel']);
+    const dose = fieldEl();
+    els.annDose = dose as unknown as FakeEl;
+    setShots([shot(1)]);
+    S.primaryShotId = 1;
+    page.openShotNotes('dose');
+    expect(sheet.openDetailSheet).toHaveBeenCalledTimes(1);
+    expect(lastSheet().title).toBe(t('shot_notes_all'));
+    expect(dose.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(dose.box.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
   });
 
   it('opens at the grinder select when the library has grinders', () => {
@@ -465,9 +479,9 @@ describe('Process targets (#2298)', () => {
 
   it('the shot page hands each target to the Process group', () => {
     const src = read('views/shots/index.ts');
-    expect(src).toContain('target: max(dA.targetPressure.map(p => p.y)),');
-    expect(src).toContain('target: avgActive(dA.targetFlow.map(p => p.y), 0.2),');
-    expect(src).toContain('target: avg(dA.targetTemp.map(p => p.y)),');
+    expect(src).toContain('target: mA?.targetPressureBar ?? null,');
+    expect(src).toContain('target: mA?.targetFlowMlS ?? null,');
+    expect(src).toContain('target: mA?.targetTempC ?? null,');
     expect(src).not.toContain("' ml/s')} / ${fmt(");
   });
 
@@ -491,6 +505,65 @@ describe('Process targets (#2298)', () => {
     expect(withoutTarget).not.toContain(t('process_flow_target'));
     expect(withoutTarget).not.toContain(t('process_temp_target'));
     expect(withoutTarget).not.toContain(t('process_pressure_target'));
+  });
+});
+
+// #2312: the Recipe zone reads the figures the server serves, so the page
+// keeps no rule of its own. Every field starts null/off unless overridden.
+const metrics = (over: Partial<ShotMetrics>): ShotMetrics => ({
+  doseG: null, yieldG: null, ratio: null, eyPct: null, eyBand: null,
+  preinfusionS: null, extractionS: null, channeling: false,
+  avgPressureBar: null, avgFlowMlS: null, avgTempC: null, sdTempC: null,
+  targetPressureBar: null, targetFlowMlS: null, targetTempC: null, ...over,
+});
+
+describe('Recipe figures from the served metrics (#2312)', () => {
+  it('recipe figures come from the served metrics (#2312)', () => {
+    expect(page.recipeFigures(metrics({ doseG: 18, yieldG: 36.2, ratio: 36.2 / 18, eyPct: 20, eyBand: 'great' })))
+      .toEqual({ doseYield: '18.0 g → 36.2 g', addDose: false, ratio: '1:2.0', ey: { text: 'EY 20.0 %', cls: 'score-great' } });
+    expect(page.recipeFigures(metrics({ yieldG: 40, ratio: 2, eyPct: 17, eyBand: 'ok' })).ey?.cls).toBe('score-ok');
+    expect(page.recipeFigures(metrics({ yieldG: 40, ratio: 2, eyPct: 12, eyBand: 'bad' })).ey?.cls).toBe('score-bad');
+  });
+
+  it('shows the yield without a dose and offers to add one (#2273)', () => {
+    expect(page.recipeFigures(metrics({ yieldG: 36 })))
+      .toEqual({ doseYield: '- → 36.0 g', addDose: true, ratio: null, ey: null });
+  });
+
+  it('updateView shows the add-dose button only when the figures ask for it (#2273)', () => {
+    expect(read('views/shots/index.ts')).toContain("toggleAttribute('hidden', !recipe.addDose)");
+  });
+
+  it('no yield, no recipe figures', () => {
+    const none = { doseYield: null, addDose: false, ratio: null, ey: null };
+    expect(page.recipeFigures(null)).toEqual(none);
+    expect(page.recipeFigures(undefined)).toEqual(none);
+    expect(page.recipeFigures(metrics({ doseG: 18 }))).toEqual(none);
+  });
+
+  it('the shot page computes no metrics itself (#2312)', () => {
+    const src = read('views/shots/index.ts');
+    for (const call of ['avgActive(', 'stddev(', 'detectPhases(', 'detectChanneling(', 'dA.weight.map']) {
+      expect(src).not.toContain(call);
+    }
+    expect(src).toContain('recipeFigures(shotB ? null : mA)');
+  });
+});
+
+describe('dial-in wizard and exports render served metrics (#2312)', () => {
+  it('the remaining callers keep no TS metric math', () => {
+    for (const file of ['views/dialin-wizard.ts', 'views/shots/export.ts', 'views/live.ts', 'views/dialin.ts']) {
+      const src = read(file);
+      for (const call of ['calcBrewRatio(', 'detectChanneling(', 'detectPhases(', 'avgActive(']) {
+        expect(src, `${file} still calls ${call}`).not.toContain(call);
+      }
+    }
+  });
+
+  it('the CSV header names the served yield', () => {
+    const src = read('views/shots/export.ts');
+    expect(src).toContain("'Yield (g)'");
+    expect(src).not.toContain('Max Weight (g)');
   });
 });
 
@@ -603,7 +676,8 @@ describe('shot page markup (#2152)', () => {
       expect(panel, id).toContain(`id="${id}"`);
       expect(layout, id).not.toContain(`id="${id}"`);
     }
-    expect(count(layout, 'data-shot-notes-open')).toBe(3);
+    // #2273 adds the yield card's Add dose button to the three sheet openers.
+    expect(count(layout, 'data-shot-notes-open')).toBe(4);
   });
 
   it('heads Notes, Coffee and Process with the shared section title', () => {
@@ -632,6 +706,14 @@ describe('shot page markup (#2152)', () => {
     expect(count(indexHtml, 'id="grinderDefaultHint"')).toBe(1);
     expect(read('style.css')).toContain('.settings-row-title--muted { color: var(--gray-400); }');
     expect(count(read('style.css'), '.settings-row-title--muted { color: var(--gray-400); }')).toBe(1);
+  });
+
+  it('the yield card offers to add a missing dose (#2273)', () => {
+    const card = between('id="doseYieldCard"', 'id="ratioCard"');
+    expect(card).toContain('id="addDoseBtn" data-shot-notes-open="dose"');
+    expect(card).toContain('class="btn btn--quiet recipe-card-action"');
+    expect(card).toContain(' hidden ');
+    expect(card).toContain('data-i18n="shot_add_dose"');
   });
 
   it('shows nothing twice', () => {

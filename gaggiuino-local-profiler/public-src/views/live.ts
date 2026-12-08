@@ -8,11 +8,11 @@ import { isApiPortBlocked } from '../api/transport.js';
 import { getPreheat, getLiveData } from '../api/system.js';
 import { setWatchedMachine } from '../sse.js';
 import { annotateShot } from '../api/shots.js';
-import type { Bean, MachineControlState, ShotAnnotation } from '../api/types.js';
-import { mapToXY, formatTimeLabel, chartColors, mapShotDatapoints, formatDate, html, esc, joinHtml, detectPhases } from '../utils.js';
+import type { Bean, MachineControlState, ShotAnnotation, ShotMetrics } from '../api/types.js';
+import { mapToXY, formatTimeLabel, chartColors, mapShotDatapoints, formatDate, html, esc, joinHtml } from '../utils.js';
 import { quickRatingHtml } from '../components/quick-rating.js';
 import type { ShotDatapoints, ShotSeries } from '../utils.js';
-import { getShotCurve } from '../shot-curves.js';
+import { getShotCurve, getShotMetrics } from '../shot-curves.js';
 import { machineIconAnimatedSvg, setMachineIconMode, updateMachineIconBrewReadout,
          resolveMachineIconState, MACHINE_ICON_LIVE_CLASS } from '../machine-icon.js';
 import { getDefaultMachineId } from '../components/machines-settings.js';
@@ -472,7 +472,7 @@ async function _applyRefShotById(shotId: number): Promise<void> {
   const series = mapShotDatapoints(dp);
   _applyRefDatasets(series);
   // #2153: the phase bar follows the reference shot's phases.
-  _setRefPhases(refPhaseRanges(dp, series));
+  _setRefPhases(refPhaseRanges(dp, series, getShotMetrics(shotId)));
 }
 
 function _applyRefDatasets(d: ShotSeries): void {
@@ -525,15 +525,16 @@ export interface LivePhase {
 let _refPhases: LivePhase[] = [];
 let _phaseIdx = -2; // -2: not painted yet, -1: hidden
 
-export function refPhaseRanges(dp: ShotDatapoints, series: ShotSeries = mapShotDatapoints(dp)): LivePhase[] {
+export function refPhaseRanges(dp: ShotDatapoints, series: ShotSeries = mapShotDatapoints(dp), metrics: Pick<ShotMetrics, 'preinfusionS'> | null = null): LivePhase[] {
   const end = series.rawTimes.at(-1) ?? 0;
   const recorded = buildRecordedGmPhaseRanges(dp.phaseTransitions, end);
   if (recorded.length) return recorded.map(r => ({ name: r.name, t0: r.t0, t1: r.t1 }));
-  const split = detectPhases(series.pressure.map(p => p.x), series.pressure.map(p => p.y));
-  if (!split) return [];
+  // #2312: otherwise the preinfusion split the server computed for the shot.
+  const pre = metrics?.preinfusionS;
+  if (pre == null) return [];
   return [
-    { name: t('phase_preinfusion'), t0: 0, t1: split.preinfusion },
-    { name: t('phase_extraction'), t0: split.preinfusion, t1: end },
+    { name: t('phase_preinfusion'), t0: 0, t1: pre },
+    { name: t('phase_extraction'), t0: pre, t1: end },
   ];
 }
 

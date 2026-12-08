@@ -17,7 +17,7 @@ const en: Translations = {
     meta_duration:'Duration',
     recipe_dose_yield:'Dose → Yield', recipe_ratio:'Ratio', recipe_bean:'Bean', recipe_grinder:'Grinder', recipe_grinder_grind:(g,s)=>g?`${g} · grind ${s}`:`Grind ${s}`, recipe_grind_with_baseline:(g,s,p)=>g?`${g} · grind ${s} (last ${p})`:`Grind ${s} (last ${p})`,
     process_pressure:'Pressure (avg)', process_flow:'Pump flow (avg)', process_temp:'Temperature (avg ±σ)',
-    process_pressure_target:'Pressure (avg / target)', process_flow_target:'Pump flow (avg / target)', process_temp_target:'Temperature (avg ±σ / target)', shot_add_bean:'Add bean', shot_add_grinder:'Add grinder',
+    process_pressure_target:'Pressure (avg / target)', process_flow_target:'Pump flow (avg / target)', process_temp_target:'Temperature (avg ±σ / target)', shot_add_bean:'Add bean', shot_add_grinder:'Add grinder', shot_add_dose:'Add dose',
     conn_error:'Connection error',
     // #812 achievements: 56 open badges. The 7 secret ones are NOT here on
     // purpose — their copy is only sent to the browser once unlocked, so it
