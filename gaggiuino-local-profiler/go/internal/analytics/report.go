@@ -29,9 +29,11 @@ type Query struct {
 
 // Report is everything the Statistics page shows, computed in Go (#2320).
 type Report struct {
-	Summary Summary `json:"summary"`
-	Trend   Trend   `json:"trend"`
-	Recipe  Recipe  `json:"recipe"`
+	Summary Summary      `json:"summary"`
+	Trend   Trend        `json:"trend"`
+	Recipe  Recipe       `json:"recipe"`
+	Beans   []BeanRow    `json:"beans"`
+	Dialin  []DialinBean `json:"dialin"`
 }
 
 type Summary struct {
@@ -64,6 +66,8 @@ func (s *Service) Report(q Query, now time.Time) (Report, error) {
 		Summary: summarize(page, q.Days, now.Unix()),
 		Trend:   trendOf(page, q.Days),
 		Recipe:  recipeOf(page),
+		Beans:   beanRowsOf(page),
+		Dialin:  dialinOf(page),
 	}, nil
 }
 

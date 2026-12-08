@@ -9126,6 +9126,52 @@ export interface components {
             summary: components["schemas"]["AnalyticsSummary"];
             trend: components["schemas"]["AnalyticsTrend"];
             recipe: components["schemas"]["AnalyticsRecipe"];
+            /** @description One row per bean group of the window (Beans by score, #1467), ordered by average score (null last), then shot count, name and key */
+            beans: components["schemas"]["AnalyticsBeanRow"][];
+            /** @description One entry per bean group of the window, ordered by lower-cased name then key, each with its shots oldest first (dial-in progression, #1467) */
+            dialin: components["schemas"]["AnalyticsDialinBean"][];
+        };
+        /** @description One bean's aggregate on the Beans by score shelf (#1467, #2320); the group is Sample.BeanKey, so old and new names of a renamed library bean stay one row. */
+        AnalyticsBeanRow: {
+            /** @description The bean group's key: id:<library id> or name:<lower-cased name> */
+            key: string;
+            /** @description The bean group's label: the library bean's current name, else the name on the shot */
+            name: string;
+            /** @description The library bean id; null for a name group */
+            beanId: number | null;
+            /** @description Counted shots of the bean in the window */
+            shots: number;
+            /** @description Mean score of the bean's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description Highest score of the bean's scored shots; null without a scored shot */
+            best: number | null;
+            /** @description Scored shots with a score of 100 or more */
+            hundreds: number;
+            /** @description Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one */
+            avgTime: number | null;
+            /** @description The 1-based chronological position of the first shot scoring 80 or more among all the bean's shots; null without one */
+            firstGood: number | null;
+            /** @description The grind setting of the newest shot that carries one; null without one */
+            lastGrind: string | null;
+            /** @description Mean score of the newest five scored shots minus the up to five before them, rounded to 0.1; null with fewer than seven scored shots */
+            trend: number | null;
+        };
+        /** @description One bean's shot sequence on the dial-in progression chart (#1467, #2320). */
+        AnalyticsDialinBean: {
+            /** @description The bean group's key: id:<library id> or name:<lower-cased name> */
+            key: string;
+            /** @description The bean group's label: the library bean's current name, else the name on the shot */
+            name: string;
+            /** @description The bean's counted shots in the window, oldest first */
+            shots: components["schemas"]["AnalyticsDialinShot"][];
+        };
+        AnalyticsDialinShot: {
+            /** @description Shot id */
+            id: number;
+            /** @description The grind position without a scale; null when unreadable */
+            grind: number | null;
+            /** @description Shot score; null without one */
+            score: number | null;
         };
         /** @description The score trend card (#1490, #2320): one point per scored shot on the 7- and 30-day periods, one entry per local calendar day with a seven-day band on the 90-day and whole-history periods. */
         AnalyticsTrend: {

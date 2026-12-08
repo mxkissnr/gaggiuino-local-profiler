@@ -275,7 +275,7 @@ components:
     AnalyticsReport:
       type: object
       description: "Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics."
-      required: [summary, trend, recipe]
+      required: [summary, trend, recipe, beans, dialin]
       properties:
         summary:
           $ref: '#/components/schemas/AnalyticsSummary'
@@ -283,6 +283,54 @@ components:
           $ref: '#/components/schemas/AnalyticsTrend'
         recipe:
           $ref: '#/components/schemas/AnalyticsRecipe'
+        beans:
+          type: array
+          description: "One row per bean group of the window (Beans by score, #1467), ordered by average score (null last), then shot count, name and key"
+          items:
+            $ref: '#/components/schemas/AnalyticsBeanRow'
+        dialin:
+          type: array
+          description: "One entry per bean group of the window, ordered by lower-cased name then key, each with its shots oldest first (dial-in progression, #1467)"
+          items:
+            $ref: '#/components/schemas/AnalyticsDialinBean'
+
+    AnalyticsBeanRow:
+      type: object
+      description: "One bean's aggregate on the Beans by score shelf (#1467, #2320); the group is Sample.BeanKey, so old and new names of a renamed library bean stay one row."
+      required: [key, name, beanId, shots, avgScore, best, hundreds, avgTime, firstGood, lastGrind, trend]
+      properties:
+        key:       { type: string, description: "The bean group's key: id:<library id> or name:<lower-cased name>" }
+        name:      { type: string, description: "The bean group's label: the library bean's current name, else the name on the shot" }
+        beanId:    { type: integer, nullable: true, description: "The library bean id; null for a name group" }
+        shots:     { type: integer, description: "Counted shots of the bean in the window" }
+        avgScore:  { type: integer, nullable: true, description: "Mean score of the bean's scored shots, rounded; null without a scored shot" }
+        best:      { type: integer, nullable: true, description: "Highest score of the bean's scored shots; null without a scored shot" }
+        hundreds:  { type: integer, description: "Scored shots with a score of 100 or more" }
+        avgTime:   { type: number, nullable: true, description: "Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one" }
+        firstGood: { type: integer, nullable: true, description: "The 1-based chronological position of the first shot scoring 80 or more among all the bean's shots; null without one" }
+        lastGrind: { type: string, nullable: true, description: "The grind setting of the newest shot that carries one; null without one" }
+        trend:     { type: number, nullable: true, description: "Mean score of the newest five scored shots minus the up to five before them, rounded to 0.1; null with fewer than seven scored shots" }
+
+    AnalyticsDialinBean:
+      type: object
+      description: "One bean's shot sequence on the dial-in progression chart (#1467, #2320)."
+      required: [key, name, shots]
+      properties:
+        key:  { type: string, description: "The bean group's key: id:<library id> or name:<lower-cased name>" }
+        name: { type: string, description: "The bean group's label: the library bean's current name, else the name on the shot" }
+        shots:
+          type: array
+          description: "The bean's counted shots in the window, oldest first"
+          items:
+            $ref: '#/components/schemas/AnalyticsDialinShot'
+
+    AnalyticsDialinShot:
+      type: object
+      required: [id, grind, score]
+      properties:
+        id:    { type: integer, description: "Shot id" }
+        grind: { type: number, nullable: true, description: "The grind position without a scale; null when unreadable" }
+        score: { type: integer, nullable: true, description: "Shot score; null without one" }
 
     AnalyticsTrend:
       type: object
