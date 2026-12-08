@@ -489,6 +489,52 @@ func TestBuildPalette_AccentFallbacks(t *testing.T) {
 	}
 }
 
+// TestParseCardVerdict_Sanitises pins what replaced the card's query parser:
+// its former parameters are accepted and dropped, control characters and all,
+// so a stale or hostile client cannot change the image (#2327).
+func TestParseCardVerdict_Sanitises(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	dur := int64(280)
+	insertShot(t, sqlDB, 7, 1_700_000_000, &dur, "V", cardShotData(), nil)
+
+	base := "/api/shots/7/card?accent=%235b21b6&theme=dark"
+	plain := doJSON(t, mux, http.MethodGet, base, nil)
+	if plain.Code != http.StatusOK {
+		t.Fatalf("status = %d, body=%s", plain.Code, plain.Body.String())
+	}
+	q := "&verdict=Shot+ran+long%00&verdictType=coarser&delta=-11&vs=vs+shot+306%00"
+	got := doJSON(t, mux, http.MethodGet, base+q, nil)
+	if got.Code != http.StatusOK {
+		t.Fatalf("status = %d, body=%s", got.Code, got.Body.String())
+	}
+	if !bytes.Equal(got.Body.Bytes(), plain.Body.Bytes()) {
+		t.Error("verdict, verdictType, delta and vs in the query changed the card")
+	}
+}
+
+// TestParseCardVerdict_RejectsBadInput pins that out-of-range and non-numeric
+// delta values, which the card no longer reads, are ignored like any other
+// unknown query parameter (#2327).
+func TestParseCardVerdict_RejectsBadInput(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	dur := int64(280)
+	insertShot(t, sqlDB, 8, 1_700_000_000, &dur, "V", cardShotData(), nil)
+
+	base := "/api/shots/8/card?accent=%235b21b6&theme=dark"
+	plain := doJSON(t, mux, http.MethodGet, base, nil).Body.Bytes()
+	for _, delta := range []string{"250", "abc"} {
+		got := doJSON(t, mux, http.MethodGet, base+"&delta="+delta, nil)
+		if got.Code != http.StatusOK {
+			t.Fatalf("delta %q: status = %d, want 200", delta, got.Code)
+		}
+		if !bytes.Equal(got.Body.Bytes(), plain) {
+			t.Errorf("delta %q changed the card", delta)
+		}
+	}
+}
+
 // #2311: the verdict sentence and arrow come from the shot's own grind
 // advice; without a comparison (#2327) there is no delta and no vs line.
 func TestShotCardVerdict_FromGrindAdvice(t *testing.T) {
