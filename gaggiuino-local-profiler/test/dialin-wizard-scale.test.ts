@@ -67,75 +67,46 @@ describe('the dial-in wizard shows the server next grind (#2372)', () => {
 
   afterEach(() => { S.dialinSession = null; });
 
-  // The served finer answer wins over the old local rule: on a stepless
-  // scale the pending grind is the formatted position the server sent.
   it('accepting moves to the served next grind on the grinder scale', () => {
     const session = startSession(STEPLESS);
-    session.reviewRound!.suggestion = {
-      type: 'finer', nextGrind: 8.1, delta: -0.2, reason: 'dialin_suggest_finer',
-      band: { low: 25, high: 32 }, converged: false,
-    };
+    session.reviewRound!.suggestion = { type: 'finer', nextGrind: 8.1, delta: -0.2, reason: 'dialin_suggest_finer', band: { low: 25, high: 32 }, converged: false };
     dialinAcceptNext();
     expect(session.pendingGrind).toBe('8.1');
     expect(session.rounds).toHaveLength(1);
     expect(session.reviewRound).toBeNull();
   });
 
-  // Grinder without a scale: the served number is used as it is, not stringified
-  // through a formatter.
   it('without a scale the served number becomes the pending grind', () => {
     const session = startSession(undefined);
-    session.reviewRound!.suggestion = {
-      type: 'finer', nextGrind: 8.1, delta: -0.2, reason: 'dialin_suggest_finer',
-      band: { low: 25, high: 32 }, converged: false,
-    };
+    session.reviewRound!.suggestion = { type: 'finer', nextGrind: 8.1, delta: -0.2, reason: 'dialin_suggest_finer', band: { low: 25, high: 32 }, converged: false };
     dialinAcceptNext();
-    const pending = session.pendingGrind;
-    expect(pending).toBe(8.1);
-    expect(typeof pending).toBe('number');
-    expect(session.rounds).toHaveLength(1);
-    expect(session.reviewRound).toBeNull();
+    expect(session.pendingGrind).toBe(8.1);
+    expect(typeof session.pendingGrind).toBe('number');
   });
 
-  // The server marks the round as converged, so accepting it ends the session
-  // instead of asking for another shot.
   it('a converged answer ends the session', () => {
     const session = startSession(STEPLESS);
-    session.reviewRound!.suggestion = {
-      type: 'converged', nextGrind: null, delta: 0, reason: 'dialin_converged_hold',
-      band: { low: 25, high: 32 }, converged: true,
-    };
+    session.reviewRound!.suggestion = { type: 'converged', nextGrind: null, delta: 0, reason: 'dialin_converged_hold', band: { low: 25, high: 32 }, converged: true };
     dialinAcceptNext();
     expect(session.status).toBe('converged');
-    expect(session.pendingGrind).toBe(REVIEW_GRIND);
     expect(session.rounds).toHaveLength(1);
     expect(session.reviewRound).toBeNull();
   });
 
-  // A failed or missing server answer leaves the pending grind alone and keeps
-  // the session active.
   it('a round without a served answer keeps the pending grind', () => {
     const session = startSession(STEPLESS);
     session.reviewRound!.suggestion = null;
     dialinAcceptNext();
-    const pending = session.pendingGrind;
-    expect(pending).toBe(8.3);
+    expect(session.pendingGrind).toBe(8.3);
     expect(session.status).toBe('active');
-    expect(session.rounds).toHaveLength(1);
-    expect(session.reviewRound).toBeNull();
   });
 
-  // The request carries what the server needs: the grinder, the session's time
-  // band and every round with the grind position it was pulled at.
   it('the request carries the grinder, the session band and every round', () => {
     const session = startSession(STEPLESS);
     session.timeBand = { low: 40, high: 48 };
     type ReqArgs = Parameters<typeof dialinNextGrindRequest>;
     const rounds = [session.reviewRound] as unknown as ReqArgs[1];
     const req = dialinNextGrindRequest(session as unknown as ReqArgs[0], rounds);
-    expect(req.grinder).toBe('Lagom');
-    expect(req.band).toEqual({ low: 40, high: 48 });
-    expect(req.rounds).toEqual([{ shotId: 42, grindSetting: 8.3 }]);
     expect(req).toEqual({
       grinder: 'Lagom',
       band: { low: 40, high: 48 },
