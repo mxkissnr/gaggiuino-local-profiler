@@ -53,11 +53,17 @@ func TestSamplesSkipAbortedAndDateUnknownShots(t *testing.T) {
 	if samples[0].Timestamp != jan2026+1 || samples[1].Timestamp != jan2026+4 {
 		t.Fatalf("timestamps = %d, %d, want %d, %d", samples[0].Timestamp, samples[1].Timestamp, jan2026+1, jan2026+4)
 	}
+	if samples[0].DurationS == nil || *samples[0].DurationS != 30 {
+		t.Fatalf("duration = %v, want 30", samples[0].DurationS)
+	}
+	if samples[1].DurationS != nil {
+		t.Fatalf("duration without a duration key = %v, want nil", samples[1].DurationS)
+	}
 }
 
 func TestSamplesFilterByMachine(t *testing.T) {
 	svc := NewService(fakeShots{
-		{shot: shots.Shot{"id": int64(1), "timestamp": jan2026 + 1, "duration": 300.0, "machineId": int64(2)}},
+		{shot: shots.Shot{"id": int64(1), "timestamp": jan2026 + 1, "duration": 300.0, "machineId": int64(2)}, score: intPtr(80)},
 		{shot: shots.Shot{"id": int64(2), "timestamp": jan2026 + 2, "duration": 300.0}},
 	}, nil)
 
@@ -75,6 +81,9 @@ func TestSamplesFilterByMachine(t *testing.T) {
 	}
 	if len(two) != 1 || two[0].Timestamp != jan2026+1 || two[0].MachineID != 2 {
 		t.Fatalf("Samples(2) = %+v, want only the machine 2 shot", two)
+	}
+	if two[0].Score == nil || *two[0].Score != 80 {
+		t.Fatalf("machine 2 score = %v, want 80", two[0].Score)
 	}
 
 	all, err := svc.Samples(0, nil)
@@ -103,6 +112,9 @@ func TestSamplesKeepCallback(t *testing.T) {
 	}
 	if samples[0].BeanName != "A" {
 		t.Fatalf("sample bean = %q, want A", samples[0].BeanName)
+	}
+	if samples[0].Timestamp != jan2026+1 {
+		t.Fatalf("kept timestamp = %d, want %d", samples[0].Timestamp, jan2026+1)
 	}
 }
 

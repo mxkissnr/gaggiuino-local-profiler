@@ -712,6 +712,15 @@ func TestShotReadToolsShowBeanMix(t *testing.T) {
 	}
 	insertShot(t, sqlDB, 3, 1767225600, nil, beanMixAnnotation())
 	insertShot(t, sqlDB, 4, 1767225601, nil, map[string]any{"coffee": "Gamma Light"})
+	// #2320: the same window now holds the two dated copies, so only the
+	// pre-2020 shots are gone from the figures.
+	dated := structured(t, call(t, session, "get_analytics_summary", map[string]any{
+		"since": "2026-01-01T00:00:00Z",
+		"until": "2026-01-02T00:00:00Z",
+	}))
+	if got := numberField(t, dated, "shot_count"); got != 2 {
+		t.Fatalf("analytics over dated shots shot_count = %v, want 2", got)
+	}
 	// #2319: the analytics bean filter is an exact name, and a mixed shot
 	// counts in the totals but in no bean row, as in the app's statistics.
 	analytics := structured(t, call(t, session, "get_analytics_summary", map[string]any{
