@@ -315,21 +315,21 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	recomputeStoredBeanAgesOnce(sqlDB, shotsRepo, beanAgeLoader(libRepo))
 	// #1961: same injection as the bean source above. A library read error
 	// leaves the advice on its no-scale behaviour.
-	shots.SetGrinderScaleSource(func(grinder string) *grindscale.Scale {
+	shots.SetGrinderScaleSource(func(grinderID int64, grinder string) *grindscale.Scale {
 		lib, err := libRepo.GetLibrary()
 		if err != nil {
 			return nil
 		}
-		return grindscale.ForGrinder(lib.Grinders, 0, grinder)
+		return grindscale.ForGrinder(lib.Grinders, grinderID, grinder)
 	})
 	// #2311: the comparative grind advice compares settings on the grinder's
 	// current zero point; same injection as the scale source above.
-	shots.SetGrindNormalizerSource(func(grinder string) func(float64, int64) float64 {
+	shots.SetGrindNormalizerSource(func(grinderID int64, grinder string) func(float64, int64) float64 {
 		lib, err := libRepo.GetLibrary()
 		if err != nil {
 			return nil
 		}
-		return library.GrindNormalizer(lib.Grinders, 0, grinder)
+		return library.GrindNormalizer(lib.Grinders, grinderID, grinder)
 	})
 	// #2328: an annotation stores its library grinder's id, derived from the
 	// grinder name on every save; same injection as the sources above. The
