@@ -577,6 +577,25 @@ const between = (from: string, to: string): string => {
   return end === -1 ? '' : indexHtml.slice(start, end);
 };
 
+// #2152, #2327: the rule itself (same profile and machine, same bean when the
+// shot names one) lives in Go (Service.GetPreviousComparable); the page only
+// reads the shot the server serves with the advice.
+describe('the shot the verdict compares against (#2152)', () => {
+  it('takes the newest earlier shot with the same profile, machine and bean', async () => {
+    const view = read('views/shots/index.ts');
+    expect(view).toContain('const compare = shotAdvice?.compare ?? null;');
+    expect(view).toContain('const previousShot = compare ? { id: compare.shotId, number: compare.shotNumber } : null;');
+    expect(view).toContain("await ensureCurves([shotA.id, shotB && shotB.id].filter(Boolean));");
+    expect(view).toContain("t('delta_vs_shot', previousShot.number)");
+    expect(view).toContain("t('chart_prev_suffix', previousShot.number)");
+    expect(view).toContain('const mPrev = previousShot ? getShotMetrics(previousShot.id) : null;');
+    const utils = await import('../public-src/views/shots/utils.js');
+    expect('findPreviousComparableShot' in utils).toBe(false);
+    expect('findPreviousShot' in utils).toBe(false);
+    expect(read('views/shots/utils.ts')).not.toContain('findPreviousComparableShot');
+  });
+});
+
 describe('shot page markup (#2152)', () => {
   const bar = between('<div class="shot-bar">', '<div class="shot-layout">');
   const layout = between('<div class="shot-layout">', '<div class="shot-notes-panels" hidden>');
