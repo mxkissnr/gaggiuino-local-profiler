@@ -25,25 +25,6 @@ beforeAll(async () => {
   ({ trendDateTickLabels, _trendAxisMin: trendAxisMin } = analytics);
 });
 
-// The card's cloud side is presentation only since #2320: the daily band, its
-// seven-day window and the long-period choice come from the Go report
-// (go/internal/analytics/trend_test.go). What stays in TypeScript is the tick
-// thinning and the y-axis floor.
-describe('trend card presentation (#2320)', () => {
-  it('leaves the daily band and the long-period choice to the Go report', () => {
-    const mod = analytics as unknown as Record<string, unknown>;
-    expect(mod.trendDailyBand).toBeUndefined();
-    expect(mod.isLongTrendPeriod).toBeUndefined();
-  });
-
-  it('floors the y axis five points under the lowest daily minimum', () => {
-    expect(trendAxisMin([12, 40, 33])).toBe(5);
-    expect(trendAxisMin([100])).toBe(95);
-    expect(trendAxisMin([3])).toBe(0);
-    expect(trendAxisMin([])).toBe(0);
-  });
-});
-
 describe('trendDateTickLabels (#2201)', () => {
   it('draws each date once when a day has several shots', () => {
     expect(trendDateTickLabels(['01.11', '01.11', '02.11', '02.11', '02.11', '03.11'], 12))
@@ -65,5 +46,24 @@ describe('trendDateTickLabels (#2201)', () => {
   it('keeps one entry per shot', () => {
     expect(trendDateTickLabels(['a', 'b'], 12)).toHaveLength(2);
     expect(trendDateTickLabels([], 6)).toEqual([]);
+  });
+});
+
+// The card's cloud side is presentation only since #2320: the daily band, its
+// seven-day window and the long-period choice come from the Go report
+// (go/internal/analytics/trend_test.go). What stays in TypeScript is the tick
+// thinning and the y-axis floor.
+describe('trend card presentation (#2320)', () => {
+  it('leaves the daily band and the long-period choice to the Go report', () => {
+    const mod = analytics as unknown as Record<string, unknown>;
+    expect(mod.trendDailyBand).toBeUndefined();
+    expect(mod.isLongTrendPeriod).toBeUndefined();
+  });
+
+  it('floors the y axis five points under the lowest daily minimum', () => {
+    expect(trendAxisMin([12, 40, 33])).toBe(5);
+    expect(trendAxisMin([100])).toBe(95);
+    expect(trendAxisMin([3])).toBe(0);
+    expect(trendAxisMin([])).toBe(0);
   });
 });
