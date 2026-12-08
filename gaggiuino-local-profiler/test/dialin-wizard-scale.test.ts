@@ -16,24 +16,22 @@ g.document = {
 };
 
 const { S } = await import('../public-src/state/index.js');
-const { dialinAcceptNext, dialinBandFromShot } = await import('../public-src/views/dialin-wizard.js');
-const { calcNextGrindSuggestion } = await import('../public-src/dialin-convergence.js');
+const { dialinAcceptNext, dialinBandFromShot, dialinNextGrindRequest } = await import('../public-src/views/dialin-wizard.js');
 
 const GRINDER = 'Lagom';
 const REVIEW_GRIND = 8.3;
 const STEPLESS = { type: 'stepless', min: 0, max: 9, step: 0.1 };
-const STEPPED = { type: 'stepped', min: 0, max: 60, step: 1 };
 
 interface SessionView {
   grinder: string;
   pendingGrind: number | string;
+  status: string;
   rounds: { grindSetting: number; seconds: number }[];
-  reviewRound: { grindSetting: number; seconds: number; shotId: number; score: number | null; ratio: number | null; channeling: boolean; suggestion?: { nextGrind: number | null } };
+  reviewRound: { grindSetting: number; seconds: number; shotId: number; score: number | null; ratio: number | null; channeling: boolean; suggestion?: Record<string, unknown> | null } | null;
   timeBand?: { low: number; high: number } | null;
 }
 
-// A session already waiting on confirmation of one 20 s shot at 8.3 — a fast
-// shot, so the next suggestion asks finer.
+// A session already waiting on confirmation of one 20 s shot at 8.3.
 function startSession(scale: unknown): SessionView {
   S.coffeeLibrary = { grinders: [{ name: GRINDER, isDefault: true, scale }], beans: [] };
   const session = {
@@ -64,39 +62,59 @@ function startSession(scale: unknown): SessionView {
   return session;
 }
 
-describe('dial-in wizard steps on a grinder scale (#1961)', () => {
+const FINER = {
+  type: 'finer', nextGrind: 8.1, delta: -0.2, reason: 'dialin_suggest_finer',
+  band: { low: 25, high: 32 }, converged: false,
+};
+
+describe('the dial-in wizard shows the server next grind (#2372)', () => {
   beforeEach(() => { S.dialinSession = null; });
 
   afterEach(() => { S.dialinSession = null; });
 
-  it('moves a 0..9 dial in 0.1 steps, a small move from the last round', () => {
+  it('accepting moves to the served next grind on the grinder scale', () => {
     const session = startSession(STEPLESS);
+    session.reviewRound!.suggestion = { ...FINER };
     dialinAcceptNext();
-    const pending = Number(session.pendingGrind);
-    expect(Math.abs(pending * 10 - Math.round(pending * 10))).toBeLessThan(1e-9);
-    const move = Math.abs(pending - REVIEW_GRIND);
-    expect(move).toBeGreaterThanOrEqual(0.1 - 1e-9);
-    expect(move).toBeLessThanOrEqual(0.4 + 1e-9);
+    expect(session.pendingGrind).toBe('8.1');
+    expect(session.rounds).toHaveLength(1);
+    expect(session.reviewRound).toBeNull();
   });
 
-  it('gives a different, whole-number step after the scale changes to 0..60 stepped', () => {
-    const session = startSession(STEPLESS);
-    dialinAcceptNext();
-    const onStepless = Number(session.pendingGrind);
-
-    const changed = startSession(STEPPED);
-    dialinAcceptNext();
-    const onStepped = Number(changed.pendingGrind);
-
-    expect(Number.isInteger(onStepped)).toBe(true);
-    expect(onStepped).not.toBe(onStepless);
-  });
-
-  it('without a scale, keeps the old suggestion untouched', () => {
+  it('without a scale the served number becomes the pending grind', () => {
     const session = startSession(undefined);
-    const rounds = [session.reviewRound];
+    session.reviewRound!.suggestion = { ...FINER };
     dialinAcceptNext();
-    expect(session.pendingGrind).toBe(calcNextGrindSuggestion(rounds).nextGrind);
+    expect(session.pendingGrind).toBe(8.1);
+  });
+
+  it('a converged answer ends the session', () => {
+    const session = startSession(STEPLESS);
+    session.reviewRound!.suggestion = { ...FINER, type: 'converged', converged: true };
+    dialinAcceptNext();
+    expect(session.status).toBe('converged');
+    expect(session.rounds).toHaveLength(1);
+  });
+
+  it('a round without a served answer keeps the pending grind', () => {
+    const session = startSession(STEPLESS);
+    session.reviewRound!.suggestion = null;
+    dialinAcceptNext();
+    expect(session.pendingGrind).toBe(8.3);
+    expect(session.status).toBe('active');
+  });
+
+  it('the request carries the grinder, the session band and every round', () => {
+    const session = startSession(STEPLESS);
+    session.timeBand = { low: 40, high: 48 };
+    type ReqArgs = Parameters<typeof dialinNextGrindRequest>;
+    const rounds = [session.reviewRound] as unknown as ReqArgs[1];
+    const req = dialinNextGrindRequest(session as unknown as ReqArgs[0], rounds);
+    expect(req).toEqual({ grinder: 'Lagom', band: { low: 40, high: 48 }, rounds: [{ shotId: 42, grindSetting: 8.3 }] });
+
+    session.timeBand = null;
+    const noBand = dialinNextGrindRequest(session as unknown as ReqArgs[0], rounds);
+    expect(noBand.band).toBeNull();
   });
 });
 
@@ -113,19 +131,5 @@ describe('the dial-in band follows the profile window (#1504)', () => {
     expect(dialinBandFromShot({ timeTarget: { minS: 48, maxS: 48 } })).toBeNull();
     expect(dialinBandFromShot({ timeTarget: { minS: 48, maxS: 40 } })).toBeNull();
     expect(dialinBandFromShot({ timeTarget: { minS: Number.NaN, maxS: 48 } })).toBeNull();
-  });
-
-  it('the session band drives the next suggestion', () => {
-    const session = startSession(undefined);
-    // 44 s is the midpoint of 40-48, so the session band turns the review
-    // round into a hold instead of a coarser step.
-    session.reviewRound.seconds = 44;
-    session.timeBand = { low: 40, high: 48 };
-    const rounds = [session.reviewRound];
-    dialinAcceptNext();
-    expect(session.rounds).toHaveLength(1);
-    expect(session.reviewRound).toBeNull();
-    expect(session.pendingGrind).toBe(calcNextGrindSuggestion(rounds, null, { low: 40, high: 48 }).nextGrind);
-    expect(session.timeBand).toEqual({ low: 40, high: 48 });
   });
 });
