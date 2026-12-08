@@ -301,6 +301,20 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
         }
     });
 
+    // #2359: the Notifications card's three device keys ship together with
+    // their markup in one slice, so a key only in the dictionaries (or only in
+    // the markup) breaks here rather than at runtime.
+    it('defines the notify device keys in every dictionary and references them by data-i18n (#2359)', () => {
+        const notifyHtml = readFileSync(join(SRC_ROOT, 'index.html'), 'utf8');
+        for (const key of ['settings_notify_target', 'settings_notify_target_none', 'settings_notify_target_hint']) {
+            for (const [name, dict] of Object.entries(LANGS)) {
+                expect(dict, `${name}.js missing ${key}`).toHaveProperty(key);
+                expect(dict[key], `${name}.js ${key} is empty`).toBeTruthy();
+            }
+            expect(notifyHtml.split(`data-i18n="${key}"`).length - 1, `index.html references ${key} once`).toBe(1);
+        }
+    });
+
     it('every statically referenced key exists', () => {
         const referenced = new Set<string>();
         for (const m of sources.matchAll(/\bt(?:Html)?\(\s*['"]([A-Za-z0-9_-]+)['"]\s*[,)]/g)) referenced.add(m[1] ?? '');
@@ -354,6 +368,10 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
         expect(offenders).toEqual([]);
     });
 });
+
+function occurrences(haystack: string, needle: string): number {
+    return haystack.split(needle).length - 1;
+}
 
 describe('index.html i18n wiring', () => {
     const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -424,6 +442,18 @@ describe('index.html i18n wiring', () => {
         expect(html).toMatch(/<select id="devScoreModel"/);
         expect(html).toMatch(/<p[^>]*data-i18n="settings_devtools_score_model_desc"/);
         expect(html).toMatch(/<label for="devBlindRating"[^>]*data-i18n="settings_devtools_blind_rating"/);
+    });
+    // #2359: markup shape of the Notifications card's device block. The
+    // "sent to" label must be its own element because applyTranslations() sets
+    // textContent, which would otherwise drop the sibling name span; the name
+    // slot is filled by the card script, the two lines start hidden and only
+    // the script reveals one of them.
+    it('keeps the notify device label out of the filled name span (#2359)', () => {
+        expect(html).toMatch(/<span data-i18n="settings_notify_target">[^<]*<\/span> <span id="notifySettingsTarget"><\/span>/);
+        expect(occurrences(html, 'id="notifySettingsTargetRow"')).toBe(1);
+        expect(occurrences(html, 'id="notifySettingsNoTarget"')).toBe(1);
+        expect(html).toMatch(/id="notifySettingsTargetRow" hidden/);
+        expect(html).toMatch(/id="notifySettingsNoTarget"[^>]*hidden/);
     });
 });
 
