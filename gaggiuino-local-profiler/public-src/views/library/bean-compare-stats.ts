@@ -6,8 +6,9 @@
 import { calcBeanRating, freshnessOverrideFrom, resolveFreshness, roastAgeDays } from '../../utils.js';
 import type { FreshnessBand } from '../../utils.js';
 import { matchFlavors } from '../../flavor-match.js';
-import { calcBestGrindCombosForBean, tasteTagOf, TASTE_TAGS } from '../shots/grind.js';
-import type { GrindShot, TasteTag } from '../shots/grind.js';
+import { tasteTagOf, TASTE_TAGS } from '../shots/grind.js';
+import type { TasteTag } from '../shots/grind.js';
+import type { GrindCombo } from '../../api/library.js';
 import { _computeBeanRanking } from '../analytics/bean-shelf.js';
 import { _beanGroup, _beans, computeRecipeSummary } from '../analytics/shared.js';
 import type { ShotAnnotation, ShotRow } from '../analytics/shared.js';
@@ -174,7 +175,7 @@ export function betterSide(a: number | null, b: number | null, better: 'higher' 
 
 // One bean's figures. Results use all of its shots; the dial-in figures use
 // its shots on `grinder` (all shots when null).
-export function computeBeanCompareStats(bean: BeanListRow, shots: CompareShot[], grinder: string | null): BeanCompareStats {
+export function computeBeanCompareStats(bean: BeanListRow, shots: CompareShot[], grinder: string | null, combos: readonly GrindCombo[] = []): BeanCompareStats {
   const own = beanShotsOf(bean.id, shots);
   const rank = _computeBeanRanking(own)[0] ?? null;
   const scoredShots = own.filter(s => (window.calcShotScore ? window.calcShotScore(s) : null) !== null).length;
@@ -182,7 +183,6 @@ export function computeBeanCompareStats(bean: BeanListRow, shots: CompareShot[],
   const dialShots = key === null ? own : own.filter(s => grinderKey(s) === key);
   const dial = _computeBeanRanking(dialShots)[0] ?? null;
   const recipe = computeRecipeSummary(dialShots);
-  const combos = calcBestGrindCombosForBean(bean.name, shots as unknown as GrindShot[], bean.id) ?? [];
   const combo = key === null ? combos[0] : combos.find(c => c.grinder.trim().toLowerCase() === key);
   const age = roastAgeOf(bean);
   const rating = calcBeanRating(bean, shots as unknown as Parameters<typeof calcBeanRating>[1], _beans());
@@ -229,10 +229,10 @@ export function compareVerdict(a: BeanCompareStats, b: BeanCompareStats, onShare
 }
 
 // Everything the compare page shows for bean a (left) and bean b (right).
-export function computeBeanComparison(a: BeanListRow, b: BeanListRow, shots: CompareShot[]): BeanComparison {
+export function computeBeanComparison(a: BeanListRow, b: BeanListRow, shots: CompareShot[], combosA: readonly GrindCombo[] = [], combosB: readonly GrindCombo[] = []): BeanComparison {
   const grinder = sharedGrinder(beanShotsOf(a.id, shots), beanShotsOf(b.id, shots));
-  const statsA = computeBeanCompareStats(a, shots, grinder);
-  const statsB = computeBeanCompareStats(b, shots, grinder);
+  const statsA = computeBeanCompareStats(a, shots, grinder, combosA);
+  const statsB = computeBeanCompareStats(b, shots, grinder, combosB);
   return {
     a: statsA,
     b: statsB,
