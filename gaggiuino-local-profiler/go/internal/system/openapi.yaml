@@ -327,15 +327,29 @@ components:
         avgScore: { type: integer }
         shotCount: { type: integer }
 
+    GrindPrefill:
+      type: object
+      description: The grinder, grind setting and dose a new annotation of the bean starts with; empty strings when there is nothing to suggest (#2329).
+      required: [grinder, grindSetting, dose]
+      properties:
+        grinder: { type: string }
+        grindSetting: { type: string }
+        dose: { type: string }
+
     GrindSuggestion:
       type: object
       description: A bean's grind suggestions (#2329).
-      required: [combos]
+      required: [combos, prefill, recent, startGrind]
       properties:
         combos:
           type: array
           description: Combos with at least three scored shots, best average first
           items: { $ref: '#/components/schemas/GrindCombo' }
+        prefill:
+          $ref: '#/components/schemas/GrindPrefill'
+        recent:
+          $ref: '#/components/schemas/GrindPrefill'
+        startGrind: { type: string, nullable: true, description: "The Dial-In wizard's start grind on the requested grinder" }
 
     ShotAdvice:
       type: object
@@ -2185,7 +2199,7 @@ paths:
       tags: [Library]
       summary: A bean's grind suggestions
       description: >
-        The bean's best grinder and grind-setting combos from its shot history,
+        The bean's best grinder and grind-setting combos from its shot history, the annotation prefill and the Dial-In start grind,
         on each grinder's scale and today's zero point (#2329). beanId is
         optional; shots saved without a bean id match by name. The frontend
         renders the answer as served.

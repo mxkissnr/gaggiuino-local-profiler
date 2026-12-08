@@ -1526,7 +1526,7 @@ export interface paths {
         };
         /**
          * A bean's grind suggestions
-         * @description The bean's best grinder and grind-setting combos from its shot history, on each grinder's scale and today's zero point (#2329). beanId is optional; shots saved without a bean id match by name. The frontend renders the answer as served.
+         * @description The bean's best grinder and grind-setting combos from its shot history, the annotation prefill and the Dial-In start grind, on each grinder's scale and today's zero point (#2329). beanId is optional; shots saved without a bean id match by name. The frontend renders the answer as served.
          */
         get: {
             parameters: {
@@ -9204,10 +9204,20 @@ export interface components {
             avgScore: number;
             shotCount: number;
         };
+        /** @description The grinder, grind setting and dose a new annotation of the bean starts with; empty strings when there is nothing to suggest (#2329). */
+        GrindPrefill: {
+            grinder: string;
+            grindSetting: string;
+            dose: string;
+        };
         /** @description A bean's grind suggestions (#2329). */
         GrindSuggestion: {
             /** @description Combos with at least three scored shots, best average first */
             combos: components["schemas"]["GrindCombo"][];
+            prefill: components["schemas"]["GrindPrefill"];
+            recent: components["schemas"]["GrindPrefill"];
+            /** @description The Dial-In wizard's start grind on the requested grinder */
+            startGrind: string | null;
         };
         /** @description The grind advice GET /api/shots/{id}/advice serves (#2311): the shot's own verdict, its comparative advice and the shot it is compared with (#2327). Each may be null. */
         ShotAdvice: {
