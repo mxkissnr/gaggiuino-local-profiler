@@ -11,7 +11,7 @@
 // data lives on the shot itself via the normal annotate endpoint.
 import { S }                     from '../state/index.js';
 import { t, tHtml }              from '../i18n.js';
-import { saveBeanKnownGrind } from '../api/library.js';
+import { getGrindSuggestion, saveBeanKnownGrind } from '../api/library.js';
 import { annotateShot, getDialinNextGrind } from '../api/shots.js';
 import type { DialinNextGrindRequest, DialinSuggestion } from '../api/shots.js';
 import type { ShotAnnotationInput } from '../api/types.js';
@@ -21,9 +21,7 @@ import type { Html } from '../utils.js';
 import { calcShotScore } from './shots/utils.js';
 import type { ShotLike } from './shots/utils.js';
 import { getShotCurve, getShotMetrics } from '../shot-curves.js';
-import { calcBestGrindCombosForBean, defaultGrinderName, suggestGrindDoseForBean,
-         _miniShotChart } from './shots/grind.js';
-import { normalizeGrindToNow } from '../grind-zero.js';
+import { defaultGrinderName, _miniShotChart } from './shots/grind.js';
 import { formatGrind, grindPosition, prefillGrind, scaleForGrinder } from '../grind-scale.js';
 import type { GrindScale } from '../grind-scale.js';
 import { renderSidebar, updateSidebarHighlighting } from '../components/sidebar.js';
@@ -114,7 +112,7 @@ export function openDialinWizard(prefill: DialinPrefill = {}): void {
     // grinder the caller suggested — a bean's first known setting or its last
     // shot may belong to a grinder the user no longer pulls on.
     const grinderName = defaultGrinderName(S.coffeeLibrary) || prefill.grinderName;
-    const startGrind = prefill.startGrind ?? _suggestStartGrind(prefill.beanName, grinderName, beanId);
+    const startGrind = prefill.startGrind ?? null;
     S.dialinSession = {
       id: Date.now(),
       startedAt: Date.now(),
@@ -135,6 +133,8 @@ export function openDialinWizard(prefill: DialinPrefill = {}): void {
       status: 'setup',
     };
     wizard.persist();
+    // #2329: the server picks the start grind when the caller gave none.
+    if (startGrind === null) void _loadStartGrind(wizard.session());
   }
   const modal = document.getElementById('dialinWizardModal') as HTMLElement;
   modal.classList.add('open');
@@ -163,56 +163,22 @@ export function closeDialinWizard(): void {
   wizard.stopPoll();
 }
 
-// Starting-grind heuristic (plan §1): best historical (grinder, grind)
-// combo for the bean, else the bean's known-good grind for this grinder,
-// else the most recent shot on this grinder, else empty.
-//
-// #1954: with a default grinder in the library, none of those sources is
-// trustworthy — the combo may be another grinder's scale and the "most recent
-// shot on this grinder" may be another bean's — so the grind module's
-// bean-aware suggestion (which already filters to the default grinder) is the
-// only source. It returns null for a bean-less session.
-function _suggestStartGrind(beanName: string | undefined, grinderName: string | undefined, beanId: number | null): string | number | null {
-  if (defaultGrinderName(S.coffeeLibrary)) {
-    if (!beanName) return null;
-    return _startSetting(grinderName, suggestGrindDoseForBean(beanName, S.coffeeLibrary, wizard.shots(), { beanId }).grindSetting);
+// #2329: the server's start grind fills the setup step once it answers,
+// unless the user typed one meanwhile or the session moved on.
+async function _loadStartGrind(s: DialinSession | null): Promise<void> {
+  if (!s) return;
+  let start: string | null = null;
+  try {
+    start = (await getGrindSuggestion({ beanId: s.beanId, bean: s.bean, grinder: s.grinder }))?.startGrind ?? null;
+  } catch {
+    return;
   }
-  if (beanName) {
-    const combos = calcBestGrindCombosForBean(beanName, wizard.shots(), beanId);
-    if (combos?.length) {
-      const matched = grinderName
-        ? combos.find(c => c.grinder.toLowerCase() === grinderName.toLowerCase())
-        : undefined;
-      const [firstCombo] = combos;
-      const combo = matched || firstCombo;
-      if (combo) return _startSetting(combo.grinder, combo.grindSetting);
-    }
-    const bean = beanId != null
-      ? S.coffeeLibrary?.beans?.find(b => b.id === beanId)
-      : S.coffeeLibrary?.beans?.find(b => b.name === beanName);
-    const known = (bean?.knownGrindSettings as { grinder: string; grindSetting?: string | number }[] | undefined)?.find(k =>
-      !grinderName || k.grinder.toLowerCase() === grinderName.toLowerCase());
-    if (known) return _startSetting(known.grinder, known.grindSetting);
-  }
-  if (grinderName) {
-    const last = [...wizard.shots()]
-      .filter(s => (s.annotation?.grinder || '').toLowerCase() === grinderName.toLowerCase())
-      .sort((a, b) => (b.timestamp as number) - (a.timestamp as number))[0];
-    const scale = scaleForGrinder(S.coffeeLibrary?.grinders, grinderName);
-    const raw = grindPosition(scale, last?.annotation?.grindSetting);
-    const g = normalizeGrindToNow(S.coffeeLibrary?.grinders, grinderName, raw, last?.timestamp != null ? last.timestamp * 1000 : undefined) ?? null;
-    if (g !== null) return scale ? formatGrind(scale, g) : g;
-  }
-  return null;
-}
-
-// #2225: a start setting as the grinder's scale writes it (8.0, 8.2,5, 12E);
-// without a scale the first number of the text, as before.
-function _startSetting(grinder: string | null | undefined, value: string | number | null | undefined): string | number | null {
-  const scale = scaleForGrinder(S.coffeeLibrary?.grinders, grinder);
-  const pos = grindPosition(scale, value);
-  if (pos === null) return null;
-  return scale ? formatGrind(scale, pos) : pos;
+  if (start === null || wizard.session() !== s || s.status !== 'setup' || s.pendingGrind) return;
+  if ((document.getElementById('dwStartGrind') as HTMLInputElement | null)?.value) return;
+  s.startGrind = start;
+  s.pendingGrind = start;
+  wizard.persist();
+  renderDialinWizard();
 }
 
 // A round's position written for the session's grinder; the number itself
