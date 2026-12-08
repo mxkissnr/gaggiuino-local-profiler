@@ -13,7 +13,7 @@ import {
 } from '../../utils.js';
 import { renderSidebar, updateSidebarHighlighting } from '../../components/sidebar.js';
 import { apiPortClosedHtml }                                  from '../../components/api-port-notice.js';
-import { calcShotScore, shotUsedBeanTarget, shotPressureNote, findPreviousComparableShot, buildGrinderGrindLabel, shotBeanAge, beanFreshnessContext } from './utils.js';
+import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindLabel, shotBeanAge, beanFreshnessContext } from './utils.js';
 import type { ShotLike } from './utils.js';
 import { formatTimeWindow } from '../library/profile-time-target.js';
 import { mapShotDatapoints } from '../../utils.js';
@@ -22,7 +22,7 @@ import { shotHasNoExtraction, _miniShotChart } from './grind.js';
 import { renderAnnotationPanel, annotationBusy, _applyShotDefaults } from './annotation.js';
 import { markDirty }                                          from '../../live-sync.js';
 import { updatePQChart }                                      from './charts.js';
-import { processGroupHtml, shotWhenText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, rememberShotVerdict, recipeFigures } from './detail-page.js';
+import { processGroupHtml, shotWhenText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures } from './detail-page.js';
 import { updateMachineBanner, updateOnboardingPanel }          from '../../components/onboarding.js';
 import { GEAR_ICON_SVG, COFFEE_ICON_SVG, TARGET_ICON_SVG, LIGHTNING_ICON_SVG, SCALE_ICON_SVG, BAR_CHART_ICON_SVG } from '../../icons.js';
 import { loadShotImageBlobUrl, invalidateShotImage }          from '../../bean-image.js';
@@ -124,7 +124,7 @@ async function _loadGmPhases(shotA: ShotRow, token: number): Promise<GmPhaseRang
 // blobs). loadData() paints from page 1; loadAllShotMeta() then walks every
 // following page in the background so S.allShots ends up holding the full
 // shot-metadata history the non-visual consumers (analytics, dial-in
-// wizards, per-machine counts, findPreviousShot) still expect. Curve data is
+// wizards, per-machine counts) still expect. Curve data is
 // fetched per shot on demand via shot-curves.ts.
 const SHOTS_PAGE_LIMIT = 60;
 
@@ -250,7 +250,7 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
 
   // Background: pull every remaining page of shot metadata so S.allShots
   // holds the full history for analytics / dial-in wizard / per-machine
-  // counts / findPreviousShot, without blocking first paint. A quiet reload
+  // counts, without blocking first paint. A quiet reload
   // that kept older entries uses replaceOlder so the walk commits the full
   // fresh list once instead of prepending page by page.
   void loadAllShotMeta(token, S.shotsPageCursor, { replaceOlder: olderEntries.length > 0, fetched });
@@ -621,13 +621,6 @@ export async function updateView(): Promise<void> {
   const shotB = S.compareShotId ? _shots().find(s => s.id === S.compareShotId) : null;
   if (!shotA) return;
 
-  // Same-profile auto-compare (#402), #2152: the most recent earlier shot with
-  // the same profile on the same machine and, when this shot names one bean,
-  // the same bean. The verdict's delta, the Process deltas and the ghost
-  // curve all read it. Only meaningful outside A/B compare mode.
-  const comparable = !shotB ? findPreviousComparableShot(_shots(), shotA) : null;
-  const previousShot = (comparable?.shot ?? null) as ShotRow | null;
-
   // #957: curve data is lazy per shot now. Fetch the ones this render needs
   // (A, the B comparand, the previous same-profile shot for the ghost curve)
   // before building anything that reads a sample series. A newer updateView()
@@ -640,10 +633,22 @@ export async function updateView(): Promise<void> {
   // UI language, fetched on every render; null when the request failed. Both
   // round trips run at once — the advice does not wait for the curves.
   const advicePromise = !shotB ? getShotAdvice(shotA.id, renderedLang) : Promise.resolve(null);
-  await ensureCurves([shotA.id, shotB && shotB.id, previousShot && previousShot.id].filter(Boolean));
+  await ensureCurves([shotA.id, shotB && shotB.id].filter(Boolean));
   if (token !== _updateViewToken) return;
   const shotAdvice = await advicePromise;
   if (token !== _updateViewToken) return;
+
+  // #402, #2152, #2327: the server picks the earlier shot this one is
+  // compared with (same profile and machine, and the same bean when the shot
+  // names one) and serves it with the advice, with the score change. The
+  // verdict's delta, the Process deltas and the ghost curve all read it.
+  // A's detail response usually primed its curve already.
+  const compare = shotAdvice?.compare ?? null;
+  const previousShot = compare ? { id: compare.shotId, number: compare.shotNumber } : null;
+  if (previousShot) {
+    await ensureCurves([previousShot.id]);
+    if (token !== _updateViewToken) return;
+  }
 
   const dA    = getCachedShotData(shotA.id) || mapShotDatapoints({});
   const dB    = shotB ? (getCachedShotData(shotB.id) || mapShotDatapoints({})) : null;
@@ -713,7 +718,7 @@ export async function updateView(): Promise<void> {
   // #2152: the Process group, one row per value against its target. The
   // change against the compared shot (#402) is signed and neutral -- no
   // quality judgment, so no score colour -- and left out without one.
-  const prevTitle = previousShot ? t('delta_vs_shot', previousShot.nativeId ?? previousShot.id) : '';
+  const prevTitle = previousShot ? t('delta_vs_shot', previousShot.number) : '';
   const deltaOf = (now: number | null | undefined, before: number | null | undefined, unit: string): string | null =>
     mPrev && now != null && before != null ? formatDelta(now - before, 1, unit) : null;
   // codeql[js/xss-through-dom] false positive: esc()/html already applied, see #760
@@ -865,18 +870,18 @@ export async function updateView(): Promise<void> {
     ringVal.textContent = sc !== null ? String(sc) : '–';
 
     // Score delta chip (#402) and the line naming the compared shot (#2152):
-    // the unified score scale (#397) colours the chip; both are left out when
-    // there is no compared shot or either score is unknown.
-    const prevScore = previousShot ? previousShot.score : null;
+    // the server serves the delta with this shot's advice and leaves it null
+    // when either score is unknown; the unified score scale (#397) colours
+    // the chip.
+    const scoreDelta = compare?.scoreDelta ?? null;
     const verdictDeltaChip = _el('verdictDeltaChip');
     const verdictSub = _el('shotVerdictSub');
-    if (previousShot && sc != null && prevScore != null) {
-      const scoreDelta = sc - prevScore;
+    if (compare && scoreDelta != null) {
       const cls = scoreDelta > 0 ? 'score-great' : scoreDelta < 0 ? 'score-bad' : 'score-ok';
       verdictDeltaChip.textContent = formatDelta(scoreDelta);
       verdictDeltaChip.className   = `badge shot-delta badge--${cls}`;
       verdictDeltaChip.style.display = '';
-      _el('verdictSubText').textContent = verdictComparisonText(comparable);
+      _el('verdictSubText').textContent = verdictComparisonText(compare);
       verdictSub.hidden = false;
     } else {
       verdictDeltaChip.style.display = 'none';
@@ -901,11 +906,6 @@ export async function updateView(): Promise<void> {
     const noExtraction = shotHasNoExtraction(shotA);
     const fallbackText = noExtraction ? t('verdict_no_extraction') : t('verdict_no_data');
     _el('verdictHeadline').innerHTML = html`${advice ? _adviceHtml(advice) : esc(fallbackText)}${scoreHint}`;
-    // #2166: the share card draws this same verdict.
-    rememberShotVerdict(shotA.id, {
-      delta: previousShot && sc != null && prevScore != null ? sc - prevScore : null,
-      vs: previousShot && sc != null && prevScore != null ? verdictComparisonText(comparable) : '',
-    });
     // #838: duration and avg pressure dropped — they're already shown once
     // each, in the Dauer recipe card (incl. phase breakdown) and the
     // Process group's pressure row, so repeating them here was pure duplication.
@@ -915,7 +915,6 @@ export async function updateView(): Promise<void> {
     // subline itself is retired (stays hidden, see index.html/style.css).
     verdictHeader.style.display = '';
   } else {
-    rememberShotVerdict(shotA.id, null);
     verdictHeader.style.display = 'none';
   }
 
@@ -1019,7 +1018,7 @@ export async function updateView(): Promise<void> {
   // curves, dashed + low-opacity, feeding into the chart's existing legend
   // (dataset label carries the "(Shot N)" suffix so it's self-explanatory).
   if (dPrev && previousShot) {
-    const ghostSfx = t('chart_prev_suffix', previousShot.nativeId ?? previousShot.id);
+    const ghostSfx = t('chart_prev_suffix', previousShot.number);
     datasets.push(
       { label:t('chart_pressure') + ghostSfx, data: dPrev.pressure, yAxisID:'y',  borderDash:[2,3], borderWidth:1.5, tension:.1, borderColor:'rgba(52,152,219,.35)', backgroundColor:'transparent', pointStyle:false },
       { label:t('chart_flow')     + ghostSfx, data: dPrev.flow,     yAxisID:'y',  borderDash:[2,3], borderWidth:1.5, tension:.1, borderColor:'rgba(243,156,18,.35)', backgroundColor:'transparent', pointStyle:false },

@@ -30,29 +30,11 @@ export const COMPARE_PICK_LIMIT = 30;
 // ── Verdict ──────────────────────────────────────────────────────────────
 
 // The verdict's sub line next to the score delta: which earlier shot the
-// delta is measured against. Empty when there is none.
-export function verdictComparisonText(found: { shot: { id?: number; nativeId?: number | null }; sameBean: boolean } | null): string {
-  if (!found) return '';
-  const n = found.shot.nativeId ?? found.shot.id;
-  return t(found.sameBean ? 'shot_verdict_vs_bean' : 'shot_verdict_vs_profile', n);
-}
-
-// What the share card takes from the page (#2166): the score change against
-// the compared shot and the line naming it. The sentence comes from the
-// server's grind advice (#2311).
-export interface CardVerdict {
-  delta: number | null;
-  vs: string;
-}
-
-let _cardVerdict: { shotId: number; verdict: CardVerdict } | null = null;
-
-export function rememberShotVerdict(shotId: number, verdict: CardVerdict | null): void {
-  _cardVerdict = verdict ? { shotId, verdict } : null;
-}
-
-export function cardVerdictFor(shotId: number | null): CardVerdict | null {
-  return _cardVerdict && _cardVerdict.shotId === shotId ? _cardVerdict.verdict : null;
+// delta is measured against (served by the advice route, #2327). Empty when
+// there is none.
+export function verdictComparisonText(compare: { shotNumber: number; sameBean: boolean } | null): string {
+  if (!compare) return '';
+  return t(compare.sameBean ? 'shot_verdict_vs_bean' : 'shot_verdict_vs_profile', compare.shotNumber);
 }
 
 // ── Process ──────────────────────────────────────────────────────────────
@@ -186,7 +168,7 @@ export function syncShotCompareButton(comparing: boolean): void {
 // A share menu entry (#2165): share the card in that format. The shared
 // menu component has already closed the menu.
 export function chooseShareFormat(format: string): void {
-  void shareCard(format, cardVerdictFor(S.primaryShotId));
+  void shareCard(format);
 }
 
 // ── Notes ────────────────────────────────────────────────────────────────
