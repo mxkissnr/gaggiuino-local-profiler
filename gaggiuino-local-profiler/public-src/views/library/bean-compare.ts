@@ -14,6 +14,8 @@ import { miniWheelSvg } from '../../components/flavor-mini-wheel.js';
 import { TASTE_TAG_LABELS } from '../shots/grind.js';
 import { shelfBagImage } from './shelf.js';
 import { originDisplay } from './bean-card.js';
+import { getGrindSuggestion } from '../../api/library.js';
+import type { GrindCombo } from '../../api/library.js';
 import { openBeanSheet } from './bean-sheet.js';
 import { _beanList } from './bean-shared.js';
 import type { BeanListRow } from './bean-shared.js';
@@ -111,6 +113,7 @@ export function swapBeanCompare(): void {
 
 // Closes the page and returns the bean it was started from.
 export function closeBeanCompare(): number | null {
+  _combos.clear();
   const from = _pair?.from ?? null;
   _pair = null;
   _pickFor = null;
@@ -261,6 +264,23 @@ function _verdict({ verdict }: BeanComparison, beanA: BeanListRow, beanB: BeanLi
   </section>`;
 }
 
+// #2329: each bean's combos as the server last served them. A render shows
+// what is there and re-renders once a missing bean's answer arrives.
+const _combos = new Map<number, readonly GrindCombo[]>();
+const _loadingCombos = new Set<number>();
+
+function _loadCombos(bean: { id: number; name?: string | null }): void {
+  if (_loadingCombos.has(bean.id)) return;
+  _loadingCombos.add(bean.id);
+  void getGrindSuggestion({ beanId: bean.id, bean: bean.name ?? '' })
+    .catch(() => null)
+    .then(s => {
+      _loadingCombos.delete(bean.id);
+      _combos.set(bean.id, s?.combos ?? []);
+      if (beanCompareOpen()) renderBeanCompare();
+    });
+}
+
 // `enter` (a fresh open) scrolls the library view back to the top.
 export function renderBeanCompare(enter = false): void {
   const pair = _pair;
@@ -273,7 +293,11 @@ export function renderBeanCompare(enter = false): void {
     closeBeanCompare();
     return;
   }
-  const c = computeBeanComparison(beanA, beanB, S.shots);
+  const combosA = _combos.get(beanA.id);
+  const combosB = _combos.get(beanB.id);
+  if (!combosA) _loadCombos(beanA);
+  if (!combosB) _loadCombos(beanB);
+  const c = computeBeanComparison(beanA, beanB, S.shots, combosA ?? [], combosB ?? []);
   host.innerHTML = html`<div class="lib-compare-bar">
       <button type="button" class="lib-sheet-close" data-action="compare-back" aria-label="${tHtml('settings_back')}">${ICON_BACK}</button>
       <h2 class="lib-sheet-bar-title">${tHtml('bean_cmp_title')}</h2>

@@ -655,3 +655,31 @@ func TestListShotsPage_TrashRowsCarryTrashedAtAndDaysLeft(t *testing.T) {
 		}
 	})
 }
+
+func TestScoredAnnotatedShots_EveryMachineWithoutTrash(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	full := fullScoreShot(300)
+	dur := int64(300)
+	insertShot(t, sqlDB, 1, 1_700_000_000, &dur, "P", map[string]any{"datapoints": full["datapoints"]}, map[string]any{"coffee": "A", "dose": 18.0})
+	insertShot(t, sqlDB, 2, 1_700_000_100, &dur, "P", map[string]any{"datapoints": full["datapoints"]}, map[string]any{"coffee": "A", "dose": 18.0})
+	insertShot(t, sqlDB, 3, 1_700_000_200, &dur, "P", map[string]any{"datapoints": full["datapoints"]}, map[string]any{"coffee": "B"})
+	if _, err := sqlDB.Exec(`UPDATE shots SET machine_id = 2 WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	insertTrashEntry(t, sqlDB, 1, 1_700_000_300)
+	insertShot(t, sqlDB, 4, 1_700_000_400, &dur, "P", map[string]any{"datapoints": full["datapoints"]}, map[string]any{"coffee": "A", "dose": 18.0})
+	rows, err := repo.ScoredAnnotatedShots(func(s Shot) bool {
+		ann, _ := s["annotation"].(map[string]any)
+		return ann["coffee"] == "A"
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[int64]bool{}
+	for _, r := range rows {
+		got[r.Shot.id()] = r.Score != nil
+	}
+	if len(got) != 2 || !got[2] || !got[4] {
+		t.Fatalf("want shots 2 (machine 2) and 4 scored, trashed 1 and bean B left out: %v", got)
+	}
+}

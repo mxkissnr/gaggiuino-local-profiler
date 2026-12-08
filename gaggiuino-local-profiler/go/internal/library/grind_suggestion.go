@@ -1,0 +1,409 @@
+package library
+
+import (
+	"log"
+	"math"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/grindscale"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
+)
+
+// This file decides a bean's grind suggestions (#2329): its best
+// (grinder, grind setting) combos, the annotation prefill and the Dial-In
+// wizard's start grind. Settings are read on the grinder's scale and moved to
+// the grinder's current zero point (GrindNormalizer), so shots on both sides
+// of a zero-point reset count together. The frontend renders the answer.
+
+// GrindCombo is one grinder and grind setting a bean was pulled at, with the
+// average score of those shots. GrindSetting is written as the grinder's scale
+// writes it.
+type GrindCombo struct {
+	Grinder      string `json:"grinder"`
+	GrindSetting string `json:"grindSetting"`
+	AvgScore     int    `json:"avgScore"`
+	ShotCount    int    `json:"shotCount"`
+}
+
+// GrindPrefill is the grinder, grind setting and dose a new annotation of the
+// bean starts with; empty strings when there is nothing to suggest.
+type GrindPrefill struct {
+	Grinder      string `json:"grinder"`
+	GrindSetting string `json:"grindSetting"`
+	Dose         string `json:"dose"`
+}
+
+// GrindSuggestion is GET /api/library/grind-suggestion's answer.
+type GrindSuggestion struct {
+	// Combos are the bean's combos with at least minComboSamples scored shots,
+	// best average first.
+	Combos []GrindCombo `json:"combos"`
+	// Prefill fills a new annotation of the bean: best combo, then the known
+	// setting, then the bean's last shot (the dose always from its last shot).
+	Prefill GrindPrefill `json:"prefill"`
+	// Recent is Prefill with the bean's most recent setting first (the
+	// "previous shot" clone, #389).
+	Recent GrindPrefill `json:"recent"`
+	// StartGrind is the Dial-In wizard's start grind on the requested grinder,
+	// nil when there is none.
+	StartGrind *string `json:"startGrind"`
+}
+
+// minComboSamples: with one or two shots a single channeling pour can make a
+// mediocre combo look best; three is the smallest believable average.
+const minComboSamples = 3
+
+// grindShot is one shot of the history: its time, annotation and score.
+type grindShot struct {
+	ts    int64
+	ann   map[string]any
+	score *int
+}
+
+// beanQuery names the bean a suggestion is for: its library id when it has
+// one, and its name (the fallback for shots saved without a bean id, #456).
+type beanQuery struct {
+	id    int64
+	hasID bool
+	name  string
+}
+
+// matches is the frontend's old rule: bean id first when both sides have
+// one, else a case-insensitive name match.
+func (q beanQuery) matches(ann map[string]any) bool {
+	if q.hasID {
+		if v, ok := ann["beanId"].(float64); ok {
+			return int64(v) == q.id
+		}
+	}
+	name := strings.TrimSpace(q.name)
+	coffee, _ := ann["coffee"].(string)
+	return name != "" && strings.EqualFold(strings.TrimSpace(coffee), name)
+}
+
+// valueText is an annotation value (string or number) as text.
+func valueText(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case float64:
+		return strconv.FormatFloat(t, 'f', -1, 64)
+	}
+	return ""
+}
+
+func numberText(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+
+// loadGrindShots returns the non-trashed shots keep accepts, newest first.
+func loadGrindShots(repo *shots.Repository, keep func(ann map[string]any) bool) ([]grindShot, error) {
+	rows, err := repo.ScoredAnnotatedShots(func(s shots.Shot) bool {
+		ann, _ := s["annotation"].(map[string]any)
+		return ann != nil && keep(ann)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]grindShot, 0, len(rows))
+	for _, r := range rows {
+		ann, _ := r.Shot["annotation"].(map[string]any)
+		ts, _ := r.Shot["timestamp"].(int64)
+		out = append(out, grindShot{ts: ts, ann: ann, score: r.Score})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].ts > out[j].ts })
+	return out, nil
+}
+
+// bestGrindCombos groups the bean's scored shots by grinder and grind setting
+// on today's zero point: snapped to the scale (a setting off the scale's
+// range is skipped), else to the nearest half.
+func bestGrindCombos(beanShots []grindShot, grinders []Entity) []GrindCombo {
+	type group struct {
+		combo GrindCombo
+		sum   int
+	}
+	var order []string
+	groups := map[string]*group{}
+	for _, s := range beanShots {
+		grinder, _ := s.ann["grinder"].(string)
+		grinder = strings.TrimSpace(grinder)
+		if grinder == "" || s.score == nil {
+			continue
+		}
+		scale := grindscale.ForGrinder(grinders, grinder)
+		pos, ok := grindscale.Position(scale, valueText(s.ann["grindSetting"]))
+		if !ok {
+			continue
+		}
+		if toNow := GrindNormalizer(grinders, grinder); toNow != nil {
+			pos = toNow(pos, s.ts)
+		}
+		var bucket float64
+		var label string
+		if scale != nil {
+			if !scale.InRange(pos) {
+				continue
+			}
+			bucket = scale.Snap(pos)
+			label = scale.Format(bucket)
+		} else {
+			bucket = math.Floor(pos*2+0.5) / 2
+			label = numberText(bucket)
+		}
+		key := strings.ToLower(grinder) + "\x00" + numberText(bucket)
+		g := groups[key]
+		if g == nil {
+			g = &group{combo: GrindCombo{Grinder: grinder, GrindSetting: label}}
+			groups[key] = g
+			order = append(order, key)
+		}
+		g.sum += *s.score
+		g.combo.ShotCount++
+	}
+	combos := []GrindCombo{}
+	for _, key := range order {
+		g := groups[key]
+		if g.combo.ShotCount < minComboSamples {
+			continue
+		}
+		g.combo.AvgScore = int(math.Floor(float64(g.sum)/float64(g.combo.ShotCount) + 0.5))
+		combos = append(combos, g.combo)
+	}
+	sort.SliceStable(combos, func(i, j int) bool { return combos[i].AvgScore > combos[j].AvgScore })
+	return combos
+}
+
+// ComputeGrindSuggestion is the bean's grind suggestion from the library and
+// the shot history. beanID is 0 for a bean outside the library; grinder is the
+// Dial-In session's grinder ("" for none). Without a bean name only the start
+// grind is computed, from the grinder's last shot.
+func ComputeGrindSuggestion(lib Library, repo *shots.Repository, beanID int64, beanName, grinder string) (GrindSuggestion, error) {
+	q := beanQuery{id: beanID, hasID: beanID > 0, name: strings.TrimSpace(beanName)}
+	out := GrindSuggestion{Combos: []GrindCombo{}}
+	if q.name != "" {
+		beanShots, err := loadGrindShots(repo, func(ann map[string]any) bool {
+			return !shots.IsBeanMix(ann) && q.matches(ann)
+		})
+		if err != nil {
+			return out, err
+		}
+		out.Combos = bestGrindCombos(beanShots, lib.Grinders)
+		out.Prefill = suggestPrefill(lib, q, beanShots, out.Combos, false)
+		out.Recent = suggestPrefill(lib, q, beanShots, out.Combos, true)
+	}
+	start, err := dialinStartGrind(lib, repo, q, out, strings.TrimSpace(grinder))
+	if err != nil {
+		return out, err
+	}
+	out.StartGrind = start
+	return out, nil
+}
+
+// defaultGrinderName is the trimmed name of the library's default grinder,
+// "" without one.
+func defaultGrinderName(grinders []Entity) string {
+	for _, g := range grinders {
+		if d, _ := g["isDefault"].(bool); d {
+			n, _ := g["name"].(string)
+			return strings.TrimSpace(n)
+		}
+	}
+	return ""
+}
+
+// findBean is the library bean q names: by id when q has one, else by exact name.
+func findBean(beans []Entity, q beanQuery) Entity {
+	for _, b := range beans {
+		if q.hasID {
+			if id, ok := idOf(b, "id"); ok && id == q.id {
+				return b
+			}
+			continue
+		}
+		if n, _ := b["name"].(string); n == q.name {
+			return b
+		}
+	}
+	return nil
+}
+
+// knownSetting is the bean's remembered setting: the first for grinder
+// (case-insensitive, trimmed), or the first of all when grinder is "".
+func knownSetting(bean Entity, grinder string) (string, string, bool) {
+	known, _ := bean["knownGrindSettings"].([]any)
+	for _, raw := range known {
+		k, _ := raw.(map[string]any)
+		g, _ := k["grinder"].(string)
+		if grinder != "" && !strings.EqualFold(strings.TrimSpace(g), grinder) {
+			continue
+		}
+		return g, valueText(k["grindSetting"]), true
+	}
+	return "", "", false
+}
+
+// prefillSetting is setting as a valid value of scale, "" when it is off the scale.
+func prefillSetting(scale *grindscale.Scale, setting string) string {
+	pos, ok := grindscale.Position(scale, setting)
+	if !ok || !scale.InRange(pos) {
+		return ""
+	}
+	return scale.Format(scale.Snap(pos))
+}
+
+// suggestPrefill picks the bean's grinder, setting and dose (#310, #389,
+// #1954). With a default grinder only that grinder's shots, combos and known
+// setting count; another grinder's numbers are on a different scale.
+func suggestPrefill(lib Library, q beanQuery, beanShots []grindShot, combos []GrindCombo, recent bool) GrindPrefill {
+	def := defaultGrinderName(lib.Grinders)
+	onDefault := func(g string) bool { return strings.EqualFold(strings.TrimSpace(g), def) }
+	var lastForBean, lastGrindShot *grindShot
+	if len(beanShots) > 0 {
+		lastForBean = &beanShots[0]
+	}
+	if def == "" {
+		lastGrindShot = lastForBean
+	} else {
+		for i := range beanShots {
+			g, _ := beanShots[i].ann["grinder"].(string)
+			if onDefault(g) && valueText(beanShots[i].ann["grindSetting"]) != "" {
+				lastGrindShot = &beanShots[i]
+				break
+			}
+		}
+	}
+	grinder, setting := "", ""
+	if recent && lastGrindShot != nil && valueText(lastGrindShot.ann["grindSetting"]) != "" {
+		grinder, _ = lastGrindShot.ann["grinder"].(string)
+		setting = valueText(lastGrindShot.ann["grindSetting"])
+	}
+	if setting == "" {
+		found := false
+		for _, c := range combos {
+			if def == "" || onDefault(c.Grinder) {
+				grinder, setting, found = c.Grinder, c.GrindSetting, true
+				break
+			}
+		}
+		if !found {
+			if g, s, ok := knownSetting(findBean(lib.Beans, q), def); ok {
+				grinder, setting = g, s
+			}
+		}
+	}
+	if lastGrindShot != nil {
+		if grinder == "" {
+			grinder, _ = lastGrindShot.ann["grinder"].(string)
+		}
+		if setting == "" {
+			setting = valueText(lastGrindShot.ann["grindSetting"])
+		}
+	}
+	dose := ""
+	if lastForBean != nil {
+		dose = valueText(lastForBean.ann["dose"])
+	}
+	if def != "" {
+		grinder = def
+	}
+	if scale := grindscale.ForGrinder(lib.Grinders, grinder); scale != nil {
+		setting = prefillSetting(scale, setting)
+	}
+	return GrindPrefill{Grinder: grinder, GrindSetting: setting, Dose: dose}
+}
+
+// startSetting is value read on grinder's scale and written as the scale
+// writes it; nil when it holds no setting.
+func startSetting(grinders []Entity, grinder, value string) *string {
+	scale := grindscale.ForGrinder(grinders, grinder)
+	pos, ok := grindscale.Position(scale, value)
+	if !ok {
+		return nil
+	}
+	text := numberText(pos)
+	if scale != nil {
+		text = scale.Format(pos)
+	}
+	return &text
+}
+
+// dialinStartGrind is the wizard's start grind (#310, #1954): with a default
+// grinder the bean's prefill; else the bean's best combo on grinder (or its
+// best combo at all), its known setting for grinder, and last the grinder's
+// most recent shot of any bean on today's zero point.
+func dialinStartGrind(lib Library, repo *shots.Repository, q beanQuery, s GrindSuggestion, grinder string) (*string, error) {
+	if def := defaultGrinderName(lib.Grinders); def != "" {
+		if q.name == "" {
+			return nil, nil
+		}
+		return startSetting(lib.Grinders, def, s.Prefill.GrindSetting), nil
+	}
+	if q.name != "" {
+		for _, c := range s.Combos {
+			if grinder != "" && strings.EqualFold(c.Grinder, grinder) {
+				return startSetting(lib.Grinders, c.Grinder, c.GrindSetting), nil
+			}
+		}
+		if len(s.Combos) > 0 {
+			return startSetting(lib.Grinders, s.Combos[0].Grinder, s.Combos[0].GrindSetting), nil
+		}
+		if g, v, ok := knownSetting(findBean(lib.Beans, q), grinder); ok {
+			return startSetting(lib.Grinders, g, v), nil
+		}
+	}
+	if grinder == "" {
+		return nil, nil
+	}
+	onGrinder, err := loadGrindShots(repo, func(ann map[string]any) bool {
+		g, _ := ann["grinder"].(string)
+		return strings.EqualFold(strings.TrimSpace(g), grinder)
+	})
+	if err != nil || len(onGrinder) == 0 {
+		return nil, err
+	}
+	last := onGrinder[0]
+	scale := grindscale.ForGrinder(lib.Grinders, grinder)
+	pos, ok := grindscale.Position(scale, valueText(last.ann["grindSetting"]))
+	if !ok {
+		return nil, nil
+	}
+	if toNow := GrindNormalizer(lib.Grinders, grinder); toNow != nil {
+		pos = toNow(pos, last.ts)
+	}
+	text := numberText(pos)
+	if scale != nil {
+		text = scale.Format(pos)
+	}
+	return &text, nil
+}
+
+// grindSuggestion serves GET /api/library/grind-suggestion?beanId=&bean=&grinder=
+// (#2329). beanId is optional (a bean outside the library has only its name).
+func (h *Handlers) grindSuggestion(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	var beanID int64
+	if v := q.Get("beanId"); v != "" {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || id <= 0 {
+			writeError(w, http.StatusBadRequest, "Invalid bean ID")
+			return
+		}
+		beanID = id
+	}
+	lib, err := h.repo.GetLibrary()
+	if err != nil {
+		log.Printf("library: grind suggestion: %v", err)
+		writeError(w, http.StatusInternalServerError, "Internal server error")
+		return
+	}
+	out, err := ComputeGrindSuggestion(lib, h.shotsRepo, beanID, q.Get("bean"), q.Get("grinder"))
+	if err != nil {
+		log.Printf("library: grind suggestion: %v", err)
+		writeError(w, http.StatusInternalServerError, "Internal server error")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
+}

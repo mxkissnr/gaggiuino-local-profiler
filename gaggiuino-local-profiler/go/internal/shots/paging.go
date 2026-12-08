@@ -391,6 +391,7 @@ type scoredCandidate struct {
 // keep accepts, each with its score resolved through the score cache — the
 // comparative-advice read (#1616), which used to hydrate and rescore the
 // machine's whole history to keep a handful of shots.
+// machineID <= 0 reads every machine (ScoredAnnotatedShots).
 //
 // keep sees a light shot: "id", "profileName" and "timestamp" (for the
 // grinder's zero point, #2311) from their columns and the annotation from
@@ -400,7 +401,7 @@ type scoredCandidate struct {
 func (r *Repository) comparativeCandidates(machineID int64, keep func(Shot) bool, lookup beanLookup) ([]scoredCandidate, error) {
 	rows, err := r.db.Query(`SELECT s.id, s.profile_name, s.timestamp, a.shot_id IS NOT NULL, `+hydratedAnnotationSQL+`
 		FROM shots s LEFT JOIN annotations a ON a.shot_id = s.id
-		WHERE s.machine_id = ? AND s.id NOT IN (SELECT shot_id FROM trash)`, machineID)
+		WHERE (? <= 0 OR s.machine_id = ?) AND s.id NOT IN (SELECT shot_id FROM trash)`, machineID, machineID)
 	if err != nil {
 		return nil, fmt.Errorf("shots: listing comparative candidates: %w", err)
 	}
@@ -448,6 +449,29 @@ func (r *Repository) comparativeCandidates(machineID int64, keep func(Shot) bool
 			light["duration"] = row.Shot["duration"]
 			out = append(out, scoredCandidate{light: light, score: row.Score})
 		}
+	}
+	return out, nil
+}
+
+// ScoredShot is a light shot ("id", "profileName", "timestamp", "duration",
+// "annotation") with its score through the score cache.
+type ScoredShot struct {
+	Shot  Shot
+	Score *int
+}
+
+// ScoredAnnotatedShots is comparativeCandidates over every machine: the
+// non-trashed shots keep accepts, each with its cached score. It is the bean
+// grind suggestions' read (#2329), which needs annotations and scores but no
+// curves.
+func (r *Repository) ScoredAnnotatedShots(keep func(Shot) bool) ([]ScoredShot, error) {
+	cands, err := r.comparativeCandidates(0, keep, loadBeanLookup())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ScoredShot, len(cands))
+	for i, c := range cands {
+		out[i] = ScoredShot{Shot: c.light, Score: c.score}
 	}
 	return out, nil
 }

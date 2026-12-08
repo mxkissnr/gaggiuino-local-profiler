@@ -418,6 +418,84 @@ components:
       properties:
         shots: { type: integer, description: "How many scored shots the trend was fitted on (3 to 5)" }
         drop: { type: number, description: "The fitted drop in points per shot" }
+    DialinBand:
+      type: object
+      description: An extraction-time window in seconds.
+      required: [low, high]
+      properties:
+        low: { type: number }
+        high: { type: number }
+
+    DialinNextGrindRequest:
+      type: object
+      description: >
+        The Dial-In wizard's session for POST /api/dialin/next-grind (#2372):
+        its grinder, its time window (null for the default 25-32 s) and its
+        rounds, oldest first.
+      required: [rounds]
+      properties:
+        grinder: { type: string }
+        band:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/DialinBand'
+        rounds:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [shotId, grindSetting]
+            properties:
+              shotId: { type: integer, minimum: 1 }
+              grindSetting: { type: number, description: "The grind position the round was pulled at" }
+
+    DialinSuggestion:
+      type: object
+      description: >
+        The wizard's next step (#2372). reason is the wizard's text key;
+        converged ends the session after this round.
+      required: [type, nextGrind, delta, reason, band, converged]
+      properties:
+        type: { type: string, enum: [finer, coarser, hold, converged, insufficient-data] }
+        nextGrind: { type: number, nullable: true, description: "Grind position for the next round; null when none" }
+        delta: { type: number }
+        reason: { type: string }
+        band: { $ref: '#/components/schemas/DialinBand' }
+        converged: { type: boolean }
+
+    GrindCombo:
+      type: object
+      description: One grinder and grind setting a bean was pulled at, with the average score of those shots (#2329).
+      required: [grinder, grindSetting, avgScore, shotCount]
+      properties:
+        grinder: { type: string }
+        grindSetting: { type: string, description: "As the grinder's scale writes it" }
+        avgScore: { type: integer }
+        shotCount: { type: integer }
+
+    GrindPrefill:
+      type: object
+      description: The grinder, grind setting and dose a new annotation of the bean starts with; empty strings when there is nothing to suggest (#2329).
+      required: [grinder, grindSetting, dose]
+      properties:
+        grinder: { type: string }
+        grindSetting: { type: string }
+        dose: { type: string }
+
+    GrindSuggestion:
+      type: object
+      description: A bean's grind suggestions (#2329).
+      required: [combos, prefill, recent, startGrind]
+      properties:
+        combos:
+          type: array
+          description: Combos with at least three scored shots, best average first
+          items: { $ref: '#/components/schemas/GrindCombo' }
+        prefill:
+          $ref: '#/components/schemas/GrindPrefill'
+        recent:
+          $ref: '#/components/schemas/GrindPrefill'
+        startGrind: { type: string, nullable: true, description: "The Dial-In wizard's start grind on the requested grinder" }
 
     ShotAdvice:
       type: object
@@ -1879,6 +1957,28 @@ paths:
         "400": { description: Invalid shot ID }
         "404": { description: Shot not found }
 
+  /api/dialin/next-grind:
+    post:
+      tags: [Shots]
+      summary: The Dial-In wizard's next grind
+      description: >
+        Evaluates each round's shot (duration, channeling, nothing extracted,
+        score) and returns the wizard's next step on the grinder's scale
+        (#2372). A round whose shot extracted nothing, or no longer exists,
+        gives no grind step. The wizard renders the answer as served.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DialinNextGrindRequest' }
+      responses:
+        "200":
+          description: The next step
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DialinSuggestion' }
+        "400": { description: "Invalid JSON body, a shot id below 1 or more than 50 rounds" }
+
   /api/shots/{id}/chart.png:
     get:
       tags: [Shots]
@@ -2240,6 +2340,26 @@ paths:
         "200": { description: Updated bean, content: { application/json: { schema: { $ref: '#/components/schemas/Bean' } } } }
         "404": { description: Not found }
 
+  /api/library/grind-suggestion:
+    get:
+      tags: [Library]
+      summary: A bean's grind suggestions
+      description: >
+        The bean's best grinder and grind-setting combos from its shot history, the annotation prefill and the Dial-In start grind,
+        on each grinder's scale and today's zero point (#2329). beanId is
+        optional; shots saved without a bean id match by name. The frontend
+        renders the answer as served.
+      parameters:
+        - { name: beanId, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: bean, in: query, schema: { type: string }, description: "The bean's name" }
+        - { name: grinder, in: query, schema: { type: string }, description: "The Dial-In session's grinder" }
+      responses:
+        "200":
+          description: The bean's grind suggestions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GrindSuggestion' }
+        "400": { description: Invalid bean ID }
   /api/library/bean/{id}/known-grind:
     post:
       tags: [Library]

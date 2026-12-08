@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
-import type { GrindShot } from '../public-src/views/shots/grind.js';
 import type { ShotLike } from '../public-src/views/shots/utils.js';
 
 // Bean mix (#1837): a mixed shot records 2-4 beans in one dose and names only
@@ -10,7 +9,6 @@ import type { ShotLike } from '../public-src/views/shots/utils.js';
 // is unchanged.
 
 type BeanMixModule = typeof import('../public-src/shared/bean-mix.js');
-type GrindModule = typeof import('../public-src/views/shots/grind.js');
 type ShotUtils = typeof import('../public-src/views/shots/utils.js');
 type AnalyticsShared = typeof import('../public-src/views/analytics/shared.js');
 type BeanShelfModule = typeof import('../public-src/views/analytics/bean-shelf.js');
@@ -22,8 +20,6 @@ type BeanCardRow = Parameters<BeanCardModule['renderBeanCard']>[0];
 let beanMix: BeanMixModule['beanMix'];
 let isBeanMix: BeanMixModule['isBeanMix'];
 let beanLabel: BeanMixModule['beanLabel'];
-let calcBestGrindCombosForBean: GrindModule['calcBestGrindCombosForBean'];
-let suggestGrindDoseForBean: GrindModule['suggestGrindDoseForBean'];
 let findPreviousShotForBean: ShotUtils['findPreviousShotForBean'];
 let isNewestShotForBean: ShotUtils['isNewestShotForBean'];
 let _beanGroup: AnalyticsShared['_beanGroup'];
@@ -52,8 +48,6 @@ beforeAll(async () => {
     configurable: true, writable: true,
   });
   ({ beanMix, isBeanMix, beanLabel } = await import('../public-src/shared/bean-mix.js'));
-  ({ calcBestGrindCombosForBean, suggestGrindDoseForBean } =
-    await import('../public-src/views/shots/grind.js'));
   ({ findPreviousShotForBean, isNewestShotForBean } = await import('../public-src/views/shots/utils.js'));
   ({ _beanGroup } = await import('../public-src/views/analytics/shared.js'));
   // bean-shelf.ts directly: views/analytics.ts pulls in chart.js for the whole
@@ -106,57 +100,6 @@ describe('bean-mix helper', () => {
   it('labels a single-bean shot with its coffee name', () => {
     expect(beanLabel({ coffee: 'Bean A' })).toBe('Bean A');
     expect(beanLabel({ coffee: 'Bean A' }, true)).toBe('Bean A');
-  });
-});
-
-// A single-bean shot on Bean A, as every function below would see it.
-const single = (id: number, score: number, grindSetting = '18'): GrindShot => ({
-  id,
-  timestamp: 1000 + id,
-  annotation: { beanId: 7, coffee: 'Bean A', grinder: 'Niche Zero', grindSetting, dose: '18' },
-  score,
-});
-
-// The same bean and grinder, but recorded as a Bean A + Bean B mix whose
-// primary bean is Bean A (top-level beanId/coffee stay the primary part).
-const mixed = (id: number, score: number, grindSetting = '14'): GrindShot => ({
-  ...single(id, score, grindSetting),
-  annotation: {
-    beanId: 7,
-    coffee: 'Bean A',
-    grinder: 'Niche Zero',
-    grindSetting,
-    dose: '18',
-    beanMix: MIX,
-  },
-});
-
-describe('grind learning ignores mixed shots (#1837)', () => {
-  it('calcBestGrindCombosForBean ignores mixed shots', () => {
-    // Three single-bean shots at grind 18 and three higher-scoring mixed shots
-    // at grind 14: only the singles may form a combo.
-    const singles = [single(1, 90), single(2, 88), single(3, 92)];
-    const mixes = [mixed(4, 99), mixed(5, 99), mixed(6, 99)];
-    const combos = calcBestGrindCombosForBean('Bean A', [...singles, ...mixes], 7);
-    expect(combos).toHaveLength(1);
-    expect(at(combos ?? [], 0)).toMatchObject({ grinder: 'Niche Zero', grindSetting: 18, shotCount: 3 });
-  });
-
-  it('suggestGrindDoseForBean never prefills from a mixed shot', () => {
-    const library = { beans: [{ id: 7, name: 'Bean A' }] };
-    const singles = [single(1, 90), single(2, 88), single(3, 91)];
-    const mixes = [mixed(9, 99)];
-
-    // preferMostRecent reads the latest Bean A shot — which is the mix; the
-    // singles' own grind must win instead.
-    const recent = suggestGrindDoseForBean('Bean A', library, [...singles, ...mixes], {
-      preferMostRecent: true, beanId: 7,
-    });
-    expect(recent.grindSetting).toBe('18');
-
-    // With only mixed shots there is nothing to learn from at all.
-    expect(suggestGrindDoseForBean('Bean A', library, mixes, { preferMostRecent: true, beanId: 7 }))
-      .toEqual({ grinder: '', grindSetting: '', dose: '' });
   });
 });
 

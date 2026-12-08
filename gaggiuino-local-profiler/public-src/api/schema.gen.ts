@@ -385,6 +385,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dialin/next-grind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The Dial-In wizard's next grind
+         * @description Evaluates each round's shot (duration, channeling, nothing extracted, score) and returns the wizard's next step on the grinder's scale (#2372). A round whose shot extracted nothing, or no longer exists, gives no grind step. The wizard renders the answer as served.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DialinNextGrindRequest"];
+                };
+            };
+            responses: {
+                /** @description The next step */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DialinSuggestion"];
+                    };
+                };
+                /** @description Invalid JSON body, a shot id below 1 or more than 50 rounds */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/shots/{id}/chart.png": {
         parameters: {
             query?: never;
@@ -1461,6 +1511,58 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/grind-suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A bean's grind suggestions
+         * @description The bean's best grinder and grind-setting combos from its shot history, the annotation prefill and the Dial-In start grind, on each grinder's scale and today's zero point (#2329). beanId is optional; shots saved without a bean id match by name. The frontend renders the answer as served.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    beanId?: number;
+                    /** @description The bean's name */
+                    bean?: string;
+                    /** @description The Dial-In session's grinder */
+                    grinder?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The bean's grind suggestions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GrindSuggestion"];
+                    };
+                };
+                /** @description Invalid bean ID */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9257,6 +9359,55 @@ export interface components {
             shots: number;
             /** @description The fitted drop in points per shot */
             drop: number;
+        };
+        /** @description An extraction-time window in seconds. */
+        DialinBand: {
+            low: number;
+            high: number;
+        };
+        /** @description The Dial-In wizard's session for POST /api/dialin/next-grind (#2372): its grinder, its time window (null for the default 25-32 s) and its rounds, oldest first. */
+        DialinNextGrindRequest: {
+            grinder?: string;
+            band?: components["schemas"]["DialinBand"] | null;
+            rounds: {
+                shotId: number;
+                /** @description The grind position the round was pulled at */
+                grindSetting: number;
+            }[];
+        };
+        /** @description The wizard's next step (#2372). reason is the wizard's text key; converged ends the session after this round. */
+        DialinSuggestion: {
+            /** @enum {string} */
+            type: "finer" | "coarser" | "hold" | "converged" | "insufficient-data";
+            /** @description Grind position for the next round; null when none */
+            nextGrind: number | null;
+            delta: number;
+            reason: string;
+            band: components["schemas"]["DialinBand"];
+            converged: boolean;
+        };
+        /** @description One grinder and grind setting a bean was pulled at, with the average score of those shots (#2329). */
+        GrindCombo: {
+            grinder: string;
+            /** @description As the grinder's scale writes it */
+            grindSetting: string;
+            avgScore: number;
+            shotCount: number;
+        };
+        /** @description The grinder, grind setting and dose a new annotation of the bean starts with; empty strings when there is nothing to suggest (#2329). */
+        GrindPrefill: {
+            grinder: string;
+            grindSetting: string;
+            dose: string;
+        };
+        /** @description A bean's grind suggestions (#2329). */
+        GrindSuggestion: {
+            /** @description Combos with at least three scored shots, best average first */
+            combos: components["schemas"]["GrindCombo"][];
+            prefill: components["schemas"]["GrindPrefill"];
+            recent: components["schemas"]["GrindPrefill"];
+            /** @description The Dial-In wizard's start grind on the requested grinder */
+            startGrind: string | null;
         };
         /** @description The grind advice GET /api/shots/{id}/advice serves (#2311): the shot's own verdict, its comparative advice and the shot it is compared with (#2327). Each may be null. */
         ShotAdvice: {

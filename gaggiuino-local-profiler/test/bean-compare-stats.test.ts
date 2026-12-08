@@ -100,6 +100,18 @@ describe('bean comparison figures (#2119)', () => {
     expect(c.b.dose).toBe(15);
   });
 
+  it('picks the served combo of the shared grinder', () => {
+    const combos = [
+      { grinder: 'Lagom', grindSetting: '5', avgScore: 90, shotCount: 3 },
+      { grinder: 'Niche', grindSetting: '12', avgScore: 80, shotCount: 3 },
+    ];
+    const b = bean(1);
+    const shots = [shot({ bean: 1 })];
+    expect(stats.computeBeanCompareStats(b, shots, 'niche', combos).bestGrind).toEqual({ grinder: 'Niche', grindSetting: '12' });
+    expect(stats.computeBeanCompareStats(b, shots, null, combos).bestGrind).toEqual({ grinder: 'Lagom', grindSetting: '5' });
+    expect(stats.computeBeanCompareStats(b, shots, 'niche').bestGrind).toBeNull();
+  });
+
   it('picks the grinder both beans were used with most', () => {
     expect(stats.sharedGrinder(
       [shot({ bean: 1, grinder: 'Niche' }), shot({ bean: 1, grinder: 'EK43' }), shot({ bean: 1, grinder: 'EK43' })],
@@ -164,14 +176,16 @@ describe('bean comparison figures (#2119)', () => {
       shot({ bean: 2, score: 70 }),
       shot({ bean: 2, score: 70 }),
     ];
-    const c = stats.computeBeanComparison(bean(1, { remainingG: 200.4 }), bean(2), shots);
+    const c = stats.computeBeanComparison(bean(1, { remainingG: 200.4 }), bean(2), shots, [
+      { grinder: 'Niche', grindSetting: '12', avgScore: 85, shotCount: 3 },
+    ]);
     expect(c.a.avgScore).toBe(90);
     expect(c.a.best).toBe(90);
     expect(c.a.rating).toBe(4.5);
     expect(c.a.firstGood).toBe(1);
     expect(c.b.firstGood).toBeNull();
     expect(c.a.avgTime).toBe(28);
-    expect(c.a.bestGrind).toEqual({ grinder: 'Niche', grindSetting: 12 });
+    expect(c.a.bestGrind).toEqual({ grinder: 'Niche', grindSetting: '12' });
     expect(c.a.gramsLeft).toBe(200);
     expect(c.verdict).toEqual({ kind: 'winner', winner: 'a', diff: 20, reason: 'dialin-same-grinder' });
   });

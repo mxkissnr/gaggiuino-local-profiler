@@ -1,5 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { installBootStubs, stub } from './helpers/boot-stub-dom.js';
+
+// #2329: the annotation bean handler and quickClone take their prefill from
+// the server, so the library API call is mocked here.
+vi.mock('../public-src/api/library.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../public-src/api/library.js')>()),
+  getGrindSuggestion: vi.fn(),
+}));
 import type { GrindScale } from '../public-src/grind-scale.js';
 import type { LibraryRow } from '../public-src/state/index.js';
 
@@ -97,7 +104,19 @@ const {
   scheduleAutoSave, flushAutoSave,
 } = await import('../public-src/views/shots/annotation.js');
 const { wireAnnotationPanel } = await import('../public-src/boot/annotation.js');
+const { getGrindSuggestion } = await import('../public-src/api/library.js');
+const grindSuggestion = vi.mocked(getGrindSuggestion);
 const mix = await import('../public-src/views/shots/annotation-mix.js');
+
+const EMPTY_PREFILL = { grinder: '', grindSetting: '', dose: '' };
+
+function serve(prefill = EMPTY_PREFILL, recent = EMPTY_PREFILL): void {
+  grindSuggestion.mockResolvedValue({ combos: [], prefill, recent, startGrind: null });
+}
+
+// The served answer lands in a microtask, so the handler's result needs one
+// macrotask to settle before it can be asserted on.
+const settle = (): Promise<void> => new Promise<void>(resolve => { setTimeout(resolve, 0); });
 const { getGrindFieldValue, grindSelectId } = await import('../public-src/views/shots/grind-field.js');
 const { updateLibraryDatalist } = await import('../public-src/views/library.js');
 
@@ -146,6 +165,8 @@ function panel(ann: PanelAnnotation, grinder = 'K6'): void {
 }
 
 beforeEach(async () => {
+  grindSuggestion.mockReset();
+  serve();
   // A pending debounce from the previous case must not run a save against this
   // case's DOM: with no primary shot, flushAutoSave() drops it without saving.
   S.primaryShotId = 0;
@@ -292,8 +313,10 @@ describe('the default-grinder prefill (#1954) on a scaled grinder', () => {
   it('clones a last value onto the default grinder as a valid click', async () => {
     setGrinders([{ id: 1, name: 'DF64', isDefault: true, scale: STEPPED_0_60 }]);
     lastShot('33.5');
+    // The server snaps the stored 33.5 to the nearest valid click.
+    serve(EMPTY_PREFILL, { grinder: 'DF64', grindSetting: '34', dose: '18' });
 
-    quickClone();
+    await quickClone();
 
     expect(el(grindSelectId('annGrindSetting')).hidden).toBe(false);
     expect(el(grindSelectId('annGrindSetting')).value).toBe('34');
@@ -303,8 +326,10 @@ describe('the default-grinder prefill (#1954) on a scaled grinder', () => {
   it('leaves the field empty when the last value is off the scale', async () => {
     setGrinders([{ id: 1, name: 'DF64', isDefault: true, scale: STEPPED_0_60 }]);
     lastShot('70');
+    // Off the scale, so the server suggests no setting for it.
+    serve(EMPTY_PREFILL, { grinder: 'DF64', grindSetting: '', dose: '18' });
 
-    quickClone();
+    await quickClone();
 
     expect(el(grindSelectId('annGrindSetting')).value).toBe('');
     expect((await save()).grindSetting).toBe('');
@@ -313,10 +338,12 @@ describe('the default-grinder prefill (#1954) on a scaled grinder', () => {
   it('prefills the same way from the bean-change handler', async () => {
     setGrinders([{ id: 1, name: 'DF64', isDefault: true, scale: STEPPED_0_60 }]);
     lastShot('33.5');
+    serve({ grinder: 'DF64', grindSetting: '34', dose: '18' });
     wireAnnotationPanel();
 
     el('annCoffee').value = 'Bean A';
     fire(el('annCoffee'), 'change');
+    await settle();
 
     expect(el(grindSelectId('annGrindSetting')).value).toBe('34');
     expect((await save()).grindSetting).toBe('34');
@@ -325,8 +352,9 @@ describe('the default-grinder prefill (#1954) on a scaled grinder', () => {
   it('keeps the old free-text prefill for a default grinder without a scale', async () => {
     setGrinders([{ id: 1, name: 'DF64', isDefault: true }]);
     lastShot('22 clicks');
+    serve(EMPTY_PREFILL, { grinder: 'DF64', grindSetting: '22 clicks', dose: '18' });
 
-    quickClone();
+    await quickClone();
 
     expect(el('annGrindSetting').hidden).toBe(false);
     expect(el('annGrindSetting').value).toBe('22 clicks');

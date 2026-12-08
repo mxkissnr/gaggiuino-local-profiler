@@ -11,8 +11,9 @@
 // data lives on the shot itself via the normal annotate endpoint.
 import { S }                     from '../state/index.js';
 import { t, tHtml }              from '../i18n.js';
-import { saveBeanKnownGrind } from '../api/library.js';
-import { annotateShot }          from '../api/shots.js';
+import { getGrindSuggestion, saveBeanKnownGrind } from '../api/library.js';
+import { annotateShot, getDialinNextGrind } from '../api/shots.js';
+import type { DialinNextGrindRequest, DialinSuggestion } from '../api/shots.js';
 import type { ShotAnnotationInput } from '../api/types.js';
 import { esc, html, parseBrewRatio } from '../utils.js';
 import { markFieldInvalid } from '../components/field-error.js';
@@ -20,17 +21,16 @@ import type { Html } from '../utils.js';
 import { calcShotScore } from './shots/utils.js';
 import type { ShotLike } from './shots/utils.js';
 import { getShotCurve, getShotMetrics } from '../shot-curves.js';
-import { calcBestGrindCombosForBean, defaultGrinderName, suggestGrindDoseForBean,
-         _miniShotChart } from './shots/grind.js';
-import { normalizeGrindToNow } from '../grind-zero.js';
-import { calcNextGrindSuggestion, isConverged } from '../dialin-convergence.js';
-import type { DialinBand, DialinSuggestion } from '../dialin-convergence.js';
+import { defaultGrinderName, _miniShotChart } from './shots/grind.js';
 import { formatGrind, grindPosition, prefillGrind, scaleForGrinder } from '../grind-scale.js';
 import type { GrindScale } from '../grind-scale.js';
 import { renderSidebar, updateSidebarHighlighting } from '../components/sidebar.js';
 import { renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange, _renderBeanSelect } from './shots/annotation.js';
 import { checkGrindField, forgetGrindField, getGrindFieldValue, grindFieldInvalid, refreshGrindField, renderGrindField } from './shots/grind-field.js';
 import { bestRound, checkForCandidate, createWizardSession, renderChips, scoreBadgeClass } from './wizard-session.js';
+
+// An extraction-time window in seconds (#1504).
+export interface DialinBand { low: number; high: number }
 
 // state/index.ts types the session as Record<string, unknown> and shot rows
 // as metadata-only ShotMeta; these aliases name the fields this wizard
@@ -56,7 +56,7 @@ interface DialinReviewRound {
   seconds: number;
   ratio: number | null;
   channeling: boolean;
-  suggestion?: DialinSuggestion;
+  suggestion?: DialinSuggestion | null;
 }
 
 interface DialinSession extends Record<string, unknown> {
@@ -112,7 +112,7 @@ export function openDialinWizard(prefill: DialinPrefill = {}): void {
     // grinder the caller suggested — a bean's first known setting or its last
     // shot may belong to a grinder the user no longer pulls on.
     const grinderName = defaultGrinderName(S.coffeeLibrary) || prefill.grinderName;
-    const startGrind = prefill.startGrind ?? _suggestStartGrind(prefill.beanName, grinderName, beanId);
+    const startGrind = prefill.startGrind ?? null;
     S.dialinSession = {
       id: Date.now(),
       startedAt: Date.now(),
@@ -133,6 +133,8 @@ export function openDialinWizard(prefill: DialinPrefill = {}): void {
       status: 'setup',
     };
     wizard.persist();
+    // #2329: the server picks the start grind when the caller gave none.
+    if (startGrind === null) void _loadStartGrind(wizard.session());
   }
   const modal = document.getElementById('dialinWizardModal') as HTMLElement;
   modal.classList.add('open');
@@ -161,56 +163,22 @@ export function closeDialinWizard(): void {
   wizard.stopPoll();
 }
 
-// Starting-grind heuristic (plan §1): best historical (grinder, grind)
-// combo for the bean, else the bean's known-good grind for this grinder,
-// else the most recent shot on this grinder, else empty.
-//
-// #1954: with a default grinder in the library, none of those sources is
-// trustworthy — the combo may be another grinder's scale and the "most recent
-// shot on this grinder" may be another bean's — so the grind module's
-// bean-aware suggestion (which already filters to the default grinder) is the
-// only source. It returns null for a bean-less session.
-function _suggestStartGrind(beanName: string | undefined, grinderName: string | undefined, beanId: number | null): string | number | null {
-  if (defaultGrinderName(S.coffeeLibrary)) {
-    if (!beanName) return null;
-    return _startSetting(grinderName, suggestGrindDoseForBean(beanName, S.coffeeLibrary, wizard.shots(), { beanId }).grindSetting);
+// #2329: the server's start grind fills the setup step once it answers,
+// unless the user typed one meanwhile or the session moved on.
+async function _loadStartGrind(s: DialinSession | null): Promise<void> {
+  if (!s) return;
+  let start: string | null;
+  try {
+    start = (await getGrindSuggestion({ beanId: s.beanId, bean: s.bean, grinder: s.grinder }))?.startGrind ?? null;
+  } catch {
+    return;
   }
-  if (beanName) {
-    const combos = calcBestGrindCombosForBean(beanName, wizard.shots(), beanId);
-    if (combos?.length) {
-      const matched = grinderName
-        ? combos.find(c => c.grinder.toLowerCase() === grinderName.toLowerCase())
-        : undefined;
-      const [firstCombo] = combos;
-      const combo = matched || firstCombo;
-      if (combo) return _startSetting(combo.grinder, combo.grindSetting);
-    }
-    const bean = beanId != null
-      ? S.coffeeLibrary?.beans?.find(b => b.id === beanId)
-      : S.coffeeLibrary?.beans?.find(b => b.name === beanName);
-    const known = (bean?.knownGrindSettings as { grinder: string; grindSetting?: string | number }[] | undefined)?.find(k =>
-      !grinderName || k.grinder.toLowerCase() === grinderName.toLowerCase());
-    if (known) return _startSetting(known.grinder, known.grindSetting);
-  }
-  if (grinderName) {
-    const last = [...wizard.shots()]
-      .filter(s => (s.annotation?.grinder || '').toLowerCase() === grinderName.toLowerCase())
-      .sort((a, b) => (b.timestamp as number) - (a.timestamp as number))[0];
-    const scale = scaleForGrinder(S.coffeeLibrary?.grinders, grinderName);
-    const raw = grindPosition(scale, last?.annotation?.grindSetting);
-    const g = normalizeGrindToNow(S.coffeeLibrary?.grinders, grinderName, raw, last?.timestamp != null ? last.timestamp * 1000 : undefined) ?? null;
-    if (g !== null) return scale ? formatGrind(scale, g) : g;
-  }
-  return null;
-}
-
-// #2225: a start setting as the grinder's scale writes it (8.0, 8.2,5, 12E);
-// without a scale the first number of the text, as before.
-function _startSetting(grinder: string | null | undefined, value: string | number | null | undefined): string | number | null {
-  const scale = scaleForGrinder(S.coffeeLibrary?.grinders, grinder);
-  const pos = grindPosition(scale, value);
-  if (pos === null) return null;
-  return scale ? formatGrind(scale, pos) : pos;
+  if (start === null || wizard.session() !== s || s.status !== 'setup' || s.pendingGrind) return;
+  if ((document.getElementById('dwStartGrind') as HTMLInputElement | null)?.value) return;
+  s.startGrind = start;
+  s.pendingGrind = start;
+  wizard.persist();
+  renderDialinWizard();
 }
 
 // A round's position written for the session's grinder; the number itself
@@ -231,7 +199,34 @@ export function dialinBandFromShot(shot: { timeTarget?: { minS: number; maxS: nu
   return tt && Number.isFinite(tt.minS) && Number.isFinite(tt.maxS) && tt.minS < tt.maxS ? { low: tt.minS, high: tt.maxS } : null;
 }
 
-function _sessionBand(s: DialinSession): DialinBand | null { return s.timeBand ?? null; }
+// #2372: the server decides the next grind; these are the reason keys it
+// sends. A key this build does not know shows no text.
+const DIALIN_REASONS: readonly string[] = [
+  'dialin_no_rounds', 'dialin_converged_hold', 'dialin_converged_score', 'dialin_channeling',
+  'dialin_no_extraction', 'dialin_step_floor', 'dialin_safety_valve', 'dialin_hold_repeat',
+  'dialin_suggest_finer', 'dialin_suggest_coarser',
+];
+
+function _reasonKey(sug: DialinSuggestion | null | undefined): string | null {
+  return sug && DIALIN_REASONS.includes(sug.reason) ? sug.reason : null;
+}
+
+// The next-grind request for the session's rounds (the review round included).
+export function dialinNextGrindRequest(s: DialinSession, rounds: DialinReviewRound[]): DialinNextGrindRequest {
+  return {
+    grinder: s.grinder,
+    band: s.timeBand ?? null,
+    rounds: rounds.map(r => ({ shotId: r.shotId, grindSetting: r.grindSetting })),
+  };
+}
+
+async function _fetchSuggestion(s: DialinSession, rounds: DialinReviewRound[]): Promise<DialinSuggestion | null> {
+  try {
+    return await getDialinNextGrind(dialinNextGrindRequest(s, rounds));
+  } catch {
+    return null;
+  }
+}
 
 // ── Round evaluation ────────────────────────────────────────────────────
 
@@ -277,17 +272,18 @@ export function dialinAcceptNext(): void {
   }
 
   if (!s.reviewRound) return;
+  // #2372: the server's answer for this round, fetched when it was confirmed.
+  const suggestion = s.reviewRound.suggestion ?? null;
   s.rounds.push(s.reviewRound);
-  const suggestion = calcNextGrindSuggestion(s.rounds, _sessionScale(s), _sessionBand(s));
   s.reviewRound = null;
   s.candidateShotId = null;
-  if (isConverged(s.rounds, _sessionScale(s), _sessionBand(s))) {
+  if (suggestion?.converged) {
     s.status = 'converged';
     wizard.persist();
     renderDialinWizard();
     return;
   }
-  s.pendingGrind = suggestion.nextGrind !== null ? _grindText(s, suggestion.nextGrind) : s.pendingGrind;
+  s.pendingGrind = suggestion?.nextGrind != null ? _grindText(s, suggestion.nextGrind) : s.pendingGrind;
   s.awaitingShotSince = Math.floor(Date.now() / 1000);
   wizard.persist();
   renderDialinWizard();
@@ -375,11 +371,12 @@ export async function dialinConfirmShot(shotId: number, isMatch: boolean): Promi
   // grindPosition already returns a finite number or null, so fall back to
   // 0 only when there is no usable setting (never send NaN).
   const grindNum = grindPosition(_sessionScale(s), s.pendingGrind);
-  s.reviewRound = {
+  const round: DialinReviewRound = {
     grindSetting: grindNum !== null && Number.isFinite(grindNum) ? grindNum : 0,
     shotId, score: evald.score, seconds: evald.secs, ratio: evald.ratio, channeling: evald.channeling,
   };
-  s.reviewRound.suggestion = calcNextGrindSuggestion([...s.rounds, s.reviewRound], _sessionScale(s), _sessionBand(s));
+  round.suggestion = await _fetchSuggestion(s, [...s.rounds, round]);
+  s.reviewRound = round;
   s.candidateShotId = null;
   wizard.persist();
   renderDialinWizard();
@@ -496,10 +493,12 @@ function _renderRound(s: DialinSession): Html {
 
   if (s.reviewRound) {
     const rr  = s.reviewRound;
-    const sug = rr.suggestion as DialinSuggestion;
-    const sugText = (sug.type === 'finer' || sug.type === 'coarser')
-      ? t(sug.reason, _grindText(s, rr.grindSetting), _grindText(s, sug.nextGrind))
-      : t(sug.reason);
+    const sug = rr.suggestion ?? null;
+    const key = _reasonKey(sug);
+    const sugText = !sug || !key ? ''
+      : (sug.type === 'finer' || sug.type === 'coarser')
+        ? t(key, _grindText(s, rr.grindSetting), _grindText(s, sug.nextGrind))
+        : t(key);
     return html`<div class="dw-round">
       <div class="dw-round-label">${tHtml('dialin_wizard_round_label', roundNum)}</div>
       <div class="dw-score-row">
@@ -543,8 +542,8 @@ function _renderRound(s: DialinSession): Html {
 function _renderSummary(s: DialinSession): Html {
   const best = bestRound(s.rounds);
   const title = s.status === 'converged' ? tHtml('dialin_wizard_converged_title') : tHtml('dialin_wizard_summary_title');
-  const reasonText = s.status === 'converged' && s.rounds.length
-    ? t(calcNextGrindSuggestion(s.rounds, _sessionScale(s), _sessionBand(s)).reason) : '';
+  const lastKey = s.status === 'converged' ? _reasonKey(s.rounds.at(-1)?.suggestion) : null;
+  const reasonText = lastKey ? t(lastKey) : '';
   return html`<div class="dw-summary">
     <div class="card-title">${title}</div>
     ${reasonText ? html`<div class="dw-summary-reason">${esc(reasonText)}</div>` : html``}

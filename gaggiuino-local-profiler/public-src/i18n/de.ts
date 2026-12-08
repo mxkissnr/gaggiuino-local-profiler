@@ -972,6 +972,7 @@ const de: Partial<Translations> = {
     dialin_step_floor:'Eine feinere Anpassung liegt unterhalb der Auflösung der meisten Mühlen – als eingewählt betrachtet.',
     dialin_safety_valve:'6 Runden ohne klare Konvergenz – diese Bohne/Mühle-Kombination braucht evtl. einen anderen Ansatz.',
     dialin_no_rounds:'Noch keine Runde ausgewertet.',
+    dialin_no_extraction:'Keine Extraktion aufgezeichnet – gleiche Mahlgradeinstellung beibehalten und noch einmal beziehen.',
     // Profile Dial-In wizard (#313)
     profile_dialin_start:'Dial-In starten',
     profile_time_target_title:'Zielzeit',

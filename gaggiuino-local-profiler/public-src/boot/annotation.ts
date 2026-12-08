@@ -7,8 +7,9 @@ import type { Bean } from '../api/types.js';
 import { tHtml } from '../i18n.js';
 import { html } from '../utils.js';
 import { renderStars, scheduleAutoSave, flushAutoSave, updateDegassing, calcBeanAgeAtShot,
-         suggestGrindDoseForBean, defaultGrinderName, _renderFrozenPortionPills, beanFreshnessContext,
+         defaultGrinderName, _renderFrozenPortionPills, beanFreshnessContext,
          renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange } from '../views/shots.js';
+import { getGrindSuggestion } from '../api/library.js';
 import { BEAN_ICON_SVG } from '../icons.js';
 import { checkGrindField, grindSelectId, refreshGrindField, renderGrindField, tidyGrindField } from '../views/shots/grind-field.js';
 import { addMixRow, isMixActive } from '../views/shots/annotation-mix.js';
@@ -51,17 +52,22 @@ export function wireAnnotationPanel(): void {
       // Prefill grinder/grind setting/dose from this bean's own history
       // (best scored combo, then known-good grind, then its last shot) —
       // never the literal previous shot, which may have used a different bean.
-      const suggested = suggestGrindDoseForBean(name, S.coffeeLibrary, S.shots, { beanId: bean.id });
       const doseEl    = document.getElementById('annDose') as HTMLInputElement | null;
-      if (suggested.grinder) renderGrinderField('annGrinder', 'annGrinderOther', suggested.grinder);
-      // #1954: with a default grinder the field must never keep the previous
-      // bean's value — an empty suggestion clears it.
-      if (suggested.grindSetting || defaultGrinderName(S.coffeeLibrary)) {
-        renderGrindField('annGrindSetting', getGrinderFieldValue('annGrinder', 'annGrinderOther'), suggested.grindSetting);
-      }
-      // #1837: in a mix the dose is the rows' sum, so a bean change must not
-      // overwrite it with this bean's own suggestion.
-      if (suggested.dose && doseEl && !isMixActive()) doseEl.value = String(suggested.dose);
+      // #2329: the server picks grinder, setting and dose; applied once it
+      // answers, unless the user picked another bean meanwhile.
+      void getGrindSuggestion({ beanId: bean.id, bean: name }).catch(() => null).then(res => {
+        if (annCoffee.value.trim() !== name) return;
+        const suggested = res?.prefill ?? { grinder: '', grindSetting: '', dose: '' };
+        if (suggested.grinder) renderGrinderField('annGrinder', 'annGrinderOther', suggested.grinder);
+        // #1954: with a default grinder the field must never keep the previous
+        // bean's value — an empty suggestion clears it.
+        if (suggested.grindSetting || defaultGrinderName(S.coffeeLibrary)) {
+          renderGrindField('annGrindSetting', getGrinderFieldValue('annGrinder', 'annGrinderOther'), suggested.grindSetting);
+        }
+        // #1837: in a mix the dose is the rows' sum, so a bean change must not
+        // overwrite it with this bean's own suggestion.
+        if (suggested.dose && doseEl && !isMixActive()) doseEl.value = suggested.dose;
+      });
 
       // Find roast date from the active bag at shot time
       const shot   = S.primaryShotId ? S.shots?.find(s => s.id === S.primaryShotId) : null;

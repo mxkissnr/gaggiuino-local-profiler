@@ -9,7 +9,8 @@ import { esc, formatDate, germanToIso, html, joinHtml, parseRoastDate, resolveFr
 import { renderSidebar, updateSidebarHighlighting } from '../../components/sidebar.js';
 import { shotBeanAge, beanAgeForSave, _roastDateFromLibrary, resolveBeanForAnnotation, beanFreshnessContext } from './utils.js';
 import type { BeanFreshnessContext } from './utils.js';
-import { defaultGrinderName, suggestGrindDoseForBean, TASTE_TAGS, TASTE_TAG_LABELS, tasteTagOf } from './grind.js';
+import { defaultGrinderName, TASTE_TAGS, TASTE_TAG_LABELS, tasteTagOf } from './grind.js';
+import { getGrindSuggestion } from '../../api/library.js';
 import type { TasteTag } from './grind.js';
 import { loadShotImageBlobUrl, invalidateShotImage } from '../../bean-image.js';
 import { openLightbox } from '../../components/lightbox.js';
@@ -961,7 +962,7 @@ export function renderAnnotationPanel(shot: AnnotationShot): void {
   // group (updateView), no longer as a second badge here.
 }
 
-export function quickClone(): void {
+export async function quickClone(): Promise<void> {
   const primaryId = S.primaryShotId;
   if (!primaryId) return;
   const prev = _shots().filter(s => s.id < primaryId).sort((a, b) => b.id - a.id)[0];
@@ -988,9 +989,9 @@ export function quickClone(): void {
   // blindly from prev — prev may have used a different bean entirely.
   // "↩ Letzten" means the grind last used for this bean, so prefer the
   // bean's most recently annotated shot over the best-scoring combo here.
-  const suggested = beanName
-    ? suggestGrindDoseForBean(beanName, S.coffeeLibrary, S.shots, { preferMostRecent: true, beanId })
-    : { grinder: '', grindSetting: '', dose: '' };
+  // #2329: the server picks the bean's most recent setting (#389).
+  const served = beanName ? await getGrindSuggestion({ beanId, bean: beanName }).catch(() => null) : null;
+  const suggested = served?.recent ?? { grinder: '', grindSetting: '', dose: '' };
   // #1954: with a default grinder, a clone always uses that grinder and only
   // its own setting — the previous shot's value is on another scale, so an
   // empty suggestion stays empty instead of copying ann.

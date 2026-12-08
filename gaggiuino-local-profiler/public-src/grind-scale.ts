@@ -1,7 +1,14 @@
 // A library grinder's optional grind scale (#1961, #2225). Pure: no DOM, state or i18n.
 // Keep in step with go/internal/grindscale/grindscale.go.
-import { findGrinderByName } from './grind-zero.js';
-import type { GrinderLike } from './grind-zero.js';
+
+// A library grinder row, only the fields read here.
+interface GrinderLike { name?: string | null }
+
+function findGrinderByName(grinders: GrinderLike[] | undefined, name: string | null | undefined): GrinderLike | null {
+  const key = name?.trim().toLowerCase();
+  if (!key) return null;
+  return (grinders || []).find(g => g.name?.trim().toLowerCase() === key) || null;
+}
 
 // One part of a dial reading (#2225): the first part counts up without end
 // from start, every later part has count values, written as digits or letters.

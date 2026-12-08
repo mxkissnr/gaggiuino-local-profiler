@@ -997,6 +997,7 @@ const fr: Partial<Translations> = {
     dialin_step_floor:'Un réglage plus fin serait en dessous de la résolution de la plupart des moulins — considéré comme réglé.',
     dialin_safety_valve:"6 manches sans convergence claire — ce couple café/moulin a peut-être besoin d'une autre approche.",
     dialin_no_rounds:'Aucune manche évaluée pour le moment.',
+    dialin_no_extraction:'Aucune extraction enregistrée — gardez le même réglage de mouture et refaites un shot.',
     // Profile Dial-In wizard (#313)
     profile_dialin_start:'Démarrer le dial-in',
     profile_time_target_title:'Temps cible',

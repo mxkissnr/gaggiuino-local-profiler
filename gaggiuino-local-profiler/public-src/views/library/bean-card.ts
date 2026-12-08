@@ -1,5 +1,6 @@
 import { t, tHtml } from '../../i18n.js';
 import * as libraryApi from '../../api/library.js';
+import type { GrindCombo } from '../../api/library.js';
 import { S } from '../../state/index.js';
 import type { ShotMeta } from '../../state/index.js';
 import { localeFor, countryName } from '../../constants.js';
@@ -9,7 +10,6 @@ import { generateBeanQR } from '../../glp-qr.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
 import { showToast } from '../../components/toast.js';
 import { miniWheelSvg, flavorChipsHtml } from '../../components/flavor-mini-wheel.js';
-import { calcBestGrindCombosForBean } from '../shots/grind.js';
 import { isBeanMix } from '../../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../../shared/bean-mix.js';
 import { COFFEE_ICON_SVG, SNOWFLAKE_ICON_SVG, STAR_ICON_SVG, EDIT_ICON_SVG } from '../../icons.js';
@@ -265,13 +265,8 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
   // Only the single best combo is shown — with several grinders/grind
   // settings tested per bean this can get noisy fast, and "the one thing
   // to try next" is more useful at a glance than a ranked list.
-  const bestCombos = calcBestGrindCombosForBean(b.name, _shots(), b.id);
-  const bestCombo = bestCombos?.[0];
-  const bestComboHtml: Html = bestCombo ? html`<div class="lib-best-combo-row" title="${esc(t('bean_best_combo_tooltip', bestCombo.shotCount))}">
-    <span class="lib-best-combo-label">${tHtml('bean_best_combo_label')}</span>
-    <span class="lib-best-combo-value">${esc(t('bean_best_combo_value', bestCombo.grinder, bestCombo.grindSetting))}</span>
-    <span class="lib-best-combo-score">${tHtml('bean_best_combo_score', bestCombo.avgScore)}</span>
-  </div>` : esc('');
+  // #2329: the server picks the best combo; fillBestCombo fills this slot.
+  const bestComboHtml: Html = html`<div data-best-combo-bean="${esc(b.id)}"></div>`;
 
   // Last-used grind setting (#829) — separate from bestComboHtml above:
   // that's the highest-*scoring* combo across history, this is simply
@@ -370,6 +365,31 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
       <span class="bean-qr-label">${tHtml('bean_qr_label')}</span>
     </div>
   </div>`;
+}
+
+export function bestComboRowHtml(combo: GrindCombo): Html {
+  return html`<div class="lib-best-combo-row" title="${esc(t('bean_best_combo_tooltip', combo.shotCount))}">
+    <span class="lib-best-combo-label">${tHtml('bean_best_combo_label')}</span>
+    <span class="lib-best-combo-value">${esc(t('bean_best_combo_value', combo.grinder, combo.grindSetting))}</span>
+    <span class="lib-best-combo-score">${tHtml('bean_best_combo_score', combo.avgScore)}</span>
+  </div>`;
+}
+
+// #2329: fills the bean card's best-combo slot with the server's best combo;
+// no combo or a failed request leaves the slot empty.
+export async function fillBestCombo(root: ParentNode, bean: { id: number; name?: string | null }): Promise<void> {
+  // No slot means this card is not on the page: skip the request entirely.
+  const slot = root.querySelector<HTMLElement>(`[data-best-combo-bean="${bean.id}"]`);
+  if (!slot) return;
+  let combo: GrindCombo | undefined;
+  try {
+    combo = (await libraryApi.getGrindSuggestion({ beanId: bean.id, bean: bean.name ?? '' }))?.combos[0];
+  } catch {
+    return;
+  }
+  if (!combo) return;
+  // codeql[js/xss-through-dom] false positive: esc()/escapeHtml() already applied, see #760
+  slot.innerHTML = bestComboRowHtml(combo);
 }
 
 // `roastDate` is only passed right after creating a bean (#1933), so the bag
