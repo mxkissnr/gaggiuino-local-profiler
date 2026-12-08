@@ -10,6 +10,8 @@ vi.mock('../public-src/api/analytics.js', () => {
     summary: { shots: 3, avgScore: 80, delta: null, trendWarning: null },
     trend: { long: q.days === 90 || q.days === 0, avg: 80, points: [], days: [] },
     recipe: recipeStub.value ?? { dose: null, yield: null, ratio: null, time: null, grindMin: null, grindMax: null },
+    beans: [],
+    dialin: [],
   } satisfies AnalyticsReport)) };
 });
 
