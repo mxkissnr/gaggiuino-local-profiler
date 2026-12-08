@@ -29,6 +29,9 @@ const scoreVersion = "v5"
 // annotation to a Bean — see ComputeScoreDetail's doc comment. A nil *Bean
 // means no bean was passed at all: generic bands only.
 type Bean struct {
+	// ID is the library bean's id; two shots resolving to the same ID share
+	// a bean (#2327, sameBean).
+	ID int64
 	// BrewTempC is nil when the bean has no target temperature set — only a
 	// positive number counts as a target.
 	BrewTempC *float64

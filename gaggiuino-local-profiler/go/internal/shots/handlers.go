@@ -451,7 +451,7 @@ func (h *Handlers) getShot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	previous, err := h.service.GetPreviousByProfile(shot)
+	previous, _, err := h.service.GetPreviousComparable(shot)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Internal server error")
 		return

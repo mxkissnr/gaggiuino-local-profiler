@@ -108,19 +108,6 @@ func (s *Service) GetTrash() ([]Shot, error) {
 	return s.repo.FindTrashed()
 }
 
-// GetPreviousByProfile returns the machine's previous shot with the same
-// profile (#402).
-func (s *Service) GetPreviousByProfile(shot Shot) (Shot, error) {
-	if shot == nil {
-		return nil, nil
-	}
-	profileName := shot.profileName()
-	if profileName == "" {
-		return nil, nil
-	}
-	return s.repo.FindPreviousByProfile(shot.id(), profileName, shot.machineID())
-}
-
 // GetComparativeGrindAdvice is the history-aware call path for the comparative
 // grind advice (#901, design pass 4 follow-up — see comparative.go's own doc
 // comment for why this needs the full shot history): compares shot against
