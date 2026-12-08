@@ -30,7 +30,7 @@ func withFakeLibrary(t *testing.T) {
 	})
 }
 
-func guji() map[string]any { return map[string]any{"beanId": 1, "coffee": "Guji"} }
+func guji() map[string]any   { return map[string]any{"beanId": 1, "coffee": "Guji"} }
 func santos() map[string]any { return map[string]any{"beanId": 2, "coffee": "Santos"} }
 
 // previousOf loads shot id and returns the id of its comparable shot (0 for
