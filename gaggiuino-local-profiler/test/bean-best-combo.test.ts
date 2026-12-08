@@ -24,6 +24,10 @@ beforeAll(async () => {
     value: { language: 'en', userAgent: 'Node.js' },
     configurable: true, writable: true,
   });
+  Object.defineProperty(globalThis, 'window', {
+    value: { calcShotScore: () => null, getShotData: () => ({}) },
+    configurable: true, writable: true,
+  });
   ({ fillBestCombo } = await import('../public-src/views/library/bean-card.js'));
   ({ getGrindSuggestion } = await import('../public-src/api/library.js') as unknown as { getGrindSuggestion: ReturnType<typeof vi.fn> });
 });

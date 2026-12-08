@@ -368,9 +368,6 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
   </div>`;
 }
 
-// `roastDate` is only passed right after creating a bean (#1933), so the bag
-// form inherits the date the user just typed. Adding a later bag passes no
-// date, so it never inherits an old one.
 export function bestComboRowHtml(combo: GrindCombo): Html {
   return html`<div class="lib-best-combo-row" title="${esc(t('bean_best_combo_tooltip', combo.shotCount))}">
     <span class="lib-best-combo-label">${tHtml('bean_best_combo_label')}</span>
@@ -394,6 +391,9 @@ export async function fillBestCombo(root: ParentNode, bean: { id: number; name?:
   slot.innerHTML = bestComboRowHtml(combo);
 }
 
+// `roastDate` is only passed right after creating a bean (#1933), so the bag
+// form inherits the date the user just typed. Adding a later bag passes no
+// date, so it never inherits an old one.
 export function openNewBagForm(id: number, roastDate = ''): void {
   const form = document.getElementById(`newBagForm${id}`);
   if (!form) return;
