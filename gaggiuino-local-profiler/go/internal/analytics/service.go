@@ -8,8 +8,10 @@ package analytics
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/grindscale"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
@@ -39,14 +41,19 @@ func NewService(shotSource ShotSource, lib LibrarySource) *Service {
 
 // Sample is the part of one shot the statistics read.
 type Sample struct {
-	Timestamp int64  // Unix seconds
-	MachineID int64  // 1 when the shot carries none
-	Profile   string // profile.name, else top-level profileName
-	Coffee    string // bean name on the annotation
+	ID        int64    // shot id
+	Timestamp int64    // Unix seconds
+	MachineID int64    // 1 when the shot carries none
+	Profile   string   // profile.name, else top-level profileName
+	Coffee    string   // bean name on the annotation
 	Score     *int
 	Rating    *int
+	Dose      *float64 // dose in grams from shots.ComputeShotMetrics
+	Yield     *float64 // yield in grams from shots.ComputeShotMetrics
 	Ratio     *float64 // yield / dose from shots.ComputeShotMetrics
 	DurationS *float64
+	Grind     string   // the stored grind setting as text, "" when absent
+	GrindNum  *float64 // the grind position without a scale, nil when unreadable
 	// BeanKey groups the shot's bean ("id:<id>" or "name:<lower-cased name>");
 	// empty for a mixed shot or a shot without a bean. BeanName is the row
 	// label and BeanID the library id when the bean resolved to one.
@@ -94,6 +101,7 @@ func (s *Service) Samples(machineID int64, keep func(shot shots.Shot, beans []li
 func sampleOf(shot shots.Shot, score *int, beans []library.Entity) Sample {
 	coffee, _ := annotationOf(shot)["coffee"].(string)
 	s := Sample{
+		ID:        int64Of(shot["id"]),
 		Timestamp: int64Of(shot["timestamp"]),
 		MachineID: machineOf(shot),
 		Profile:   profileOf(shot),
@@ -107,6 +115,14 @@ func sampleOf(shot shots.Shot, score *int, beans []library.Entity) Sample {
 		s.Rating = &r
 	}
 	m := shots.ComputeShotMetrics(shot)
+	if m.HasDose {
+		v := m.DoseG
+		s.Dose = &v
+	}
+	if m.HasYield {
+		v := m.YieldG
+		s.Yield = &v
+	}
 	if m.HasRatio {
 		v := m.Ratio
 		s.Ratio = &v
@@ -115,8 +131,41 @@ func sampleOf(shot shots.Shot, score *int, beans []library.Entity) Sample {
 		v := m.DurationSecs
 		s.DurationS = &v
 	}
+	s.Grind, s.GrindNum = grindOf(annotationOf(shot)["grindSetting"])
 	s.BeanKey, s.BeanName, s.BeanID = BeanGroup(shot, beans)
 	return s
+}
+
+// grindOf reads an annotation grindSetting as text and as a grinder position
+// without a scale (the browser's _parseGrindNum): a number is its own
+// position, and any other text is read for a number, so "Setting 13,5" gives
+// 13.5. No setting gives "", nil; text without a number gives the text alone.
+func grindOf(v any) (string, *float64) {
+	var text string
+	var n float64
+	switch g := v.(type) {
+	case nil:
+		return "", nil
+	case float64:
+		text, n = strconv.FormatFloat(g, 'f', -1, 64), g
+	case int:
+		text, n = strconv.FormatFloat(float64(g), 'f', -1, 64), float64(g)
+	case int64:
+		text, n = strconv.FormatFloat(float64(g), 'f', -1, 64), float64(g)
+	case string:
+		if g == "" {
+			return "", nil
+		}
+		text = g
+		pos, ok := grindscale.Position(nil, g)
+		if !ok {
+			return text, nil
+		}
+		n = pos
+	default:
+		return "", nil
+	}
+	return text, &n
 }
 
 // BeanGroup is the group a shot's bean counts under (#1625, #2319): the

@@ -6,6 +6,8 @@ import type { AnalyticsReport } from '../public-src/api/analytics.js';
 vi.mock('../public-src/api/analytics.js', () => {
   const report: AnalyticsReport = {
     summary: { shots: 3, avgScore: 80, delta: null, trendWarning: null },
+    trend: { long: false, avg: 80, points: [], days: [] },
+    recipe: { dose: null, yield: null, ratio: null, time: null, grindMin: null, grindMax: null },
   };
   return { getAnalytics: vi.fn(() => Promise.resolve(report)) };
 });

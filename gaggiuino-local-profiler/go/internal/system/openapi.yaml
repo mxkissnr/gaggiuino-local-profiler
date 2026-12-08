@@ -275,10 +275,69 @@ components:
     AnalyticsReport:
       type: object
       description: "Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics."
-      required: [summary]
+      required: [summary, trend, recipe]
       properties:
         summary:
           $ref: '#/components/schemas/AnalyticsSummary'
+        trend:
+          $ref: '#/components/schemas/AnalyticsTrend'
+        recipe:
+          $ref: '#/components/schemas/AnalyticsRecipe'
+
+    AnalyticsTrend:
+      type: object
+      description: "The score trend card (#1490, #2320): one point per scored shot on the 7- and 30-day periods, one entry per local calendar day with a seven-day band on the 90-day and whole-history periods."
+      required: [long, avg, points, days]
+      properties:
+        long: { type: boolean, description: "True for the 90-day and whole-history periods, which draw one entry per local calendar day instead of one point per shot" }
+        avg: { type: integer, nullable: true, description: "Mean score of the window's scored shots, rounded; null without a scored shot" }
+        points:
+          type: array
+          description: "One entry per scored shot, oldest first; empty on the long view"
+          items:
+            $ref: '#/components/schemas/AnalyticsTrendPoint'
+        days:
+          type: array
+          description: "One entry per local calendar day from the first to the last scored shot; empty on the short view"
+          items:
+            $ref: '#/components/schemas/AnalyticsTrendDay'
+
+    AnalyticsTrendPoint:
+      type: object
+      required: [id, timestamp, score, durationS, dose, yield, ratio, grind, profile, coffee]
+      properties:
+        id:        { type: integer, description: "Shot id" }
+        timestamp: { type: integer, description: "Shot time as Unix seconds" }
+        score:     { type: integer, description: "Shot score" }
+        durationS: { type: number, nullable: true, description: "Shot duration in seconds" }
+        dose:      { type: number, nullable: true, description: "Annotated dose in grams" }
+        yield:     { type: number, nullable: true, description: "Yield in grams from the shared shot-yield rule" }
+        ratio:     { type: number, nullable: true, description: "Yield divided by dose; null without both" }
+        grind:     { type: string, description: "The stored grind setting as text; empty when absent" }
+        profile:   { type: string, description: "Profile name" }
+        coffee:    { type: string, description: "Bean name on the annotation" }
+
+    AnalyticsTrendDay:
+      type: object
+      description: "One local calendar day of the long trend; mean, min and max cover the seven-day window ending that day and are null when it holds no shot."
+      required: [date, mean, min, max]
+      properties:
+        date: { type: string, description: "Local calendar day, YYYY-MM-DD" }
+        mean: { type: integer, nullable: true, description: "Mean score over the seven-day window, rounded" }
+        min:  { type: integer, nullable: true, description: "Lowest score in the seven-day window" }
+        max:  { type: integer, nullable: true, description: "Highest score in the seven-day window" }
+
+    AnalyticsRecipe:
+      type: object
+      description: "The Your recipe on average card (#1467, #2320): averages over the window's scored shots. Every field is null when no shot carries it."
+      required: [dose, yield, ratio, time, grindMin, grindMax]
+      properties:
+        dose:     { type: number, nullable: true, description: "Mean dose in grams, rounded to 0.1" }
+        yield:    { type: number, nullable: true, description: "Mean yield in grams, rounded to 0.1" }
+        ratio:    { type: number, nullable: true, description: "Rounded yield divided by the rounded dose; null without both" }
+        time:     { type: integer, nullable: true, description: "Mean shot duration in whole seconds" }
+        grindMin: { type: number, nullable: true, description: "Lowest grind position; null without a readable setting" }
+        grindMax: { type: number, nullable: true, description: "Highest grind position; null without a readable setting" }
 
     AnalyticsSummary:
       type: object

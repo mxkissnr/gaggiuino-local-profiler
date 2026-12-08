@@ -30,6 +30,8 @@ type Query struct {
 // Report is everything the Statistics page shows, computed in Go (#2320).
 type Report struct {
 	Summary Summary `json:"summary"`
+	Trend   Trend   `json:"trend"`
+	Recipe  Recipe  `json:"recipe"`
 }
 
 type Summary struct {
@@ -58,7 +60,11 @@ func (s *Service) Report(q Query, now time.Time) (Report, error) {
 		return Report{}, err
 	}
 	page := inPeriod(forMachine(all, q.MachineID), q, now.Unix())
-	return Report{Summary: summarize(page, q.Days, now.Unix())}, nil
+	return Report{
+		Summary: summarize(page, q.Days, now.Unix()),
+		Trend:   trendOf(page, q.Days),
+		Recipe:  recipeOf(page),
+	}, nil
 }
 
 // forMachine keeps the samples of one machine (0 = every machine), in order.

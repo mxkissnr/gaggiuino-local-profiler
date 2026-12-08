@@ -9124,6 +9124,67 @@ export interface components {
         /** @description Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics. */
         AnalyticsReport: {
             summary: components["schemas"]["AnalyticsSummary"];
+            trend: components["schemas"]["AnalyticsTrend"];
+            recipe: components["schemas"]["AnalyticsRecipe"];
+        };
+        /** @description The score trend card (#1490, #2320): one point per scored shot on the 7- and 30-day periods, one entry per local calendar day with a seven-day band on the 90-day and whole-history periods. */
+        AnalyticsTrend: {
+            /** @description True for the 90-day and whole-history periods, which draw one entry per local calendar day instead of one point per shot */
+            long: boolean;
+            /** @description Mean score of the window's scored shots, rounded; null without a scored shot */
+            avg: number | null;
+            /** @description One entry per scored shot, oldest first; empty on the long view */
+            points: components["schemas"]["AnalyticsTrendPoint"][];
+            /** @description One entry per local calendar day from the first to the last scored shot; empty on the short view */
+            days: components["schemas"]["AnalyticsTrendDay"][];
+        };
+        AnalyticsTrendPoint: {
+            /** @description Shot id */
+            id: number;
+            /** @description Shot time as Unix seconds */
+            timestamp: number;
+            /** @description Shot score */
+            score: number;
+            /** @description Shot duration in seconds */
+            durationS: number | null;
+            /** @description Annotated dose in grams */
+            dose: number | null;
+            /** @description Yield in grams from the shared shot-yield rule */
+            yield: number | null;
+            /** @description Yield divided by dose; null without both */
+            ratio: number | null;
+            /** @description The stored grind setting as text; empty when absent */
+            grind: string;
+            /** @description Profile name */
+            profile: string;
+            /** @description Bean name on the annotation */
+            coffee: string;
+        };
+        /** @description One local calendar day of the long trend; mean, min and max cover the seven-day window ending that day and are null when it holds no shot. */
+        AnalyticsTrendDay: {
+            /** @description Local calendar day, YYYY-MM-DD */
+            date: string;
+            /** @description Mean score over the seven-day window, rounded */
+            mean: number | null;
+            /** @description Lowest score in the seven-day window */
+            min: number | null;
+            /** @description Highest score in the seven-day window */
+            max: number | null;
+        };
+        /** @description The Your recipe on average card (#1467, #2320): averages over the window's scored shots. Every field is null when no shot carries it. */
+        AnalyticsRecipe: {
+            /** @description Mean dose in grams, rounded to 0.1 */
+            dose: number | null;
+            /** @description Mean yield in grams, rounded to 0.1 */
+            yield: number | null;
+            /** @description Rounded yield divided by the rounded dose; null without both */
+            ratio: number | null;
+            /** @description Mean shot duration in whole seconds */
+            time: number | null;
+            /** @description Lowest grind position; null without a readable setting */
+            grindMin: number | null;
+            /** @description Highest grind position; null without a readable setting */
+            grindMax: number | null;
         };
         /** @description The verdict header (#2320): the window's shot count and mean score, the last 7 days against that mean, and the recent trend warning. */
         AnalyticsSummary: {
