@@ -133,3 +133,15 @@ func TestGrinderUses_BlobTimestampKeyNoLongerHidesShot(t *testing.T) {
 		t.Errorf("wear = (%d, %v), want (1, 18)", shotsSince, grams)
 	}
 }
+
+func TestComputeGrinderWearFromUses_MatchesByIDThenName(t *testing.T) {
+	uses := []shots.GrinderUse{
+		{Timestamp: 2000, Grinder: "Old name", GrinderID: 5, Dose: 18.0},
+		{Timestamp: 2000, Grinder: "Niche Zero", GrinderID: 6, Dose: 17.0},
+		{Timestamp: 2000, Grinder: "niche zero", Dose: 16.0},
+	}
+	count, grams := ComputeGrinderWearFromUses(uses, Entity{"id": float64(5), "name": "Niche Zero"})
+	if count != 2 || grams != 34 {
+		t.Fatalf("wear = %d shots, %v g; want 2 shots, 34 g (id 5 and the id-less name match, not id 6)", count, grams)
+	}
+}

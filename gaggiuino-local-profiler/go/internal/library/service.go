@@ -78,10 +78,11 @@ func parseJSDate(s string) (ms int64, ok bool) {
 }
 
 // ComputeGrinderWearStats returns shots/grams ground on this grinder since
-// its last burr swap (or purchase), matched by annotated grinder name,
-// case-insensitive. shotsRepo is internal/shots' Repository — the shots
-// domain doesn't expose a Service for this cross-domain read, so this package
-// talks to its Repository directly rather than through a Service.
+// its last burr swap (or purchase), matched by the shot's grinder id, else by
+// its annotated grinder name, case-insensitive. shotsRepo is internal/shots'
+// Repository — the shots domain doesn't expose a Service for this
+// cross-domain read, so this package talks to its Repository directly rather
+// than through a Service.
 func ComputeGrinderWearStats(shotsRepo *shots.Repository, grinder Entity) (shotsSinceBurrs int, gramsSinceBurrs float64, err error) {
 	uses, err := shotsRepo.GrinderUses()
 	if err != nil {
@@ -94,9 +95,9 @@ func ComputeGrinderWearStats(shotsRepo *shots.Repository, grinder Entity) (shots
 // GrinderUsesSince counts the uses after sinceMs whose grinder matches and sums
 // their doses, unrounded. It is the one fold over GrinderUse rows: burr wear and
 // the maintenance task counters differ only in their since date and matcher.
-func GrinderUsesSince(uses []shots.GrinderUse, sinceMs int64, match func(grinder string) bool) (count int, grams float64) {
+func GrinderUsesSince(uses []shots.GrinderUse, sinceMs int64, match func(u shots.GrinderUse) bool) (count int, grams float64) {
 	for _, u := range uses {
-		if !match(u.Grinder) || u.Timestamp*1000 <= sinceMs {
+		if !match(u) || u.Timestamp*1000 <= sinceMs {
 			continue
 		}
 		count++
@@ -107,10 +108,16 @@ func GrinderUsesSince(uses []shots.GrinderUse, sinceMs int64, match func(grinder
 	return count, grams
 }
 
-// GrinderNamed matches an annotated grinder by name, ignoring case.
-func GrinderNamed(name string) func(grinder string) bool {
+// GrinderMatch matches a shot's grinder use to the library grinder id/name
+// (#2328): by id when the shot stores one, else by name, ignoring case.
+func GrinderMatch(id int64, name string) func(u shots.GrinderUse) bool {
 	name = lowerOrEmpty(name)
-	return func(grinder string) bool { return lowerOrEmpty(grinder) == name }
+	return func(u shots.GrinderUse) bool {
+		if u.GrinderID > 0 {
+			return u.GrinderID == id
+		}
+		return lowerOrEmpty(u.Grinder) == name
+	}
 }
 
 // ComputeGrinderWearFromUses folds one grinder's burr wear over the
@@ -136,7 +143,8 @@ func ComputeGrinderWearFromUses(uses []shots.GrinderUse, grinder Entity) (shotsS
 		return 0, 0
 	}
 
-	shotsSinceBurrs, grams := GrinderUsesSince(uses, resetTs, GrinderNamed(name))
+	id, _ := idOf(grinder, "id")
+	shotsSinceBurrs, grams := GrinderUsesSince(uses, resetTs, GrinderMatch(id, name))
 	return shotsSinceBurrs, roundTo1(grams)
 }
 
