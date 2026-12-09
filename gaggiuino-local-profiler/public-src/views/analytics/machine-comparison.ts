@@ -16,7 +16,7 @@ export function buildMachineComparison() {
   const el = document.getElementById('machineComparison');
   if (!el) return;
 
-  const byId = new Map((_analyticsReport()?.machines ?? []).map(r => [r.machineId, r]));
+  const byId = new Map((_analyticsReport()?.machines ?? []).map(r => [r.machineId, r] as const));
   const rows = machines.map(m => {
     const row = byId.get(m.id);
     return {
