@@ -70,25 +70,41 @@ describe('Process rows on a phone (#2306)', () => {
 // single-shot figures and rows step aside while it is shown.
 describe('A/B comparison layout (#2276)', () => {
   const COMPARING = '.shot-grid:has(> .shot-ab:not([hidden]))';
+  const HIDDEN = ['> .shot-figures', '> .shot-side', '> .shot-similar', '.analytics-verdict-score'];
 
   it('shows verdict, chart and the A/B section, one column on a phone and two from 880 px', () => {
     expect(declsOf(COMPARING, 'grid-template-areas')).toEqual([
       { context: 'root', value: '"verdict" "chart" "compare"' },
       { context: WIDE, value: '"verdict verdict" "chart compare"' },
     ]);
-    expect(declsOf('.shot-ab', 'grid-area')).toEqual([{ context: 'root', value: 'compare' }]);
+    // The section is the third track at every width, so the grid never needs a
+    // name for it in the markup.
+    expect(declsOf('.shot-ab', 'grid-area')).toEqual([
+      { context: 'root', value: 'compare' },
+    ]);
   });
 
   it('hides the single-shot figures, rows, similar shots and the big score while comparing', () => {
-    for (const part of ['> .shot-figures', '> .shot-side', '> .shot-similar', '.analytics-verdict-score']) {
-      expect(declsOf(`${COMPARING} ${part}`, 'display'), part).toEqual([{ context: 'root', value: 'none' }]);
+    for (const part of HIDDEN) {
+      expect(declsOf(`${COMPARING} ${part}`, 'display'), part).toEqual([
+        { context: 'root', value: 'none' },
+      ]);
     }
-    expect(declsOf('.shot-ab[hidden]', 'display')).toEqual([{ context: 'root', value: 'none' }]);
+    // Hidden attributes must win over the section's own flex display.
+    expect(declsOf('.shot-ab[hidden]', 'display')).toEqual([
+      { context: 'root', value: 'none' },
+    ]);
   });
 
   it('puts a row title on top and A, B and the change on the line below', () => {
-    expect(declsOf('.settings-row.shot-ab-row', 'grid-template-areas')).toEqual([{ context: 'root', value: '"title title title" "a b delta"' }]);
-    expect(declsOf('.shot-ab-row > .settings-row-text', 'grid-area')).toEqual([{ context: 'root', value: 'title' }]);
+    // One track set for every row keeps A, B and the change aligned across
+    // rows; an intrinsic delta track would drift per row.
+    expect(declsOf('.settings-row.shot-ab-row', 'grid-template-areas')).toEqual([
+      { context: 'root', value: '"title title title" "a b delta"' },
+    ]);
+    expect(declsOf('.shot-ab-row > .settings-row-text', 'grid-area')).toEqual([
+      { context: 'root', value: 'title' },
+    ]);
   });
 
   it('has one A/B section in the shot grid, hidden until a comparison runs', () => {

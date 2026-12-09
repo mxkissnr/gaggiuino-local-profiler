@@ -897,7 +897,12 @@ describe('A/B comparison (#2276)', () => {
 describe('A/B comparison on the shot page (#2276)', () => {
   it('fills the A/B section and the verdict headline in a comparison', () => {
     const src = read('views/shots/index.ts');
-    expect(src).toContain('const ab = shotB ? { a: compareSide(shotA, mA), b: compareSide(shotB, getShotMetrics(shotB.id)) } : null;');
+    // A is the open shot, B the picked one; both sides come from slice 1.
+    expect(src).toContain(
+      'const ab = shotB ? { a: compareSide(shotA, mA), b: compareSide(shotB, getShotMetrics(shotB.id)) } : null;',
+    );
+    // The section is written on every render, empty without a comparison, and
+    // only `hidden` decides whether the stylesheet shows it.
     expect(src).toContain('abEl.innerHTML = ab ? compareGroupsHtml(ab.a, ab.b) : html``;');
     expect(src).toContain('abEl.hidden = ab === null;');
     expect(src).toContain("_el('verdictHeadline').textContent = compareVerdictText(ab.a, ab.b);");
@@ -905,12 +910,16 @@ describe('A/B comparison on the shot page (#2276)', () => {
 
   it('shares the temperature text and the score colour with the single-shot view', () => {
     const src = read('views/shots/index.ts');
+    // One helper each; the inline ternaries are gone from the view module.
     expect(src).toContain('value: tempText(mA),');
     expect(src).not.toContain('sdTemp');
     expect(src).toContain('badge--${scoreDeltaTone(scoreDelta)}');
   });
 
   it('shows the freshness badge of a single shot only', () => {
-    expect(read('views/shots/index.ts')).toContain('if (!shotB && beanAge != null && beanAge.days >= 0 && beanAge.days <= 365) {');
+    // The badge described shot A, so a comparison hides it.
+    expect(read('views/shots/index.ts')).toContain(
+      'if (!shotB && beanAge != null && beanAge.days >= 0 && beanAge.days <= 365) {',
+    );
   });
 });
