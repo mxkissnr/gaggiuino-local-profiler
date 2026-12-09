@@ -39,6 +39,10 @@ type Report struct {
 	Baskets     []EquipmentRow `json:"baskets"`
 	PuckScreens []EquipmentRow `json:"puckScreens"`
 	Machines    []MachineRow   `json:"machines"`
+	DoseBins    []Bin          `json:"doseBins"`
+	RatioBins   []Bin          `json:"ratioBins"`
+	Hours       []HourStat     `json:"hours"`
+	Heatmap     [][]int        `json:"heatmap"`
 }
 
 type Summary struct {
@@ -78,6 +82,10 @@ func (s *Service) Report(q Query, now time.Time) (Report, error) {
 		Baskets:     equipmentOf(page, func(s Sample) (string, string) { return s.BasketKey, s.BasketName }),
 		PuckScreens: equipmentOf(page, func(s Sample) (string, string) { return s.PuckScreenKey, s.PuckScreenName }),
 		Machines:    machinesOf(all),
+		DoseBins:    doseBinsOf(page),
+		RatioBins:   ratioBinsOf(page),
+		Hours:       hoursOf(page),
+		Heatmap:     heatmapOf(page),
 	}, nil
 }
 

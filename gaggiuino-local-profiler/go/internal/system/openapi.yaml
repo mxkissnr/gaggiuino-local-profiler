@@ -276,7 +276,7 @@ components:
     AnalyticsReport:
       type: object
       description: "Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics."
-      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines]
+      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines, doseBins, ratioBins, hours, heatmap]
       properties:
         summary:
           $ref: '#/components/schemas/AnalyticsSummary'
@@ -319,6 +319,44 @@ components:
           description: "One comparison row per machine with counted shots over the whole history, ordered by machine id; ignores the machine filter and the period"
           items:
             $ref: '#/components/schemas/AnalyticsMachineRow'
+        doseBins:
+          type: array
+          description: "The window's dose distribution in half-gram bins (#2320): doses strictly between 5 and 50 g, one bin per half-gram step from the lowest to the highest; empty with fewer than five doses"
+          items:
+            $ref: '#/components/schemas/AnalyticsBin'
+        ratioBins:
+          type: array
+          description: "The window's ratio distribution in tenths (#2320): ratios from ComputeShotMetrics strictly between 1 and 4, one bin per tenth from the lowest to the highest; empty with fewer than five ratios"
+          items:
+            $ref: '#/components/schemas/AnalyticsBin'
+        hours:
+          type: array
+          description: "One entry per local hour of the day (#2320), index 0 to 23; always 24 entries"
+          items:
+            $ref: '#/components/schemas/AnalyticsHourStat'
+        heatmap:
+          type: array
+          description: "Counted shots per weekday and local hour (#2320): 7 rows of 24 columns, row 0 is Monday; always 7 x 24"
+          items:
+            type: array
+            items:
+              type: integer
+
+    AnalyticsBin:
+      type: object
+      description: "One bar of a distribution chart (#2320): the bucket's value on the x axis and the number of shots in it."
+      required: [value, count]
+      properties:
+        value: { type: number, description: "The bucket's value in grams for doses or as a ratio for ratios" }
+        count: { type: integer, description: "Counted shots in the bucket" }
+
+    AnalyticsHourStat:
+      type: object
+      description: "One local hour of the day on the time-of-day chart (#2320)."
+      required: [count, avgScore]
+      properties:
+        count:    { type: integer, description: "Counted shots in the hour" }
+        avgScore: { type: integer, nullable: true, description: "Mean score of the hour's scored shots, rounded; null without a scored shot" }
 
     AnalyticsProfileRow:
       type: object

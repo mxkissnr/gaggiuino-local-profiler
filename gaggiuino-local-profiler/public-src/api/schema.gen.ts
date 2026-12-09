@@ -9244,6 +9244,28 @@ export interface components {
             puckScreens: components["schemas"]["AnalyticsEquipmentRow"][];
             /** @description One comparison row per machine with counted shots over the whole history, ordered by machine id; ignores the machine filter and the period */
             machines: components["schemas"]["AnalyticsMachineRow"][];
+            /** @description The window's dose distribution in half-gram bins (#2320): doses strictly between 5 and 50 g, one bin per half-gram step from the lowest to the highest; empty with fewer than five doses */
+            doseBins: components["schemas"]["AnalyticsBin"][];
+            /** @description The window's ratio distribution in tenths (#2320): ratios from ComputeShotMetrics strictly between 1 and 4, one bin per tenth from the lowest to the highest; empty with fewer than five ratios */
+            ratioBins: components["schemas"]["AnalyticsBin"][];
+            /** @description One entry per local hour of the day (#2320), index 0 to 23; always 24 entries */
+            hours: components["schemas"]["AnalyticsHourStat"][];
+            /** @description Counted shots per weekday and local hour (#2320): 7 rows of 24 columns, row 0 is Monday; always 7 x 24 */
+            heatmap: number[][];
+        };
+        /** @description One bar of a distribution chart (#2320): the bucket's value on the x axis and the number of shots in it. */
+        AnalyticsBin: {
+            /** @description The bucket's value in grams for doses or as a ratio for ratios */
+            value: number;
+            /** @description Counted shots in the bucket */
+            count: number;
+        };
+        /** @description One local hour of the day on the time-of-day chart (#2320). */
+        AnalyticsHourStat: {
+            /** @description Counted shots in the hour */
+            count: number;
+            /** @description Mean score of the hour's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
         };
         /** @description One profile's score bar on the profile chart (#2320). */
         AnalyticsProfileRow: {

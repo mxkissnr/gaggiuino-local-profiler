@@ -16,6 +16,10 @@ vi.mock('../public-src/api/analytics.js', () => ({
     baskets: [],
     puckScreens: [],
     machines: [],
+    doseBins: [],
+    ratioBins: [],
+    hours: [],
+    heatmap: [],
   } satisfies AnalyticsReport)),
 }));
 
