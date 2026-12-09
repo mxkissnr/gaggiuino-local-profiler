@@ -213,3 +213,25 @@ func TestGrindSuggestionRoute_StartGrindFromTheGrindersLastShot(t *testing.T) {
 		t.Fatalf("status %d, body %v", rec.Code, body)
 	}
 }
+
+func TestBestGrindCombos_GroupsByGrinderIDAndShowsTheCurrentName(t *testing.T) {
+	grinders := []Entity{{"id": float64(5), "name": "Niche Zero"}, {"id": float64(6), "name": "Niche zero"}}
+	score := 80
+	var beanShots []grindShot
+	for i := int64(1); i <= 4; i++ {
+		beanShots = append(beanShots,
+			grindShot{ts: i, score: &score, ann: map[string]any{"coffee": "Bean A", "grinder": "Niche", "grinderId": float64(5), "grindSetting": "12"}},
+			grindShot{ts: i, score: &score, ann: map[string]any{"coffee": "Bean A", "grinder": "Niche zero", "grinderId": float64(6), "grindSetting": "12"}})
+	}
+	combos := bestGrindCombos(beanShots, grinders)
+	if len(combos) != 2 {
+		t.Fatalf("combos = %+v, want one per grinder id", combos)
+	}
+	counts := map[string]int{}
+	for _, c := range combos {
+		counts[c.Grinder] = c.ShotCount
+	}
+	if counts["Niche Zero"] != 4 || counts["Niche zero"] != 4 {
+		t.Fatalf("combos = %+v, want 4 shots each under the current names", combos)
+	}
+}

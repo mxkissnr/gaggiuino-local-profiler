@@ -1307,3 +1307,58 @@ func TestRestore_StaleOriginalIsRemoved(t *testing.T) {
 		}
 	})
 }
+
+// TestRestore_NameOnlyAnnotationsGetTheGrinderID (#2328): a backup from before
+// grinder ids restores, and its name-only annotations get the restored
+// library grinder's id right away; a name no grinder carries stays without.
+func TestRestore_NameOnlyAnnotationsGetTheGrinderID(t *testing.T) {
+	useImageDir(t)
+
+	h1, deps1, _ := newTestHandlers(t)
+	seedLib := library.Library{}
+	seedLib.Grinders = []library.Entity{{"id": int64(5), "name": "Niche Zero"}}
+	if err := deps1.LibRepo.SaveLibrary(seedLib); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []struct {
+		id  int64
+		ann string
+	}{{1, `{"grinder":"niche zero","rating":4}`}, {2, `{"grinder":"Hand grinder"}`}} {
+		if _, err := deps1.DB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (?, ?, NULL, NULL, '{}', 1)`, row.id, 1000*row.id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := deps1.DB.Exec(`INSERT INTO annotations (shot_id, data) VALUES (?, ?)`, row.id, row.ann); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rec := doJSON(t, newMux(h1), http.MethodPost, "/api/backup", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("export status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	zipBytes := append([]byte(nil), rec.Body.Bytes()...)
+
+	useImageDirAt(t, t.TempDir())
+	h2, deps2, _ := newTestHandlersInDir(t)
+	if rr := doZip(t, newMux(h2), "/api/restore", zipBytes, nil); rr.Code != http.StatusOK {
+		t.Fatalf("restore status = %d; body=%s", rr.Code, rr.Body.String())
+	}
+
+	read := func(id int64) map[string]any {
+		var raw string
+		if err := deps2.DB.QueryRow(`SELECT data FROM annotations WHERE shot_id = ?`, id).Scan(&raw); err != nil {
+			t.Fatalf("annotation %d: %v", id, err)
+		}
+		var ann map[string]any
+		if err := json.Unmarshal([]byte(raw), &ann); err != nil {
+			t.Fatal(err)
+		}
+		return ann
+	}
+	if ann := read(1); ann["grinderId"] != float64(5) || ann["grinder"] != "niche zero" || ann["rating"] != float64(4) {
+		t.Fatalf("shot 1 = %v, want grinderId 5 and the stored name and rating", ann)
+	}
+	if ann := read(2); ann["grinderId"] != nil {
+		t.Fatalf("shot 2 = %v, want no grinderId for a name no grinder carries", ann)
+	}
+}

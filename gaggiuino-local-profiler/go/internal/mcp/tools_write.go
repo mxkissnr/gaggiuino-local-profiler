@@ -194,8 +194,9 @@ func publishDataChanged(deps Deps, kind, id string) {
 
 // fitGrindSetting applies a grinder's scale to a setting an MCP client wants to
 // save (#1961): canonical form when it fits, an error naming the valid range
-// when not. Without a scale the setting is returned as given.
-func fitGrindSetting(deps Deps, grinder, setting string) (string, error) {
+// when not. Without a scale the setting is returned as given. The grinder is
+// looked up by grinderID when it is > 0 (a stored shot, #2328), else by name.
+func fitGrindSetting(deps Deps, grinderID int64, grinder, setting string) (string, error) {
 	if deps.Library == nil {
 		return setting, nil
 	}
@@ -204,7 +205,7 @@ func fitGrindSetting(deps Deps, grinder, setting string) (string, error) {
 		log.Printf("mcp: reading the grinder scale: %v", err)
 		return setting, nil
 	}
-	scale := grindscale.ForGrinder(lib.Grinders, grinder)
+	scale := grindscale.ForGrinder(lib.Grinders, grinderID, grinder)
 	if scale == nil {
 		return setting, nil
 	}
@@ -242,7 +243,8 @@ func annotateShot(deps Deps, in annotateShotInput) (annotateShotOutput, error) {
 		patch["notes"] = *in.Notes
 	}
 	if in.GrindSetting != nil {
-		setting, err := fitGrindSetting(deps, annotationString(shot, "grinder"), *in.GrindSetting)
+		stored, _ := shot["annotation"].(map[string]any)
+		setting, err := fitGrindSetting(deps, shots.AnnotationGrinderID(stored), annotationString(shot, "grinder"), *in.GrindSetting)
 		if err != nil {
 			return annotateShotOutput{}, err
 		}
@@ -295,7 +297,7 @@ func setKnownGrind(deps Deps, in setKnownGrindInput) (setKnownGrindOutput, error
 	if grindSetting == "" {
 		return setKnownGrindOutput{}, fmt.Errorf("grind_setting is required")
 	}
-	grindSetting, err := fitGrindSetting(deps, grinder, grindSetting)
+	grindSetting, err := fitGrindSetting(deps, 0, grinder, grindSetting)
 	if err != nil {
 		return setKnownGrindOutput{}, err
 	}

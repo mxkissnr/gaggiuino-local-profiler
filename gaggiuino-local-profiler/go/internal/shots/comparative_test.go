@@ -268,7 +268,7 @@ func TestComputeComparativeGrindAdvice_MixedShotIsNotASibling(t *testing.T) {
 // was ground before a reset that moved the zero point by +2, so it reads as
 // 22, the viewed shot's own setting: no change needed.
 func TestComparativeAdvice_ZeroPointReset(t *testing.T) {
-	SetGrindNormalizerSource(func(grinder string) func(float64, int64) float64 {
+	SetGrindNormalizerSource(func(_ int64, grinder string) func(float64, int64) float64 {
 		return func(position float64, shotUnixSec int64) float64 {
 			if shotUnixSec < 2000 {
 				return position + 2
@@ -423,5 +423,24 @@ func TestComparativeSibling_CarriesTimestampAndDuration(t *testing.T) {
 	}
 	if sib := advice.Siblings[0]; sib.ShotID != 2 || sib.Timestamp != 1000 || sib.Duration != 250 {
 		t.Errorf("sibling = %+v, want shot 2 at ts 1000, 250 tenths", sib)
+	}
+}
+
+// TestComparativeAdvice_RenamedGrinderMatchesByID (#2328): a sibling stored
+// under the grinder's old name still compares when both shots carry the same
+// grinder id, and a grinder with the same name but another id never does.
+func TestComparativeAdvice_RenamedGrinderMatchesByID(t *testing.T) {
+	shot := comparableShot(1, "Kenya AA", "Niche Zero", "20", 18, "Espresso")
+	shot["annotation"].(map[string]any)["grinderId"] = float64(5)
+	renamed := comparableShot(2, "Kenya AA", "Niche", "20", 18, "Espresso")
+	renamed["annotation"].(map[string]any)["grinderId"] = float64(5)
+	other := comparableShot(3, "Kenya AA", "Niche Zero", "20", 18, "Espresso")
+	other["annotation"].(map[string]any)["grinderId"] = float64(6)
+	advice := ComputeComparativeGrindAdvice(shot, []Shot{shot, renamed, other})
+	if advice == nil {
+		t.Fatal("expected advice from the renamed sibling")
+	}
+	if advice.SampleCount != 1 {
+		t.Fatalf("SampleCount = %d, want 1 (only the same grinder id)", advice.SampleCount)
 	}
 }

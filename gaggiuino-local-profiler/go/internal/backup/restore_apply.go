@@ -34,6 +34,16 @@ func (h *Handlers) applyRestore(p restorePlan, shotIter func(yield func(shots.Sh
 		}); err != nil {
 			return err
 		}
+		// #2328: annotations from an older backup name their grinder only;
+		// give them the restored library grinder's id right away (the start-up
+		// pass would only run on the next start). Best effort, like that pass.
+		if d.LibRepo != nil {
+			if lib, err := d.LibRepo.GetLibrary(); err != nil {
+				log.Printf("restore: reading the library for grinder ids: %v", err)
+			} else if _, err := d.ShotsRepo.BackfillGrinderIDs(lib.Grinders); err != nil {
+				log.Printf("restore: storing grinder ids: %v", err)
+			}
+		}
 		if p.restoreAchievements {
 			if err := d.AchievementsRepo.ReplaceAll(p.validAchievements); err != nil {
 				return err
