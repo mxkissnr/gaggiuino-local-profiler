@@ -78,6 +78,9 @@ type comparativeMatch struct {
 	currentGrind    float64
 	hasCurrentGrind bool
 	tasteTag        string
+	// grinderID is the reference shot's stored library grinder id, 0 without
+	// one (#2328).
+	grinderID int64
 	// scale is the grinder's scale, nil for a grinder without one (#1961).
 	scale *grindscale.Scale
 	// toNow maps a setting to the grinder's current zero point (#2311), nil
@@ -115,9 +118,10 @@ func newComparativeMatch(shot Shot) *comparativeMatch {
 		grinder:  grinder,
 		profile:  strings.ToLower(strings.TrimSpace(shot.profileName())),
 		tasteTag: tasteTagOf(ann),
-		scale:    loadGrinderScale(grinder),
-		toNow:    loadGrindNormalizer(grinder),
 	}
+	m.grinderID = AnnotationGrinderID(ann)
+	m.scale = loadGrinderScale(m.grinderID, grinder)
+	m.toNow = loadGrindNormalizer(m.grinderID, grinder)
 	m.dose, m.hasDose = toFloat(ann["dose"])
 	m.currentGrind, m.hasCurrentGrind = m.position(shot, ann)
 	return m
@@ -165,7 +169,7 @@ func (m *comparativeMatch) grindOf(s Shot) (float64, bool) {
 	if IsBeanMix(a) || !comparativeSameBean(m.ann, a) {
 		return 0, false
 	}
-	if strings.ToLower(strings.TrimSpace(annotationStr(a, "grinder"))) != m.grinder {
+	if !m.sameGrinder(a) {
 		return 0, false
 	}
 	if strings.ToLower(strings.TrimSpace(s.profileName())) != m.profile {
@@ -179,6 +183,16 @@ func (m *comparativeMatch) grindOf(s Shot) (float64, bool) {
 	}
 	// Same grinder as the reference shot, so its scale reads this setting too.
 	return m.position(s, a)
+}
+
+// sameGrinder reports whether annotation a names the reference shot's
+// grinder: by id when both shots store one (a renamed grinder keeps its
+// shots, #2328), else by name, ignoring case.
+func (m *comparativeMatch) sameGrinder(a map[string]any) bool {
+	if id := AnnotationGrinderID(a); id > 0 && m.grinderID > 0 {
+		return id == m.grinderID
+	}
+	return strings.ToLower(strings.TrimSpace(annotationStr(a, "grinder"))) == m.grinder
 }
 
 // advice ranks the comparable shots' grind settings and phrases the result
@@ -363,10 +377,10 @@ func roundHalfAwayFromZero(v float64) float64 {
 
 // loadGrindNormalizer is the grinder's zero-point mapping from the installed
 // source (SetGrindNormalizerSource), nil without one.
-func loadGrindNormalizer(grinder string) func(position float64, shotUnixSec int64) float64 {
+func loadGrindNormalizer(grinderID int64, grinder string) func(position float64, shotUnixSec int64) float64 {
 	src := grindNormalizerSource.Load()
 	if src == nil {
 		return nil
 	}
-	return (*src)(grinder)
+	return (*src)(grinderID, grinder)
 }

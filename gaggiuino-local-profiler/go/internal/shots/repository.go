@@ -294,6 +294,9 @@ type GrinderUse struct {
 	// Grinder is the annotation's "grinder" when that is a JSON string,
 	// else "".
 	Grinder string
+	// GrinderID is the annotation's stored library grinder id (#2328), 0
+	// when it stores none.
+	GrinderID int64
 	// Dose is the annotation's "dose" as decoded JSON (nil when absent).
 	Dose any
 }
@@ -305,7 +308,7 @@ type GrinderUse struct {
 // and a different summation order can change the rounded gram total.
 func (r *Repository) GrinderUses() ([]GrinderUse, error) {
 	rows, err := r.db.Query(`
-		SELECT ts, ann -> '$.grinder', ann -> '$.dose' FROM (
+		SELECT ts, ann -> '$.grinder', ann -> '$.dose', ann -> '$.grinderId' FROM (
 			SELECT s.timestamp AS ts, ` + hydratedAnnotationSQL + ` AS ann
 			FROM shots s LEFT JOIN annotations a ON a.shot_id = s.id
 			WHERE s.id NOT IN (SELECT shot_id FROM trash)
@@ -318,8 +321,8 @@ func (r *Repository) GrinderUses() ([]GrinderUse, error) {
 	var out []GrinderUse
 	for rows.Next() {
 		var ts int64
-		var grinder, dose sql.NullString
-		if err := rows.Scan(&ts, &grinder, &dose); err != nil {
+		var grinder, dose, grinderID sql.NullString
+		if err := rows.Scan(&ts, &grinder, &dose, &grinderID); err != nil {
 			return nil, fmt.Errorf("shots: scanning grinder use: %w", err)
 		}
 		u := GrinderUse{Timestamp: ts}
@@ -327,6 +330,7 @@ func (r *Repository) GrinderUses() ([]GrinderUse, error) {
 			u.Grinder = v
 		}
 		u.Dose = decodeJSONValue(dose)
+		u.GrinderID = AnnotationGrinderID(map[string]any{"grinderId": decodeJSONValue(grinderID)})
 		out = append(out, u)
 	}
 	return out, rows.Err()

@@ -18,6 +18,7 @@ func ComputeGrinderWearFrom(allShots []shots.Shot, grinder Entity) (shotsSinceBu
 		u.Timestamp, _ = shot["timestamp"].(int64)
 		if ann != nil {
 			u.Grinder, _ = ann["grinder"].(string)
+			u.GrinderID = shots.AnnotationGrinderID(ann)
 			u.Dose = ann["dose"]
 		}
 		uses[i] = u
@@ -131,5 +132,21 @@ func TestGrinderUses_BlobTimestampKeyNoLongerHidesShot(t *testing.T) {
 	}
 	if shotsSince != 1 || grams != 18 {
 		t.Errorf("wear = (%d, %v), want (1, 18)", shotsSince, grams)
+	}
+}
+
+// TestComputeGrinderWearFromUses_MatchesByIDThenName (#2328): a shot that
+// stores a grinder id counts by that id even when its annotated name is the
+// grinder's old one, a shot whose id names another grinder stays out despite
+// carrying the same name, and an id-less shot still matches by name.
+func TestComputeGrinderWearFromUses_MatchesByIDThenName(t *testing.T) {
+	uses := []shots.GrinderUse{
+		{Timestamp: 2000, Grinder: "Old name", GrinderID: 5, Dose: 18.0},
+		{Timestamp: 2000, Grinder: "Niche Zero", GrinderID: 6, Dose: 17.0},
+		{Timestamp: 2000, Grinder: "niche zero", Dose: 16.0},
+	}
+	count, grams := ComputeGrinderWearFromUses(uses, Entity{"id": float64(5), "name": "Niche Zero"})
+	if count != 2 || grams != 34 {
+		t.Fatalf("wear = %d shots, %v g; want 2 shots, 34 g (id 5 and the id-less name match, not id 6)", count, grams)
 	}
 }

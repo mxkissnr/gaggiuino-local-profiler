@@ -9093,6 +9093,8 @@ export interface components {
             puckScreenId?: number | null;
             /** @description Bean age in days at brew time, computed on save */
             beanAgeDays?: number | null;
+            /** @description Library grinder the shot used (#2328), set by the server from the grinder name on save; clients cannot set it, and the grinder name stays the display fallback */
+            grinderId?: number | null;
             /** @description Selected brew recipe, if the install has any */
             recipeId?: number | null;
             /** @description Selected frozen portion, if the install uses them */

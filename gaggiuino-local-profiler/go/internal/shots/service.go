@@ -172,8 +172,9 @@ func (e *AnnotationValidationError) Error() string {
 // serverOwnedAnnotationKeys are annotation keys clients may send but never
 // change. They are dropped from a patch before it is merged, so a client
 // payload that happens to carry one cannot overwrite the server-written
-// value (see orders' CompleteOrder, which owns orderedBy).
-var serverOwnedAnnotationKeys = map[string]bool{"orderedBy": true}
+// value (see orders' CompleteOrder, which owns orderedBy, and grinder_ref.go,
+// which derives grinderId from the grinder name, #2328).
+var serverOwnedAnnotationKeys = map[string]bool{"orderedBy": true, "grinderId": true}
 
 // annotationStockHook books the library side effects of a PatchAnnotation
 // (milk stock, frozen-portion counts, #1411). It is installed by cmd/server
@@ -210,14 +211,18 @@ func SetAnnotationStockHook(fn func(prev, next map[string]any) error) {
 //
 // The shot's bean age is derived from the library on every patch (#2025), so
 // every client of this merge stores the same definition; an age that cannot be
-// resolved leaves the merged value exactly as the patch produced it.
+// resolved leaves the merged value exactly as the patch produced it. The
+// grinderId follows the merged grinder name the same way (#2328, see
+// applyGrinderID).
 func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[string]any, error) {
 	var after func(prev, next map[string]any) error
 	if h := annotationStockHook.Load(); h != nil {
 		after = *h
 	}
 	ageOf := s.loadBeanAge(shotID)
+	grinders, haveGrinders := loadGrinders()
 	return s.repo.updateAnnotation(shotID, func(ann map[string]any) error {
+		prevGrinder, prevGrinderID := annotationStr(ann, "grinder"), AnnotationGrinderID(ann)
 		applied := make(map[string]any, len(patch))
 		for k, v := range patch {
 			if serverOwnedAnnotationKeys[k] {
@@ -239,6 +244,9 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 			if days, ok := ageOf(ann); ok {
 				ann["beanAgeDays"] = float64(days)
 			}
+		}
+		if haveGrinders {
+			applyGrinderID(ann, prevGrinder, prevGrinderID, grinders)
 		}
 		return nil
 	}, after)

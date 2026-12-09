@@ -147,6 +147,7 @@ components:
         basketId:        { type: integer, nullable: true, description: Library basket the shot used (#635) }
         puckScreenId:    { type: integer, nullable: true, description: Library puck screen the shot used (#635) }
         beanAgeDays:     { type: integer, nullable: true, description: "Bean age in days at brew time, computed on save" }
+        grinderId:       { type: integer, nullable: true, description: "Library grinder the shot used (#2328), set by the server from the grinder name on save; clients cannot set it, and the grinder name stays the display fallback" }
         recipeId:        { type: integer, nullable: true, description: "Selected brew recipe, if the install has any" }
         frozenPortionId: { type: integer, nullable: true, description: "Selected frozen portion, if the install uses them" }
         drinkType:       { type: string, nullable: true, description: Barista-order drink type (orders feature) }

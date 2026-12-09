@@ -100,11 +100,13 @@ func (s *Service) Scorer() func(Shot) *int {
 // grinderScaleSource resolves a grinder's scale (#1961) from internal/library,
 // which this package can't import, the same way beanSource does. cmd/server
 // installs it at startup; without one every grinder counts as having no scale.
-var grinderScaleSource atomic.Pointer[func(grinder string) *grindscale.Scale]
+// A shot's grinder is resolved by its stored grinderId when it has one, else
+// by name (#2328).
+var grinderScaleSource atomic.Pointer[func(grinderID int64, grinder string) *grindscale.Scale]
 
 // SetGrinderScaleSource installs the process-wide grinder-scale source; nil
 // restores the no-source behaviour.
-func SetGrinderScaleSource(fn func(grinder string) *grindscale.Scale) {
+func SetGrinderScaleSource(fn func(grinderID int64, grinder string) *grindscale.Scale) {
 	if fn == nil {
 		grinderScaleSource.Store(nil)
 		return
@@ -112,12 +114,12 @@ func SetGrinderScaleSource(fn func(grinder string) *grindscale.Scale) {
 	grinderScaleSource.Store(&fn)
 }
 
-func loadGrinderScale(grinder string) *grindscale.Scale {
+func loadGrinderScale(grinderID int64, grinder string) *grindscale.Scale {
 	src := grinderScaleSource.Load()
 	if src == nil {
 		return nil
 	}
-	return (*src)(grinder)
+	return (*src)(grinderID, grinder)
 }
 
 // grindNormalizerSource resolves a grinder's zero-point mapping (#2311) from
@@ -125,11 +127,11 @@ func loadGrinderScale(grinder string) *grindscale.Scale {
 // func moves a setting recorded at shotUnixSec to the grinder's current zero
 // point; nil means the grinder has no zero-point history (or no source is
 // installed) and settings compare as recorded.
-var grindNormalizerSource atomic.Pointer[func(grinder string) func(position float64, shotUnixSec int64) float64]
+var grindNormalizerSource atomic.Pointer[func(grinderID int64, grinder string) func(position float64, shotUnixSec int64) float64]
 
 // SetGrindNormalizerSource installs the process-wide zero-point source; nil
 // restores the no-source behaviour.
-func SetGrindNormalizerSource(fn func(grinder string) func(position float64, shotUnixSec int64) float64) {
+func SetGrindNormalizerSource(fn func(grinderID int64, grinder string) func(position float64, shotUnixSec int64) float64) {
 	if fn == nil {
 		grindNormalizerSource.Store(nil)
 		return
