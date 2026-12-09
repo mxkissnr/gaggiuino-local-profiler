@@ -43,6 +43,7 @@ type Report struct {
 	RatioBins   []Bin          `json:"ratioBins"`
 	Hours       []HourStat     `json:"hours"`
 	Heatmap     [][]int        `json:"heatmap"`
+	Calendar    Calendar       `json:"calendar"`
 }
 
 type Summary struct {
@@ -70,7 +71,8 @@ func (s *Service) Report(q Query, now time.Time) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	page := inPeriod(forMachine(all, q.MachineID), q, now.Unix())
+	scoped := forMachine(all, q.MachineID)
+	page := inPeriod(scoped, q, now.Unix())
 	return Report{
 		Summary:     summarize(page, q.Days, now.Unix()),
 		Trend:       trendOf(page, q.Days),
@@ -86,6 +88,7 @@ func (s *Service) Report(q Query, now time.Time) (Report, error) {
 		RatioBins:   ratioBinsOf(page),
 		Hours:       hoursOf(page),
 		Heatmap:     heatmapOf(page),
+		Calendar:    calendarOf(scoped, now),
 	}, nil
 }
 
