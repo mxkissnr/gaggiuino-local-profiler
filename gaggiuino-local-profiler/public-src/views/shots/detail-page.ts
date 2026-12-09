@@ -96,7 +96,7 @@ export function scoreDeltaTone(delta: number): 'score-great' | 'score-bad' | 'sc
   return delta > 0 ? 'score-great' : delta < 0 ? 'score-bad' : 'score-ok';
 }
 
-// ── A/B comparison (#2276) ──
+// ── A/B comparison (#2276) ───────────────────────────────────────────────
 
 // One shot of a manual comparison as the page shows it: the served score and
 // metrics (#2310, #2312) and the shot's own notes. A is the open shot, B the
