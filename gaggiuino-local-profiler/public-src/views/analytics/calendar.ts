@@ -5,70 +5,13 @@ import { esc, formatDate, html, joinHtml, localDateKey, scoreClass } from '../..
 import type { Html } from '../../utils.js';
 import { openDetailSheet } from '../../components/detail-sheet.js';
 import type { DetailAnchorPoint } from '../../components/detail-sheet.js';
-import { _dateFromKey, _dayKeyNum, _dayKeyOf, _fmtCalendarDay, _keyFromNum, _shots } from './shared.js';
+import type { AnalyticsReport } from '../../api/analytics.js';
+import { _analyticsReport, _dateFromKey, _dayKeyNum, _fmtCalendarDay, _keyFromNum } from './shared.js';
 import type { ShotRow } from './shared.js';
 
-export interface CalendarStats {
-  current: number;
-  longest: { len: number; start: string; end: string } | null;
-  busiest: { day: string; count: number } | null;
-  perfect: number;
-  perfectShare: number;
-}
-
-// Pure coffee-year numbers (#1467): current streak (consecutive days ending
-// today or yesterday), longest run with its dates, the busiest day and the
-// share of perfect (100-point) shots. Local day keys throughout.
-export function computeCalendarStats(
-  shots: ShotRow[],
-  scoreOf: (s: ShotRow) => number | null,
-  nowMs: number,
-): CalendarStats {
-  const counts = new Map<string, number>();
-  let perfect = 0;
-  for (const s of shots) {
-    const key = _dayKeyOf(s.timestamp);
-    counts.set(key, (counts.get(key) || 0) + 1);
-    const sc = scoreOf(s);
-    if (sc !== null && sc >= 100) perfect++;
-  }
-  const perfectShare = shots.length > 0 ? Math.round((perfect / shots.length) * 100) : 0;
-
-  const nums = [...counts.keys()].map(_dayKeyNum).sort((a, b) => a - b);
-
-  let longest: CalendarStats['longest'] = null;
-  const first = nums[0];
-  if (first !== undefined) {
-    let runStart = first, runLen = 1;
-    let bestStart = first, bestLen = 1, bestEnd = first;
-    for (let i = 1; i < nums.length; i++) {
-      const n = nums[i];
-      const prev = nums[i - 1];
-      if (n === undefined || prev === undefined) continue;
-      if (n === prev + 1) runLen++;
-      else { runStart = n; runLen = 1; }
-      if (runLen > bestLen) { bestLen = runLen; bestStart = runStart; bestEnd = n; }
-    }
-    longest = { len: bestLen, start: _keyFromNum(bestStart), end: _keyFromNum(bestEnd) };
-  }
-
-  const todayNum = _dayKeyNum(localDateKey(new Date(nowMs)));
-  let cursor: number | null = counts.has(_keyFromNum(todayNum)) ? todayNum
-    : counts.has(_keyFromNum(todayNum - 1)) ? todayNum - 1
-    : null;
-  let current = 0;
-  while (cursor !== null && counts.has(_keyFromNum(cursor))) { current++; cursor--; }
-
-  let busiest: CalendarStats['busiest'] = null;
-  for (const [day, count] of counts) {
-    if (!busiest || count > busiest.count
-      || (count === busiest.count && _dayKeyNum(day) < _dayKeyNum(busiest.day))) {
-      busiest = { day, count };
-    }
-  }
-
-  return { current, longest, busiest, perfect, perfectShare };
-}
+// The coffee year's data comes from the Go report (#2320); the page only draws
+// it, so its day keys follow time.Local like every other figure.
+type CalendarReport = AnalyticsReport['calendar'];
 
 export function buildCalendar() {
   // #2214: a new build (period, filter or data change) starts at the newest weeks.
@@ -86,7 +29,7 @@ function _cups(n: number): Html {
   return html`<span class="cal-cups">${joinHtml(cups)}</span>`;
 }
 
-export function _renderStreaks(stats: CalendarStats, locale: string): Html {
+export function _renderStreaks(stats: CalendarReport['stats'], locale: string): Html {
   const longest = stats.longest;
   const longestLbl = longest
     ? t('analytics_streak_longest', _fmtCalendarDay(longest.start, locale), _fmtCalendarDay(longest.end, locale))
@@ -115,7 +58,7 @@ export function _renderStreaks(stats: CalendarStats, locale: string): Html {
 
 // Hover/focus on the longest-streak figure marks the run's cells and dims the
 // rest of the grid.
-function _wireStreakHover(grid: HTMLElement, figure: HTMLElement, longest: CalendarStats['longest']): void {
+function _wireStreakHover(grid: HTMLElement, figure: HTMLElement, longest: CalendarReport['stats']['longest']): void {
   if (!longest || typeof grid.querySelectorAll !== 'function') return;
   const run = new Set<string>();
   for (let n = _dayKeyNum(longest.start); n <= _dayKeyNum(longest.end); n++) run.add(_keyFromNum(n));
@@ -134,7 +77,10 @@ function _wireStreakHover(grid: HTMLElement, figure: HTMLElement, longest: Calen
 }
 
 export function openCalendarDayDetail(day: string, anchor: HTMLElement | DetailAnchorPoint | null): void {
-  const shots = _shots().filter(s => _dayKeyOf(s.timestamp) === day);
+  // The day's shot ids come from the Go report; the rows below are display
+  // data read off the loaded shot list.
+  const ids = new Set(_analyticsReport()?.calendar.days.find(d => d.date === day)?.shotIds ?? []);
+  const shots = (S.allShots as ShotRow[]).filter(s => ids.has(s.id));
   const locale = localeFor(S.currentLang);
   const scores = shots
     .map(s => (window.calcShotScore ? window.calcShotScore(s) : null))
@@ -267,33 +213,28 @@ export function _renderCalendar() {
   const el = document.getElementById('shotCalendar');
   if (!el) return;
 
-  interface DayAgg { count: number; scores: number[]; hasPerfect: boolean; }
+  // #2320: the days come from the Go report (machine-scoped whole history), so
+  // the page never derives a local day from a timestamp here again.
+  const cal = _analyticsReport()?.calendar;
+  if (!cal) return;
+
+  interface DayAgg { count: number; avgScore: number | null; hasPerfect: boolean; }
   const dayMap = new Map<string, DayAgg>();
-  let firstTs: number | null = null;
-  for (const s of _shots()) {
-    const key = _dayKeyOf(s.timestamp);
-    let day = dayMap.get(key);
-    if (!day) { day = { count: 0, scores: [], hasPerfect: false }; dayMap.set(key, day); }
-    day.count++;
-    if (firstTs === null || s.timestamp < firstTs) firstTs = s.timestamp;
-    if (window.calcShotScore) {
-      const sc = window.calcShotScore(s);
-      if (sc !== null) { day.scores.push(sc); if (sc >= 100) day.hasPerfect = true; }
-    }
+  for (const d of cal.days) {
+    dayMap.set(d.date, { count: d.count, avgScore: d.avgScore, hasPerfect: d.perfect });
   }
 
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const todayKey = localDateKey(today);
+  const today = _dateFromKey(cal.today);
+  const todayKey = cal.today;
 
-  // Range: Monday on/before the later of (first shot, today - 364 days) to the
+  // Range: Monday on/before the later of (first day, today - 364 days) to the
   // Sunday of the current week.
   const cutoff = new Date(today);
   cutoff.setDate(cutoff.getDate() - 364);
   let rangeStart = cutoff;
-  if (firstTs !== null) {
-    const f = new Date(firstTs * 1000);
-    const firstDay = new Date(f.getFullYear(), f.getMonth(), f.getDate());
+  const firstKey = cal.days[0]?.date;
+  if (firstKey) {
+    const firstDay = _dateFromKey(firstKey);
     if (firstDay > cutoff) rangeStart = firstDay;
   }
   const start = new Date(rangeStart);
@@ -313,7 +254,7 @@ export function _renderCalendar() {
       const key = localDateKey(cur);
       const agg = dayMap.get(key);
       const count = agg ? agg.count : 0;
-      const avg = agg && agg.scores.length ? Math.round(agg.scores.reduce((a, b) => a + b, 0) / agg.scores.length) : null;
+      const avg = agg ? agg.avgScore : null;
       week.push({ date: new Date(cur), key, count, avg, hasPerfect: !!agg?.hasPerfect, isFuture: cur > today, isToday: key === todayKey });
       cur.setDate(cur.getDate() + 1);
     }
@@ -392,7 +333,7 @@ export function _renderCalendar() {
 
   const streaksEl = document.getElementById('calStreaks');
   if (streaksEl) {
-    const stats = computeCalendarStats(_shots(), s => (window.calcShotScore ? window.calcShotScore(s) : null), Date.now());
+    const stats = cal.stats;
     streaksEl.innerHTML = _renderStreaks(stats, locale);
     const fig = typeof streaksEl.querySelector === 'function' ? streaksEl.querySelector<HTMLElement>('.cal-fig-longest') : null;
     if (fig) _wireStreakHover(el, fig, stats.longest);

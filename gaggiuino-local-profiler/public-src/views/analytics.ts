@@ -20,8 +20,8 @@ import { buildMachineComparison } from './analytics/machine-comparison.js';
 import { buildDialinProgression } from './analytics/dialin-progression.js';
 
 export { computeRecipeSummary, getAnalyticsFilter } from './analytics/shared.js';
-export { _MONTH_LABEL_MIN_COLUMNS, _monthLabelsToDraw, _renderCalendar, _renderStreaks, buildCalendar, computeCalendarStats, openCalendarDayDetail } from './analytics/calendar.js';
-export type { CalendarStats, MonthLabelStart } from './analytics/calendar.js';
+export { _MONTH_LABEL_MIN_COLUMNS, _monthLabelsToDraw, _renderCalendar, _renderStreaks, buildCalendar, openCalendarDayDetail } from './analytics/calendar.js';
+export type { MonthLabelStart } from './analytics/calendar.js';
 export { buildWorldMap, computeMapBoundingCoords, featureBounds, featureLabelPoint, greatCircleKm, homeCountryFromLocale, originFrameCoords, resolveWorldMapColors, splitAntimeridianRing, worldMapTooltipFormatter } from './analytics/world-map.js';
 export { _computeBeanRanking, _sortBeanShelfRows, buildBeanShelf, expandBeanShelf, openBeanShelfDetail, setBeanShelfSort } from './analytics/bean-shelf.js';
 export { buildFacts, openFactDetail, shuffleFacts } from './analytics/facts.js';
@@ -133,9 +133,7 @@ export function initAnalytics() {
     window.onAllShotMetaLoaded = () => { window.onAllShotMetaLoaded = null; initAnalytics(); };
   }
   initAnalyticsMoreFold();
-  void rebuildAnalyticsPage();
-  buildCalendar();
-  buildFacts();
+  void rebuildAnalyticsPage().then(() => { buildCalendar(); buildFacts(); });
 }
 
 // Re-runs every builder that honours the toolbar's period/query, and applies

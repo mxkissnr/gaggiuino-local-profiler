@@ -276,7 +276,7 @@ components:
     AnalyticsReport:
       type: object
       description: "Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics."
-      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines, doseBins, ratioBins, hours, heatmap]
+      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines, doseBins, ratioBins, hours, heatmap, calendar]
       properties:
         summary:
           $ref: '#/components/schemas/AnalyticsSummary'
@@ -341,6 +341,65 @@ components:
             type: array
             items:
               type: integer
+        calendar:
+          $ref: '#/components/schemas/AnalyticsCalendar'
+
+    AnalyticsCalendar:
+      type: object
+      description: "The coffee year (#1467, #2320): one entry per local day of the machine's whole history and the streak figures above the grid."
+      required: [today, days, stats]
+      properties:
+        today:
+          type: string
+          description: "The local date of the request, YYYY-MM-DD"
+        days:
+          type: array
+          description: "One entry per local day with a counted shot over the whole history, oldest first"
+          items:
+            $ref: '#/components/schemas/AnalyticsCalendarDay'
+        stats:
+          $ref: '#/components/schemas/AnalyticsCalendarStats'
+
+    AnalyticsCalendarDay:
+      type: object
+      description: "One local calendar day of the coffee year (#1467, #2320)."
+      required: [date, count, avgScore, perfect, shotIds]
+      properties:
+        date:     { type: string, description: "The local calendar day, YYYY-MM-DD" }
+        count:    { type: integer, description: "Counted shots on the day" }
+        avgScore: { type: integer, nullable: true, description: "Mean score of the day's scored shots, rounded; null without a scored shot" }
+        perfect:  { type: boolean, description: "True when any of the day's shots scored 100 or more" }
+        shotIds:
+          type: array
+          description: "The day's counted shot ids, oldest first"
+          items:
+            type: integer
+
+    AnalyticsCalendarStats:
+      type: object
+      description: "The coffee year's figures (#1467, #2320)."
+      required: [current, longest, busiest, perfect, perfectShare]
+      properties:
+        current:      { type: integer, description: "Consecutive days ending today, or ending yesterday when today has no shot; 0 without either" }
+        longest:
+          type: object
+          nullable: true
+          description: "The longest run of consecutive days with a shot, the first run on ties; null without shots"
+          required: [len, start, end]
+          properties:
+            len:   { type: integer, description: "The run's length in days" }
+            start: { type: string, description: "The run's first local day, YYYY-MM-DD" }
+            end:   { type: string, description: "The run's last local day, YYYY-MM-DD" }
+        busiest:
+          type: object
+          nullable: true
+          description: "The day with the most shots, the earliest on ties; null without shots"
+          required: [day, count]
+          properties:
+            day:   { type: string, description: "The day, YYYY-MM-DD" }
+            count: { type: integer, description: "Counted shots on the day" }
+        perfect:      { type: integer, description: "Scored shots with a score of 100 or more" }
+        perfectShare: { type: integer, description: "Rounded perfect / shots * 100, 0 without shots" }
 
     AnalyticsBin:
       type: object

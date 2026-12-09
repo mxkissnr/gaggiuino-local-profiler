@@ -9252,6 +9252,53 @@ export interface components {
             hours: components["schemas"]["AnalyticsHourStat"][];
             /** @description Counted shots per weekday and local hour (#2320): 7 rows of 24 columns, row 0 is Monday; always 7 x 24 */
             heatmap: number[][];
+            calendar: components["schemas"]["AnalyticsCalendar"];
+        };
+        /** @description The coffee year (#1467, #2320): one entry per local day of the machine's whole history and the streak figures above the grid. */
+        AnalyticsCalendar: {
+            /** @description The local date of the request, YYYY-MM-DD */
+            today: string;
+            /** @description One entry per local day with a counted shot over the whole history, oldest first */
+            days: components["schemas"]["AnalyticsCalendarDay"][];
+            stats: components["schemas"]["AnalyticsCalendarStats"];
+        };
+        /** @description One local calendar day of the coffee year (#1467, #2320). */
+        AnalyticsCalendarDay: {
+            /** @description The local calendar day, YYYY-MM-DD */
+            date: string;
+            /** @description Counted shots on the day */
+            count: number;
+            /** @description Mean score of the day's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description True when any of the day's shots scored 100 or more */
+            perfect: boolean;
+            /** @description The day's counted shot ids, oldest first */
+            shotIds: number[];
+        };
+        /** @description The coffee year's figures (#1467, #2320). */
+        AnalyticsCalendarStats: {
+            /** @description Consecutive days ending today, or ending yesterday when today has no shot; 0 without either */
+            current: number;
+            /** @description The longest run of consecutive days with a shot, the first run on ties; null without shots */
+            longest: {
+                /** @description The run's length in days */
+                len: number;
+                /** @description The run's first local day, YYYY-MM-DD */
+                start: string;
+                /** @description The run's last local day, YYYY-MM-DD */
+                end: string;
+            } | null;
+            /** @description The day with the most shots, the earliest on ties; null without shots */
+            busiest: {
+                /** @description The day, YYYY-MM-DD */
+                day: string;
+                /** @description Counted shots on the day */
+                count: number;
+            } | null;
+            /** @description Scored shots with a score of 100 or more */
+            perfect: number;
+            /** @description Rounded perfect / shots * 100, 0 without shots */
+            perfectShare: number;
         };
         /** @description One bar of a distribution chart (#2320): the bucket's value on the x axis and the number of shots in it. */
         AnalyticsBin: {

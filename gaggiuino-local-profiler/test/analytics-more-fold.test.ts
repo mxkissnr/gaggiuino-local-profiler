@@ -25,6 +25,11 @@ function report(shots: number): AnalyticsReport {
     ratioBins: [],
     hours: [],
     heatmap: [],
+    calendar: {
+      today: '2026-05-20',
+      days: [],
+      stats: { current: 0, longest: null, busiest: null, perfect: 0, perfectShare: 0 },
+    },
   };
 }
 

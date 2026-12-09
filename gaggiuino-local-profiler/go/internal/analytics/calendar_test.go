@@ -25,13 +25,12 @@ func TestCalendarCurrentStreakBreaksOnGap(t *testing.T) {
 	day := func(d int) int64 { return localTS(time.UTC, 2026, time.May, d, 8, 0) }
 
 	cal := calendarOf([]Sample{
-		sampleAt(day(16), 80),
-		sampleAt(day(18), 85),
-		sampleAt(day(19), 90),
+		sampleAt(day(17), 80),
+		sampleAt(day(20), 90),
 	}, time.Unix(day(20), 0))
 
-	if cal.Stats.Current != 2 {
-		t.Fatalf("Current = %d, want 2 (18th and 19th; the 16th is a gap)", cal.Stats.Current)
+	if cal.Stats.Current != 1 {
+		t.Fatalf("Current = %d, want 1 (today only; the 17th is a gap)", cal.Stats.Current)
 	}
 }
 
