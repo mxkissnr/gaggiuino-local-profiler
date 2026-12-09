@@ -7,6 +7,8 @@
 // orders page test).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ShotMetrics } from '../public-src/api/types.js';
+import type { CompareSide } from '../public-src/views/shots/detail-page.js';
+import type { ShotRow } from '../public-src/views/shots/shared.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import postcss from 'postcss';
@@ -798,5 +800,96 @@ describe('shot header date (#2289)', () => {
       // The flag decides, not the value: the same 1970 timestamp without it is dated.
       expect(shotDateText({ id: 3, timestamp: 16, dateUnknown: false }, 'en-US')).toBe(formatDate(16000, 'en-US', 'short', true));
     });
+  });
+});
+
+// #2276: a manual comparison shows both shots side by side, A (the open shot)
+// and B (the picked one), with the change from B to A, instead of the
+// single-shot rows.
+describe('A/B comparison (#2276)', () => {
+  const MINUS = '−';
+  const sideOf = (over: Partial<CompareSide>): CompareSide => ({
+    number: 1, score: null, rating: null, tasteTag: null, bean: '', grinder: null, durationS: null, metrics: null, ...over,
+  });
+
+  it('shows both shots with the change from B to A in Recipe, Process and Result', () => {
+    const a = sideOf({
+      number: 12, score: 82, rating: 4, tasteTag: 'balanced', bean: 'Guji', grinder: 'Niche · grind 14', durationS: 28.4,
+      metrics: metrics({ doseG: 18, yieldG: 36, ratio: 2, eyPct: 20.4, avgPressureBar: 8.7, avgFlowMlS: 2.1, avgTempC: 93, sdTempC: 0.4 }),
+    });
+    const b = sideOf({
+      number: 15, score: 76, rating: 3, tasteTag: 'sour', bean: 'Guji', grinder: 'Niche · grind 16', durationS: 24.1,
+      metrics: metrics({ doseG: 18, yieldG: 40, ratio: 40 / 18, eyPct: 19.6, avgPressureBar: 8.1, avgFlowMlS: 2.6, avgTempC: 92.5, sdTempC: 0.6 }),
+    });
+    const groups = page.compareGroups(a, b);
+    expect(groups.map(g => g.titleKey)).toEqual(['shot_section_recipe', 'shot_section_process', 'shot_section_result']);
+    const rows = Object.fromEntries(groups.flatMap(g => g.rows).map(r => [r.titleKey, r]));
+    expect(rows.recipe_bean).toEqual({ titleKey: 'recipe_bean', a: 'Guji', b: 'Guji', delta: null, deltaCls: '' });
+    expect(rows.recipe_grinder).toMatchObject({ a: 'Niche · grind 14', b: 'Niche · grind 16', delta: null });
+    expect(rows.compare_row_dose).toMatchObject({ a: '18.0 g', b: '18.0 g', delta: '±0.0 g' });
+    expect(rows.compare_row_yield).toMatchObject({ a: '36.0 g', b: '40.0 g', delta: `${MINUS}4.0 g` });
+    expect(rows.recipe_ratio).toMatchObject({ a: '1:2.0', b: '1:2.2', delta: `${MINUS}0.2` });
+    expect(rows.meta_duration).toMatchObject({ a: '00:28', b: '00:24', delta: '+4.3 s' });
+    expect(rows.process_pressure).toMatchObject({ a: '8.7 bar', b: '8.1 bar', delta: '+0.6 bar' });
+    expect(rows.process_flow).toMatchObject({ a: '2.1 ml/s', b: '2.6 ml/s', delta: `${MINUS}0.5 ml/s` });
+    expect(rows.process_temp).toMatchObject({ a: '93.0 °C ±0.4', b: '92.5 °C ±0.6', delta: '+0.5 °C' });
+    expect(rows.sort_score).toEqual({ titleKey: 'sort_score', a: '82', b: '76', delta: '+6', deltaCls: 'badge--score-great' });
+    expect(rows.sort_rating).toMatchObject({ a: '4/5', b: '3/5', delta: '+1', deltaCls: '' });
+    expect(rows.compare_row_taste).toMatchObject({ a: t('profile_dialin_symptom_balanced'), b: t('profile_dialin_symptom_sour'), delta: null });
+    expect(rows.compare_row_ey).toMatchObject({ a: '20.4 %', b: '19.6 %', delta: '+0.8 %' });
+  });
+
+  it('leaves out what neither shot has, and the change when one shot lacks the value', () => {
+    const groups = page.compareGroups(sideOf({ number: 3, score: 70, metrics: metrics({ yieldG: 36 }) }), sideOf({ number: 4 }));
+    expect(groups.map(g => g.titleKey)).toEqual(['shot_section_recipe', 'shot_section_result']);
+    expect(groups.flatMap(g => g.rows)).toEqual([
+      { titleKey: 'compare_row_yield', a: '36.0 g', b: '-', delta: null, deltaCls: '' },
+      { titleKey: 'sort_score', a: '70', b: '-', delta: null, deltaCls: '' },
+    ]);
+  });
+
+  it('colours only the score change, down as bad and none as ok', () => {
+    const down = page.compareGroups(sideOf({ score: 60 }), sideOf({ score: 75 })).flatMap(g => g.rows);
+    expect(down).toEqual([{ titleKey: 'sort_score', a: '60', b: '75', delta: `${MINUS}15`, deltaCls: 'badge--score-bad' }]);
+    const same = page.compareGroups(sideOf({ score: 75 }), sideOf({ score: 75 })).flatMap(g => g.rows);
+    expect(same[0]?.deltaCls).toBe('badge--score-ok');
+    expect(page.scoreDeltaTone(3)).toBe('score-great');
+    expect(page.scoreDeltaTone(-1)).toBe('score-bad');
+    expect(page.scoreDeltaTone(0)).toBe('score-ok');
+  });
+
+  it('headlines which shot scored higher and by how much', () => {
+    expect(page.compareVerdictText(sideOf({ number: 12, score: 82 }), sideOf({ number: 15, score: 76 }))).toBe('Shot 12 scored 6 points higher');
+    expect(page.compareVerdictText(sideOf({ number: 12, score: 70 }), sideOf({ number: 15, score: 71 }))).toBe('Shot 15 scored 1 point higher');
+    expect(page.compareVerdictText(sideOf({ score: 80 }), sideOf({ score: 80 }))).toBe('Both shots scored the same');
+    expect(page.compareVerdictText(sideOf({ score: 80 }), sideOf({ score: null }))).toBe('One of the two shots has no score');
+  });
+
+  it('draws every row with its title, A, B and the change against B', () => {
+    const markup = page.compareGroupsHtml(sideOf({ number: 12, score: 82, rating: 4 }), sideOf({ number: 15, score: 76 }));
+    expect(count(markup, '<h2 class="section-title">')).toBe(1);
+    expect(markup).toContain(`<h2 class="section-title">${t('shot_section_result')}</h2>`);
+    expect(count(markup, '<div class="settings-row settings-row-static shot-ab-row">')).toBe(2);
+    expect(markup).toContain('<span class="settings-row-value shot-ab-a"><span class="shot-ab-key">A</span> 82</span>');
+    expect(markup).toContain('<span class="settings-row-value shot-ab-b"><span class="shot-ab-key">B</span> 76</span>');
+    expect(markup).toContain('<span class="badge shot-delta badge--score-great" title="vs. Shot 15">+6</span>');
+    expect(markup).toContain('<span class="settings-row-value shot-ab-b"><span class="shot-ab-key">B</span> -</span>');
+    expect(count(markup, 'shot-delta')).toBe(1);
+  });
+
+  it('builds a side from the shot row and its served metrics', () => {
+    const m = metrics({ yieldG: 36 });
+    const row = shot(12, { duration: 284, score: 81, annotation: { rating: 4, tasteTag: 'bitter', coffee: 'Guji', grinder: 'Niche', grindSetting: '14' } });
+    expect(page.compareSide(row as ShotRow, m)).toEqual({
+      number: 12, score: 81, rating: 4, tasteTag: 'bitter', bean: 'Guji', grinder: t('recipe_grinder_grind', 'Niche', '14'), durationS: 28.4, metrics: m,
+    });
+    const bare = page.compareSide(shot(13, { score: null, annotation: null }) as ShotRow, null);
+    expect(bare).toEqual({ number: 13, score: null, rating: null, tasteTag: null, bean: '', grinder: null, durationS: null, metrics: null });
+  });
+
+  it('shows the temperature spread only while the shot held it within 5 °C', () => {
+    expect(page.tempText(metrics({ avgTempC: 93, sdTempC: 0.4 }))).toBe('93.0 °C ±0.4');
+    expect(page.tempText(metrics({ avgTempC: 93, sdTempC: 5 }))).toBe('93.0 °C');
+    expect(page.tempText(null)).toBe('-');
   });
 });
