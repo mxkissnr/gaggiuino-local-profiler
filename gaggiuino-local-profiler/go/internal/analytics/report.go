@@ -29,11 +29,16 @@ type Query struct {
 
 // Report is everything the Statistics page shows, computed in Go (#2320).
 type Report struct {
-	Summary Summary      `json:"summary"`
-	Trend   Trend        `json:"trend"`
-	Recipe  Recipe       `json:"recipe"`
-	Beans   []BeanRow    `json:"beans"`
-	Dialin  []DialinBean `json:"dialin"`
+	Summary     Summary        `json:"summary"`
+	Trend       Trend          `json:"trend"`
+	Recipe      Recipe         `json:"recipe"`
+	Beans       []BeanRow      `json:"beans"`
+	Dialin      []DialinBean   `json:"dialin"`
+	Profiles    []ProfileRow   `json:"profiles"`
+	Grinders    []EquipmentRow `json:"grinders"`
+	Baskets     []EquipmentRow `json:"baskets"`
+	PuckScreens []EquipmentRow `json:"puckScreens"`
+	Machines    []MachineRow   `json:"machines"`
 }
 
 type Summary struct {
@@ -63,11 +68,16 @@ func (s *Service) Report(q Query, now time.Time) (Report, error) {
 	}
 	page := inPeriod(forMachine(all, q.MachineID), q, now.Unix())
 	return Report{
-		Summary: summarize(page, q.Days, now.Unix()),
-		Trend:   trendOf(page, q.Days),
-		Recipe:  recipeOf(page),
-		Beans:   beanRowsOf(page),
-		Dialin:  dialinOf(page),
+		Summary:     summarize(page, q.Days, now.Unix()),
+		Trend:       trendOf(page, q.Days),
+		Recipe:      recipeOf(page),
+		Beans:       beanRowsOf(page),
+		Dialin:      dialinOf(page),
+		Profiles:    profilesOf(page),
+		Grinders:    equipmentOf(page, func(s Sample) (string, string) { return s.Grinder, s.Grinder }),
+		Baskets:     equipmentOf(page, func(s Sample) (string, string) { return s.BasketKey, s.BasketName }),
+		PuckScreens: equipmentOf(page, func(s Sample) (string, string) { return s.PuckScreenKey, s.PuckScreenName }),
+		Machines:    machinesOf(all),
 	}, nil
 }
 

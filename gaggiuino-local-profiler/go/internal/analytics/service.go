@@ -60,20 +60,33 @@ type Sample struct {
 	BeanKey  string
 	BeanName string
 	BeanID   *int64
+	// Grinder is the free-text grinder name on the annotation, "" without
+	// one. Basket and PuckScreen carry the annotation's library id as decimal
+	// text (Key, "" when unset) and that entry's name (Name, "" when the
+	// entry is gone or unnamed), the _equipmentName lookup.
+	Grinder        string
+	BasketKey      string
+	BasketName     string
+	PuckScreenKey  string
+	PuckScreenName string
+	// TempStability is the shot's temperature stability (mean absolute
+	// deviation from target), nil without a usable temperature pair.
+	TempStability *float64
 }
 
 // Samples returns one Sample per counted shot of machineID (0 = every
 // machine), oldest first. keep, when non-nil, sees the raw shot and the
 // library beans and drops the shot when it returns false.
 func (s *Service) Samples(machineID int64, keep func(shot shots.Shot, beans []library.Entity) bool) ([]Sample, error) {
-	var beans []library.Entity
+	var lib library.Library
 	if s.library != nil {
-		lib, err := s.library.GetLibrary()
+		l, err := s.library.GetLibrary()
 		if err != nil {
 			return nil, fmt.Errorf("analytics: reading library: %w", err)
 		}
-		beans = lib.Beans
+		lib = l
 	}
+	beans := lib.Beans
 	samples := []Sample{}
 	err := s.shots.EachScoredExcludingTrash(
 		func(shot shots.Shot) *shots.Bean { return library.ScoreBean(shot, beans) },
@@ -87,7 +100,7 @@ func (s *Service) Samples(machineID int64, keep func(shot shots.Shot, beans []li
 			if keep != nil && !keep(shot, beans) {
 				return nil
 			}
-			samples = append(samples, sampleOf(shot, score, beans))
+			samples = append(samples, sampleOf(shot, score, lib))
 			return nil
 		})
 	if err != nil {
@@ -98,7 +111,7 @@ func (s *Service) Samples(machineID int64, keep func(shot shots.Shot, beans []li
 
 // sampleOf copies what the statistics need out of shot, which is only valid
 // during the EachScoredExcludingTrash callback.
-func sampleOf(shot shots.Shot, score *int, beans []library.Entity) Sample {
+func sampleOf(shot shots.Shot, score *int, lib library.Library) Sample {
 	coffee, _ := annotationOf(shot)["coffee"].(string)
 	s := Sample{
 		ID:        int64Of(shot["id"]),
@@ -131,9 +144,32 @@ func sampleOf(shot shots.Shot, score *int, beans []library.Entity) Sample {
 		v := m.DurationSecs
 		s.DurationS = &v
 	}
-	s.Grind, s.GrindNum = grindOf(annotationOf(shot)["grindSetting"])
-	s.BeanKey, s.BeanName, s.BeanID = BeanGroup(shot, beans)
+	ann := annotationOf(shot)
+	s.Grind, s.GrindNum = grindOf(ann["grindSetting"])
+	s.BeanKey, s.BeanName, s.BeanID = BeanGroup(shot, lib.Beans)
+	s.Grinder, _ = ann["grinder"].(string)
+	s.BasketKey, s.BasketName = equipmentLabelOf(ann["basketId"], lib.Baskets)
+	s.PuckScreenKey, s.PuckScreenName = equipmentLabelOf(ann["puckScreenId"], lib.PuckScreens)
+	s.TempStability = shots.TempStabilityDev(shot)
 	return s
+}
+
+// equipmentLabelOf resolves an annotation's equipment id to its group key (the id
+// as decimal text, "" when unset) and current library name ("" when the entry
+// is gone or unnamed), mirroring _equipmentName from the shots view.
+func equipmentLabelOf(v any, list []library.Entity) (key, name string) {
+	id := int64Of(v)
+	if id <= 0 {
+		return "", ""
+	}
+	key = strconv.FormatInt(id, 10)
+	for _, e := range list {
+		if int64Of(e["id"]) == id {
+			name, _ = e["name"].(string)
+			break
+		}
+	}
+	return key, name
 }
 
 // grindOf reads an annotation grindSetting as text and as a grinder position

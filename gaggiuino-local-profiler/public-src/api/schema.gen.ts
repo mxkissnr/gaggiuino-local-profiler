@@ -9232,6 +9232,51 @@ export interface components {
             beans: components["schemas"]["AnalyticsBeanRow"][];
             /** @description One entry per bean group of the window, ordered by lower-cased name then key, each with its shots oldest first (dial-in progression, #1467) */
             dialin: components["schemas"]["AnalyticsDialinBean"][];
+            /** @description One row per profile with at least one scored shot in the window, ordered by average score (highest first) then name; a shot without a profile groups under the empty name */
+            profiles: components["schemas"]["AnalyticsProfileRow"][];
+            /** @description One card per grinder name on the window's annotations, ordered by shot count (highest first), then name */
+            grinders: components["schemas"]["AnalyticsEquipmentRow"][];
+            /** @description One card per basket library id used in the window, ordered by shot count (highest first), then name and id; an id whose library entry is gone is dropped */
+            baskets: components["schemas"]["AnalyticsEquipmentRow"][];
+            /** @description One card per puck-screen library id used in the window, ordered by shot count (highest first), then name and id; an id whose library entry is gone is dropped */
+            puckScreens: components["schemas"]["AnalyticsEquipmentRow"][];
+            /** @description One comparison row per machine with counted shots over the whole history, ordered by machine id; ignores the machine filter and the period */
+            machines: components["schemas"]["AnalyticsMachineRow"][];
+        };
+        /** @description One profile's score bar on the profile chart (#2320). */
+        AnalyticsProfileRow: {
+            /** @description The profile name; empty for shots without one */
+            name: string;
+            /** @description Counted shots of the profile in the window */
+            shots: number;
+            /** @description Mean score of the profile's scored shots, rounded */
+            avgScore: number;
+        };
+        /** @description One grinder, basket or puck screen card (#668, #674, #2320). */
+        AnalyticsEquipmentRow: {
+            /** @description The grinder name, or the library entry's current name */
+            name: string;
+            /** @description Counted shots of the group in the window */
+            shots: number;
+            /** @description Mean score of the group's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description Highest score of the group's scored shots; null without a scored shot */
+            bestScore: number | null;
+            /** @description Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one */
+            avgDuration: number | null;
+        };
+        /** @description One machine's comparison row (#957, #2320). */
+        AnalyticsMachineRow: {
+            /** @description The machine id */
+            machineId: number;
+            /** @description Counted shots of the machine over the whole history */
+            shots: number;
+            /** @description Mean score of the machine's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one */
+            avgDuration: number | null;
+            /** @description Mean per-shot temperature stability (mean absolute deviation from target), rounded to 0.1; null without a usable curve */
+            avgStability: number | null;
         };
         /** @description One bean's aggregate on the Beans by score shelf (#1467, #2320); the group is Sample.BeanKey, so old and new names of a renamed library bean stay one row. */
         AnalyticsBeanRow: {

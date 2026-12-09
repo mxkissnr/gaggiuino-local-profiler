@@ -275,7 +275,7 @@ components:
     AnalyticsReport:
       type: object
       description: "Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics."
-      required: [summary, trend, recipe, beans, dialin]
+      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines]
       properties:
         summary:
           $ref: '#/components/schemas/AnalyticsSummary'
@@ -293,6 +293,62 @@ components:
           description: "One entry per bean group of the window, ordered by lower-cased name then key, each with its shots oldest first (dial-in progression, #1467)"
           items:
             $ref: '#/components/schemas/AnalyticsDialinBean'
+        profiles:
+          type: array
+          description: "One row per profile with at least one scored shot in the window, ordered by average score (highest first) then name; a shot without a profile groups under the empty name"
+          items:
+            $ref: '#/components/schemas/AnalyticsProfileRow'
+        grinders:
+          type: array
+          description: "One card per grinder name on the window's annotations, ordered by shot count (highest first), then name"
+          items:
+            $ref: '#/components/schemas/AnalyticsEquipmentRow'
+        baskets:
+          type: array
+          description: "One card per basket library id used in the window, ordered by shot count (highest first), then name and id; an id whose library entry is gone is dropped"
+          items:
+            $ref: '#/components/schemas/AnalyticsEquipmentRow'
+        puckScreens:
+          type: array
+          description: "One card per puck-screen library id used in the window, ordered by shot count (highest first), then name and id; an id whose library entry is gone is dropped"
+          items:
+            $ref: '#/components/schemas/AnalyticsEquipmentRow'
+        machines:
+          type: array
+          description: "One comparison row per machine with counted shots over the whole history, ordered by machine id; ignores the machine filter and the period"
+          items:
+            $ref: '#/components/schemas/AnalyticsMachineRow'
+
+    AnalyticsProfileRow:
+      type: object
+      description: "One profile's score bar on the profile chart (#2320)."
+      required: [name, shots, avgScore]
+      properties:
+        name:     { type: string, description: "The profile name; empty for shots without one" }
+        shots:    { type: integer, description: "Counted shots of the profile in the window" }
+        avgScore: { type: integer, description: "Mean score of the profile's scored shots, rounded" }
+
+    AnalyticsEquipmentRow:
+      type: object
+      description: "One grinder, basket or puck screen card (#668, #674, #2320)."
+      required: [name, shots, avgScore, bestScore, avgDuration]
+      properties:
+        name:        { type: string, description: "The grinder name, or the library entry's current name" }
+        shots:       { type: integer, description: "Counted shots of the group in the window" }
+        avgScore:    { type: integer, nullable: true, description: "Mean score of the group's scored shots, rounded; null without a scored shot" }
+        bestScore:   { type: integer, nullable: true, description: "Highest score of the group's scored shots; null without a scored shot" }
+        avgDuration: { type: number, nullable: true, description: "Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one" }
+
+    AnalyticsMachineRow:
+      type: object
+      description: "One machine's comparison row (#957, #2320)."
+      required: [machineId, shots, avgScore, avgDuration, avgStability]
+      properties:
+        machineId:    { type: integer, description: "The machine id" }
+        shots:        { type: integer, description: "Counted shots of the machine over the whole history" }
+        avgScore:     { type: integer, nullable: true, description: "Mean score of the machine's scored shots, rounded; null without a scored shot" }
+        avgDuration:  { type: number, nullable: true, description: "Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one" }
+        avgStability: { type: number, nullable: true, description: "Mean per-shot temperature stability (mean absolute deviation from target), rounded to 0.1; null without a usable curve" }
 
     AnalyticsBeanRow:
       type: object
