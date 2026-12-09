@@ -405,7 +405,8 @@ const en: Translations = {
     grind_channeling_full:'Channeling detected — check puck prep (distribution & tamping)',
     // #1957 taste tags
     taste_tag_thin:'Thin',
-    compare_title:(a,b)=>`Compare: Shot ${a} vs. Shot ${b}`,
+    compare_title:(a,b)=>`Compare: Shot ${a} (A) vs. Shot ${b} (B)`,
+    compare_verdict_higher:(n,d)=>`Shot ${n} scored ${d} ${d === 1 ? 'point' : 'points'} higher`, compare_verdict_equal:'Both shots scored the same', compare_verdict_no_score:'One of the two shots has no score', shot_section_recipe:'Recipe', shot_section_result:'Result', compare_row_dose:'Dose', compare_row_yield:'Yield', compare_row_taste:'Taste', compare_row_ey:'Extraction yield',
     please_wait:'Waiting …',
     profile_unknown:'Unknown Profile',
     nav_settings:'Settings', settings_theme:'Theme', settings_accent:'Color scheme', settings_accent_machine_theme_note:'The active machine has its own colour theme — it currently drives the app accent instead of the picker below.', theme_dark:'Dark', theme_light:'Light', theme_auto:'Auto', settings_language:'Language',

@@ -22,7 +22,7 @@ import { shotHasNoExtraction, _miniShotChart } from './grind.js';
 import { renderAnnotationPanel, annotationBusy, _applyShotDefaults } from './annotation.js';
 import { markDirty }                                          from '../../live-sync.js';
 import { updatePQChart }                                      from './charts.js';
-import { processGroupHtml, shotWhenText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures } from './detail-page.js';
+import { processGroupHtml, shotWhenText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, tempText } from './detail-page.js';
 import { updateMachineBanner, updateOnboardingPanel }          from '../../components/onboarding.js';
 import { GEAR_ICON_SVG, COFFEE_ICON_SVG, TARGET_ICON_SVG, LIGHTNING_ICON_SVG, SCALE_ICON_SVG, BAR_CHART_ICON_SVG } from '../../icons.js';
 import { loadShotImageBlobUrl, invalidateShotImage }          from '../../bean-image.js';
@@ -712,8 +712,16 @@ export async function updateView(): Promise<void> {
   // the page only formats them.
   const mA    = getShotMetrics(shotA.id);
   const mPrev = previousShot ? getShotMetrics(previousShot.id) : null;
-  const sdTemp     = mA?.sdTempC ?? null;
   const channeling = !shotB && mA?.channeling === true;
+
+  // #2276: a manual comparison shows both shots side by side, A (this shot)
+  // and B (the picked one), in the A/B section; while it is shown the
+  // stylesheet hides the single-shot figures and rows.
+  const ab = shotB ? { a: compareSide(shotA, mA), b: compareSide(shotB, getShotMetrics(shotB.id)) } : null;
+  const abEl = _el('shotAb');
+  // codeql[js/xss-through-dom] false positive: esc()/html already applied, see #760
+  abEl.innerHTML = ab ? compareGroupsHtml(ab.a, ab.b) : html``;
+  abEl.hidden = ab === null;
 
   // #2152: the Process group, one row per value against its target. The
   // change against the compared shot (#402) is signed and neutral -- no
@@ -742,7 +750,7 @@ export async function updateView(): Promise<void> {
     },
     {
       titleKey: 'process_temp',
-      value: `${fmt(mA?.avgTempC, ' °C')}${sdTemp != null && sdTemp < 5 ? ` ±${sdTemp.toFixed(1)}` : ''}`,
+      value: tempText(mA),
       target: mA?.targetTempC ?? null,
       unit: ' °C',
       delta: deltaOf(mA?.avgTempC, mPrev?.avgTempC, ' °C'),
@@ -790,7 +798,7 @@ export async function updateView(): Promise<void> {
   // resort stays "days since roast until now" (single-shot view only).
   const freshEl  = _el('freshnessBadge');
   const beanAge  = shotBeanAge(ann, shotA.timestamp, { relativeToNow: !shotB });
-  if (beanAge != null && beanAge.days >= 0 && beanAge.days <= 365) {
+  if (!shotB && beanAge != null && beanAge.days >= 0 && beanAge.days <= 365) {
     const ageAtShot = beanAge.days;
     // #1835/#1977: the badge follows the same resolved windows as the
     // annotation panel's tracker — per-bean override → roast level → global —
@@ -877,9 +885,8 @@ export async function updateView(): Promise<void> {
     const verdictDeltaChip = _el('verdictDeltaChip');
     const verdictSub = _el('shotVerdictSub');
     if (compare && scoreDelta != null) {
-      const cls = scoreDelta > 0 ? 'score-great' : scoreDelta < 0 ? 'score-bad' : 'score-ok';
       verdictDeltaChip.textContent = formatDelta(scoreDelta);
-      verdictDeltaChip.className   = `badge shot-delta badge--${cls}`;
+      verdictDeltaChip.className   = `badge shot-delta badge--${scoreDeltaTone(scoreDelta)}`;
       verdictDeltaChip.style.display = '';
       _el('verdictSubText').textContent = verdictComparisonText(compare);
       verdictSub.hidden = false;
@@ -913,6 +920,13 @@ export async function updateView(): Promise<void> {
     // bean name (beanVal, in the recipe zone below) were the only
     // things left in this subline — both already shown elsewhere, so the
     // subline itself is retired (stays hidden, see index.html/style.css).
+    verdictHeader.style.display = '';
+  } else if (ab) {
+    // #2276: a comparison's verdict says which shot scored higher and by how
+    // much; both scores sit in the Result rows, so the big number is hidden.
+    _el('verdictHeadline').textContent = compareVerdictText(ab.a, ab.b);
+    _el('verdictDeltaChip').style.display = 'none';
+    _el('shotVerdictSub').hidden = true;
     verdictHeader.style.display = '';
   } else {
     verdictHeader.style.display = 'none';

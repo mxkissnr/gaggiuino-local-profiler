@@ -405,7 +405,8 @@ const fr: Partial<Translations> = {
     grind_channeling_full:'Channeling détecté — vérifier la préparation du puck',
     // #1957 taste tags
     taste_tag_thin:'Peu de corps',
-    compare_title:(a,b)=>`Comparaison : Shot ${a} vs. Shot ${b}`,
+    compare_title:(a,b)=>`Comparaison : Shot ${a} (A) vs. Shot ${b} (B)`,
+    compare_verdict_higher:(n,d)=>`Le shot ${n} obtient ${d} ${d === 1 ? 'point' : 'points'} de plus`, compare_verdict_equal:'Les deux shots ont le même score', compare_verdict_no_score:"L'un des deux shots n'a pas de score", shot_section_recipe:'Recette', shot_section_result:'Résultat', compare_row_dose:'Dose', compare_row_yield:'Rendement', compare_row_taste:'Goût', compare_row_ey:"Rendement d'extraction",
     please_wait:'Patientez …',
     profile_unknown:'Profil inconnu',
     nav_settings:'Paramètres', settings_theme:'Thème', settings_accent:'Schéma de couleurs', settings_accent_machine_theme_note:'La machine active a son propre thème de couleur — il détermine actuellement l’accent de l’application au lieu du sélecteur ci-dessous.', theme_dark:'Sombre', theme_light:'Clair', theme_auto:'Auto', settings_language:'Langue',
