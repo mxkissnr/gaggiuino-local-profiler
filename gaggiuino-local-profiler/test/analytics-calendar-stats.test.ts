@@ -37,12 +37,12 @@ describe('_renderStreaks (#1467)', () => {
     perfectShare: 25,
   };
 
-  it('shows the day count exactly once for a 15-day run', () => {
+  it('shows the day count exactly once for a 15-day run', (): void => {
     const markup = renderStreaks(stats, 'en');
     expect(markup.split('15')).toHaveLength(2); // "15" once -> one split point
   });
 
-  it('draws the four figures with the report's own numbers', () => {
+  it('draws the four figures with the report's own numbers', (): void => {
     const markup = renderStreaks(stats, 'en');
     expect(markup.split('cal-fig ')).toHaveLength(5); // four figures
     expect(markup).toContain('>15<span class="cal-fig-unit">days</span>');
@@ -51,14 +51,14 @@ describe('_renderStreaks (#1467)', () => {
     expect(markup).toContain('>1<span class="cal-fig-unit">shot</span>');
   });
 
-  it('labels the longest run, the busiest day and the perfect share', () => {
+  it('labels the longest run, the busiest day and the perfect share', (): void => {
     const markup = renderStreaks(stats, 'en');
     expect(markup).toContain('Longest streak, ');
     expect(markup).toContain('Busiest day, ');
     expect(markup).toContain('Perfect shots, 25% of all shots');
   });
 
-  it('draws zeros with no runs, no busiest day and no perfect shot', () => {
+  it('draws zeros with no runs, no busiest day and no perfect shot', (): void => {
     const markup = renderStreaks(
       { current: 0, longest: null, busiest: null, perfect: 0, perfectShare: 0 },
       'en',
