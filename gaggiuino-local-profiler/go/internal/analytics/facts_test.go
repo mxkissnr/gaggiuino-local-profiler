@@ -1,22 +1,33 @@
 package analytics
 
+// These cases are the selection cases of test/analytics-facts.test.ts,
+// ported 1:1 (#2320). That TypeScript test stays as it is until the page is
+// rewired to the Go facts (slice 13): it still pins computeFacts, which the
+// page keeps using, so touching it here would test nothing new.
+
 import (
 	"testing"
 	"time"
 )
 
+// withYield sets the shot's computed yield in grams.
 func withYield(s Sample, grams float64) Sample {
 	v := grams
 	s.Yield = &v
 	return s
 }
 
+// withDuration sets the shot's brew time in seconds.
 func withDuration(s Sample, seconds float64) Sample {
 	v := seconds
 	s.DurationS = &v
 	return s
 }
 
+// TestFactOddHourNightAndDay: odd_hour needs a shot at least 240 circular
+// minutes from the median minute of day. A 02:00 shot against an 08:00 median
+// takes the night key, a 15:00 shot the day key, and an 11:00 shot (180
+// minutes away) no fact at all.
 func TestFactOddHourNightAndDay(t *testing.T) {
 	pinLocal(t, time.UTC)
 	at := func(d, h, m int) int64 { return localTS(time.UTC, 2026, time.January, d, h, m) }
@@ -66,6 +77,9 @@ func TestFactOddHourNightAndDay(t *testing.T) {
 	}
 }
 
+// TestFactNightRoundGroupsAcrossMidnight: 23:10, 23:40 and 00:20 on the next
+// date are one night round of three, with 70 minutes from first to last and
+// one row per shot; two night shots give none.
 func TestFactNightRoundGroupsAcrossMidnight(t *testing.T) {
 	pinLocal(t, time.UTC)
 	at := func(d, h, m int) int64 { return localTS(time.UTC, 2026, time.January, d, h, m) }
@@ -107,6 +121,8 @@ func TestFactNightRoundGroupsAcrossMidnight(t *testing.T) {
 	}
 }
 
+// TestFactFirstHundredWish: the first 100-point shot at 11:11 takes the wish
+// wording (hour equals minute), 11:12 the plain one.
 func TestFactFirstHundredWish(t *testing.T) {
 	pinLocal(t, time.UTC)
 	at := func(d, h, m int) int64 { return localTS(time.UTC, 2026, time.January, d, h, m) }
@@ -128,6 +144,8 @@ func TestFactFirstHundredWish(t *testing.T) {
 	}
 }
 
+// TestFactHundredRunBrokenByOtherShot: 100, 100, 90, 100, 100, 100 gives a
+// run of three, broken by the 90, and the run's own first and last shot.
 func TestFactHundredRunBrokenByOtherShot(t *testing.T) {
 	pinLocal(t, time.UTC)
 	base := localTS(time.UTC, 2026, time.January, 2, 8, 0)
@@ -152,6 +170,9 @@ func TestFactHundredRunBrokenByOtherShot(t *testing.T) {
 	}
 }
 
+// TestFactBestWeekdayNeedsThreeQualifiedDays: weekdays need five scored shots
+// each and at least three weekdays must qualify. The best average wins, the
+// rows stop at four, and the rare key marks a best day with the fewest shots.
 func TestFactBestWeekdayNeedsThreeQualifiedDays(t *testing.T) {
 	pinLocal(t, time.UTC)
 	// 2026-01-05 is a Monday, 06 Tuesday, ... 09 Friday.
@@ -204,6 +225,9 @@ func TestFactBestWeekdayNeedsThreeQualifiedDays(t *testing.T) {
 	}
 }
 
+// TestFactTotalYieldFromShotYield: total_yield sums Sample.Yield only. Thirty
+// shots of 40 g give 1200 g, a 10 l next step and a 12 % gauge; twenty shots
+// (800 g) give no fact.
 func TestFactTotalYieldFromShotYield(t *testing.T) {
 	pinLocal(t, time.UTC)
 	base := localTS(time.UTC, 2026, time.January, 2, 8, 0)
@@ -237,6 +261,9 @@ func TestFactTotalYieldFromShotYield(t *testing.T) {
 	}
 }
 
+// TestFactTotalTimeMovie: total_time sums the brew time above five seconds.
+// Sixty 30 s shots give 1800 s with the plain key, 180 give the movie key, and
+// shots of five seconds or less stay out.
 func TestFactTotalTimeMovie(t *testing.T) {
 	pinLocal(t, time.UTC)
 	base := localTS(time.UTC, 2026, time.January, 2, 8, 0)
@@ -277,6 +304,9 @@ func TestFactTotalTimeMovie(t *testing.T) {
 	}
 }
 
+// TestFactBreakRefillLongestShot: a three-day gap gives longest_break with the
+// later shot's score, the 90 s gap gives quick_refill (the 5 s duplicate gap
+// stays out) and the 75 s shot gives longest_shot.
 func TestFactBreakRefillLongestShot(t *testing.T) {
 	pinLocal(t, time.UTC)
 	at := func(d, h, m int) int64 { return localTS(time.UTC, 2026, time.January, d, h, m) }
@@ -315,6 +345,8 @@ func TestFactBreakRefillLongestShot(t *testing.T) {
 	}
 }
 
+// TestFactsNeedThree: a history that yields only two facts returns an empty,
+// non-nil list.
 func TestFactsNeedThree(t *testing.T) {
 	pinLocal(t, time.UTC)
 	base := localTS(time.UTC, 2026, time.January, 2, 8, 0)
