@@ -5,6 +5,7 @@ import (
 	"time"
 	_ "time/tzdata" // Europe/Berlin must load on hosts without a tz database
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
@@ -214,7 +215,7 @@ func TestTrendPointCarriesShotYield(t *testing.T) {
 		},
 		"profile": map[string]any{"name": "Test profile"},
 	}
-	s := sampleOf(shot, intPtr(88), nil)
+	s := sampleOf(shot, intPtr(88), library.Library{})
 
 	trend := trendOf([]Sample{s}, 30)
 	if len(trend.Points) != 1 {
@@ -278,7 +279,7 @@ func TestRecipeGrindRangeMixesStringAndNumber(t *testing.T) {
 			"id":         int64(1),
 			"timestamp":  localTS(time.UTC, 2026, time.January, 2, 8, 0),
 			"annotation": map[string]any{"grindSetting": setting},
-		}, intPtr(80), nil)
+		}, intPtr(80), library.Library{})
 	}
 
 	r := recipeOf([]Sample{
@@ -305,7 +306,7 @@ func TestRecipeNullFields(t *testing.T) {
 	s := sampleOf(shots.Shot{
 		"id":        int64(1),
 		"timestamp": localTS(time.UTC, 2026, time.January, 2, 8, 0),
-	}, intPtr(80), nil)
+	}, intPtr(80), library.Library{})
 
 	r := recipeOf([]Sample{s})
 	if r.Dose != nil || r.Yield != nil || r.Ratio != nil || r.Time != nil || r.GrindMin != nil || r.GrindMax != nil {
