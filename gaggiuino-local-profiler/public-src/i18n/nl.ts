@@ -405,7 +405,8 @@ const nl: Partial<Translations> = {
     grind_channeling_full:'Channeling gedetecteerd — puck voorbereiding controleren',
     // #1957 taste tags
     taste_tag_thin:'Dun',
-    compare_title:(a,b)=>`Vergelijking: Shot ${a} vs. Shot ${b}`,
+    compare_title:(a,b)=>`Vergelijking: Shot ${a} (A) vs. Shot ${b} (B)`,
+    compare_verdict_higher:(n,d)=>`Shot ${n} scoort ${d} ${d === 1 ? 'punt' : 'punten'} hoger`, compare_verdict_equal:'Beide shots hebben dezelfde score', compare_verdict_no_score:'Een van de twee shots heeft geen score', shot_section_recipe:'Recept', shot_section_result:'Resultaat', compare_row_dose:'Dosis', compare_row_yield:'Opbrengst', compare_row_taste:'Smaak', compare_row_ey:'Extractie-opbrengst',
     please_wait:'Wachten …',
     profile_unknown:'Onbekend profiel',
     nav_settings:'Instellingen', settings_theme:'Thema', settings_accent:'Kleurenschema', settings_accent_machine_theme_note:'De actieve machine heeft een eigen kleurthema — dit bepaalt momenteel het app-accent in plaats van de kiezer hieronder.', theme_dark:'Donker', theme_light:'Licht', theme_auto:'Auto', settings_language:'Taal',
