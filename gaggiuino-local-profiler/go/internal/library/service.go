@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/grindscale"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/img"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
@@ -164,26 +165,31 @@ func lowerOrEmpty(s string) string {
 }
 
 // UpsertKnownGrindSetting remembers the winning (grinder, grindSetting) combo
-// for a bean, newest first, capped at 10 (#310, Guided Dial-In). Returns
-// (bean, false) when beanID doesn't match any bean.
+// for a bean, newest first, capped at 10 (#310, Guided Dial-In). When a
+// library grinder carries the name, the entry stores that grinder's id next to
+// the name (#2379, server-owned like a shot's grinderId), and it replaces the
+// bean's entry for the same grinder: by id, else by name ignoring case.
+// Returns (bean, false) when beanID doesn't match any bean.
 func UpsertKnownGrindSetting(lib *Library, beanID int64, grinder, grindSetting string) (Entity, bool) {
+	g := grindscale.FindGrinder(lib.Grinders, 0, grinder)
 	for i, bean := range lib.Beans {
 		id, ok := idOf(bean, "id")
 		if !ok || id != beanID {
 			continue
 		}
 		existing, _ := bean["knownGrindSettings"].([]any)
-		key := lowerOrEmpty(grinder)
 		filtered := make([]any, 0, len(existing))
 		for _, e := range existing {
 			em, _ := e.(Entity)
-			g, _ := em["grinder"].(string)
-			if lowerOrEmpty(g) == key {
+			if onGrinder(em, g, grinder) {
 				continue
 			}
 			filtered = append(filtered, e)
 		}
 		entry := Entity{"grinder": grinder, "grindSetting": grindSetting, "updatedAt": time.Now().UnixMilli()}
+		if gid, ok := grindscale.GrinderID(g); ok {
+			entry["grinderId"] = float64(gid)
+		}
 		updated := append([]any{entry}, filtered...)
 		if len(updated) > 10 {
 			updated = updated[:10]
