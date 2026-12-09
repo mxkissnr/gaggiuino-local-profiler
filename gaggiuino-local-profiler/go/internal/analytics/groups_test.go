@@ -156,7 +156,9 @@ func TestProfilesOrderedByAverage(t *testing.T) {
 		scoredShot(jan2026+1, 70, map[string]any{"profile": map[string]any{"name": "A"}}),
 		scoredShot(jan2026+2, 80, map[string]any{"profile": map[string]any{"name": "A"}}),
 		scoredShot(jan2026+3, 90, map[string]any{"profile": map[string]any{"name": "B"}}),
-		unscoredShot(jan2026 + 4),
+		// C carries only an unscored shot, so the chart leaves it out.
+		{shot: shots.Shot{"id": jan2026 + 4, "timestamp": jan2026 + 4, "duration": 300.0,
+			"annotation": map[string]any{"profile": map[string]any{"name": "C"}}}},
 		scoredShot(jan2026+5, 60, nil),
 	}, fakeLibrary{})
 
