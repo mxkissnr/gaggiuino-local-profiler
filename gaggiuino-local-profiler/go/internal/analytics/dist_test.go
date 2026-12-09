@@ -42,12 +42,23 @@ func dosePage(doses ...float64) []Sample {
 func TestDoseBinsHalfGramSteps(t *testing.T) {
 	page := dosePage(17.9, 18.0, 18.2, 18.6, 19.0)
 
-	assertBins(t, doseBinsOf(page), []Bin{
+	bins := doseBinsOf(page)
+	assertBins(t, bins, []Bin{
 		{Value: 17.5, Count: 1},
 		{Value: 18, Count: 2},
 		{Value: 18.5, Count: 1},
 		{Value: 19, Count: 1},
 	})
+	total := 0
+	for i, b := range bins {
+		total += b.Count
+		if i > 0 && b.Value-bins[i-1].Value != 0.5 {
+			t.Fatalf("bins[%d] = %v, want a half-gram step after %v", i, b.Value, bins[i-1].Value)
+		}
+	}
+	if total != len(page) {
+		t.Fatalf("bins count %d shots, want %d", total, len(page))
+	}
 }
 
 // TestDoseBinsNeedFiveValues draws nothing with fewer than five doses; a dose
@@ -57,6 +68,11 @@ func TestDoseBinsNeedFiveValues(t *testing.T) {
 
 	if got := doseBinsOf(page); len(got) != 0 {
 		t.Fatalf("bins = %+v, want none (four doses inside 5..50)", got)
+	}
+
+	// A fifth dose inside the range is what draws the chart.
+	if got := doseBinsOf(dosePage(18.0, 18.4, 18.8, 19.2, 19.6)); len(got) == 0 {
+		t.Fatal("bins = none with five doses inside 5..50 g")
 	}
 }
 
