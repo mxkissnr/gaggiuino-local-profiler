@@ -9268,9 +9268,15 @@ export interface components {
             night: boolean;
             /** @description The 0 to 100 gauge value of total_yield; null for every other fact */
             gauge: number | null;
-            /** @description The fact's shot timestamp in Unix seconds, or the run's first shot; null when the fact has none */
+            /**
+             * Format: int64
+             * @description The fact's shot timestamp in Unix seconds, or the run's first shot; null when the fact has none
+             */
             at: number | null;
-            /** @description The last shot timestamp of a night round, hundred run or break; null otherwise */
+            /**
+             * Format: int64
+             * @description The last shot timestamp of a night round, hundred run or break; null otherwise
+             */
             until: number | null;
             /** @description The score of the fact's shot; null without one */
             score: number | null;
@@ -9283,7 +9289,10 @@ export interface components {
         };
         /** @description One detail row of a fact (#1467, #2320): a shot time with its score, or a weekday summary. */
         AnalyticsFactRow: {
-            /** @description The row's shot timestamp in Unix seconds; null for a weekday row */
+            /**
+             * Format: int64
+             * @description The row's shot timestamp in Unix seconds; null for a weekday row
+             */
             at: number | null;
             /** @description The weekday, 0 = Sunday; null for a shot row */
             weekday: number | null;
