@@ -9,6 +9,12 @@ import (
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
+// The five tests below pin the Statistics distributions (#2320) that the page
+// used to bucket in the browser: the dose bars, the ratio bars, the
+// time-of-day chart and the weekday-hour heatmap. Every rule reads the
+// window's Samples, so a ratio comes from ComputeShotMetrics and never from a
+// stored row weight.
+
 // assertBins compares a distribution bin by bin: value and count.
 func assertBins(t *testing.T, got []Bin, want []Bin) {
 	t.Helper()
@@ -22,14 +28,19 @@ func assertBins(t *testing.T, got []Bin, want []Bin) {
 	}
 }
 
+// dosePage builds one sample per dose.
+func dosePage(doses ...float64) []Sample {
+	page := make([]Sample, 0, len(doses))
+	for i, d := range doses {
+		page = append(page, Sample{ID: int64(i + 1), Timestamp: int64(i + 1), Dose: floatPtr(d)})
+	}
+	return page
+}
+
 // TestDoseBinsHalfGramSteps buckets five doses on half-gram steps, from the
 // lowest step to the highest, empty steps included.
 func TestDoseBinsHalfGramSteps(t *testing.T) {
-	doses := []float64{17.9, 18.0, 18.2, 18.6, 19.0}
-	page := make([]Sample, 0, len(doses))
-	for _, d := range doses {
-		page = append(page, Sample{ID: 1, Timestamp: 1, Dose: floatPtr(d)})
-	}
+	page := dosePage(17.9, 18.0, 18.2, 18.6, 19.0)
 
 	assertBins(t, doseBinsOf(page), []Bin{
 		{Value: 17.5, Count: 1},
@@ -42,11 +53,7 @@ func TestDoseBinsHalfGramSteps(t *testing.T) {
 // TestDoseBinsNeedFiveValues draws nothing with fewer than five doses; a dose
 // outside 5..50 g does not count towards the five.
 func TestDoseBinsNeedFiveValues(t *testing.T) {
-	doses := []float64{18.0, 18.4, 18.8, 19.2, 4.0, 60.0}
-	page := make([]Sample, 0, len(doses))
-	for _, d := range doses {
-		page = append(page, Sample{ID: 1, Timestamp: 1, Dose: floatPtr(d)})
-	}
+	page := dosePage(18.0, 18.4, 18.8, 19.2, 4.0, 60.0)
 
 	if got := doseBinsOf(page); len(got) != 0 {
 		t.Fatalf("bins = %+v, want none (four doses inside 5..50)", got)
@@ -54,27 +61,32 @@ func TestDoseBinsNeedFiveValues(t *testing.T) {
 }
 
 // TestRatioBinsFromShotYield reads the ratio from ComputeShotMetrics, never
-// from the list row's stored weight.
+// from the list row's stored weight: a weight of 999 changes nothing.
 func TestRatioBinsFromShotYield(t *testing.T) {
-	page := make([]Sample, 0, 5)
-	for _, y := range []float64{36, 36.5, 37, 38, 40} {
-		page = append(page, sampleOf(shots.Shot{
-			"id":        int64(1),
-			"timestamp": localTS(time.UTC, 2026, time.January, 5, 9, 0),
-			"weight":    999.0, // the row weight: never read
-			"annotation": map[string]any{
-				"dose":  18.0,
-				"yield": y,
-			},
-		}, intPtr(80), library.Library{}))
+	ratioPage := func(weight float64) []Sample {
+		page := make([]Sample, 0, 5)
+		for _, y := range []float64{36, 36.5, 37, 38, 40} {
+			page = append(page, sampleOf(shots.Shot{
+				"id":        int64(1),
+				"timestamp": localTS(time.UTC, 2026, time.January, 5, 9, 0),
+				"weight":    weight,
+				"annotation": map[string]any{
+					"dose":  18.0,
+					"yield": y,
+				},
+			}, intPtr(80), library.Library{}))
+		}
+		return page
 	}
 
-	assertBins(t, ratioBinsOf(page), []Bin{
+	want := []Bin{
 		{Value: 2.0, Count: 3},
 		{Value: 2.1, Count: 1},
 		{Value: 2.2, Count: 1},
 		{Value: 2.3, Count: 0},
-	})
+	}
+	assertBins(t, ratioBinsOf(ratioPage(999)), want)
+	assertBins(t, ratioBinsOf(ratioPage(0)), want)
 }
 
 // TestHoursUseLocalTime counts a shot in its local hour and averages the
@@ -88,13 +100,12 @@ func TestHoursUseLocalTime(t *testing.T) {
 
 	// 07:30 Berlin is 06:30 UTC in January.
 	at := time.Date(2026, time.January, 5, 6, 30, 0, 0, time.UTC).Unix()
-	page := []Sample{
+	hours := hoursOf([]Sample{
 		sampleAt(at, 80),
 		sampleAt(at+60, 90),
 		{ID: 3, Timestamp: at + 120}, // unscored, same hour
-	}
+	})
 
-	hours := hoursOf(page)
 	if len(hours) != 24 {
 		t.Fatalf("hours = %d entries, want 24", len(hours))
 	}
@@ -102,6 +113,14 @@ func TestHoursUseLocalTime(t *testing.T) {
 		t.Fatalf("hour 7 count = %d, want 3 (the shots are 07:30 local)", hours[7].Count)
 	}
 	mustInt(t, hours[7].AvgScore, 85, "hour 7 AvgScore")
+	for h, stat := range hours {
+		if h == 7 {
+			continue
+		}
+		if stat.Count != 0 || stat.AvgScore != nil {
+			t.Fatalf("hour %d = %+v, want empty", h, stat)
+		}
+	}
 
 	// 03:00 Berlin is 02:00 UTC; two unscored shots leave a null average.
 	night := time.Date(2026, time.January, 5, 2, 0, 0, 0, time.UTC).Unix()
@@ -129,9 +148,13 @@ func TestHeatmapMondayFirst(t *testing.T) {
 	if len(grid) != 7 {
 		t.Fatalf("heatmap = %d rows, want 7", len(grid))
 	}
+	total := 0
 	for row := range grid {
 		if len(grid[row]) != 24 {
 			t.Fatalf("heatmap row %d = %d columns, want 24", row, len(grid[row]))
+		}
+		for _, n := range grid[row] {
+			total += n
 		}
 	}
 	if grid[0][9] != 1 {
@@ -139,5 +162,8 @@ func TestHeatmapMondayFirst(t *testing.T) {
 	}
 	if grid[6][22] != 1 {
 		t.Fatalf("grid[6][22] = %d, want 1 (Sunday 22:00)", grid[6][22])
+	}
+	if total != 2 {
+		t.Fatalf("heatmap counts %d shots, want 2", total)
 	}
 }
