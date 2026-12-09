@@ -13,7 +13,7 @@ import (
 )
 
 // TestEquivalence1616_Maintenance pins GET /api/maintenance (each machine
-// and ?machine=all) and ShotCountFor on the #1616 equivalence dataset,
+// and ?machineId=all) and ShotCountFor on the #1616 equivalence dataset,
 // captured before the stats stopped loading every shot with its curve.
 // lastDate is a seed-day-relative passthrough and is left out.
 func TestEquivalence1616_Maintenance(t *testing.T) {
@@ -25,7 +25,7 @@ func TestEquivalence1616_Maintenance(t *testing.T) {
 	h.RegisterRoutes(mux)
 
 	got := map[string]any{}
-	for _, path := range []string{"/api/maintenance", "/api/maintenance?machine=1", "/api/maintenance?machine=2", "/api/maintenance?machine=all"} {
+	for _, path := range []string{"/api/maintenance", "/api/maintenance?machineId=1", "/api/maintenance?machineId=2", "/api/maintenance?machineId=all"} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusOK {
