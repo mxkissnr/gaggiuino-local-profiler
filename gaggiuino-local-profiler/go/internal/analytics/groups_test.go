@@ -23,10 +23,10 @@ func TestEquipmentGroupsBasketsByID(t *testing.T) {
 		{"id": int64(2), "name": "VST 18"},
 	}}
 	svc := NewService(fakeShots{
-		annotationShot(jan2026 + 1, map[string]any{"basketId": int64(1)}, intPtr(80), 30),
-		annotationShot(jan2026 + 2, map[string]any{"basketId": int64(1)}, intPtr(90), 30),
-		annotationShot(jan2026 + 3, map[string]any{"basketId": int64(2)}, intPtr(70), 30),
-		annotationShot(jan2026 + 4, map[string]any{}, intPtr(60), 30),
+		annotationShot(jan2026+1, map[string]any{"basketId": int64(1)}, intPtr(80), 30),
+		annotationShot(jan2026+2, map[string]any{"basketId": int64(1)}, intPtr(90), 30),
+		annotationShot(jan2026+3, map[string]any{"basketId": int64(2)}, intPtr(70), 30),
+		annotationShot(jan2026+4, map[string]any{}, intPtr(60), 30),
 	}, fakeLibrary{lib: lib})
 
 	samples, err := svc.Samples(0, nil)
@@ -47,8 +47,8 @@ func TestEquipmentGroupsBasketsByID(t *testing.T) {
 
 func TestEquipmentDropsDeletedBasket(t *testing.T) {
 	svc := NewService(fakeShots{
-		annotationShot(jan2026 + 1, map[string]any{"basketId": int64(9)}, intPtr(80), 30),
-		annotationShot(jan2026 + 2, map[string]any{}, intPtr(70), 30),
+		annotationShot(jan2026+1, map[string]any{"basketId": int64(9)}, intPtr(80), 30),
+		annotationShot(jan2026+2, map[string]any{}, intPtr(70), 30),
 	}, fakeLibrary{})
 
 	samples, err := svc.Samples(0, nil)
@@ -64,12 +64,12 @@ func TestEquipmentDropsDeletedBasket(t *testing.T) {
 func TestEquipmentPuckScreensAndGrinders(t *testing.T) {
 	lib := library.Library{PuckScreens: []library.Entity{{"id": int64(4), "name": "Puck"}}}
 	svc := NewService(fakeShots{
-		annotationShot(jan2026 + 1, map[string]any{"puckScreenId": int64(4)}, intPtr(80), 30),
-		annotationShot(jan2026 + 2, map[string]any{"puckScreenId": int64(4)}, intPtr(90), 30),
-		annotationShot(jan2026 + 3, map[string]any{"grinder": "Niche"}, intPtr(80), 30),
-		annotationShot(jan2026 + 4, map[string]any{"grinder": "Niche"}, intPtr(90), 30),
-		annotationShot(jan2026 + 5, map[string]any{"grinder": "DF64"}, intPtr(70), 30),
-		annotationShot(jan2026 + 6, map[string]any{}, intPtr(60), 30),
+		annotationShot(jan2026+1, map[string]any{"puckScreenId": int64(4)}, intPtr(80), 30),
+		annotationShot(jan2026+2, map[string]any{"puckScreenId": int64(4)}, intPtr(90), 30),
+		annotationShot(jan2026+3, map[string]any{"grinder": "Niche"}, intPtr(80), 30),
+		annotationShot(jan2026+4, map[string]any{"grinder": "Niche"}, intPtr(90), 30),
+		annotationShot(jan2026+5, map[string]any{"grinder": "DF64"}, intPtr(70), 30),
+		annotationShot(jan2026+6, map[string]any{}, intPtr(60), 30),
 	}, fakeLibrary{lib: lib})
 
 	samples, err := svc.Samples(0, nil)
@@ -94,10 +94,10 @@ func TestEquipmentPuckScreensAndGrinders(t *testing.T) {
 
 func TestEquipmentFigures(t *testing.T) {
 	svc := NewService(fakeShots{
-		annotationShot(jan2026 + 1, map[string]any{"grinder": "Niche"}, intPtr(80), 4),
-		annotationShot(jan2026 + 2, map[string]any{"grinder": "Niche"}, intPtr(90), 28),
-		annotationShot(jan2026 + 3, map[string]any{"grinder": "Niche"}, nil, 30),
-		annotationShot(jan2026 + 4, map[string]any{"grinder": "Empty"}, nil, 4),
+		annotationShot(jan2026+1, map[string]any{"grinder": "Niche"}, intPtr(80), 4),
+		annotationShot(jan2026+2, map[string]any{"grinder": "Niche"}, intPtr(90), 28),
+		annotationShot(jan2026+3, map[string]any{"grinder": "Niche"}, nil, 30),
+		annotationShot(jan2026+4, map[string]any{"grinder": "Empty"}, nil, 4),
 	}, fakeLibrary{})
 
 	samples, err := svc.Samples(0, nil)
@@ -129,11 +129,11 @@ func TestEquipmentFigures(t *testing.T) {
 
 func TestProfilesOrderedByAverage(t *testing.T) {
 	svc := NewService(fakeShots{
-		scoredShot(jan2026 + 1, 70, map[string]any{"profile": map[string]any{"name": "A"}}),
-		scoredShot(jan2026 + 2, 80, map[string]any{"profile": map[string]any{"name": "A"}}),
-		scoredShot(jan2026 + 3, 90, map[string]any{"profile": map[string]any{"name": "B"}}),
+		scoredShot(jan2026+1, 70, map[string]any{"profile": map[string]any{"name": "A"}}),
+		scoredShot(jan2026+2, 80, map[string]any{"profile": map[string]any{"name": "A"}}),
+		scoredShot(jan2026+3, 90, map[string]any{"profile": map[string]any{"name": "B"}}),
 		unscoredShot(jan2026 + 4),
-		scoredShot(jan2026 + 5, 60, nil),
+		scoredShot(jan2026+5, 60, nil),
 	}, fakeLibrary{})
 
 	samples, err := svc.Samples(0, nil)
@@ -156,10 +156,10 @@ func TestProfilesOrderedByAverage(t *testing.T) {
 }
 
 func TestMachinesCompareEveryMachine(t *testing.T) {
-	now := time.Unix(jan2026 + 40*86400, 0)
+	now := time.Unix(jan2026+40*86400, 0)
 	svc := NewService(fakeShots{
-		scoredShot(now.Unix() - 86400, 80, nil),
-		scoredShot(now.Unix() - 2*86400, 90, map[string]any{"machineId": int64(2)}),
+		scoredShot(now.Unix()-86400, 80, nil),
+		scoredShot(now.Unix()-2*86400, 90, map[string]any{"machineId": int64(2)}),
 	}, fakeLibrary{})
 
 	report, err := svc.Report(Query{MachineID: 2, Days: 7}, now)
