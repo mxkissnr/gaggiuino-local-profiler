@@ -1242,10 +1242,29 @@
         .shot-taste .settings-row-text { gap: var(--sp-2); }
         /* #2306: a Process label wraps instead of ending in an ellipsis on a phone. */
         .shot-process .settings-row-title { white-space: normal; }
+        /* #2276: a manual comparison swaps the single-shot figures and rows for
+           the A/B section: verdict, chart, then Recipe, Process and Result with
+           both shots per row. A row puts its title on top and A, B and the
+           change on the line below, at every width. */
+        .shot-ab { grid-area: compare; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-5); }
+        .shot-ab[hidden] { display: none; }
+        .shot-grid:has(> .shot-ab:not([hidden])) { grid-template-areas: "verdict" "chart" "compare"; }
+        .shot-grid:has(> .shot-ab:not([hidden])) > .shot-figures,
+        .shot-grid:has(> .shot-ab:not([hidden])) > .shot-side,
+        .shot-grid:has(> .shot-ab:not([hidden])) > .shot-similar,
+        .shot-grid:has(> .shot-ab:not([hidden])) .analytics-verdict-score { display: none; }
+        .settings-row.shot-ab-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.8fr); grid-template-areas: "title title title" "a b delta"; align-items: baseline; column-gap: var(--sp-3); row-gap: var(--sp-1); }
+        .shot-ab-row > .settings-row-text { grid-area: title; }
+        .shot-ab-row .settings-row-title { white-space: normal; }
+        .shot-ab-a { grid-area: a; min-width: 0; overflow-wrap: anywhere; }
+        .shot-ab-b { grid-area: b; min-width: 0; overflow-wrap: anywhere; }
+        .shot-ab-row > .shot-delta { grid-area: delta; justify-self: end; }
+        .shot-ab-key { font-weight: 600; color: var(--gray-300); margin-right: var(--sp-1); }
         @container (min-width: 880px) {
             .shot-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-areas: "verdict figures" "chart side" "similar side"; column-gap: var(--sp-6); align-items: start; }
             .shot-figures { align-self: center; }
             .shot-side { grid-area: side; display: flex; flex-direction: column; gap: var(--sp-5); min-width: 0; }
+            .shot-grid:has(> .shot-ab:not([hidden])) { grid-template-areas: "verdict verdict" "chart compare"; }
         }
 
         .meta-sub   { font-size: var(--fs-2); color: var(--gray-500); font-weight: normal; margin-left: var(--sp-2); }

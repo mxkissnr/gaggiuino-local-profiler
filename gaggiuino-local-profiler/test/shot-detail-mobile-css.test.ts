@@ -65,3 +65,34 @@ describe('Process rows on a phone (#2306)', () => {
     expect(declsOf('.shot-process .settings-row-title', 'white-space')).toEqual([{ context: 'root', value: 'normal' }]);
   });
 });
+
+// #2276: a manual comparison shows verdict, chart and the A/B section; the
+// single-shot figures and rows step aside while it is shown.
+describe('A/B comparison layout (#2276)', () => {
+  const COMPARING = '.shot-grid:has(> .shot-ab:not([hidden]))';
+
+  it('shows verdict, chart and the A/B section, one column on a phone and two from 880 px', () => {
+    expect(declsOf(COMPARING, 'grid-template-areas')).toEqual([
+      { context: 'root', value: '"verdict" "chart" "compare"' },
+      { context: WIDE, value: '"verdict verdict" "chart compare"' },
+    ]);
+    expect(declsOf('.shot-ab', 'grid-area')).toEqual([{ context: 'root', value: 'compare' }]);
+  });
+
+  it('hides the single-shot figures, rows, similar shots and the big score while comparing', () => {
+    for (const part of ['> .shot-figures', '> .shot-side', '> .shot-similar', '.analytics-verdict-score']) {
+      expect(declsOf(`${COMPARING} ${part}`, 'display'), part).toEqual([{ context: 'root', value: 'none' }]);
+    }
+    expect(declsOf('.shot-ab[hidden]', 'display')).toEqual([{ context: 'root', value: 'none' }]);
+  });
+
+  it('puts a row title on top and A, B and the change on the line below', () => {
+    expect(declsOf('.settings-row.shot-ab-row', 'grid-template-areas')).toEqual([{ context: 'root', value: '"title title title" "a b delta"' }]);
+    expect(declsOf('.shot-ab-row > .settings-row-text', 'grid-area')).toEqual([{ context: 'root', value: 'title' }]);
+  });
+
+  it('has one A/B section in the shot grid, hidden until a comparison runs', () => {
+    expect(indexHtml.match(/class="shot-ab"/g)?.length ?? 0).toBe(1);
+    expect(indexHtml).toContain('<section class="shot-ab" id="shotAb" hidden></section>');
+  });
+});
