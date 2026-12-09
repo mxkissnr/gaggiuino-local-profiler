@@ -823,7 +823,7 @@ describe('A/B comparison (#2276)', () => {
     });
     const groups = page.compareGroups(a, b);
     expect(groups.map(g => g.titleKey)).toEqual(['shot_section_recipe', 'shot_section_process', 'shot_section_result']);
-    const rows = Object.fromEntries(groups.flatMap(g => g.rows).map(r => [r.titleKey, r]));
+    const rows = Object.fromEntries(groups.flatMap(g => g.rows).map(r => [r.titleKey, r] as const));
     expect(rows.recipe_bean).toEqual({ titleKey: 'recipe_bean', a: 'Guji', b: 'Guji', delta: null, deltaCls: '' });
     expect(rows.recipe_grinder).toMatchObject({ a: 'Niche · grind 14', b: 'Niche · grind 16', delta: null });
     expect(rows.compare_row_dose).toMatchObject({ a: '18.0 g', b: '18.0 g', delta: '±0.0 g' });
