@@ -127,7 +127,8 @@ export function initAnalytics() {
   // #957: S.allShots is filled by a background page walk after the Shots tab
   // first paints. Analytics is a whole-history view — build from whatever is
   // loaded now, and re-run once the walk finishes so the numbers settle on
-  // the full history. (Builders below read S.allShots / S.shots directly.)
+  // the full history. The figure builders read the Go report, which the walk's
+  // completion re-fetches with the fuller history.
   if (!S.allShotsLoaded) {
     window.onAllShotMetaLoaded = () => { window.onAllShotMetaLoaded = null; initAnalytics(); };
   }
