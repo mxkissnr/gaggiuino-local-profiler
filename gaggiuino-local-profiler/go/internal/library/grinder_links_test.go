@@ -37,6 +37,8 @@ func seedGrinderLinks(t *testing.T, repo *Repository, known []any, grinders ...E
 	}
 }
 
+// A name-only entry gets its library grinder's id, an unknown name stays
+// name-only, a stored id is kept, and a second run changes nothing.
 func TestLinkGrinderNames_BackfillsKnownGrindIDs(t *testing.T) {
 	h, repo, _ := newTestHandlers(t)
 	seedGrinderLinks(t, repo, []any{
@@ -65,6 +67,8 @@ func TestLinkGrinderNames_BackfillsKnownGrindIDs(t *testing.T) {
 	}
 }
 
+// The pre-#1954 shot-defaults grinder name becomes the default-grinder flag
+// of the grinder it names; the saved name is cleared, the dose kept.
 func TestLinkGrinderNames_AdoptsTheLegacyDefaultGrinder(t *testing.T) {
 	h, repo, _ := newTestHandlers(t)
 	seedGrinderLinks(t, repo, nil, Entity{"id": int64(5), "name": "Niche Zero"}, Entity{"id": int64(6), "name": "Lagom"})
@@ -90,6 +94,8 @@ func TestLinkGrinderNames_AdoptsTheLegacyDefaultGrinder(t *testing.T) {
 	}
 }
 
+// An unmatched name, an already flagged other grinder, or no grinders at
+// all leave the saved name alone and flag nothing.
 func TestLinkGrinderNames_KeepsAnUnmatchedOrOverruledLegacyName(t *testing.T) {
 	for _, c := range []struct {
 		name     string
@@ -122,6 +128,8 @@ func TestLinkGrinderNames_KeepsAnUnmatchedOrOverruledLegacyName(t *testing.T) {
 	}
 }
 
+// A save on a library grinder stores its id and replaces the entry held for
+// the same grinder under an old name; a free-text grinder stores no id.
 func TestUpsertKnownGrindSetting_StoresTheGrinderID(t *testing.T) {
 	lib := &Library{
 		Grinders: []Entity{{"id": int64(5), "name": "Niche Zero"}},
@@ -150,6 +158,8 @@ func TestUpsertKnownGrindSetting_StoresTheGrinderID(t *testing.T) {
 	}
 }
 
+// A rename rewrites the remembered setting's stored name on the same id, the
+// prefill and start grind follow it, and the next save does not duplicate it.
 func TestRenameGrinder_KeepsKnownSettingAndDefaultGrinder(t *testing.T) {
 	h, repo, _ := newTestHandlers(t)
 	seedGrinderLinks(t, repo, []any{map[string]any{"grinder": "Niche Zero", "grindSetting": "12"}},

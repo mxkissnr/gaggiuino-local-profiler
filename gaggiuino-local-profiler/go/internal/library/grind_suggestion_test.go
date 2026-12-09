@@ -236,6 +236,8 @@ func TestBestGrindCombos_GroupsByGrinderIDAndShowsTheCurrentName(t *testing.T) {
 	}
 }
 
+// An entry that stores a grinder id matches only that grinder (even under a
+// stale name); an entry without one matches by trimmed name ignoring case.
 func TestKnownSetting_ByIDThenByName(t *testing.T) {
 	niche := Entity{"id": int64(5), "name": "Niche"}
 	lagom := Entity{"id": int64(6), "name": "Lagom"}
