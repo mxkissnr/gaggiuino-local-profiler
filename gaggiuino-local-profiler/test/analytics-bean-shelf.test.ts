@@ -11,6 +11,11 @@ vi.mock('../public-src/api/analytics.js', () => ({
     recipe: { dose: null, yield: null, ratio: null, time: null, grindMin: null, grindMax: null },
     beans: reportStub.beans,
     dialin: [],
+    profiles: [],
+    grinders: [],
+    baskets: [],
+    puckScreens: [],
+    machines: [],
   } satisfies AnalyticsReport)),
 }));
 

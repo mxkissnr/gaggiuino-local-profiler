@@ -15,6 +15,11 @@ vi.mock('../public-src/api/analytics.js', () => {
     recipe: recipeStub.value ?? { dose: null, yield: null, ratio: null, time: null, grindMin: null, grindMax: null },
     beans: beansStub.value,
     dialin: [],
+    profiles: [],
+    grinders: [],
+    baskets: [],
+    puckScreens: [],
+    machines: [],
   } satisfies AnalyticsReport)) };
 });
 

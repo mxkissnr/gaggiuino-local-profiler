@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	stdjson "encoding/json"
 	"testing"
 	"time"
 
@@ -8,6 +9,21 @@ import (
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
+// Ported from the browser tests this package replaces, slice 8/14 of #2320:
+//
+//   - test/analytics-equipment-stats.test.ts: _computeEquipmentStats' baskets,
+//     puck screens and grinders (TestEquipmentGroupsBasketsByID,
+//     TestEquipmentDropsDeletedBasket, TestEquipmentPuckScreensAndGrinders,
+//     TestEquipmentFigures).
+//   - test/analytics-new-charts.test.ts: the machine comparison block
+//     (TestMachinesCompareEveryMachine) and the profile bars
+//     (TestProfilesOrderedByAverage).
+//   - the per-shot temperature deviation the machine block averaged
+//     (TestTempStabilityFromDatapoints).
+//
+// Those TypeScript files stay untouched in this slice; slice 10 switches the
+// page to the report, and the last slice of #2320 deletes their code.
+//
 // annotationShot is a counted shot at ts with an annotation, a score (nil
 // when unscored) and a duration in seconds.
 func annotationShot(ts int64, ann map[string]any, score *int, durationS float64) fakeRow {
@@ -15,6 +31,20 @@ func annotationShot(ts int64, ann map[string]any, score *int, durationS float64)
 		shot:  shots.Shot{"id": ts, "timestamp": ts, "duration": durationS * 10, "annotation": ann},
 		score: score,
 	}
+}
+
+// equipmentSample is a Sample of the grinder group at ts, with a score (nil
+// when unscored) and a duration in seconds (nil when zero). It builds the
+// sample directly because a counted shot never has a duration under 8 s
+// (those are aborted and never reach Samples), while the short-shot cut for
+// avgDuration is 5 s.
+func equipmentSample(ts int64, grinder string, score *int, durationS float64) Sample {
+	s := Sample{ID: ts, Timestamp: ts, Grinder: grinder, Score: score}
+	if durationS > 0 {
+		v := durationS
+		s.DurationS = &v
+	}
+	return s
 }
 
 func TestEquipmentGroupsBasketsByID(t *testing.T) {
@@ -93,18 +123,12 @@ func TestEquipmentPuckScreensAndGrinders(t *testing.T) {
 }
 
 func TestEquipmentFigures(t *testing.T) {
-	svc := NewService(fakeShots{
-		annotationShot(jan2026+1, map[string]any{"grinder": "Niche"}, intPtr(80), 4),
-		annotationShot(jan2026+2, map[string]any{"grinder": "Niche"}, intPtr(90), 28),
-		annotationShot(jan2026+3, map[string]any{"grinder": "Niche"}, nil, 30),
-		annotationShot(jan2026+4, map[string]any{"grinder": "Empty"}, nil, 4),
-	}, fakeLibrary{})
-
-	samples, err := svc.Samples(0, nil)
-	if err != nil {
-		t.Fatalf("Samples: %v", err)
-	}
-	rows := equipmentOf(samples, func(s Sample) (string, string) { return s.Grinder, s.Grinder })
+	rows := equipmentOf([]Sample{
+		equipmentSample(1, "Niche", intPtr(80), 4),
+		equipmentSample(2, "Niche", intPtr(90), 28),
+		equipmentSample(3, "Niche", nil, 30),
+		equipmentSample(4, "Empty", nil, 4),
+	}, func(s Sample) (string, string) { return s.Grinder, s.Grinder })
 	if len(rows) != 2 {
 		t.Fatalf("rows = %+v, want two grinders", rows)
 	}
@@ -119,7 +143,7 @@ func TestEquipmentFigures(t *testing.T) {
 		t.Fatalf("bestScore = %v, want 90", niche.BestScore)
 	}
 	if niche.AvgDuration == nil || *niche.AvgDuration != 29 {
-		t.Fatalf("avgDuration = %v, want 29", niche.AvgDuration)
+		t.Fatalf("avgDuration = %v, want 29 (the 4 s shot is cut)", niche.AvgDuration)
 	}
 	empty := rows[1]
 	if empty.AvgScore != nil || empty.BestScore != nil || empty.AvgDuration != nil {
@@ -203,5 +227,15 @@ func TestTempStabilityFromDatapoints(t *testing.T) {
 	machines := machinesOf(samples)
 	if len(machines) != 1 || machines[0].AvgStability == nil || *machines[0].AvgStability != 0.5 {
 		t.Fatalf("machines = %+v, want avgStability 0.5", machines)
+	}
+
+	// hydrateRow keeps a stored shot's datapoints as raw JSON bytes, not a map,
+	// and chartStats decodes that shape; the exported helper must accept both.
+	hydrated := shots.Shot{"datapoints": stdjson.RawMessage(`{"temperature":[930,940,0],"targetTemperature":[935,935,935]}`)}
+	if dev := shots.TempStabilityDev(hydrated); dev == nil || *dev != 0.5 {
+		t.Fatalf("hydrated tempStability = %v, want 0.5", dev)
+	}
+	if dev := shots.TempStabilityDev(shots.Shot{}); dev != nil {
+		t.Fatalf("tempStability without datapoints = %v, want nil", dev)
 	}
 }
