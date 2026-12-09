@@ -135,6 +135,10 @@ func TestGrinderUses_BlobTimestampKeyNoLongerHidesShot(t *testing.T) {
 	}
 }
 
+// TestComputeGrinderWearFromUses_MatchesByIDThenName (#2328): a shot that
+// stores a grinder id counts by that id even when its annotated name is the
+// grinder's old one, a shot whose id names another grinder stays out despite
+// carrying the same name, and an id-less shot still matches by name.
 func TestComputeGrinderWearFromUses_MatchesByIDThenName(t *testing.T) {
 	uses := []shots.GrinderUse{
 		{Timestamp: 2000, Grinder: "Old name", GrinderID: 5, Dose: 18.0},
