@@ -10,7 +10,7 @@ g.localStorage ??= { getItem: () => null, setItem: () => {} };
 g.navigator    ??= { language: 'en-US' };
 
 const { S } = await import('../public-src/state/index.js');
-const { _shots, _allShots, _pageShots } = await import('../public-src/views/analytics/shared.js');
+const { _shots, _pageShots } = await import('../public-src/views/analytics/shared.js');
 const { computeFacts } = await import('../public-src/views/analytics-facts.js');
 
 const scoreOf = (s: FactShot): number | null => {
@@ -35,7 +35,6 @@ describe('statistics skip date-unknown shots (#2278)', () => {
     S.shots = rowsWithUndated;
     S.allShots = rowsWithUndated;
     expect(_shots().map(s => s.id)).toEqual([7]);
-    expect(_allShots().map(s => s.id)).toEqual([7]);
     expect(_pageShots().map(s => s.id)).toEqual([7]);
   });
 });
@@ -45,7 +44,6 @@ describe('statistics skip aborted shots (#2272)', () => {
     S.shots = rows;
     S.allShots = rows;
     expect(_shots().map(s => s.id)).toEqual([1, 3]);
-    expect(_allShots().map(s => s.id)).toEqual([1, 3]);
     expect(_pageShots().map(s => s.id)).toEqual([1, 3]);
   });
 

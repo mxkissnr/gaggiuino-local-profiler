@@ -5,14 +5,12 @@ import { t, tHtml } from '../i18n.js';
 import { localeFor } from '../constants.js';
 import { esc, formatDate, html, joinHtml, scoreClass, chartColors, themeColor } from '../utils.js';
 import type { Html } from '../utils.js';
-import { _equipmentName } from './shots/index.js';
 import type { AnalyticsPageFilter } from './analytics-summary.js';
 import { WARNING_ICON_SVG } from '../icons.js';
 import { openDetailSheet } from '../components/detail-sheet.js';
 import type { DetailAnchorPoint } from '../components/detail-sheet.js';
 import type { ChartConfiguration, ScriptableScaleContext, TooltipItem } from 'chart.js';
-import { _analyticsReport, _chartCanvas, _counterPeriod, _counterText, _dateFromKey, _libCollection, _machineScopeSuffix, _machines, _mutedTickColor, _pageFilter, _pageShots, _profileNameOf, _saveAnalyticsFilter, _scoreChartColor, loadAnalyticsReport } from './analytics/shared.js';
-import type { EquipKey, EquipStat, EquipStatEntry, ShotRow } from './analytics/shared.js';
+import { _analyticsReport, _chartCanvas, _counterPeriod, _counterText, _dateFromKey, _machineScopeSuffix, _machines, _mutedTickColor, _pageFilter, _saveAnalyticsFilter, _scoreChartColor, loadAnalyticsReport } from './analytics/shared.js';
 import type { AnalyticsReport } from '../api/analytics.js';
 import { buildCalendar, openCalendarDayDetail } from './analytics/calendar.js';
 import { buildWorldMap } from './analytics/world-map.js';
@@ -27,7 +25,7 @@ export type { CalendarStats, MonthLabelStart } from './analytics/calendar.js';
 export { buildWorldMap, computeMapBoundingCoords, featureBounds, featureLabelPoint, greatCircleKm, homeCountryFromLocale, originFrameCoords, resolveWorldMapColors, splitAntimeridianRing, worldMapTooltipFormatter } from './analytics/world-map.js';
 export { _computeBeanRanking, _sortBeanShelfRows, buildBeanShelf, expandBeanShelf, openBeanShelfDetail, setBeanShelfSort } from './analytics/bean-shelf.js';
 export { buildFacts, openFactDetail, shuffleFacts } from './analytics/facts.js';
-export { _computeMachineComparison, buildMachineComparison } from './analytics/machine-comparison.js';
+export { buildMachineComparison } from './analytics/machine-comparison.js';
 export { buildDialinProgression, setDialinProgressionBean } from './analytics/dialin-progression.js';
 
 // Whether the viewer left the "More insights" fold open (#1467).
@@ -93,7 +91,7 @@ function _rebuildMore(): void {
   // The filter-bound charts below only run when the filter has shots.
   buildMachineComparison();
   _updateMoreCount();
-  if (!shouldBuildAnalyticsMore(fold.open, _pageShots().length === 0)) return;
+  if (!shouldBuildAnalyticsMore(fold.open, (_analyticsReport()?.summary.shots ?? 0) === 0)) return;
   buildProfileChart();
   buildGrinderStats();
   buildBasketStats();
@@ -224,59 +222,10 @@ export function buildSummaryKpis() {
 }
 
 // ── Grinder, Basket & Puck Screen Stats (#668, #674) ────────────────────────
-// Score-by-equipment groupings sharing one aggregation/rendering pair.
-// Grinder is a free-text name stored directly on the annotation; baskets/
-// puck screens are pure ID-based library links (#635), so resolving id ->
-// name needs a lookup (_equipmentName() from views/shots/index.ts). Grouped
-// by whatever getKey() returns (a grinder name, or a basket/puck-screen id
-// as a string via Object.entries) rather than by the resolved name, so two
-// same-named baskets (go/internal/library (baskets) enforces no uniqueness)
-// still render as separate cards — the name is only resolved for display,
-// after grouping.
-
-// Pure aggregation kept separate from rendering, same pattern as
-// _computeBeanRanking() below — unit-testable without a DOM.
-// getKey(shot) returns the raw grouping key for a shot (grinder's name, or
-// an equipment id), or null/undefined to skip that shot. getName(key)
-// resolves the display name for a key -- identity for grinder (the key
-// already is the name), or a library id->name lookup for basket/puck screen.
-export function _computeEquipmentStats(
-  shots: ShotRow[],
-  getKey: (s: ShotRow) => EquipKey | null | undefined,
-  getName: (key: string) => string | null,
-): EquipStatEntry[] {
-  const byEquip: Record<EquipKey, EquipStat> = {};
-  for (const s of shots) {
-    const key = getKey(s);
-    if (key == null) continue;
-    let stat = byEquip[key];
-    if (!stat) { stat = { count: 0, scores: [], durations: [] }; byEquip[key] = stat; }
-    stat.count++;
-    const sc = window.calcShotScore ? window.calcShotScore(s) : null;
-    if (sc !== null) stat.scores.push(sc);
-    const dur = (s.duration || 0) / 10;
-    if (dur > 5) stat.durations.push(dur);
-  }
-  return Object.entries(byEquip)
-    .map(([key, d]) => {
-      const name = getName(key);
-      return name ? {
-        name,
-        count:   d.count,
-        avgScore: d.scores.length    ? Math.round(d.scores.reduce((a, b) => a + b, 0) / d.scores.length) : null,
-        bestScore: d.scores.length   ? Math.max(...d.scores) : null,
-        avgDuration: d.durations.length ? Math.round((d.durations.reduce((a, b) => a + b, 0) / d.durations.length) * 10) / 10 : null,
-      } : null;
-    })
-    // A basket/puck screen deleted from the library after being annotated
-    // on past shots resolves to no name here — dropped rather than shown
-    // as a blank card, same "silently omitted" precedent the rest of this
-    // file uses for missing data (e.g. no-earlier-same-profile-shot).
-    .filter((e): e is EquipStatEntry => e !== null)
-    .sort((a, b) => b.count - a.count);
-}
-
-function _renderEquipmentStats(containerId: string, entries: EquipStatEntry[], emptyKey: string): void {
+// The Go report groups the window's shots by grinder name, basket library id
+// and puck-screen library id, ordered by shot count (#2320); this view only
+// draws the cards.
+function _renderEquipmentStats(containerId: string, entries: AnalyticsReport['grinders'], emptyKey: string): void {
   const el = document.getElementById(containerId);
   if (!el) return;
   if (entries.length === 0) {
@@ -286,7 +235,7 @@ function _renderEquipmentStats(containerId: string, entries: EquipStatEntry[], e
   const cards = entries.map(d => html`<div class="bean-card">
       <div class="bean-card-name" title="${esc(d.name)}">${esc(d.name)}</div>
       <div class="bean-card-stats">
-        <div class="bean-stat"><span class="bean-stat-val">${esc(d.count)}</span><span class="bean-stat-lbl">${tHtml('bean_stat_shots')}</span></div>
+        <div class="bean-stat"><span class="bean-stat-val">${esc(d.shots)}</span><span class="bean-stat-lbl">${tHtml('bean_stat_shots')}</span></div>
         ${d.avgScore    !== null ? html`<div class="bean-stat"><span class="bean-stat-val ${esc(scoreClass(d.avgScore))}">${esc(d.avgScore)}</span><span class="bean-stat-lbl">${tHtml('bean_stat_avg')}</span></div>` : esc('')}
         ${d.bestScore   !== null ? html`<div class="bean-stat"><span class="bean-stat-val">${esc(d.bestScore)}</span><span class="bean-stat-lbl">${tHtml('bean_stat_best')}</span></div>` : esc('')}
         ${d.avgDuration !== null ? html`<div class="bean-stat"><span class="bean-stat-val">${esc(d.avgDuration)}s</span><span class="bean-stat-lbl">${tHtml('bean_stat_duration')}</span></div>` : esc('')}
@@ -296,30 +245,15 @@ function _renderEquipmentStats(containerId: string, entries: EquipStatEntry[], e
 }
 
 export function buildGrinderStats() {
-  const entries = _computeEquipmentStats(
-    _pageShots(),
-    s => s.annotation?.grinder || null,
-    key => key,
-  );
-  _renderEquipmentStats('grinderStats', entries, 'analytics_no_grinders');
+  _renderEquipmentStats('grinderStats', _analyticsReport()?.grinders ?? [], 'analytics_no_grinders');
 }
 
 export function buildBasketStats() {
-  const entries = _computeEquipmentStats(
-    _pageShots(),
-    s => s.annotation?.basketId,
-    id => _equipmentName(_libCollection('baskets'), Number(id)),
-  );
-  _renderEquipmentStats('basketStats', entries, 'analytics_no_baskets');
+  _renderEquipmentStats('basketStats', _analyticsReport()?.baskets ?? [], 'analytics_no_baskets');
 }
 
 export function buildPuckScreenStats() {
-  const entries = _computeEquipmentStats(
-    _pageShots(),
-    s => s.annotation?.puckScreenId,
-    id => _equipmentName(_libCollection('puckScreens'), Number(id)),
-  );
-  _renderEquipmentStats('puckScreenStats', entries, 'analytics_no_puckscreens');
+  _renderEquipmentStats('puckScreenStats', _analyticsReport()?.puckScreens ?? [], 'analytics_no_puckscreens');
 }
 
 // ── Distributions ─────────────────────────────────────────────────────────
@@ -332,20 +266,15 @@ function _buildDoseDist() {
   const ctx = _chartCanvas('doseDistChart');
   if (!ctx) return;
   chartRegistry.dispose('doseDistChart');
-  const doses = _pageShots().map(s => s.annotation?.dose).filter((d): d is number => d != null && d > 5 && d < 50);
-  if (doses.length < 5) {
+  const bins = _analyticsReport()?.doseBins ?? [];
+  if (bins.length === 0) {
     ctx.parentElement!.innerHTML = html`<p class="empty-note pad-top">${tHtml('analytics_no_distribution')}</p>`;
     return;
   }
-  const lo = Math.floor(Math.min(...doses) * 2) / 2;
-  const hi = Math.ceil(Math.max(...doses) * 2) / 2;
-  const buckets: Record<string, number> = {};
-  for (let b = lo; b <= hi + 0.001; b += 0.5) buckets[b.toFixed(1)] = 0;
-  for (const d of doses) { const k = (Math.floor(d * 2) / 2).toFixed(1); if (k in buckets) buckets[k] = (buckets[k] ?? 0) + 1; }
   chartRegistry.set('doseDistChart', new Chart(ctx, {
     type: 'bar',
-    data: { labels: Object.keys(buckets).map(k => k + 'g'),
-            datasets: [{ data: Object.values(buckets), backgroundColor: 'rgba(239,68,68,.6)', borderRadius: 3, borderSkipped: false }] },
+    data: { labels: bins.map(b => b.value.toFixed(1) + 'g'),
+            datasets: [{ data: bins.map(b => b.count), backgroundColor: 'rgba(239,68,68,.6)', borderRadius: 3, borderSkipped: false }] },
     options: { responsive: true, maintainAspectRatio: false,
       plugins: { legend: { display: false } },
       scales: {
@@ -360,22 +289,15 @@ function _buildRatioDist() {
   const ctx = _chartCanvas('ratioDistChart');
   if (!ctx) return;
   chartRegistry.dispose('ratioDistChart');
-  const ratios = _pageShots()
-    .map(s => s.annotation?.dose && s.weight ? (s.weight / 10) / s.annotation.dose : null)
-    .filter((r): r is number => r != null && r > 1 && r < 4);
-  if (ratios.length < 5) {
+  const bins = _analyticsReport()?.ratioBins ?? [];
+  if (bins.length === 0) {
     ctx.parentElement!.innerHTML = html`<p class="empty-note pad-top">${tHtml('analytics_no_distribution')}</p>`;
     return;
   }
-  const lo = Math.floor(Math.min(...ratios) * 10) / 10;
-  const hi = Math.ceil(Math.max(...ratios) * 10) / 10;
-  const buckets: Record<string, number> = {};
-  for (let b = lo; b <= hi + 0.001; b += 0.1) buckets[b.toFixed(1)] = 0;
-  for (const r of ratios) { const k = (Math.floor(r * 10) / 10).toFixed(1); if (k in buckets) buckets[k] = (buckets[k] ?? 0) + 1; }
   chartRegistry.set('ratioDistChart', new Chart(ctx, {
     type: 'bar',
-    data: { labels: Object.keys(buckets).map(k => '1:' + k),
-            datasets: [{ data: Object.values(buckets), backgroundColor: 'rgba(132,204,22,.6)', borderRadius: 3, borderSkipped: false }] },
+    data: { labels: bins.map(b => '1:' + b.value.toFixed(1)),
+            datasets: [{ data: bins.map(b => b.count), backgroundColor: 'rgba(132,204,22,.6)', borderRadius: 3, borderSkipped: false }] },
     options: { responsive: true, maintainAspectRatio: false,
       plugins: { legend: { display: false } },
       scales: {
@@ -391,35 +313,22 @@ export function buildTimeOfDay() {
   const ctx = _chartCanvas('timeOfDayChart');
   if (!ctx) return;
   chartRegistry.dispose('timeOfDayChart');
-  const hours: { count: number; scores: number[] }[] = Array.from({ length: 24 }, () => ({ count: 0, scores: [] }));
-  for (const s of _pageShots()) {
-    const h = new Date(s.timestamp * 1000).getHours();
-    const bin = hours[h];
-    if (!bin) continue;
-    bin.count++;
-    if (window.calcShotScore) {
-      const sc = window.calcShotScore(s);
-      if (sc !== null) bin.scores.push(sc);
-    }
-  }
+  const hours = _analyticsReport()?.hours ?? [];
   if (!hours.some(h => h.count > 0)) {
     ctx.parentElement!.innerHTML = html`<p class="empty-note pad-top">${tHtml('analytics_no_time')}</p>`;
     return;
   }
-  const avgSc = (h: { count: number; scores: number[] }): number | null =>
-    h.scores.length ? Math.round(h.scores.reduce((a, b) => a + b, 0) / h.scores.length) : null;
   chartRegistry.set('timeOfDayChart', new Chart(ctx, {
     type: 'bar',
     data: {
       labels: hours.map((_, i) => String(i).padStart(2, '0') + ':00'),
-      datasets: [{ data: hours.map(h => h.count), backgroundColor: hours.map(h => _withAlpha(_scoreChartColor(avgSc(h)), 0.7)), borderRadius: 3, borderSkipped: false }]
+      datasets: [{ data: hours.map(h => h.count), backgroundColor: hours.map(h => _withAlpha(_scoreChartColor(h.avgScore), 0.7)), borderRadius: 3, borderSkipped: false }]
     },
     options: { responsive: true, maintainAspectRatio: false,
       plugins: { legend: { display: false },
         tooltip: { callbacks: { label: (c: TooltipItem<'bar'>) => {
           const h = hours[c.dataIndex];
-          const sc = h ? avgSc(h) : null;
-          return `${c.parsed.y} ${t('analytics_unit_shots', c.parsed.y)}${sc !== null ? ' · Ø ' + sc : ''}`;
+          return `${h?.count ?? 0} ${t('analytics_unit_shots', h?.count ?? 0)}${h?.avgScore != null ? ' · Ø ' + h.avgScore : ''}`;
         }}}
       },
       scales: {
@@ -698,22 +607,7 @@ export function buildProfileChart() {
   // #814: resolved per render, never at module load — the value has to be
   // whatever the ACTIVE theme resolves to right now.
   const C = chartColors();
-  const byProfile: Record<string, { scores: number[]; count: number }> = {};
-  for (const s of _pageShots()) {
-    const p = _profileNameOf(s);
-    let entry = byProfile[p];
-    if (!entry) { entry = { scores: [], count: 0 }; byProfile[p] = entry; }
-    entry.count++;
-    if (window.calcShotScore) {
-      const sc = window.calcShotScore(s);
-      if (sc !== null) entry.scores.push(sc);
-    }
-  }
-
-  const entries = Object.entries(byProfile)
-    .filter(([, v]) => v.scores.length > 0)
-    .map(([name, v]) => ({ name, count: v.count, avgScore: Math.round(v.scores.reduce((a, b) => a + b, 0) / v.scores.length) }))
-    .sort((a, b) => b.avgScore - a.avgScore);
+  const entries = _analyticsReport()?.profiles ?? [];
 
   const wrap = document.getElementById('profileChartWrap')!;
   const ctx  = _chartCanvas('profileChart');
@@ -730,7 +624,7 @@ export function buildProfileChart() {
   chartRegistry.set('profileBarChart', new Chart(ctx, {
     type: 'bar',
     data: {
-      labels:   entries.map(e => e.name.length > 20 ? e.name.slice(0, 19) + '…' : e.name),
+      labels:   entries.map(e => { const n = e.name || '—'; return n.length > 20 ? n.slice(0, 19) + '…' : n; }),
       datasets: [{ label: t('analytics_verdict_avg'), data: entries.map(e => e.avgScore),
                    backgroundColor: entries.map(e => _withAlpha(_scoreChartColor(e.avgScore), 0.7)), borderRadius: 4 }]
     },
@@ -740,7 +634,7 @@ export function buildProfileChart() {
         legend: { display: false },
         tooltip: { callbacks: { afterLabel: (c: { dataIndex: number }) => {
           const e = entries[c.dataIndex];
-          return `${e ? e.count : 0} ${t('analytics_unit_shots', e ? e.count : 0)}`;
+          return `${e ? e.shots : 0} ${t('analytics_unit_shots', e ? e.shots : 0)}`;
         } } }
       },
       scales: {
@@ -753,27 +647,19 @@ export function buildProfileChart() {
 
 // ── Weekday x Hour heatmap ─────────────────────────────────────────────────
 // True 7x24 matrix of shot counts, in the same visual language as the
-// calendar heatmap above (intensity buckets of the same red). Respects
-// S.activeMachineId scoping and the page's period/query implicitly — _pageShots()
-// is the machine-filtered projection every other builder here reads.
+// calendar heatmap above (intensity buckets of the same red). The matrix comes
+// from the Go report (#2320), which already honours the machine scope, the
+// period and the search.
 export function buildWeekdayHourHeatmap() {
   const el = document.getElementById('weekdayHourHeatmap');
   if (!el) return;
 
-  if (!_pageShots().length) {
+  if ((_analyticsReport()?.summary.shots ?? 0) === 0) {
     el.innerHTML = html`<p class="empty-note">${tHtml('analytics_no_time')}</p>`;
     return;
   }
 
-  const matrix: number[][] = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
-  for (const s of _pageShots()) {
-    const d  = new Date(s.timestamp * 1000);
-    const wd = (d.getDay() + 6) % 7; // 0=Mon..6=Sun, same convention as the calendar above
-    const row = matrix[wd];
-    if (!row) continue;
-    const h = d.getHours();
-    row[h] = (row[h] ?? 0) + 1;
-  }
+  const matrix = _analyticsReport()?.heatmap ?? [];
   const max = Math.max(1, ...matrix.flat());
   const level = (c: number): number => c === 0 ? 0 : Math.min(4, Math.ceil((c / max) * 4));
 
