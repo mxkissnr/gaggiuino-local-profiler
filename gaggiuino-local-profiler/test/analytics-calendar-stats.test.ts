@@ -27,17 +27,46 @@ beforeAll(async () => {
 });
 
 describe('_renderStreaks (#1467)', () => {
+  // The figures come from the Go report (#2320): the view only draws what the
+  // stats object carries, so these cases pin the report shape it reads.
+  const stats = {
+    current: 15,
+    longest: { len: 12, start: '2026-05-01', end: '2026-05-12' },
+    busiest: { day: '2026-05-12', count: 3 },
+    perfect: 1,
+    perfectShare: 25,
+  };
+
   it('shows the day count exactly once for a 15-day run', () => {
+    const markup = renderStreaks(stats, 'en');
+    expect(markup.split('15')).toHaveLength(2); // "15" once -> one split point
+  });
+
+  it('draws the four figures with the report's own numbers', () => {
+    const markup = renderStreaks(stats, 'en');
+    expect(markup.split('cal-fig ')).toHaveLength(5); // four figures
+    expect(markup).toContain('>15<span class="cal-fig-unit">days</span>');
+    expect(markup).toContain('>12<span class="cal-fig-unit">days</span>');
+    expect(markup).toContain('>3<span class="cal-fig-unit">shots</span>');
+    expect(markup).toContain('>1<span class="cal-fig-unit">shot</span>');
+  });
+
+  it('labels the longest run, the busiest day and the perfect share', () => {
+    const markup = renderStreaks(stats, 'en');
+    expect(markup).toContain('Longest streak, ');
+    expect(markup).toContain('Busiest day, ');
+    expect(markup).toContain('Perfect shots, 25% of all shots');
+  });
+
+  it('draws zeros with no runs, no busiest day and no perfect shot', () => {
     const markup = renderStreaks(
-      {
-        current: 15,
-        longest: { len: 12, start: '2026-05-01', end: '2026-05-12' },
-        busiest: { day: '2026-05-12', count: 3 },
-        perfect: 0,
-        perfectShare: 0,
-      },
+      { current: 0, longest: null, busiest: null, perfect: 0, perfectShare: 0 },
       'en',
     );
-    expect(markup.split('15')).toHaveLength(2); // "15" once -> one split point
+    expect(markup.split('cal-fig ')).toHaveLength(5);
+    expect(markup).not.toContain('Longest streak, ');
+    expect(markup).not.toContain('Busiest day, ');
+    expect(markup).toContain('Perfect shots, 0% of all shots');
+    expect(markup.split('>0<span class="cal-fig-unit">')).toHaveLength(5); // four zero figures
   });
 });
