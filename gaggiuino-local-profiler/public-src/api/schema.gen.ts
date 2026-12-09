@@ -9253,6 +9253,46 @@ export interface components {
             /** @description Counted shots per weekday and local hour (#2320): 7 rows of 24 columns, row 0 is Monday; always 7 x 24 */
             heatmap: number[][];
             calendar: components["schemas"]["AnalyticsCalendar"];
+            /** @description The selected "Did you know?" facts (#1467, #2320), in a fixed order; empty with fewer than three. Go only picks a fact and returns its raw values, the browser formats them */
+            facts: components["schemas"]["AnalyticsFact"][];
+        };
+        /** @description One selected "Did you know?" fact (#1467, #2320). Go returns the raw values, the browser formats dates, units and weekday names. */
+        AnalyticsFact: {
+            /** @description The fact id: odd_hour, night_round, first_hundred, hundred_run, best_weekday, total_yield, total_time, longest_break, quick_refill or longest_shot */
+            id: string;
+            /** @description The icon name the browser draws */
+            icon: string;
+            /** @description The i18n key of the fact's sentence */
+            textKey: string;
+            /** @description True when the fact is about a night-time shot */
+            night: boolean;
+            /** @description The 0 to 100 gauge value of total_yield; null for every other fact */
+            gauge: number | null;
+            /** @description The fact's shot timestamp in Unix seconds, or the run's first shot; null when the fact has none */
+            at: number | null;
+            /** @description The last shot timestamp of a night round, hundred run or break; null otherwise */
+            until: number | null;
+            /** @description The score of the fact's shot; null without one */
+            score: number | null;
+            /** @description The fact's raw values by name, an object even when empty */
+            values: {
+                [key: string]: number;
+            };
+            /** @description The fact's detail rows, an array even when empty */
+            rows: components["schemas"]["AnalyticsFactRow"][];
+        };
+        /** @description One detail row of a fact (#1467, #2320): a shot time with its score, or a weekday summary. */
+        AnalyticsFactRow: {
+            /** @description The row's shot timestamp in Unix seconds; null for a weekday row */
+            at: number | null;
+            /** @description The weekday, 0 = Sunday; null for a shot row */
+            weekday: number | null;
+            /** @description The weekday's scored shot count; null for a shot row */
+            shots: number | null;
+            /** @description The shot row's score; null without one */
+            score: number | null;
+            /** @description The weekday's rounded average score; null for a shot row */
+            avg: number | null;
         };
         /** @description The coffee year (#1467, #2320): one entry per local day of the machine's whole history and the streak figures above the grid. */
         AnalyticsCalendar: {

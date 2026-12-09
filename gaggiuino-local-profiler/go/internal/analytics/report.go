@@ -44,6 +44,7 @@ type Report struct {
 	Hours       []HourStat     `json:"hours"`
 	Heatmap     [][]int        `json:"heatmap"`
 	Calendar    Calendar       `json:"calendar"`
+	Facts       []Fact         `json:"facts"`
 }
 
 type Summary struct {
@@ -89,6 +90,7 @@ func (s *Service) Report(q Query, now time.Time) (Report, error) {
 		Hours:       hoursOf(page),
 		Heatmap:     heatmapOf(page),
 		Calendar:    calendarOf(scoped, now),
+		Facts:       factsOf(scoped),
 	}, nil
 }
 

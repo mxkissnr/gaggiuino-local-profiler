@@ -276,7 +276,7 @@ components:
     AnalyticsReport:
       type: object
       description: "Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics."
-      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines, doseBins, ratioBins, hours, heatmap, calendar]
+      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines, doseBins, ratioBins, hours, heatmap, calendar, facts]
       properties:
         summary:
           $ref: '#/components/schemas/AnalyticsSummary'
@@ -343,6 +343,46 @@ components:
               type: integer
         calendar:
           $ref: '#/components/schemas/AnalyticsCalendar'
+        facts:
+          type: array
+          description: "The selected \"Did you know?\" facts (#1467, #2320), in a fixed order; empty with fewer than three. Go only picks a fact and returns its raw values, the browser formats them"
+          items:
+            $ref: '#/components/schemas/AnalyticsFact'
+
+    AnalyticsFact:
+      type: object
+      description: "One selected \"Did you know?\" fact (#1467, #2320). Go returns the raw values, the browser formats dates, units and weekday names."
+      required: [id, icon, textKey, night, gauge, at, until, score, values, rows]
+      properties:
+        id:      { type: string, description: "The fact id: odd_hour, night_round, first_hundred, hundred_run, best_weekday, total_yield, total_time, longest_break, quick_refill or longest_shot" }
+        icon:    { type: string, description: "The icon name the browser draws" }
+        textKey: { type: string, description: "The i18n key of the fact's sentence" }
+        night:   { type: boolean, description: "True when the fact is about a night-time shot" }
+        gauge:   { type: number, nullable: true, description: "The 0 to 100 gauge value of total_yield; null for every other fact" }
+        at:      { type: integer, format: int64, nullable: true, description: "The fact's shot timestamp in Unix seconds, or the run's first shot; null when the fact has none" }
+        until:   { type: integer, format: int64, nullable: true, description: "The last shot timestamp of a night round, hundred run or break; null otherwise" }
+        score:   { type: integer, nullable: true, description: "The score of the fact's shot; null without one" }
+        values:
+          type: object
+          description: "The fact's raw values by name, an object even when empty"
+          additionalProperties:
+            type: number
+        rows:
+          type: array
+          description: "The fact's detail rows, an array even when empty"
+          items:
+            $ref: '#/components/schemas/AnalyticsFactRow'
+
+    AnalyticsFactRow:
+      type: object
+      description: "One detail row of a fact (#1467, #2320): a shot time with its score, or a weekday summary."
+      required: [at, weekday, shots, score, avg]
+      properties:
+        at:      { type: integer, format: int64, nullable: true, description: "The row's shot timestamp in Unix seconds; null for a weekday row" }
+        weekday: { type: integer, nullable: true, description: "The weekday, 0 = Sunday; null for a shot row" }
+        shots:   { type: integer, nullable: true, description: "The weekday's scored shot count; null for a shot row" }
+        score:   { type: integer, nullable: true, description: "The shot row's score; null without one" }
+        avg:     { type: integer, nullable: true, description: "The weekday's rounded average score; null for a shot row" }
 
     AnalyticsCalendar:
       type: object
