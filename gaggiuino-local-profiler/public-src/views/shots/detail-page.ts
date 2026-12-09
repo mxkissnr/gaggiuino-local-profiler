@@ -5,7 +5,7 @@
 // updateView() fills them and calls the builders here.
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
-import { esc, fmt, formatDate, html, joinHtml, relativeTime, scoreClass } from '../../utils.js';
+import { esc, fmt, formatDate, formatDelta, formatTimeLabel, html, joinHtml, relativeTime, scoreClass } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { localeFor } from '../../constants.js';
 import { LIGHTNING_ICON_SVG } from '../../icons.js';
@@ -14,7 +14,9 @@ import { toggleCompare } from '../../components/sidebar.js';
 import { beanLabel } from '../../shared/bean-mix.js';
 import { annotationBusy, flushAutoSave } from './annotation.js';
 import { shareCard } from './export.js';
-import { calcShotScore } from './utils.js';
+import { buildGrinderGrindLabel, calcShotScore } from './utils.js';
+import { TASTE_TAG_LABELS, tasteTagOf } from './grind.js';
+import type { TasteTag } from './grind.js';
 import { _shots } from './shared.js';
 import type { ShotRow } from './shared.js';
 import type { ShotMetrics } from '../../api/types.js';
@@ -80,6 +82,130 @@ export function processGroupHtml(rows: readonly ProcessRow[]): Html {
       <span class="settings-row-value">${esc(value)}</span>${r.delta !== null ? html`<span class="badge shot-delta" title="${esc(r.deltaTitle)}">${esc(r.delta)}</span>` : html``}${r.channeling ? html`<span class="badge badge--err">${LIGHTNING_ICON_SVG} Channeling</span>` : html``}
     </div>`;
     }))}</div>`;
+}
+
+// #2276: the temperature value -- the average and, while the shot held it
+// within 5 °C, its spread. The Process group and the A/B comparison share it.
+export function tempText(m: ShotMetrics | null | undefined): string {
+  const sd = m?.sdTempC ?? null;
+  return `${fmt(m?.avgTempC, ' °C')}${sd != null && sd < 5 ? ` ±${sd.toFixed(1)}` : ''}`;
+}
+
+// The score colour of a score change (#402): up great, down bad, none ok.
+export function scoreDeltaTone(delta: number): 'score-great' | 'score-bad' | 'score-ok' {
+  return delta > 0 ? 'score-great' : delta < 0 ? 'score-bad' : 'score-ok';
+}
+
+// ── A/B comparison (#2276) ──
+
+// One shot of a manual comparison as the page shows it: the served score and
+// metrics (#2310, #2312) and the shot's own notes. A is the open shot, B the
+// picked one; every change reads "A minus B", like the auto-compare deltas.
+export interface CompareSide {
+  number: number;
+  score: number | null;
+  rating: number | null;
+  tasteTag: TasteTag | null;
+  bean: string;
+  grinder: string | null;
+  durationS: number | null;
+  metrics: ShotMetrics | null;
+}
+
+export function compareSide(shot: ShotRow, metrics: ShotMetrics | null): CompareSide {
+  const ann = shot.annotation ?? null;
+  return {
+    number: shot.nativeId ?? shot.id,
+    score: calcShotScore(shot),
+    rating: ann?.rating ?? null,
+    tasteTag: tasteTagOf(ann as { tasteTag?: unknown } | null),
+    bean: beanLabel(ann, true),
+    grinder: buildGrinderGrindLabel(_shots(), shot, false, t),
+    durationS: shot.duration != null ? shot.duration / 10 : null,
+    metrics,
+  };
+}
+
+export interface CompareRow {
+  titleKey: string;
+  a: string;
+  b: string;
+  delta: string | null;
+  // Badge variant of the change: only the score's change is coloured.
+  deltaCls: string;
+}
+
+export interface CompareGroup {
+  titleKey: string;
+  rows: CompareRow[];
+}
+
+const NONE = '-';
+
+const row = (titleKey: string, a: string, b: string, delta: string | null, deltaCls = ''): CompareRow => ({ titleKey, a, b, delta, deltaCls });
+
+// The change from B to A, or null when either shot has no value.
+function change(a: number | null | undefined, b: number | null | undefined, decimals: number, unit = ''): string | null {
+  return a != null && b != null ? formatDelta(a - b, decimals, unit) : null;
+}
+
+const ratioText = (r: number | null | undefined): string => (r != null ? `1:${r.toFixed(1)}` : NONE);
+const timeText = (s: number | null): string => (s != null ? formatTimeLabel(s) : NONE);
+const eyText = (m: ShotMetrics | null): string => (m?.eyPct != null ? `${m.eyPct.toFixed(1)} %` : NONE);
+const tasteText = (tag: TasteTag | null): string => (tag ? t(TASTE_TAG_LABELS[tag]) : NONE);
+
+// Recipe, Process and Result, each value for A and B with the change. A row
+// neither shot has a value for is left out, and so is a group without rows.
+export function compareGroups(a: CompareSide, b: CompareSide): CompareGroup[] {
+  const ma = a.metrics;
+  const mb = b.metrics;
+  const scoreDelta = a.score != null && b.score != null ? a.score - b.score : null;
+  const groups: CompareGroup[] = [
+    { titleKey: 'shot_section_recipe', rows: [
+      row('recipe_bean', a.bean || NONE, b.bean || NONE, null),
+      row('recipe_grinder', a.grinder || NONE, b.grinder || NONE, null),
+      row('compare_row_dose', fmt(ma?.doseG, ' g'), fmt(mb?.doseG, ' g'), change(ma?.doseG, mb?.doseG, 1, ' g')),
+      row('compare_row_yield', fmt(ma?.yieldG, ' g'), fmt(mb?.yieldG, ' g'), change(ma?.yieldG, mb?.yieldG, 1, ' g')),
+      row('recipe_ratio', ratioText(ma?.ratio), ratioText(mb?.ratio), change(ma?.ratio, mb?.ratio, 1)),
+      row('meta_duration', timeText(a.durationS), timeText(b.durationS), change(a.durationS, b.durationS, 1, ' s')),
+    ] },
+    { titleKey: 'shot_section_process', rows: [
+      row('process_pressure', fmt(ma?.avgPressureBar, ' bar'), fmt(mb?.avgPressureBar, ' bar'), change(ma?.avgPressureBar, mb?.avgPressureBar, 1, ' bar')),
+      row('process_flow', fmt(ma?.avgFlowMlS, ' ml/s'), fmt(mb?.avgFlowMlS, ' ml/s'), change(ma?.avgFlowMlS, mb?.avgFlowMlS, 1, ' ml/s')),
+      row('process_temp', tempText(ma), tempText(mb), change(ma?.avgTempC, mb?.avgTempC, 1, ' °C')),
+    ] },
+    { titleKey: 'shot_section_result', rows: [
+      row('sort_score', a.score != null ? String(a.score) : NONE, b.score != null ? String(b.score) : NONE,
+        scoreDelta != null ? formatDelta(scoreDelta) : null, scoreDelta != null ? `badge--${scoreDeltaTone(scoreDelta)}` : ''),
+      row('sort_rating', a.rating != null ? `${a.rating}/5` : NONE, b.rating != null ? `${b.rating}/5` : NONE, change(a.rating, b.rating, 0)),
+      row('compare_row_taste', tasteText(a.tasteTag), tasteText(b.tasteTag), null),
+      row('compare_row_ey', eyText(ma), eyText(mb), change(ma?.eyPct, mb?.eyPct, 1, ' %')),
+    ] },
+  ];
+  return groups
+    .map(g => ({ titleKey: g.titleKey, rows: g.rows.filter(r => r.a !== NONE || r.b !== NONE) }))
+    .filter(g => g.rows.length > 0);
+}
+
+// The verdict headline of a comparison: which shot scored higher and by how
+// much, from the two served scores.
+export function compareVerdictText(a: CompareSide, b: CompareSide): string {
+  if (a.score == null || b.score == null) return t('compare_verdict_no_score');
+  const d = a.score - b.score;
+  if (d === 0) return t('compare_verdict_equal');
+  return t('compare_verdict_higher', d > 0 ? a.number : b.number, Math.abs(d));
+}
+
+// The groups as the page draws them: a section title and a group of rows,
+// each row the title on top and A, B and the change below it.
+export function compareGroupsHtml(a: CompareSide, b: CompareSide): Html {
+  const deltaTitle = t('delta_vs_shot', b.number);
+  return joinHtml(compareGroups(a, b).map(g => html`<div class="shot-ab-group"><h2 class="section-title">${tHtml(g.titleKey)}</h2>
+    <div class="settings-group">${joinHtml(g.rows.map(r => html`<div class="settings-row settings-row-static shot-ab-row">
+      <span class="settings-row-text"><span class="settings-row-title">${tHtml(r.titleKey)}</span></span>
+      <span class="settings-row-value shot-ab-a"><span class="shot-ab-key">A</span> ${esc(r.a)}</span>
+      <span class="settings-row-value shot-ab-b"><span class="shot-ab-key">B</span> ${esc(r.b)}</span>${r.delta !== null ? html`<span class="badge shot-delta${esc(r.deltaCls ? ` ${r.deltaCls}` : '')}" title="${esc(deltaTitle)}">${esc(r.delta)}</span>` : html``}
+    </div>`))}</div></div>`));
 }
 
 // ── Similar shots ────────────────────────────────────────────────────────

@@ -405,7 +405,8 @@ const de: Partial<Translations> = {
     grind_channeling_full:'Channeling erkannt – Puck-Vorbereitung (Verteilung & Tamping) prüfen',
     // #1957 taste tags
     taste_tag_thin:'Dünn',
-    compare_title:(a,b)=>`Vergleich: Shot ${a} vs. Shot ${b}`,
+    compare_title:(a,b)=>`Vergleich: Shot ${a} (A) vs. Shot ${b} (B)`,
+    compare_verdict_higher:(n,d)=>`Shot ${n} liegt ${d} ${d === 1 ? 'Punkt' : 'Punkte'} vorn`, compare_verdict_equal:'Beide Shots haben denselben Score', compare_verdict_no_score:'Einer der beiden Shots hat keinen Score', shot_section_recipe:'Rezept', shot_section_result:'Ergebnis', compare_row_dose:'Dosis', compare_row_yield:'Yield', compare_row_taste:'Geschmack', compare_row_ey:'Extraktionsausbeute',
     please_wait:'Warten …',
     profile_unknown:'Unbekanntes Profil',
     nav_settings:'Einstellungen', settings_theme:'Theme', settings_accent:'Farbschema', settings_accent_machine_theme_note:'Die aktive Maschine hat ein eigenes Farbthema — dieses bestimmt aktuell den App-Akzent statt der Auswahl unten.', theme_dark:'Dark', theme_light:'Hell', theme_auto:'Auto', settings_language:'Sprache',
