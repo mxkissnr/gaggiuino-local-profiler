@@ -12,6 +12,12 @@ import { describe, it, expect, beforeAll } from 'vitest';
 // `echarts` import, see #509) takes the browser-UA-sniffing branch
 // instead of its own headless-node short-circuit, and throws matching
 // against an undefined UA otherwise.
+//
+// The Go port of this file's machine comparison and profile-bar assertions
+// lives in go/internal/analytics/groups_test.go (TestMachinesCompareEveryMachine,
+// TestProfilesOrderedByAverage, TestTempStabilityFromDatapoints). This file keeps
+// guarding the browser helpers until slice 10 of #2320 switches the page to the
+// report; the last slice deletes them and this test.
 type Analytics = typeof import('../public-src/views/analytics.js');
 let _computeBeanRanking: Analytics['_computeBeanRanking'];
 let _computeMachineComparison: Analytics['_computeMachineComparison'];

@@ -9,6 +9,12 @@ function at<T>(arr: readonly T[], i: number): T {
 // Same window/localStorage/navigator stubbing as analytics-new-charts.test.ts
 // — analytics.ts calls window.calcShotScore/window.getShotData at runtime
 // (main.ts's real window-exposure pattern) and pulls in echarts transitively.
+//
+// The Go port of these assertions lives in go/internal/analytics/groups_test.go
+// (TestEquipmentGroupsBasketsByID, TestEquipmentDropsDeletedBasket,
+// TestEquipmentPuckScreensAndGrinders, TestEquipmentFigures). This file keeps
+// guarding _computeEquipmentStats until slice 10 of #2320 switches the page to
+// the report; the last slice deletes the helper and this test.
 type Analytics = typeof import('../public-src/views/analytics.js');
 let _computeEquipmentStats: Analytics['_computeEquipmentStats'];
 
