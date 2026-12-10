@@ -2,7 +2,8 @@
 // over the library, and it drives the library's single default-grinder flag
 // instead of storing a name. These tests pin both halves: changing the setting
 // changes what a new shot uses, and a name saved before the flag existed is
-// migrated once without ever being lost silently.
+// never lost silently. Since #2379 the server turns such a name into the flag
+// (Go library.LinkGrinderNames), so this card only displays it.
 //
 // Same fake-DOM + module-mock convention as test/write-failures-surface.test.ts;
 // only the two API calls are replaced, so the real _applyShotDefaults() runs.
