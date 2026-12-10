@@ -648,6 +648,8 @@ const es: Partial<Translations> = {
     api_port_closed_desc:'Esta sesión no puede cargar datos porque expose_api_port está desactivado en la configuración de la app y la solicitud no llegó a través de HA Ingress. Abre la app desde el panel Ingress de Home Assistant o vuelve a activar expose_api_port en la configuración de la app.',
     api_port_closed_settings_btn:'Ir a los ajustes',
     api_port_closed_badge:'Puerto directo desactivado',
+    token_rate_limited_title:'Demasiadas solicitudes',
+    token_rate_limited_desc:'La app pidió su token de acceso demasiadas veces en un minuto, por ejemplo tras muchas recargas. Espera un minuto y vuelve a cargar la página.',
     settings_devtools_title:'Herramientas de desarrollo', settings_devtools_desc:'Solo canal GLP DEV — nunca disponible en una instalación real.', settings_devtools_export_db:'Descargar base de datos sin procesar',
     settings_devtools_import_db:'Subir base de datos sin procesar …', settings_devtools_import_db_confirm:'Esto reemplaza toda la base de datos por el archivo subido. Se conserva una copia de seguridad de la base de datos actual, pero se requiere reiniciar para que la importación surta efecto. ¿Continuar?', settings_devtools_import_db_done:'Importación correcta — reinicia la app para cargarla.', settings_devtools_import_db_failed:'Error al importar.', settings_devtools_export_db_failed:'Error al descargar.', settings_devtools_score_model:'Modelo de puntuación', settings_devtools_score_model_desc:'Qué modelo puntúa los shots. Cambiarlo recarga la app; las versiones estables usan siempre classic.', settings_devtools_blind_rating:'Valoración a ciegas — ocultar la puntuación y el veredicto de un shot hasta que tenga estrellas',
     preheat_warming:'Calentando …',

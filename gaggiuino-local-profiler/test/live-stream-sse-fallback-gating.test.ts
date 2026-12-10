@@ -24,6 +24,7 @@ g.localStorage ??= { getItem: () => null, setItem: () => {} };
 g.navigator ??= { language: 'en-US' };
 
 const apiFetchMock = vi.fn((..._args: unknown[]) => Promise.resolve({ ok: false, status: 500 }));
+let tokenRateLimited = false;
 vi.mock('../public-src/api/transport.js', () => ({
   apiFetch: (...args: unknown[]) => apiFetchMock(...args) as unknown,
   // #913: fetchLiveData()'s !r.ok branch calls the real isApiPortBlocked() --
@@ -31,6 +32,7 @@ vi.mock('../public-src/api/transport.js', () => ({
   // handleLiveData()'s catch-block fallback started calling
   // syncMachineIcon()) surfaced as an unhandled rejection.
   isApiPortBlocked: () => false,
+  isTokenRateLimited: () => tokenRateLimited,
 }));
 
 class FakeChart {
@@ -63,7 +65,7 @@ vi.mock('../public-src/views/shots/grind.js', () => ({
 }));
 
 const { S } = await import('../public-src/state/index.js');
-const { connectLiveStream, disconnectLiveStream } = await import('../public-src/views/live.js');
+const { connectLiveStream, disconnectLiveStream, fetchLiveData } = await import('../public-src/views/live.js');
 
 // The DOM stand-in these tests touch: only the members the live view reads
 // off each element.
@@ -150,5 +152,38 @@ describe('connectLiveStream() REST-polling fallback self-corrects on S.sseActive
     S.sseActive = false;
     await vi.advanceTimersByTimeAsync(1000);
     expect(apiFetchMock).toHaveBeenCalledWith('api/live/data');
+  });
+});
+
+// #2396: a token refused with 429 at boot gets its own short label in the
+// Live badge instead of a bare "HTTP 401".
+describe('fetchLiveData() badge for a rate-limited token (#2396)', () => {
+  let doc: ReturnType<typeof makeFakeDocument>;
+
+  beforeEach(() => {
+    doc = makeFakeDocument();
+    g.document = doc;
+    S.activeMachineId = null;
+    S.currentLang = 'en';
+    tokenRateLimited = false;
+    apiFetchMock.mockClear();
+  });
+
+  it('shows the rate-limited title instead of HTTP 401', async () => {
+    tokenRateLimited = true;
+    apiFetchMock.mockResolvedValueOnce({ ok: false, status: 401 });
+
+    await fetchLiveData();
+
+    expect(doc.getElementById('live-status-text').textContent).toBe('Too many requests');
+  });
+
+  it('keeps HTTP 401 when the token was not rate-limited', async () => {
+    tokenRateLimited = false;
+    apiFetchMock.mockResolvedValueOnce({ ok: false, status: 401 });
+
+    await fetchLiveData();
+
+    expect(doc.getElementById('live-status-text').textContent).toBe('HTTP 401');
   });
 });

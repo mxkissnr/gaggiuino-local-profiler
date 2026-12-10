@@ -4,7 +4,7 @@ import { S } from '../state/index.js';
 import * as chartRegistry from '../state/charts.js';
 import * as timerRegistry from '../state/timers.js';
 import { t, tHtml } from '../i18n.js';
-import { isApiPortBlocked } from '../api/transport.js';
+import { isApiPortBlocked, isTokenRateLimited } from '../api/transport.js';
 import { getPreheat, getLiveData } from '../api/system.js';
 import { setWatchedMachine } from '../sse.js';
 import { annotateShot } from '../api/shots.js';
@@ -855,7 +855,10 @@ export async function fetchLiveData(): Promise<void> {
     if (!r.ok) {
       // #807: same reasoning as the Shots view -- a bare "HTTP 401" in the
       // Live badge says nothing about the deliberately-closed direct port.
-      setLiveBadge('error', isApiPortBlocked(r.status) ? t('api_port_closed_badge') : `HTTP ${r.status}`);
+      // #2396: a token refused with 429 at boot gets its own short label.
+      const tokenLabel = isApiPortBlocked(r.status) ? t('api_port_closed_badge')
+        : isTokenRateLimited(r.status) ? t('token_rate_limited_title') : null;
+      setLiveBadge('error', tokenLabel ?? `HTTP ${r.status}`);
       return;
     }
     const msg = await r.json() as LiveMessage;

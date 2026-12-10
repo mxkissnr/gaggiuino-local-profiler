@@ -2,7 +2,7 @@ import Chart from 'chart.js/auto';
 import { S, filterShotsByMachine }                            from '../../state/index.js';
 import * as chartRegistry                                     from '../../state/charts.js';
 import { t, tHtml }                                           from '../../i18n.js';
-import { isApiPortBlocked }                                   from '../../api/transport.js';
+import { isApiPortBlocked, isTokenRateLimited }               from '../../api/transport.js';
 import { listShots, sendShotToTrash, restoreShotFromTrash, deleteShotPermanently, getShot, getShotAdvice } from '../../api/shots.js';
 import { fetchMachineProfilesResponse, fetchMachineProfileResponse } from '../../api/machines.js';
 import { localeFor, phasePlugin, corsairPlugin, clearChartOnTouchEnd, buildGmPhaseRanges, buildRecordedGmPhaseRanges, exitReasonKey } from '../../constants.js';
@@ -12,7 +12,7 @@ import {
   chartColors, freshnessSourceLabelKey, resolveFreshness, html, joinHtml
 } from '../../utils.js';
 import { renderSidebar, updateSidebarHighlighting } from '../../components/sidebar.js';
-import { apiPortClosedHtml }                                  from '../../components/api-port-notice.js';
+import { apiPortClosedHtml, tokenRateLimitedHtml }            from '../../components/api-port-notice.js';
 import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindLabel, shotBeanAge, beanFreshnessContext } from './utils.js';
 import type { ShotLike } from './utils.js';
 import { formatTimeWindow } from '../library/profile-time-target.js';
@@ -177,9 +177,13 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
       // sees the Settings card that explains it. Everything needed to
       // explain it is already client-side (see isApiPortBlocked), so say it
       // here instead of showing a bare status code.
+      // #2396: a token refused with 429 at boot (one retry included) gets
+      // its own explanation, not a bare status code either.
       shotsEl.innerHTML = isApiPortBlocked(page.error)
         ? apiPortClosedHtml()
-        : html`<div class="loading-state" style="color:#ef4444">HTTP ${esc(page.error)}</div>`;
+        : isTokenRateLimited(page.error)
+          ? tokenRateLimitedHtml()
+          : html`<div class="loading-state" style="color:#ef4444">HTTP ${esc(page.error)}</div>`;
       return;
     }
     S.shotsLoadFailed = false;

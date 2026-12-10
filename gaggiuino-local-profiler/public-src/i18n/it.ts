@@ -648,6 +648,8 @@ const it: Partial<Translations> = {
     api_port_closed_desc:'Questa sessione non può caricare dati perché expose_api_port è disattivato nella configurazione dell\'app e la richiesta non è arrivata tramite HA Ingress. Apri l\'app dal pannello Ingress di Home Assistant oppure riattiva expose_api_port nella configurazione dell\'app.',
     api_port_closed_settings_btn:'Vai alle impostazioni',
     api_port_closed_badge:'Porta diretta disattivata',
+    token_rate_limited_title:'Troppe richieste',
+    token_rate_limited_desc:'L\'app ha richiesto il token di accesso troppe volte in un minuto, ad esempio dopo molti ricaricamenti. Attendi un minuto, poi ricarica la pagina.',
     settings_devtools_title:'Strumenti sviluppatore', settings_devtools_desc:'Solo canale GLP DEV — mai disponibile in un\'installazione reale.', settings_devtools_export_db:'Scarica database grezzo',
     settings_devtools_import_db:'Carica database grezzo …', settings_devtools_import_db_confirm:'Questo sostituisce l\'intero database con il file caricato. Viene mantenuto un backup del database attuale, ma è necessario un riavvio per applicare l\'importazione. Continuare?', settings_devtools_import_db_done:'Importazione riuscita — riavvia l\'app per caricarla.', settings_devtools_import_db_failed:'Importazione non riuscita.', settings_devtools_export_db_failed:'Download non riuscito.', settings_devtools_score_model:'Modello di punteggio', settings_devtools_score_model_desc:'Quale modello assegna il punteggio agli shot. Cambiandolo l\'app si ricarica; le build stabili usano sempre classic.', settings_devtools_blind_rating:'Valutazione alla cieca — nascondi punteggio e verdetto di uno shot finché non ha una valutazione a stelle',
     preheat_warming:'Riscaldamento …',
