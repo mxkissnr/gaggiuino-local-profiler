@@ -9563,8 +9563,11 @@ export interface components {
             winner: string;
             /** @description Absolute difference of the two mean scores */
             diff: number;
-            /** @description For winner: dialin-same-grinder, dialin, best, rating or score, else empty */
-            reason: string;
+            /**
+             * @description For winner: why it wins, else empty
+             * @enum {string}
+             */
+            reason: "dialin-same-grinder" | "dialin" | "best" | "rating" | "score" | "";
             /** @description Scored shots a side needs for a verdict (always 3) */
             minShots: number;
         };
