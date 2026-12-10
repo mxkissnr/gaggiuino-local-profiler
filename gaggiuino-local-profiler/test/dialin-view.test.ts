@@ -1,9 +1,18 @@
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import type { ShotRow, SharedBean } from '../public-src/views/analytics/shared.js';
+import type { DialinRow, DialinVerdict } from '../public-src/api/analytics.js';
 import type { ShotMetrics } from '../public-src/api/types.js';
+
+// The page is decided in Go (#2382); this view only renders it.
+const pageStub = vi.hoisted(() => ({ value: null as unknown, calls: [] as unknown[] }));
+vi.mock('../public-src/api/analytics.js', () => ({
+  getDialinPage: vi.fn((q: unknown) => {
+    pageStub.calls.push(q);
+    return pageStub.value instanceof Error ? Promise.reject(pageStub.value) : Promise.resolve(pageStub.value);
+  }),
+}));
 
 // views/dialin.ts pulls in state/index.ts (localStorage/navigator at module load)
 // and i18n.ts — neither exists in the plain Node test environment, so stub the
@@ -11,20 +20,14 @@ import type { ShotMetrics } from '../public-src/api/types.js';
 const g = globalThis as unknown as Record<string, unknown>;
 
 type DialinView = typeof import('../public-src/views/dialin.js');
-type SharedModule = typeof import('../public-src/views/analytics/shared.js');
 type BottomNavModule = typeof import('../public-src/components/bottom-nav.js');
 
-let _dialinBeanOptions: DialinView['_dialinBeanOptions'];
-let _dialinBeanKey: DialinView['_dialinBeanKey'];
-let _dialinShots: DialinView['_dialinShots'];
-let _dialinVerdictState: DialinView['_dialinVerdictState'];
 let _dialinVerdictHtml: DialinView['_dialinVerdictHtml'];
 let _dialinRowHtml: DialinView['_dialinRowHtml'];
 let _dialinCurvesHtml: DialinView['_dialinCurvesHtml'];
 let renderDialin: DialinView['renderDialin'];
 let setDialinBean: DialinView['setDialinBean'];
 let openDialinShot: DialinView['openDialinShot'];
-let DIALIN_ALL_BEANS: DialinView['DIALIN_ALL_BEANS'];
 let S: typeof import('../public-src/state/index.js').S;
 let en: Record<string, unknown>;
 let de: Record<string, unknown>;
@@ -33,7 +36,6 @@ let fr: Record<string, unknown>;
 let itLang: Record<string, unknown>;
 let nl: Record<string, unknown>;
 let NAV_ITEMS: BottomNavModule['NAV_ITEMS'];
-let _seedBeans: SharedModule['_beans'];
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_DIR = join(__dirname, '..');
@@ -48,9 +50,8 @@ beforeAll(async () => {
     configurable: true, writable: true,
   });
   g.window = globalThis;
-  ({ _dialinBeanOptions, _dialinBeanKey, _dialinShots, _dialinVerdictState, _dialinVerdictHtml,
-     _dialinRowHtml, _dialinCurvesHtml, renderDialin, setDialinBean, openDialinShot, DIALIN_ALL_BEANS } =
-    await import('../public-src/views/dialin.js'));
+  ({ _dialinVerdictHtml, _dialinRowHtml, _dialinCurvesHtml, renderDialin, setDialinBean,
+     openDialinShot } = await import('../public-src/views/dialin.js'));
   ({ S } = await import('../public-src/state/index.js'));
   en = (await import('../public-src/i18n/en.js')).default;
   de = (await import('../public-src/i18n/de.js')).default;
@@ -59,15 +60,16 @@ beforeAll(async () => {
   itLang = (await import('../public-src/i18n/it.js')).default;
   nl = (await import('../public-src/i18n/nl.js')).default;
   ({ NAV_ITEMS } = await import('../public-src/components/bottom-nav.js'));
-  ({ _beans: _seedBeans } = await import('../public-src/views/analytics/shared.js'));
 });
 
 beforeEach(() => {
   S.currentLang = 'en';
-  S.coffeeLibrary = { beans: [] } as unknown as typeof S.coffeeLibrary;
+  S.activeMachineId = null;
   S.shots = [];
   S.allShotsLoaded = true;
   S.shotsLoadFailed = false;
+  pageStub.value = null;
+  pageStub.calls.length = 0;
   delete g.document;
 });
 
@@ -105,131 +107,82 @@ describe('Dial-In naming (#1465)', () => {
   });
 });
 
-describe('_dialinVerdictState (#1465)', () => {
-  it('reads a rising sequence as "almost there" and reports its trend', () => {
-    const state = _dialinVerdictState([89, 84, 78, 72, 64], false);
-    expect(state.kind).toBe('close');
-    expect(state.newest).toBe(89);
-    expect(state.trend).toBe(11);
-    expect(state.seq).toEqual([78, 84, 89]);
-  });
-
-  it('reads three great scores in a row as dialled in', () => {
-    expect(_dialinVerdictState([92, 90, 88], false).kind).toBe('dialled');
-  });
-
-  it('reads a newest good score after a bad run as not there yet', () => {
-    expect(_dialinVerdictState([70, 90, 95], false).kind).toBe('off');
-  });
-
-  it('never judges across all beans', () => {
-    expect(_dialinVerdictState([92, 90, 88], true).kind).toBe('last');
-  });
-
-  it('handles an unscored history', () => {
-    const state = _dialinVerdictState([null, null], false);
-    expect(state.kind).toBe('last');
-    expect(state.newest).toBeNull();
-    expect(state.trend).toBeNull();
-  });
-
-  it('has no trend from a single score', () => {
-    const state = _dialinVerdictState([80], false);
-    expect(state.trend).toBeNull();
-    expect(state.seq).toEqual([]);
-  });
-});
-
 describe('_dialinVerdictHtml (#1465)', () => {
   it('renders the verdict title, the sequence, the facts, the newest score and one bar per shot', () => {
+    const verdict: DialinVerdict = { kind: 'close', newest: 80, trend: 20, seq: [60, 70, 80] };
     const scores = [89, 84, 78, 72, 64];
-    const out = _dialinVerdictHtml(_dialinVerdictState(scores, false), scores, scores.length, 'Profil · Niche');
+    const out = _dialinVerdictHtml(verdict, scores, scores.length, 'Profil · Niche');
     expect(out).toContain('Almost there');
-    expect(out).toContain('78 → 84 → 89 in the last 3 shots');
+    expect(out).toContain('60 → 70 → 80 in the last 3 shots');
     expect(out).toContain('Profil · Niche');
     expect(out).toContain('score-great');
-    expect(out).toContain('+11');
+    expect(out).toContain('+20');
     expect(out.match(/<i /g) || []).toHaveLength(5);
   });
 });
 
-const shot = (id: number, over: Partial<ShotRow> = {}): ShotRow => ({
-  id, timestamp: 1_700_000_000 + id, ...over,
+// A served Dial-In row (#2382): every field present, nulls/'' by default.
+
+const row = (o: Partial<DialinRow> & { id: number }): DialinRow => ({
+  timestamp: 1_700_000_000 + o.id,
+  score: null,
+  grind: null,
+  grindDir: '',
+  dose: null,
+  yield: null,
+  ratio: null,
+  durationS: null,
+  profile: '',
+  bean: '',
+  grinder: '',
+  ...o,
 });
 
-const beans: SharedBean[] = [
-  { id: 1, name: 'Bean A' },
-  { id: 2, name: 'Bean B' },
-];
+// A served Dial-In page (#2382).
 
-describe('bean grouping (#1465)', () => {
-  const shots = [
-    shot(3, { annotation: { beanId: 1, coffee: 'Bean A' } }),
-    shot(2, { annotation: { beanId: 2, coffee: 'Bean B' } }),
-    shot(1, { annotation: { beanId: 1, coffee: 'Bean A' } }),
-    shot(0, { annotation: {} }),
-  ];
-
-  it('offers each bean once, most recent first, skipping shots without one', () => {
-    const options = _dialinBeanOptions(shots, beans);
-    expect(options.map(o => o.label)).toEqual(['Bean A', 'Bean B']);
-  });
-
-  it('defaults to the newest shot\'s bean when nothing was chosen', () => {
-    const options = _dialinBeanOptions(shots, beans);
-    expect(_dialinBeanKey(null, options, shots[0], beans)).toBe('id:1');
-    expect(_dialinBeanKey('all', options, shots[0], beans)).toBe(DIALIN_ALL_BEANS);
-    expect(_dialinBeanKey('id:gone', options, shots[0], beans)).toBe('id:1');
-  });
-
-  it('keeps only the chosen bean\'s shots, or every shot for all beans', () => {
-    const a = _dialinShots(shots, 'id:1', 5, beans).map(s => s.id);
-    expect(a).toEqual([3, 1]);
-    const all = _dialinShots(shots, DIALIN_ALL_BEANS, 2, beans).map(s => s.id);
-    expect(all).toEqual([3, 2]);
-  });
-
-  it('seeds the library from the shared module for the render test', () => {
-    S.coffeeLibrary = { beans } as unknown as typeof S.coffeeLibrary;
-    expect(_seedBeans().map(b => b.name)).toEqual(['Bean A', 'Bean B']);
-  });
+const servedPage = (o: Partial<{
+  beans: { key: string; label: string }[];
+  bean: string;
+  shots: DialinRow[];
+  verdict: DialinVerdict;
+  shared: { profile: string; bean: string; grinder: string };
+}> = {}) => ({
+  beans: o.beans ?? [],
+  bean: o.bean ?? 'all',
+  shots: o.shots ?? [],
+  verdict: o.verdict ?? { kind: 'last', newest: null, trend: null, seq: [] },
+  shared: o.shared ?? { profile: '', bean: '', grinder: '' },
 });
+
+const shot = (id: number): { id: number } => ({ id });
 
 describe('_dialinRowHtml (#1465)', () => {
   beforeEach(() => {
     g.window = globalThis;
   });
 
-  it('points the grind arrow down when the grind got finer on the same grinder', () => {
-    const newer = shot(2, { annotation: { grindSetting: '12', grinder: 'Niche' } });
-    const older = shot(1, { annotation: { grindSetting: '13', grinder: 'Niche' } });
-    const out = _dialinRowHtml(newer, older, 89, [], 'en-US');
+  it('draws the down arrow for a served down step', () => {
+    const out = _dialinRowHtml(row({ id: 2, grind: 12, grindDir: 'down' }), 89, [], 'en-US');
     expect(out).toContain('dialin-grind-dir');
     expect(out).toContain('↓');
   });
 
-  it('points it up when the grind got coarser', () => {
-    const newer = shot(2, { annotation: { grindSetting: '14', grinder: 'Niche' } });
-    const older = shot(1, { annotation: { grindSetting: '13', grinder: 'Niche' } });
-    expect(_dialinRowHtml(newer, older, 89, [], 'en-US')).toContain('↑');
+  it('draws the up arrow for a served up step', () => {
+    expect(_dialinRowHtml(row({ id: 2, grind: 14, grindDir: 'up' }), 89, [], 'en-US')).toContain('↑');
   });
 
-  it('shows no arrow across two different grinders', () => {
-    const newer = shot(2, { annotation: { grindSetting: '12', grinder: 'Niche' } });
-    const older = shot(1, { annotation: { grindSetting: '13', grinder: 'Comandante' } });
-    const out = _dialinRowHtml(newer, older, 89, [], 'en-US');
-    expect(out).not.toContain('dialin-grind-dir');
+  it('draws no arrow without a served direction', () => {
+    expect(_dialinRowHtml(row({ id: 2, grind: 12, grindDir: '' }), 89, [], 'en-US')).not.toContain('dialin-grind-dir');
   });
 
   it('spells out dose → yield and the ratio, the sub line and the row action', async () => {
     const { primeCurve, __resetCurveCacheForTests } = await import('../public-src/shot-curves.js');
     primeCurve(2, {}, undefined, { avgPressureBar: 9 } as ShotMetrics);
-    const s = shot(2, {
-      weight: 362,
-      annotation: { dose: 18, grindSetting: '12', grinder: 'Niche' },
-    });
-    const out = _dialinRowHtml(s, undefined, 89, ['Profil'], 'en-US');
-    expect(out).toContain('18 → 36.2 g · 1:2.0');
+    const out = _dialinRowHtml(
+      row({ id: 2, dose: 18, yield: 36, ratio: 2, grind: 12, grinder: 'Niche', profile: 'Profil' }),
+      89, ['Profil'], 'en-US',
+    );
+    expect(out).toContain('18 → 36.0 g · 1:2.0');
     expect(out).toContain('9.0 bar');
     expect(out).toContain('score-great');
     expect(out).toContain('data-action="open-dialin-shot"');
@@ -241,9 +194,9 @@ describe('_dialinRowHtml (#1465)', () => {
     it('titles a row without a weight by its date and leaves the date out of the sub line', async () => {
       const { formatDate } = await import('../public-src/utils.js');
       (g.window as Record<string, unknown>).getShotDataById = () => null;
-      const s = shot(2, { duration: 280, annotation: {} });
-      const out = _dialinRowHtml(s, undefined, 89, [], 'en-US');
-      const when = formatDate(s.timestamp * 1000, 'en-US', 'short', true);
+      const r = row({ id: 2, durationS: 28 });
+      const out = _dialinRowHtml(r, 89, [], 'en-US');
+      const when = formatDate(r.timestamp * 1000, 'en-US', 'short', true);
       const title = /<span class="settings-row-title">(.*?)<\/span>/.exec(out)?.[1] ?? '';
       const sub = /<span class="settings-row-sub">(.*?)<\/span>/.exec(out)?.[1] ?? '';
       expect(title).toBe(when);
@@ -255,10 +208,10 @@ describe('_dialinRowHtml (#1465)', () => {
 
     it('names the grind avatar for screen readers and shows a cup without a grind', () => {
       (g.window as Record<string, unknown>).getShotDataById = () => null;
-      const withGrind = _dialinRowHtml(shot(2, { annotation: { grindSetting: '12' } }), undefined, 89, [], 'en-US');
+      const withGrind = _dialinRowHtml(row({ id: 2, grind: 12 }), 89, [], 'en-US');
       expect(withGrind).toContain('title="Grind setting"');
       expect(withGrind).toContain('<span class="dialin-grind-label">Grind setting </span>12');
-      const withoutGrind = _dialinRowHtml(shot(2, { annotation: {} }), undefined, 89, [], 'en-US');
+      const withoutGrind = _dialinRowHtml(row({ id: 2 }), 89, [], 'en-US');
       expect(withoutGrind).toContain('class="settings-row-icon" aria-hidden="true"');
       expect(withoutGrind).toContain('rail-icon');
       expect(withoutGrind).not.toContain('dialin-grind');
@@ -266,7 +219,7 @@ describe('_dialinRowHtml (#1465)', () => {
 
     it('leaves out an empty sub line', () => {
       (g.window as Record<string, unknown>).getShotDataById = () => null;
-      const out = _dialinRowHtml(shot(2, { annotation: {} }), undefined, 89, [], 'en-US');
+      const out = _dialinRowHtml(row({ id: 2 }), 89, [], 'en-US');
       expect(out).toContain('settings-row-title');
       expect(out).not.toContain('settings-row-sub');
     });
@@ -291,21 +244,26 @@ function installDom(ids: Record<string, FakeElement>): void {
 }
 
 describe('renderDialin (#1465)', () => {
-  const threeShots = [
-    shot(3, { weight: 360, profileName: 'Profil X', annotation: { beanId: 1, coffee: 'Bean A', grinder: 'Niche' }, duration: 280 }),
-    shot(2, { weight: 350, profileName: 'Profil X', annotation: { beanId: 1, coffee: 'Bean A', grinder: 'Niche' }, duration: 270 }),
-    shot(1, { weight: 340, profileName: 'Profil X', annotation: { beanId: 1, coffee: 'Bean A', grinder: 'Niche' }, duration: 260 }),
+  const threeRows = [
+    row({ id: 3, score: 90, yield: 36, ratio: 2, dose: 18, durationS: 28, profile: 'Profil X', bean: 'Bean A', grinder: 'Niche' }),
+    row({ id: 2, score: 90, yield: 35, ratio: 1.9, dose: 18, durationS: 27, profile: 'Profil X', bean: 'Bean A', grinder: 'Niche' }),
+    row({ id: 1, score: 90, yield: 34, ratio: 1.9, dose: 18, durationS: 26, profile: 'Profil X', bean: 'Bean A', grinder: 'Niche' }),
   ];
+  const pageWithRows = servedPage({
+    bean: 'id:1',
+    beans: [{ key: 'id:1', label: 'Bean A' }],
+    shots: threeRows,
+    verdict: { kind: 'dialled', newest: 90, trend: 0, seq: [90, 90, 90] },
+    shared: { profile: 'Profil X', bean: '', grinder: 'Niche' },
+  });
 
   beforeEach(() => {
-    S.coffeeLibrary = { beans } as unknown as typeof S.coffeeLibrary;
-    (g.window as Record<string, unknown>).calcShotScore = () => 90;
     (g.window as Record<string, unknown>).getShotDataById = () => ({ pressure: [{ x: 1, y: 90 }] });
     (g.window as Record<string, unknown>).ensureCurves = async () => {};
   });
 
   it('renders one shared verdict and one row per shot, not the repeated profile', async () => {
-    S.shots = threeShots;
+    pageStub.value = pageWithRows;
     const ids: Record<string, FakeElement> = {
       dialinCount: { value: '5', innerHTML: '' },
       dialinGrid: { innerHTML: '' },
@@ -329,7 +287,11 @@ describe('renderDialin (#1465)', () => {
   });
 
   it('switches the verdict to "Last N shots" for all beans', async () => {
-    S.shots = threeShots;
+    pageStub.value = servedPage({
+      bean: 'all',
+      shots: threeRows,
+      verdict: { kind: 'last', newest: 90, trend: 0, seq: [90, 90, 90] },
+    });
     const ids: Record<string, FakeElement> = {
       dialinCount: { value: '5', innerHTML: '' },
       dialinGrid: { innerHTML: '' },
@@ -345,8 +307,7 @@ describe('renderDialin (#1465)', () => {
   });
 
   it('explains an empty page and hides the verdict', async () => {
-    S.shots = [];
-    S.allShotsLoaded = true;
+    pageStub.value = servedPage({ shots: [] });
     const ids: Record<string, FakeElement> = {
       dialinCount: { value: '5', innerHTML: '' },
       dialinGrid: { innerHTML: '' },
@@ -360,6 +321,39 @@ describe('renderDialin (#1465)', () => {
     expect(ids.dialinGrid!.innerHTML).toContain('dialin-empty');
     expect(ids.dialinGrid!.innerHTML).toContain('No shots yet');
     expect(ids.dialinVerdict!.hidden).toBe(true);
+  });
+
+  it('shows the load error when the request fails', async () => {
+    pageStub.value = new Error('x');
+    const ids: Record<string, FakeElement> = {
+      dialinCount: { value: '5', innerHTML: '' },
+      dialinGrid: { innerHTML: '' },
+      dialinVerdict: { innerHTML: '', hidden: false },
+      dialinBeanSelect: { innerHTML: '', value: '' },
+    };
+    installDom(ids);
+
+    await renderDialin();
+
+    expect(ids.dialinGrid!.innerHTML).toContain('Error loading data');
+    expect(ids.dialinVerdict!.hidden).toBe(true);
+  });
+
+  it('sends the chosen bean, the count and the machine', async () => {
+    pageStub.value = pageWithRows;
+    const ids: Record<string, FakeElement> = {
+      dialinCount: { value: '5', innerHTML: '' },
+      dialinGrid: { innerHTML: '' },
+      dialinVerdict: { innerHTML: '', hidden: true },
+      dialinBeanSelect: { innerHTML: '', value: '' },
+    };
+    installDom(ids);
+    S.activeMachineId = 2;
+
+    setDialinBean('id:3');
+    await renderDialin();
+
+    expect(pageStub.calls.at(-1)).toEqual({ bean: 'id:3', n: 5, machine: 2 });
   });
 });
 
@@ -397,11 +391,13 @@ function installSheetDom(host: SheetHost): void {
 
 describe('openDialinShot (#1465)', () => {
   it('fills the sheet with the shot date and a "Go to shot" action', async () => {
-    S.coffeeLibrary = { beans } as unknown as typeof S.coffeeLibrary;
-    (g.window as Record<string, unknown>).calcShotScore = () => 90;
     (g.window as Record<string, unknown>).getShotDataById = () => ({ pressure: [{ x: 1, y: 90 }] });
     (g.window as Record<string, unknown>).ensureCurves = async () => {};
-    S.shots = [shot(7, { weight: 360, profileName: 'Profil X', annotation: { beanId: 1, coffee: 'Bean A' } })];
+    pageStub.value = servedPage({
+      bean: 'id:1',
+      shots: [row({ id: 7, yield: 36, ratio: 2, dose: 18, profile: 'Profil X', bean: 'Bean A' })],
+      verdict: { kind: 'close', newest: 90, trend: null, seq: [] },
+    });
 
     const ids: Record<string, FakeElement> = {
       dialinCount: { value: '5', innerHTML: '' },
@@ -527,8 +523,11 @@ describe('desktop pressure curves (#1465)', () => {
   });
 
   it('shows the curves section with the chart, and hides it without shots', async () => {
-    S.coffeeLibrary = { beans } as unknown as typeof S.coffeeLibrary;
-    S.shots = [shot(3, { annotation: { beanId: 1, coffee: 'Bean A' } })];
+    pageStub.value = servedPage({
+      bean: 'id:1',
+      shots: [row({ id: 3, score: 90, yield: 36, ratio: 2, dose: 18, bean: 'Bean A' })],
+      verdict: { kind: 'close', newest: 90, trend: null, seq: [] },
+    });
     const ids: Record<string, FakeElement> = {
       dialinCount: { value: '5', innerHTML: '' },
       dialinGrid: { innerHTML: '' },
@@ -539,7 +538,6 @@ describe('desktop pressure curves (#1465)', () => {
     };
     installDom(ids);
     (g.window as Record<string, unknown>).getShotDataById = () => ({ pressure: [{ x: 0, y: 1 }, { x: 1, y: 9 }, { x: 2, y: 9 }] });
-    (g.window as Record<string, unknown>).calcShotScore = () => 90;
     (g.window as Record<string, unknown>).ensureCurves = async () => {};
 
     await renderDialin();
@@ -547,7 +545,7 @@ describe('desktop pressure curves (#1465)', () => {
     expect(ids.dialinCurves!.hidden).toBe(false);
     expect(ids.dialinCurvesChart!.innerHTML).toContain('dialin-curves-svg');
 
-    S.shots = [];
+    pageStub.value = servedPage({ shots: [] });
     ids.dialinCurves!.hidden = false;
     await renderDialin();
     expect(ids.dialinCurves!.hidden).toBe(true);
