@@ -381,7 +381,7 @@ func TestBeanCompareHandlerServesTheComparison(t *testing.T) {
 	}
 }
 
-// The bean rating (#2389), ported from the browser's calcBeanRating tests:
+// The bean rating (#2389), ported from the TypeScript bean-rating tests:
 // one rule for the bean card and the bean comparison.
 
 // ratingShot is a counted 30 s shot carrying ann.
