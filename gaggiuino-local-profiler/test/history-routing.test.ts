@@ -101,22 +101,37 @@ describe('routing start and address sync (#2275)', () => {
     expect(h.entries).toEqual([{ state: null, hash: '' }]);
   });
 
-  it('marks a fresh page load as the base entry and opens the hashed view', async () => {
+  it('opens the hashed view in the page entry and pushes no entry at start', async () => {
     const { h, route, switchMode } = await boot('#/analytics');
     route.startRouting(() => false);
     expect(switchMode).toHaveBeenCalledWith('analytics');
-    expect(h.entries).toEqual([
-      { state: { glpRoute: 'base' }, hash: '#/analytics' },
-      { state: { glpRoute: 'app' }, hash: '#/analytics' },
-    ]);
-    expect(h.index).toBe(1);
+    expect(h.entries).toEqual([{ state: null, hash: '#/analytics' }]);
+    expect(h.index).toBe(0);
+  });
+
+  it('writes the route into the page entry on a fresh load without a hash', async () => {
+    const { h, route } = await boot('');
+    route.startRouting(() => false);
+    expect(h.entries).toEqual([{ state: null, hash: '#/shots/41' }]);
+    expect((g.sessionStorage as Storage).getItem('glp_route')).toBe('#/shots/41');
+  });
+
+  it('fills in the shot once the shot list settles after routing started', async () => {
+    const { h, S, route } = await boot('');
+    S.primaryShotId = null;
+    route.startRouting(() => false);
+    expect(h.entries).toEqual([{ state: null, hash: '#/shots' }]);
+    S.primaryShotId = 42;
+    route.syncRoute();
+    expect(h.entries).toEqual([{ state: null, hash: '#/shots/42' }]);
+    expect((g.sessionStorage as Storage).getItem('glp_route')).toBe('#/shots/42');
   });
 
   it('keeps the history on a reload', async () => {
-    const { h, route, switchMode } = await boot('#/library', { glpRoute: 'app' });
+    const { h, route, switchMode } = await boot('#/library', { other: true });
     route.startRouting(() => false);
     expect(switchMode).toHaveBeenCalledWith('library');
-    expect(h.entries).toEqual([{ state: { glpRoute: 'app' }, hash: '#/library' }]);
+    expect(h.entries).toEqual([{ state: { other: true }, hash: '#/library' }]);
   });
 
   it('restores the last route of the tab when the address has none', async () => {
@@ -146,12 +161,12 @@ describe('routing start and address sync (#2275)', () => {
     route.startRouting(() => false);
     S.currentMode = 'analytics';
     route.syncRoute();
-    expect(h.entries.map(e => e.hash)).toEqual(['#/shots/41', '#/shots/41', '#/analytics']);
+    expect(h.entries.map(e => e.hash)).toEqual(['#/shots/41', '#/analytics']);
     S.currentMode = 'shots';
     route.syncRoute();
     S.primaryShotId = 42;
     route.syncRoute();
-    expect(h.entries.map(e => e.hash)).toEqual(['#/shots/41', '#/shots/41', '#/analytics', '#/shots/42']);
+    expect(h.entries.map(e => e.hash)).toEqual(['#/shots/41', '#/analytics', '#/shots/42']);
     expect((g.sessionStorage as Storage).getItem('glp_route')).toBe('#/shots/42');
   });
 });
