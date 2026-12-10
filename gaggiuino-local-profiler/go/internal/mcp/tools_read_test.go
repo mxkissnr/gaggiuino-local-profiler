@@ -744,88 +744,12 @@ func TestShotReadToolsShowBeanMix(t *testing.T) {
 	}
 }
 
-func TestAggregateAnalytics(t *testing.T) {
-	pinLocal(t, time.UTC)
-	// 2026-01-05 is a Monday; +2d stays in the same ISO week, +8d moves to
-	// the next one.
-	monday := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC).Unix()
-	day := int64(86400)
-	samples := []analytics.Sample{
-		{Timestamp: monday, Score: intptr(80), Rating: intptr(4), Ratio: floatptr(2.0), DurationS: floatptr(30), BeanKey: "name:alpha", BeanName: "Alpha"},
-		{Timestamp: monday + day, Score: intptr(90), Rating: intptr(5), Ratio: floatptr(2.5), DurationS: floatptr(28), BeanKey: "name:alpha", BeanName: "Alpha"},
-		{Timestamp: monday + 2*day, Score: intptr(70), BeanKey: "name:beta", BeanName: "Beta"},
-		{Timestamp: monday + 8*day, Score: intptr(60), BeanKey: "name:beta", BeanName: "Beta"},
-		{Timestamp: monday - 100, Score: intptr(10), BeanKey: "name:ignored", BeanName: "Ignored"},
-	}
-	out := aggregateAnalytics(samples, monday, monday+10*day)
-
-	if out.ShotCount != 4 {
-		t.Fatalf("shot_count = %d, want 4", out.ShotCount)
-	}
-	if out.AverageScore == nil || *out.AverageScore != 75 {
-		t.Fatalf("average_score = %v, want 75", out.AverageScore)
-	}
-	if out.MedianScore == nil || *out.MedianScore != 75 {
-		t.Fatalf("median_score = %v, want 75", out.MedianScore)
-	}
-	if out.AverageRating == nil || *out.AverageRating != 4.5 {
-		t.Fatalf("average_rating = %v, want 4.5", out.AverageRating)
-	}
-	if out.AverageRatio == nil || *out.AverageRatio != 2.25 {
-		t.Fatalf("average_ratio = %v, want 2.25", out.AverageRatio)
-	}
-	if out.AverageDurationS == nil || *out.AverageDurationS != 29 {
-		t.Fatalf("average_duration_s = %v, want 29", out.AverageDurationS)
-	}
-	if len(out.TopBeans) != 2 {
-		t.Fatalf("top_beans = %d, want 2", len(out.TopBeans))
-	}
-	if out.TopBeans[0].Bean != "Alpha" || out.TopBeans[0].Shots != 2 || *out.TopBeans[0].AverageScore != 85 {
-		t.Fatalf("top bean[0] = %+v, want Alpha 2 shots avg 85", out.TopBeans[0])
-	}
-	if out.TopBeans[1].Bean != "Beta" || *out.TopBeans[1].AverageScore != 65 {
-		t.Fatalf("top bean[1] = %+v, want Beta avg 65", out.TopBeans[1])
-	}
-	if len(out.Weekly) != 2 {
-		t.Fatalf("weekly = %d weeks, want 2", len(out.Weekly))
-	}
-	if out.Weekly[0].WeekStart != "2026-01-05" || out.Weekly[0].Shots != 3 || *out.Weekly[0].AverageScore != 80 {
-		t.Fatalf("week[0] = %+v, want 2026-01-05 3 shots avg 80", out.Weekly[0])
-	}
-	if out.Weekly[1].WeekStart != "2026-01-12" || out.Weekly[1].Shots != 1 {
-		t.Fatalf("week[1] = %+v, want 2026-01-12 1 shot", out.Weekly[1])
-	}
-}
-
 // pinLocal sets time.Local for one test; the analytics weeks follow it.
 func pinLocal(t *testing.T, loc *time.Location) {
 	t.Helper()
 	prev := time.Local
 	time.Local = loc
 	t.Cleanup(func() { time.Local = prev })
-}
-
-// TestAnalyticsWeekStartsAtLocalMidnight is #2319: weeks start on Monday
-// 00:00 in the app's local time zone, not UTC. 00:30 Berlin on Monday
-// 2026-01-12 is still Sunday in UTC.
-func TestAnalyticsWeekStartsAtLocalMidnight(t *testing.T) {
-	berlin, err := time.LoadLocation("Europe/Berlin")
-	if err != nil {
-		t.Fatalf("LoadLocation(Europe/Berlin): %v", err)
-	}
-	pinLocal(t, berlin)
-	mondayEarly := time.Date(2026, 1, 12, 0, 30, 0, 0, berlin).Unix()
-	sundayLate := time.Date(2026, 1, 11, 23, 30, 0, 0, berlin).Unix()
-	out := aggregateAnalytics([]analytics.Sample{
-		{Timestamp: sundayLate, Score: intptr(70)},
-		{Timestamp: mondayEarly, Score: intptr(90)},
-	}, sundayLate, mondayEarly+1)
-	if len(out.Weekly) != 2 {
-		t.Fatalf("weekly = %+v, want 2 weeks", out.Weekly)
-	}
-	if out.Weekly[0].WeekStart != "2026-01-05" || out.Weekly[1].WeekStart != "2026-01-12" {
-		t.Fatalf("week starts = %s, %s, want 2026-01-05, 2026-01-12", out.Weekly[0].WeekStart, out.Weekly[1].WeekStart)
-	}
 }
 
 // TestAnalyticsBeanGroupFollowsLibraryID is #2319: a shot groups under its
@@ -851,7 +775,7 @@ func TestAnalyticsBeanGroupFollowsLibraryID(t *testing.T) {
 	if samples[4].BeanKey != "" {
 		t.Fatalf("mixed shot key = %q, want empty", samples[4].BeanKey)
 	}
-	out := aggregateAnalytics(samples, 0, 2000)
+	out := analytics.Summarize(samples, 0, 2000)
 	if out.ShotCount != 5 {
 		t.Fatalf("shot_count = %d, want 5 (the mixed shot still counts)", out.ShotCount)
 	}
@@ -901,5 +825,4 @@ func TestAnalyticsBeanFilterIsExact(t *testing.T) {
 	}
 }
 
-func intptr(v int) *int           { return &v }
-func floatptr(v float64) *float64 { return &v }
+func intptr(v int) *int { return &v }

@@ -24,10 +24,7 @@ import (
 // Beans group and filter by library bean id and days and weeks follow the
 // app's local time zone (time.Local, set from TZ), the same rules as the app's
 // statistics (#2319).
-const (
-	defaultAnalyticsDays = 30
-	maxTopBeans          = 10
-)
+const defaultAnalyticsDays = 30
 
 type analyticsSummaryInput struct {
 	Since     string `json:"since,omitempty" jsonschema:"start of the window, RFC 3339; defaults to 30 days before until"`
