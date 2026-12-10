@@ -19,11 +19,11 @@ import { buildFacts } from './analytics/facts.js';
 import { buildMachineComparison } from './analytics/machine-comparison.js';
 import { buildDialinProgression } from './analytics/dialin-progression.js';
 
-export { computeRecipeSummary, getAnalyticsFilter } from './analytics/shared.js';
+export { getAnalyticsFilter } from './analytics/shared.js';
 export { _MONTH_LABEL_MIN_COLUMNS, _monthLabelsToDraw, _renderCalendar, _renderStreaks, buildCalendar, openCalendarDayDetail } from './analytics/calendar.js';
 export type { MonthLabelStart } from './analytics/calendar.js';
 export { buildWorldMap, computeMapBoundingCoords, featureBounds, featureLabelPoint, greatCircleKm, homeCountryFromLocale, originFrameCoords, resolveWorldMapColors, splitAntimeridianRing, worldMapTooltipFormatter } from './analytics/world-map.js';
-export { _computeBeanRanking, _sortBeanShelfRows, buildBeanShelf, expandBeanShelf, openBeanShelfDetail, setBeanShelfSort } from './analytics/bean-shelf.js';
+export { _sortBeanShelfRows, buildBeanShelf, expandBeanShelf, openBeanShelfDetail, setBeanShelfSort } from './analytics/bean-shelf.js';
 export { buildFacts, openFactDetail, shuffleFacts } from './analytics/facts.js';
 export { buildMachineComparison } from './analytics/machine-comparison.js';
 export { buildDialinProgression, setDialinProgressionBean } from './analytics/dialin-progression.js';

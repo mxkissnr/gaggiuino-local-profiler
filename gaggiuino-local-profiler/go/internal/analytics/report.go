@@ -45,6 +45,7 @@ type Report struct {
 	Heatmap     [][]int        `json:"heatmap"`
 	Calendar    Calendar       `json:"calendar"`
 	Facts       []Fact         `json:"facts"`
+	WorldMap    WorldMap       `json:"worldMap"`
 }
 
 type Summary struct {
@@ -74,6 +75,10 @@ func (s *Service) Report(q Query, now time.Time) (Report, error) {
 	}
 	scoped := forMachine(all, q.MachineID)
 	page := inPeriod(scoped, q, now.Unix())
+	lib, err := s.readLibrary()
+	if err != nil {
+		return Report{}, err
+	}
 	return Report{
 		Summary:     summarize(page, q.Days, now.Unix()),
 		Trend:       trendOf(page, q.Days),
@@ -91,6 +96,7 @@ func (s *Service) Report(q Query, now time.Time) (Report, error) {
 		Heatmap:     heatmapOf(page),
 		Calendar:    calendarOf(scoped, now),
 		Facts:       factsOf(scoped),
+		WorldMap:    worldMapOf(page, lib.Beans),
 	}, nil
 }
 
@@ -235,14 +241,26 @@ func roundInt(v float64) int { return int(math.Floor(v + 0.5)) }
 func round1(v float64) float64 { return math.Floor(v*10+0.5) / 10 }
 
 // Handlers serves GET /api/analytics.
-type Handlers struct{ service *Service }
+type Handlers struct {
+	service *Service
+	combos  GrindCombosFunc
+}
 
 // NewHandlers returns the Statistics page handlers reading service.
 func NewHandlers(service *Service) *Handlers { return &Handlers{service: service} }
 
+// WithGrindCombos sets the best-grind source of the bean comparison.
+func (h *Handlers) WithGrindCombos(f GrindCombosFunc) *Handlers {
+	h.combos = f
+	return h
+}
+
 // RegisterRoutes mounts the analytics routes on mux.
 func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/analytics", h.getReport)
+	mux.HandleFunc("GET /api/analytics/dialin", h.getDialin)
+	mux.HandleFunc("GET /api/analytics/compare", h.getCompare)
+	mux.HandleFunc("GET /api/analytics/bean-compare", h.getBeanCompare)
 }
 
 func (h *Handlers) getReport(w http.ResponseWriter, r *http.Request) {
@@ -259,6 +277,32 @@ func (h *Handlers) getReport(w http.ResponseWriter, r *http.Request) {
 	httputil.WriteJSON(w, http.StatusOK, report)
 }
 
+// getDialin serves the Dial-In page: the shot count n (default 5, one of
+// 3, 5, 10), the bean choice and the machine.
+func (h *Handlers) getDialin(w http.ResponseWriter, r *http.Request) {
+	v := r.URL.Query()
+	n := 5
+	if raw := v.Get("n"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || (parsed != 3 && parsed != 5 && parsed != 10) {
+			httputil.WriteError(w, http.StatusBadRequest, "invalid n")
+			return
+		}
+		n = parsed
+	}
+	machineID, err := machineParam(v.Get("machine"))
+	if err != nil {
+		httputil.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	page, err := h.service.DialinPage(machineID, strings.TrimSpace(v.Get("bean")), n)
+	if err != nil {
+		httputil.InternalError(w, "analytics", err)
+		return
+	}
+	httputil.WriteJSON(w, http.StatusOK, page)
+}
+
 // parseQuery reads days (default 30, one of 0/7/30/90), q (free text) and
 // machine (id or "all", 0 = every machine).
 func parseQuery(v url.Values) (Query, error) {
@@ -270,12 +314,86 @@ func parseQuery(v url.Values) (Query, error) {
 		}
 		q.Days = days
 	}
-	if m := v.Get("machine"); m != "" && m != "all" {
-		n, err := strconv.ParseInt(m, 10, 64)
-		if err != nil || n <= 0 {
-			return Query{}, errInvalidMachine
-		}
-		q.MachineID = n
+	machineID, err := machineParam(v.Get("machine"))
+	if err != nil {
+		return Query{}, err
 	}
+	q.MachineID = machineID
 	return q, nil
+}
+
+// machineParam reads the machine parameter: absent or "all" means every
+// machine (0), else a positive integer.
+func machineParam(raw string) (int64, error) {
+	if raw == "" || raw == "all" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n <= 0 {
+		return 0, errInvalidMachine
+	}
+	return n, nil
+}
+
+// getBeanCompare serves the library's bean comparison (#2382): two distinct
+// library bean ids on one machine, the shared grinder, each side's shot
+// figures, the best grind and the verdict.
+func (h *Handlers) getBeanCompare(w http.ResponseWriter, r *http.Request) {
+	v := r.URL.Query()
+	a, err := strconv.ParseInt(strings.TrimSpace(v.Get("a")), 10, 64)
+	if err != nil || a <= 0 {
+		httputil.WriteError(w, http.StatusBadRequest, "invalid bean")
+		return
+	}
+	b, err := strconv.ParseInt(strings.TrimSpace(v.Get("b")), 10, 64)
+	if err != nil || b <= 0 || b == a {
+		httputil.WriteError(w, http.StatusBadRequest, "invalid bean")
+		return
+	}
+	machineID, err := machineParam(v.Get("machine"))
+	if err != nil {
+		httputil.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	comp, err := h.service.CompareBeans(a, b, machineID, h.combos)
+	if errors.Is(err, ErrBeanNotFound) {
+		httputil.WriteError(w, http.StatusNotFound, "bean not found")
+		return
+	}
+	if err != nil {
+		httputil.InternalError(w, "analytics", err)
+		return
+	}
+	httputil.WriteJSON(w, http.StatusOK, comp)
+}
+
+// getCompare serves the bean comparison (#2382): two library bean ids on one
+// machine, the shared grinder, each side's shot figures and the verdict.
+func (h *Handlers) getCompare(w http.ResponseWriter, r *http.Request) {
+	v := r.URL.Query()
+	a, err := strconv.ParseInt(strings.TrimSpace(v.Get("a")), 10, 64)
+	if err != nil || a <= 0 {
+		httputil.WriteError(w, http.StatusBadRequest, "invalid a")
+		return
+	}
+	b, err := strconv.ParseInt(strings.TrimSpace(v.Get("b")), 10, 64)
+	if err != nil || b <= 0 {
+		httputil.WriteError(w, http.StatusBadRequest, "invalid b")
+		return
+	}
+	machineID, err := machineParam(v.Get("machine"))
+	if err != nil {
+		httputil.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	comp, err := h.service.CompareBeans(a, b, machineID, nil)
+	if errors.Is(err, ErrBeanNotFound) {
+		httputil.WriteError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		httputil.InternalError(w, "analytics", err)
+		return
+	}
+	httputil.WriteJSON(w, http.StatusOK, comp)
 }

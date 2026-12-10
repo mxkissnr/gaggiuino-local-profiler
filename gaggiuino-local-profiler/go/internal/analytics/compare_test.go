@@ -1,0 +1,382 @@
+package analytics
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"testing"
+
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
+)
+
+// The bean comparison (#2119, #2382), ported from
+// public-src/views/library/bean-compare-stats.ts: the shared grinder, the
+// per-side shot figures, the best grind and the verdict.
+
+// compareSample is one directly built Sample of a library bean.
+func compareSample(id, ts, beanID int64, grinder string, score *int) Sample {
+	bid := beanID
+	return Sample{
+		ID:        id,
+		Timestamp: ts,
+		BeanKey:   "id:" + strconv.FormatInt(beanID, 10),
+		BeanID:    &bid,
+		Grinder:   grinder,
+		Score:     score,
+	}
+}
+
+func TestCompareSharedGrinderMostShotsThenName(t *testing.T) {
+	aOwn := []Sample{
+		compareSample(1, 10, 1, "Niche", intPtr(80)),
+		compareSample(2, 20, 1, "Niche", intPtr(80)),
+		compareSample(3, 30, 1, " EK ", intPtr(80)),
+	}
+	bOwn := []Sample{
+		compareSample(4, 40, 2, "niche", intPtr(80)),
+		compareSample(5, 50, 2, "EK", intPtr(80)),
+		compareSample(6, 60, 2, "ek", intPtr(80)),
+	}
+
+	key, label, ok := sharedGrinder(aOwn, bOwn)
+	if !ok {
+		t.Fatalf("sharedGrinder = no grinder, want the 3:3 tie on ek")
+	}
+	if key != "ek" {
+		t.Fatalf("key = %q, want %q (tie 3:3 goes to the alphabetically first)", key, "ek")
+	}
+	if label != "EK" {
+		t.Fatalf("label = %q, want %q (bean a's newest EK sample, trimmed)", label, "EK")
+	}
+
+	if _, _, ok := sharedGrinder(aOwn, []Sample{compareSample(7, 70, 2, "Comandante", intPtr(80))}); ok {
+		t.Fatalf("sharedGrinder = a grinder, want none when the beans share no grinder")
+	}
+}
+
+func TestCompareDialFiguresOnSharedGrinderOnly(t *testing.T) {
+	dose18, yield36, dose20, yield50 := 18.0, 36.0, 20.0, 50.0
+	dur30 := 30.0
+	aOwn := []Sample{
+		compareSample(1, 10, 1, "Niche", intPtr(80)),
+		compareSample(2, 20, 1, "Niche", intPtr(80)),
+		compareSample(3, 30, 1, "EK", intPtr(80)),
+	}
+	aOwn[0].Dose, aOwn[0].Yield, aOwn[0].DurationS = &dose18, &yield36, &dur30
+	aOwn[1].Dose, aOwn[1].Yield, aOwn[1].DurationS = &dose18, &yield36, &dur30
+	aOwn[2].Dose, aOwn[2].Yield = &dose20, &yield50
+
+	side := compareSide(aOwn, "niche", true, nil)
+	if side.Dose == nil || *side.Dose != 18 || side.Yield == nil || *side.Yield != 36 {
+		t.Fatalf("dial dose/yield = %v/%v, want 18/36 (only the shared-grinder shots)", side.Dose, side.Yield)
+	}
+	if side.AvgTime == nil || *side.AvgTime != 30 {
+		t.Fatalf("dial avgTime = %v, want 30", side.AvgTime)
+	}
+
+	all := compareSide(aOwn, "", false, nil)
+	if all.Dose == nil || *all.Dose != 18.7 {
+		t.Fatalf("dose without a shared grinder = %v, want 18.7 (every own shot)", all.Dose)
+	}
+	if all.Yield == nil || *all.Yield != 40.7 {
+		t.Fatalf("yield without a shared grinder = %v, want 40.7", all.Yield)
+	}
+}
+
+func TestCompareResultsUseAllOwnShots(t *testing.T) {
+	scoped := []Sample{
+		compareSample(1, 10, 1, "Niche", intPtr(80)),
+		compareSample(2, 20, 1, "Niche", intPtr(90)),
+		compareSample(3, 30, 1, "Niche", nil),
+		compareSample(4, 40, 2, "Niche", intPtr(100)),
+		{ID: 5, Timestamp: 50, Grinder: "Niche", Score: intPtr(100)},
+	}
+
+	side := compareSide(samplesOfBean(scoped, 1), "", false, nil)
+	if side.Shots != 3 || side.ScoredShots != 2 {
+		t.Fatalf("shots/scored = %d/%d, want 3/2 (another bean or no bean is not a's)", side.Shots, side.ScoredShots)
+	}
+	if side.AvgScore == nil || *side.AvgScore != 85 {
+		t.Fatalf("avgScore = %v, want 85 (all own scored shots)", side.AvgScore)
+	}
+	if side.Best == nil || *side.Best != 90 {
+		t.Fatalf("best = %v, want 90", side.Best)
+	}
+}
+
+func TestCompareRatingAndTaste(t *testing.T) {
+	r4, r5 := 4, 5
+	own := []Sample{
+		compareSample(1, 10, 1, "", intPtr(80)),
+		compareSample(2, 20, 1, "", intPtr(80)),
+		compareSample(3, 30, 1, "", intPtr(80)),
+	}
+	own[0].Rating, own[1].Rating = &r4, &r5
+	own[0].TasteTag, own[1].TasteTag, own[2].TasteTag = "sour", "bitter", "bitter"
+
+	side := compareSide(own, "", false, nil)
+	if side.Rating == nil || *side.Rating != 4.5 {
+		t.Fatalf("rating = %v, want 4.5", side.Rating)
+	}
+	if side.Taste == nil || *side.Taste != "bitter" {
+		t.Fatalf("taste = %v, want bitter (twice over the single sour)", side.Taste)
+	}
+
+	if got := compareSide([]Sample{compareSample(4, 40, 1, "", intPtr(80))}, "", false, nil).Rating; got != nil {
+		t.Fatalf("rating without a rating = %v, want nil", *got)
+	}
+	if got := mostCommonTaste([]Sample{compareSample(5, 50, 1, "", nil)}); got != nil {
+		t.Fatalf("taste without a tag = %v, want nil", *got)
+	}
+
+	tie := []Sample{
+		compareSample(6, 60, 1, "", intPtr(80)),
+		compareSample(7, 70, 1, "", intPtr(80)),
+	}
+	tie[0].TasteTag, tie[1].TasteTag = "sour", "bitter"
+	if got := mostCommonTaste(tie); got == nil || *got != "sour" {
+		t.Fatalf("tie taste = %v, want sour (the tag listed first)", got)
+	}
+}
+
+func TestCompareBestGrindFollowsSharedGrinder(t *testing.T) {
+	combos := []library.GrindCombo{
+		{Grinder: "EK", GrindSetting: "5", AvgScore: 90, ShotCount: 3},
+		{Grinder: "Niche", GrindSetting: "12", AvgScore: 88, ShotCount: 3},
+	}
+
+	shared := compareSide(nil, "niche", true, combos)
+	if shared.BestGrind == nil || shared.BestGrind.Grinder != "Niche" || shared.BestGrind.GrindSetting != "12" {
+		t.Fatalf("bestGrind = %+v, want Niche 12 (the shared grinder)", shared.BestGrind)
+	}
+
+	open := compareSide(nil, "", false, combos)
+	if open.BestGrind == nil || open.BestGrind.Grinder != "EK" || open.BestGrind.GrindSetting != "5" {
+		t.Fatalf("bestGrind = %+v, want EK 5 (the first combo)", open.BestGrind)
+	}
+
+	if none := compareSide(nil, "", false, nil); none.BestGrind != nil {
+		t.Fatalf("bestGrind = %+v, want nil without combos", none.BestGrind)
+	}
+}
+
+func TestCompareVerdictFewAndTie(t *testing.T) {
+	avg80, avg90 := 80, 90
+
+	fewA := compareVerdict(
+		CompareSide{ScoredShots: 2, AvgScore: &avg80},
+		CompareSide{ScoredShots: 5, AvgScore: &avg90},
+		false,
+	)
+	if fewA.Kind != "few" || fewA.Side != "a" || fewA.MinShots != minVerdictShots {
+		t.Fatalf("verdict = %+v, want few/a with MinShots 3", fewA)
+	}
+
+	fewB := compareVerdict(
+		CompareSide{ScoredShots: 5, AvgScore: &avg90},
+		CompareSide{ScoredShots: 2, AvgScore: &avg80},
+		false,
+	)
+	if fewB.Kind != "few" || fewB.Side != "b" {
+		t.Fatalf("verdict = %+v, want few/b", fewB)
+	}
+
+	tie := compareVerdict(
+		CompareSide{ScoredShots: 3, AvgScore: &avg80},
+		CompareSide{ScoredShots: 3, AvgScore: &avg80},
+		false,
+	)
+	if tie.Kind != "tie" || tie.Winner != "" || tie.Diff != 0 {
+		t.Fatalf("verdict = %+v, want a tie", tie)
+	}
+}
+
+func TestCompareVerdictReasons(t *testing.T) {
+	avg90, avg80 := 90, 80
+	first3, first5 := 3, 5
+	best95, best85 := 95, 85
+	rating5, rating4 := 5.0, 4.0
+
+	cases := []struct {
+		name     string
+		a        CompareSide
+		b        CompareSide
+		onShared bool
+		reason   string
+		winner   string
+	}{
+		{
+			name:     "dialin on the shared grinder",
+			a:        CompareSide{ScoredShots: 3, AvgScore: &avg90, FirstGood: &first3},
+			b:        CompareSide{ScoredShots: 3, AvgScore: &avg80, FirstGood: &first5},
+			onShared: true,
+			reason:   "dialin-same-grinder",
+			winner:   "a",
+		},
+		{
+			name:     "dialin without a shared grinder",
+			a:        CompareSide{ScoredShots: 3, AvgScore: &avg90, FirstGood: &first3},
+			b:        CompareSide{ScoredShots: 3, AvgScore: &avg80, FirstGood: &first5},
+			onShared: false,
+			reason:   "dialin",
+			winner:   "a",
+		},
+		{
+			name:     "best",
+			a:        CompareSide{ScoredShots: 3, AvgScore: &avg90, FirstGood: &first5, Best: &best95},
+			b:        CompareSide{ScoredShots: 3, AvgScore: &avg80, FirstGood: &first5, Best: &best85},
+			onShared: false,
+			reason:   "best",
+			winner:   "a",
+		},
+		{
+			name:     "rating",
+			a:        CompareSide{ScoredShots: 3, AvgScore: &avg80, FirstGood: &first5, Best: &best85, Rating: &rating4},
+			b:        CompareSide{ScoredShots: 3, AvgScore: &avg90, FirstGood: &first5, Best: &best85, Rating: &rating5},
+			onShared: false,
+			reason:   "rating",
+			winner:   "b",
+		},
+		{
+			name:     "score",
+			a:        CompareSide{ScoredShots: 3, AvgScore: &avg80},
+			b:        CompareSide{ScoredShots: 3, AvgScore: &avg90},
+			onShared: false,
+			reason:   "score",
+			winner:   "b",
+		},
+	}
+
+	for _, c := range cases {
+		got := compareVerdict(c.a, c.b, c.onShared)
+		if got.Kind != "winner" || got.Winner != c.winner || got.Reason != c.reason {
+			t.Fatalf("%s: verdict = %+v, want winner %s reason %s", c.name, got, c.winner, c.reason)
+		}
+		if got.Diff != 10 {
+			t.Fatalf("%s: Diff = %d, want 10 (the absolute average difference)", c.name, got.Diff)
+		}
+		if got.MinShots != minVerdictShots {
+			t.Fatalf("%s: MinShots = %d, want 3", c.name, got.MinShots)
+		}
+	}
+}
+
+func TestCompareBeansReadsLibraryAndMachine(t *testing.T) {
+	lib := library.Library{Beans: []library.Entity{
+		{"id": float64(1), "name": "Kenya"},
+		{"id": float64(2), "name": "Brazil"},
+	}}
+	svc := NewService(fakeShots{
+		{shot: shots.Shot{"id": int64(1), "timestamp": jan2026 + 1, "duration": 300.0, "machineId": int64(1),
+			"annotation": map[string]any{"beanId": float64(1)}}, score: intPtr(80)},
+		{shot: shots.Shot{"id": int64(2), "timestamp": jan2026 + 2, "duration": 300.0, "machineId": int64(1),
+			"annotation": map[string]any{"beanId": float64(1)}}, score: intPtr(90)},
+		{shot: shots.Shot{"id": int64(3), "timestamp": jan2026 + 3, "duration": 300.0, "machineId": int64(2),
+			"annotation": map[string]any{"beanId": float64(1)}}, score: intPtr(70)},
+		{shot: shots.Shot{"id": int64(4), "timestamp": jan2026 + 4, "duration": 300.0, "machineId": int64(1),
+			"annotation": map[string]any{"beanId": float64(2)}}, score: intPtr(60)},
+	}, fakeLibrary{lib: lib})
+
+	type call struct {
+		id   int64
+		name string
+	}
+	var calls []call
+	combos := func(_ library.Library, id int64, name string) ([]library.GrindCombo, error) {
+		calls = append(calls, call{id: id, name: name})
+		return []library.GrindCombo{{Grinder: "Niche", GrindSetting: "12", AvgScore: 90, ShotCount: 3}}, nil
+	}
+
+	got, err := svc.CompareBeans(1, 2, 2, combos)
+	if err != nil {
+		t.Fatalf("CompareBeans: %v", err)
+	}
+	if got.A.Shots != 1 || got.B.Shots != 0 {
+		t.Fatalf("shots = %d/%d, want 1/0 (machine 2's shot only)", got.A.Shots, got.B.Shots)
+	}
+	if got.A.AvgScore == nil || *got.A.AvgScore != 70 {
+		t.Fatalf("a avgScore = %v, want 70", got.A.AvgScore)
+	}
+	if len(calls) != 2 || calls[0] != (call{id: 1, name: "Kenya"}) || calls[1] != (call{id: 2, name: "Brazil"}) {
+		t.Fatalf("combos calls = %+v, want one per bean with its library name", calls)
+	}
+
+	if _, err := svc.CompareBeans(1, 99, 0, nil); !errors.Is(err, ErrBeanNotFound) {
+		t.Fatalf("CompareBeans unknown id: err = %v, want ErrBeanNotFound", err)
+	}
+}
+
+// beanCompareMux serves bean-compare with a stub best-grind source.
+func beanCompareMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	NewHandlers(compareTestService()).
+		WithGrindCombos(func(library.Library, int64, string) ([]library.GrindCombo, error) {
+			return []library.GrindCombo{{Grinder: "Niche", GrindSetting: "18", AvgScore: 90, ShotCount: 3}}, nil
+		}).
+		RegisterRoutes(mux)
+	return mux
+}
+
+func TestBeanCompareHandlerValidates(t *testing.T) {
+	mux := beanCompareMux()
+	for _, target := range []string{
+		"/api/analytics/bean-compare",
+		"/api/analytics/bean-compare?a=1&b=1",
+		"/api/analytics/bean-compare?a=x&b=2",
+		"/api/analytics/bean-compare?a=1&b=2&machine=0",
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s status = %d, want 400 (body %s)", target, rec.Code, rec.Body.String())
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/analytics/bean-compare?a=1&b=99", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown bean status = %d, want 404 (body %s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestBeanCompareHandlerServesTheComparison(t *testing.T) {
+	mux := beanCompareMux()
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/analytics/bean-compare?a=1&b=2&machine=all", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		A *struct {
+			Shots     *int `json:"shots"`
+			BestGrind *struct {
+				Grinder      string `json:"grinder"`
+				GrindSetting string `json:"grindSetting"`
+			} `json:"bestGrind"`
+		} `json:"a"`
+		B *struct {
+			Shots *int `json:"shots"`
+		} `json:"b"`
+		Verdict *struct {
+			MinShots int `json:"minShots"`
+		} `json:"verdict"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body %q: %v", rec.Body.String(), err)
+	}
+	if body.A == nil || body.A.Shots == nil || *body.A.Shots != 3 {
+		t.Fatalf("a = %+v, want 3 shots", body.A)
+	}
+	if body.B == nil || body.B.Shots == nil || *body.B.Shots != 3 {
+		t.Fatalf("b = %+v, want 3 shots", body.B)
+	}
+	if body.Verdict == nil || body.Verdict.MinShots != minVerdictShots {
+		t.Fatalf("verdict = %+v, want minShots %d", body.Verdict, minVerdictShots)
+	}
+	if body.A.BestGrind == nil || body.A.BestGrind.GrindSetting != "18" {
+		t.Fatalf("a.bestGrind = %+v, want the stub combos' setting", body.A.BestGrind)
+	}
+}

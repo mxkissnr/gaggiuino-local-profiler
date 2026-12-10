@@ -19,3 +19,35 @@ export function getAnalytics(q: AnalyticsQuery): Promise<AnalyticsReport> {
   const qs = params.toString();
   return apiFetchJson<AnalyticsReport>(`api/analytics?${qs}`);
 }
+
+// The Dial-In page, decided in Go (#2382).
+export type DialinPage = components['schemas']['AnalyticsDialinPage'];
+export type DialinRow = DialinPage['shots'][number];
+export type DialinVerdict = DialinPage['verdict'];
+
+export interface DialinQuery {
+  bean: string;
+  n: number;
+  machine: number | null;
+}
+
+/** GET /api/analytics/dialin — the shown bean, its newest shots and the verdict. */
+export function getDialinPage(q: DialinQuery): Promise<DialinPage> {
+  const params = new URLSearchParams({ n: String(q.n) });
+  if (q.bean) params.set('bean', q.bean);
+  if (q.machine !== null) params.set('machine', String(q.machine));
+  const qs = params.toString();
+  return apiFetchJson<DialinPage>(`api/analytics/dialin?${qs}`);
+}
+
+// The library bean comparison, computed in Go (#2382).
+export type BeanComparison = components['schemas']['AnalyticsBeanComparison'];
+export type CompareSide = BeanComparison['a'];
+
+/** GET /api/analytics/bean-compare — two library beans side by side. */
+export function getBeanComparison(q: { a: number; b: number; machine: number | null }): Promise<BeanComparison> {
+  const params = new URLSearchParams({ a: String(q.a), b: String(q.b) });
+  if (q.machine !== null) params.set('machine', String(q.machine));
+  const qs = params.toString();
+  return apiFetchJson<BeanComparison>(`api/analytics/bean-compare?${qs}`);
+}

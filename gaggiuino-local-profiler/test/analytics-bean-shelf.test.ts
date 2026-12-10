@@ -26,6 +26,7 @@ vi.mock('../public-src/api/analytics.js', () => ({
       stats: { current: 0, longest: null, busiest: null, perfect: 0, perfectShare: 0 },
     },
     facts: [],
+    worldMap: { countries: [], points: [] },
   } satisfies AnalyticsReport)),
 }));
 
@@ -199,6 +200,107 @@ describe('bean shelf renders its own thumbnails (#1467)', () => {
     expect(imageMocks.loadBeanImageBlobUrl).toHaveBeenCalledWith(7);
     expect(img.src).toBe('blob:fake');
     expect(beanShelf.innerHTML).toContain('analytics-shelf-tile');
+  });
+});
+
+// #1625: a shot counts for the bean whose beanId it carries, even after the
+// bean was renamed and the shot's free-text name went stale. Grouping the shots
+// into one row is the Go report's job (#2320's BeanGroup, pinned by
+// service_test.go's TestSamplesGroupBeansByLibraryID and
+// mcp/tools_read_test.go's TestAnalyticsBeanGroupFollowsLibraryID); what the
+// browser still owns is joining a served row back to its library bean, and that
+// is the join this file's tiles expose.
+async function renderShelf(
+  rows: readonly ShelfRow[],
+  beans: readonly { id: number; name: string; image?: string }[],
+): Promise<{ html: string; count: string }> {
+  vi.resetModules();
+  const beanShelf = { innerHTML: '' };
+  const count = { textContent: '' };
+  // Leave document undefined during the import: views/library/bags.ts wires a
+  // document-level handler at load time. The render gets a stand-in below.
+  Object.defineProperty(globalThis, 'document', { value: undefined, configurable: true, writable: true });
+  Object.defineProperty(globalThis, 'window', {
+    value: { calcShotScore: (s: { score?: number }) => s.score ?? null, getShotData: () => ({}) },
+    configurable: true, writable: true,
+  });
+
+  const { S } = await import('../public-src/state/index.js');
+  const { buildBeanShelf } = await import('../public-src/views/analytics.js');
+  const { loadAnalyticsReport } = await import('../public-src/views/analytics/shared.js');
+  S.shots = [];
+  S.coffeeLibrary = { beans: [...beans], grinders: [], recipes: [], milks: [], baskets: [], puckScreens: [] };
+  reportStub.beans = [...rows];
+  await loadAnalyticsReport();
+
+  Object.defineProperty(globalThis, 'document', {
+    value: {
+      getElementById: (id: string) => (id === 'beanShelf' ? beanShelf : id === 'beanShelfCount' ? count : null),
+      querySelectorAll: (): [] => [],
+      querySelector: (): null => null,
+      addEventListener: (): void => {},
+      removeEventListener: (): void => {},
+      documentElement: { lang: 'en' },
+    },
+    configurable: true, writable: true,
+  });
+
+  buildBeanShelf();
+  return { html: beanShelf.innerHTML, count: count.textContent };
+}
+
+describe('bean shelf renders the served rows (#2320)', () => {
+  it('keeps the report order instead of ranking the rows again', async () => {
+    // Tied averages served in an order that is NOT by score: the Go report
+    // already ranked them, so the shelf must keep "B" ahead of "A" as given.
+    const { html } = await renderShelf(
+      [row({ name: 'B', shots: 4, avgScore: 90 }), row({ name: 'A', shots: 4, avgScore: 90 })],
+      [],
+    );
+    const b = html.indexOf('data-name="B"');
+    const a = html.indexOf('data-name="A"');
+    expect(b).toBeGreaterThan(-1);
+    expect(a).toBeGreaterThan(b);
+    // Every served row gets a tile: no client-side grouping or dropping.
+    expect(html.match(/analytics-shelf-tile/g) ?? []).toHaveLength(2);
+  });
+
+  it('joins a renamed row to its library bean by beanId, not by its stale name', async () => {
+    const { html } = await renderShelf(
+      [row({ name: 'Old Name', beanId: 1, shots: 2 })],
+      [{ id: 1, name: 'Current Name', image: 'photo.jpg' }],
+    );
+    // The library bean has a photo, so the tile draws it and names bean 1.
+    expect(html).toContain('lib-shelf-img');
+    expect(html).toContain('data-bean-id="1"');
+  });
+
+  it('prefers the beanId over a name that matches a different bean', async () => {
+    const { html } = await renderShelf(
+      [row({ name: 'Shared Name', beanId: 4 })],
+      [{ id: 3, name: 'Shared Name', image: 'a.jpg' }, { id: 4, name: 'Other', image: 'b.jpg' }],
+    );
+    expect(html).toContain('data-bean-id="4"');
+    expect(html).not.toContain('data-bean-id="3"');
+  });
+
+  it('falls back to a case-insensitive name when the row has no beanId', async () => {
+    const { html } = await renderShelf(
+      [row({ name: 'ethiopia guji', beanId: null })],
+      [{ id: 2, name: 'Ethiopia Guji', image: 'photo.jpg' }],
+    );
+    expect(html).toContain('data-bean-id="2"');
+  });
+
+  it('leaves a dangling beanId with no matching name unmatched', async () => {
+    const { html } = await renderShelf(
+      [row({ name: 'Gone Bean', beanId: 99 })],
+      [{ id: 5, name: 'Known', image: 'photo.jpg' }],
+    );
+    expect(html).not.toContain('lib-shelf-img');
+    // No photo means the placeholder, seeded with the row's own initials.
+    expect(html).toContain('lib-shelf-ph');
+    expect(html).toContain('GB');
   });
 });
 

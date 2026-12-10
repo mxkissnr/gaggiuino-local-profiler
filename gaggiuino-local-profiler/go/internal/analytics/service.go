@@ -39,6 +39,18 @@ func NewService(shotSource ShotSource, lib LibrarySource) *Service {
 	return &Service{shots: shotSource, library: lib}
 }
 
+// readLibrary is the coffee library; an empty one without a library source.
+func (s *Service) readLibrary() (library.Library, error) {
+	if s.library == nil {
+		return library.Library{}, nil
+	}
+	lib, err := s.library.GetLibrary()
+	if err != nil {
+		return library.Library{}, fmt.Errorf("analytics: reading library: %w", err)
+	}
+	return lib, nil
+}
+
 // Sample is the part of one shot the statistics read.
 type Sample struct {
 	ID        int64  // shot id
@@ -48,6 +60,7 @@ type Sample struct {
 	Coffee    string // bean name on the annotation
 	Score     *int
 	Rating    *int
+	TasteTag  string   // known taste tag, "" for none
 	Dose      *float64 // dose in grams from shots.ComputeShotMetrics
 	Yield     *float64 // yield in grams from shots.ComputeShotMetrics
 	Ratio     *float64 // yield / dose from shots.ComputeShotMetrics
@@ -78,17 +91,13 @@ type Sample struct {
 // machine), oldest first. keep, when non-nil, sees the raw shot and the
 // library beans and drops the shot when it returns false.
 func (s *Service) Samples(machineID int64, keep func(shot shots.Shot, beans []library.Entity) bool) ([]Sample, error) {
-	var lib library.Library
-	if s.library != nil {
-		l, err := s.library.GetLibrary()
-		if err != nil {
-			return nil, fmt.Errorf("analytics: reading library: %w", err)
-		}
-		lib = l
+	lib, err := s.readLibrary()
+	if err != nil {
+		return nil, err
 	}
 	beans := lib.Beans
 	samples := []Sample{}
-	err := s.shots.EachScoredExcludingTrash(
+	err = s.shots.EachScoredExcludingTrash(
 		func(shot shots.Shot) *shots.Bean { return library.ScoreBean(shot, beans) },
 		func(shot shots.Shot, score *int) error {
 			if !shot.CountsInStatistics() {
@@ -127,6 +136,7 @@ func sampleOf(shot shots.Shot, score *int, lib library.Library) Sample {
 	if r, ok := RatingValue(annotationOf(shot)["rating"]); ok {
 		s.Rating = &r
 	}
+	s.TasteTag = shots.TasteTagOf(annotationOf(shot))
 	m := shots.ComputeShotMetrics(shot)
 	if m.HasDose {
 		v := m.DoseG

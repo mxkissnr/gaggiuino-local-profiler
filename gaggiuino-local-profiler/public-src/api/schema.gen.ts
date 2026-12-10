@@ -8217,6 +8217,179 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analytics/dialin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dial-In page: shown bean, newest shots and verdict (#2382)
+         * @description The Dial-In page's answer, computed in Go: the bean picker's options, the shown bean, its newest rows with the grind direction, the values every shown row shares and the verdict. The rows take dose, yield and ratio from the shot metrics.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The chosen bean key; omit or "all" for every bean. */
+                    bean?: string;
+                    /** @description How many of the shown bean's newest shots to return. */
+                    n?: 3 | 5 | 10;
+                    /** @description Filter to one machine id. Omit or "all" for every machine. */
+                    machine?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The Dial-In page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnalyticsDialinPage"];
+                    };
+                };
+                /** @description Invalid n or machine parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analytics/bean-compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare two library beans' shot figures (#2382)
+         * @description Two distinct library beans compared on one machine, computed in Go: each side's shot count, scored shots, mean and best score, rating, taste, dose, yield, brew time and first good shot, the grinder both were pulled on, each side's best grind and which bean wins. Aborted, date-unknown and mixed shots count nowhere; a bean's figures come from its own samples only. The best grind always comes from every machine.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description The first bean's library id. */
+                    a: number;
+                    /** @description The second bean's library id. */
+                    b: number;
+                    /** @description Filter to one machine id. Omit or "all" for every machine. */
+                    machine?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The bean comparison */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnalyticsBeanComparison"];
+                    };
+                };
+                /** @description Invalid a, b or machine parameter, or the same bean twice */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A bean id the library does not hold */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analytics/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bean comparison: figures and verdict (#2382)
+         * @description Two library beans compared on one machine, computed in Go: each side's shot count, scored shots, mean and best score, rating, taste, dose, yield, brew time and first good shot, the grinder both were pulled on and which bean wins. Aborted, date-unknown and mixed shots count nowhere; a bean's figures come from its own samples only.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The first bean's library id. */
+                    a?: number;
+                    /** @description The second bean's library id. */
+                    b?: number;
+                    /** @description Filter to one machine id. Omit or "all" for every machine. */
+                    machine?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The bean comparison */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnalyticsBeanComparison"];
+                    };
+                };
+                /** @description Invalid a, b or machine parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A bean id the library does not hold */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/achievements": {
         parameters: {
             query?: never;
@@ -9255,6 +9428,195 @@ export interface components {
             calendar: components["schemas"]["AnalyticsCalendar"];
             /** @description The selected "Did you know?" facts (#1467, #2320), in a fixed order; empty with fewer than three. Go only picks a fact and returns its raw values, the browser formats them */
             facts: components["schemas"]["AnalyticsFact"][];
+            worldMap: components["schemas"]["AnalyticsWorldMap"];
+        };
+        /** @description The Dial-In page (#1465, #2382): the bean options, the shown bean, its newest rows, the verdict and the values every shown shot shares. GET /api/analytics/dialin. */
+        AnalyticsDialinPage: {
+            /** @description One option per bean group of the machine's counted shots, most recently used first */
+            beans: components["schemas"]["AnalyticsDialinOption"][];
+            /** @description The shown bean key, or all for every bean */
+            bean: string;
+            /** @description The shown shots, newest first */
+            shots: components["schemas"]["AnalyticsDialinRow"][];
+            verdict: components["schemas"]["AnalyticsDialinVerdict"];
+            shared: components["schemas"]["AnalyticsDialinShared"];
+        };
+        /** @description One entry of the Dial-In page's bean picker (#2382). */
+        AnalyticsDialinOption: {
+            /** @description The bean group's key: id:<library id> or name:<lower-cased name> */
+            key: string;
+            /** @description The bean group's label: the library bean's current name, else the name on the shot */
+            label: string;
+        };
+        /** @description One shot row of the Dial-In page (#2382). Dose, yield and ratio come from the shot metrics, never from the row's weight. */
+        AnalyticsDialinRow: {
+            /**
+             * Format: int64
+             * @description Shot id
+             */
+            id: number;
+            /**
+             * Format: int64
+             * @description Shot timestamp in Unix seconds
+             */
+            timestamp: number;
+            /** @description Shot score; null without one */
+            score: number | null;
+            /** @description The grind position without a scale; null when unreadable */
+            grind: number | null;
+            /**
+             * @description The arrow towards the next older row on the same grinder: down when this row's setting is the smaller number, up when it is the larger; empty otherwise
+             * @enum {string}
+             */
+            grindDir: "down" | "up" | "";
+            /** @description Annotated dose in grams; null without one */
+            dose: number | null;
+            /** @description Yield in grams from the shot metrics; null without one */
+            yield: number | null;
+            /** @description Yield divided by dose from the shot metrics; null without both */
+            ratio: number | null;
+            /** @description Shot duration in seconds; null without one */
+            durationS: number | null;
+            /** @description The profile name; empty without one */
+            profile: string;
+            /** @description The row's bean label: the group's label, else the name on the annotation; empty for a mixed shot or a shot without a bean */
+            bean: string;
+            /** @description The grinder name on the annotation; empty without one */
+            grinder: string;
+        };
+        /** @description The Dial-In page's verdict (#2382), decided by the shown shots' scores on the shared score scale. */
+        AnalyticsDialinVerdict: {
+            /**
+             * @description dialled when all of the newest three scored shots reach the great step, close when the newest reaches the good step, last when every bean is shown or nothing is scored, off otherwise
+             * @enum {string}
+             */
+            kind: "dialled" | "close" | "off" | "last";
+            /** @description The newest score; null without one */
+            newest: number | null;
+            /** @description The newest score minus the oldest of the newest three; null with fewer than two scored shots */
+            trend: number | null;
+            /** @description The newest up to three scores, oldest first; empty with fewer than two */
+            seq: number[];
+        };
+        /** @description The values every shown Dial-In row agrees on; empty when they differ or are empty. Bean is set only while every bean is shown. */
+        AnalyticsDialinShared: {
+            /** @description The profile name every shown shot has, else empty */
+            profile: string;
+            /** @description The bean label every shown shot has while every bean is shown, else empty */
+            bean: string;
+            /** @description The grinder name every shown shot has, else empty */
+            grinder: string;
+        };
+        /** @description Two library beans compared on one machine (#2382): each side's shot figures, the shared grinder and which bean wins. GET /api/analytics/compare. */
+        AnalyticsBeanComparison: {
+            a: components["schemas"]["AnalyticsCompareSide"];
+            b: components["schemas"]["AnalyticsCompareSide"];
+            /** @description The grinder both beans were pulled on, else null */
+            grinder: string | null;
+            verdict: components["schemas"]["AnalyticsCompareVerdict"];
+        };
+        /** @description One bean's figures in a comparison (#2382). A null field means the shots do not provide it. */
+        AnalyticsCompareSide: {
+            /** @description The bean's counted shots */
+            shots: number;
+            /** @description How many of them have a score */
+            scoredShots: number;
+            /** @description Mean score of the scored shots */
+            avgScore: number | null;
+            /** @description Highest score of the scored shots */
+            best: number | null;
+            /** @description Mean 1-5 star rating of the rated shots */
+            rating: number | null;
+            /**
+             * @description The most common taste tag
+             * @enum {string|null}
+             */
+            taste: "sour" | "bitter" | "balanced" | "thin" | null;
+            /** @description The bean's best grind on the shared grinder */
+            bestGrind: components["schemas"]["AnalyticsCompareGrind"] | null;
+            /** @description Mean dose, grams, of the dial-in shots */
+            dose: number | null;
+            /** @description Mean yield, grams, of the dial-in shots */
+            yield: number | null;
+            /** @description Mean pump time, seconds, of the dial-in shots */
+            avgTime: number | null;
+            /** @description How many tries the dial-in shots took to first reach a good score */
+            firstGood: number | null;
+        };
+        /** @description A bean's best grind combo (#2382). */
+        AnalyticsCompareGrind: {
+            /** @description The grinder name */
+            grinder: string;
+            /** @description The grind setting as the grinder's scale writes it */
+            grindSetting: string;
+        };
+        /** @description Which bean wins a comparison (#2382). */
+        AnalyticsCompareVerdict: {
+            /**
+             * @description few = a side has too few scored shots, tie = equal averages, winner = one side wins
+             * @enum {string}
+             */
+            kind: "few" | "tie" | "winner";
+            /** @description For few: the side with too few scored shots, else empty */
+            side: string;
+            /** @description For winner: a or b, else empty */
+            winner: string;
+            /** @description Absolute difference of the two mean scores */
+            diff: number;
+            /**
+             * @description For winner: why it wins, else empty
+             * @enum {string}
+             */
+            reason: "dialin-same-grinder" | "dialin" | "best" | "rating" | "score" | "";
+            /** @description Scored shots a side needs for a verdict (always 3) */
+            minShots: number;
+        };
+        /** @description The origin map's numbers (#2200, #2382): the countries the window's beans come from, and one point per brewed bean. A shot counts for the library bean it resolves to; a mixed shot or a bean outside the library is on no map. */
+        AnalyticsWorldMap: {
+            /** @description One entry per origin country of the window's brewed beans, most shots first */
+            countries: components["schemas"]["AnalyticsMapCountry"][];
+            /** @description One point per brewed bean with an origin, in library order */
+            points: components["schemas"]["AnalyticsMapPoint"][];
+        };
+        /** @description One origin country on the map (#2200, #2382): the weighted shot count (a blend's shot is split by its origin shares), the mean score of the shots that reached it and its beans, most shots first. */
+        AnalyticsMapCountry: {
+            /** @description The ISO alpha-2 country code */
+            code: string;
+            /** @description Weighted shot count, rounded to 0.1; a blend's shot is split by its origin shares */
+            shots: number;
+            /** @description Mean score of the shots that reached the country, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description The country's beans, most shots first */
+            beans: components["schemas"]["AnalyticsMapBean"][];
+        };
+        /** @description One bean's weighted share of an origin country (#2200, #2382). */
+        AnalyticsMapBean: {
+            /** @description The bean's name */
+            name: string;
+            /** @description The bean's weighted shot count in the country, rounded to 0.1 */
+            shots: number;
+            /** @description Mean score of the bean's shots in the country, rounded; null without a scored shot */
+            avgScore: number | null;
+        };
+        /** @description One brewed bean on the map (#2200, #2382): its primary (first) origin, its geocoded location when known and its whole shot count in the window. */
+        AnalyticsMapPoint: {
+            /**
+             * Format: int64
+             * @description The library bean id
+             */
+            beanId: number;
+            /** @description The bean's name */
+            name: string;
+            /** @description The ISO alpha-2 code of the bean's primary (first) origin */
+            code: string;
+            /** @description The bean's region text; empty without one */
+            region: string;
+            /** @description The bean's geocoded latitude; null without a location */
+            lat: number | null;
+            /** @description The bean's geocoded longitude; null without a location */
+            lon: number | null;
+            /** @description The bean's whole shot count in the window */
+            shots: number;
         };
         /** @description One selected "Did you know?" fact (#1467, #2320). Go returns the raw values, the browser formats dates, units and weekday names. */
         AnalyticsFact: {
