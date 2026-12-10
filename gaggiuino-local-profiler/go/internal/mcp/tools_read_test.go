@@ -10,6 +10,7 @@ import (
 	"time"
 	_ "time/tzdata" // Europe/Berlin must load on hosts without a tz database
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/analytics"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/db"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
@@ -700,79 +701,100 @@ func TestShotReadToolsShowBeanMix(t *testing.T) {
 		t.Fatalf("compare bean = %q, want the mix label", got)
 	}
 
-	// #2319: the analytics bean filter is an exact name, and a mixed shot
-	// counts in the totals but in no bean row, as in the app's statistics.
-	analytics := structured(t, call(t, session, "get_analytics_summary", map[string]any{
+	// #2320: a shot stamped before 2020 has no real date and counts in no
+	// statistic, so the analytics checks use dated copies of shots 1 and 2.
+	old := structured(t, call(t, session, "get_analytics_summary", map[string]any{
 		"since": "1970-01-01T00:00:00Z",
 		"until": "1970-01-02T00:00:00Z",
+	}))
+	if got := numberField(t, old, "shot_count"); got != 0 {
+		t.Fatalf("analytics over date-unknown shots shot_count = %v, want 0", got)
+	}
+	if got := len(objects(old, "top_beans")); got != 0 {
+		t.Fatalf("top_beans over date-unknown shots = %d entries, want 0", got)
+	}
+	if got := len(objects(old, "weekly")); got != 0 {
+		t.Fatalf("weekly over date-unknown shots = %d entries, want 0", got)
+	}
+	insertShot(t, sqlDB, 3, 1767225600, nil, beanMixAnnotation())
+	insertShot(t, sqlDB, 4, 1767225601, nil, map[string]any{"coffee": "Gamma Light", "rating": float64(4)})
+	// #2320: the same window now holds the two dated copies, so only the
+	// pre-2020 shots are gone from the figures.
+	dated := structured(t, call(t, session, "get_analytics_summary", map[string]any{
+		"since": "2026-01-01T00:00:00Z",
+		"until": "2026-01-02T00:00:00Z",
+	}))
+	if got := numberField(t, dated, "shot_count"); got != 2 {
+		t.Fatalf("analytics over dated shots shot_count = %v, want 2", got)
+	}
+	// #2320: the tool renders the analytics package's window as is, so the
+	// lists are never null and the figures follow the same rule as the app.
+	if _, ok := dated["top_beans"].([]any); !ok {
+		t.Fatalf("top_beans = %#v, want a list", dated["top_beans"])
+	}
+	if _, ok := dated["weekly"].([]any); !ok {
+		t.Fatalf("weekly = %#v, want a list", dated["weekly"])
+	}
+	if got := numberField(t, dated, "average_rating"); got != 4 {
+		t.Fatalf("average_rating = %v, want 4 (the one rated shot)", got)
+	}
+	// The weeks follow time.Local, the same rule as the app: every bucket
+	// starts on the Monday of the week the shots fall in, in local time.
+	weeks := objects(dated, "weekly")
+	if len(weeks) == 0 {
+		t.Fatalf("weekly is empty, want the window's week")
+	}
+	total := 0
+	for _, raw := range weeks {
+		week, _ := raw.(map[string]any)
+		start, _ := week["week_start"].(string)
+		day, err := time.ParseInLocation("2006-01-02", start, time.Local)
+		if err != nil {
+			t.Fatalf("weekly week_start = %q, want a local YYYY-MM-DD date: %v", start, err)
+		}
+		if day.Weekday() != time.Monday || day.Hour() != 0 {
+			t.Fatalf("weekly week_start = %q, want a Monday at local midnight", start)
+		}
+		shots, _ := week["shots"].(float64)
+		total += int(shots)
+	}
+	if total != 2 {
+		t.Fatalf("weekly counts %d shots in total, want 2", total)
+	}
+	top := objects(dated, "top_beans")
+	if len(top) != 1 {
+		t.Fatalf("top_beans = %d entries, want 1 (the mixed shot has no bean row)", len(top))
+	}
+	gamma, _ := top[0].(map[string]any)
+	if got, _ := gamma["bean"].(string); got != "Gamma Light" {
+		t.Fatalf("top_beans[0].bean = %q, want Gamma Light", got)
+	}
+	if got, _ := gamma["shots"].(float64); got != 1 {
+		t.Fatalf("top_beans[0].shots = %v, want 1", gamma["shots"])
+	}
+	if _, ok := gamma["bean_id"]; ok {
+		t.Fatalf("top_beans[0].bean_id = %v, want omitted for an unlinked bean", gamma["bean_id"])
+	}
+	// #2319: the analytics bean filter is an exact name, and a mixed shot
+	// counts in the totals but in no bean row, as in the app's statistics.
+	mixedOnly := structured(t, call(t, session, "get_analytics_summary", map[string]any{
+		"since": "2026-01-01T00:00:00Z",
+		"until": "2026-01-02T00:00:00Z",
 		"bean":  "beta roast",
 	}))
-	if got := numberField(t, analytics, "shot_count"); got != 1 {
+	if got := numberField(t, mixedOnly, "shot_count"); got != 1 {
 		t.Fatalf("analytics bean=beta roast shot_count = %v, want 1 (any part matches)", got)
 	}
-	if got := len(objects(analytics, "top_beans")); got != 0 {
+	if got := len(objects(mixedOnly, "top_beans")); got != 0 {
 		t.Fatalf("top_beans = %d entries, want 0 (a mixed shot has no bean row)", got)
 	}
 	partial := structured(t, call(t, session, "get_analytics_summary", map[string]any{
-		"since": "1970-01-01T00:00:00Z",
-		"until": "1970-01-02T00:00:00Z",
+		"since": "2026-01-01T00:00:00Z",
+		"until": "2026-01-02T00:00:00Z",
 		"bean":  "beta",
 	}))
 	if got := numberField(t, partial, "shot_count"); got != 0 {
 		t.Fatalf("analytics bean=beta shot_count = %v, want 0 (no substring match)", got)
-	}
-}
-
-func TestAggregateAnalytics(t *testing.T) {
-	pinLocal(t, time.UTC)
-	// 2026-01-05 is a Monday; +2d stays in the same ISO week, +8d moves to
-	// the next one.
-	monday := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC).Unix()
-	day := int64(86400)
-	samples := []analyticsSample{
-		{Timestamp: monday, Score: intptr(80), Rating: intptr(4), Ratio: floatptr(2.0), DurationS: floatptr(30), BeanKey: "name:alpha", BeanName: "Alpha"},
-		{Timestamp: monday + day, Score: intptr(90), Rating: intptr(5), Ratio: floatptr(2.5), DurationS: floatptr(28), BeanKey: "name:alpha", BeanName: "Alpha"},
-		{Timestamp: monday + 2*day, Score: intptr(70), BeanKey: "name:beta", BeanName: "Beta"},
-		{Timestamp: monday + 8*day, Score: intptr(60), BeanKey: "name:beta", BeanName: "Beta"},
-		{Timestamp: monday - 100, Score: intptr(10), BeanKey: "name:ignored", BeanName: "Ignored"},
-	}
-	out := aggregateAnalytics(samples, monday, monday+10*day)
-
-	if out.ShotCount != 4 {
-		t.Fatalf("shot_count = %d, want 4", out.ShotCount)
-	}
-	if out.AverageScore == nil || *out.AverageScore != 75 {
-		t.Fatalf("average_score = %v, want 75", out.AverageScore)
-	}
-	if out.MedianScore == nil || *out.MedianScore != 75 {
-		t.Fatalf("median_score = %v, want 75", out.MedianScore)
-	}
-	if out.AverageRating == nil || *out.AverageRating != 4.5 {
-		t.Fatalf("average_rating = %v, want 4.5", out.AverageRating)
-	}
-	if out.AverageRatio == nil || *out.AverageRatio != 2.25 {
-		t.Fatalf("average_ratio = %v, want 2.25", out.AverageRatio)
-	}
-	if out.AverageDurationS == nil || *out.AverageDurationS != 29 {
-		t.Fatalf("average_duration_s = %v, want 29", out.AverageDurationS)
-	}
-	if len(out.TopBeans) != 2 {
-		t.Fatalf("top_beans = %d, want 2", len(out.TopBeans))
-	}
-	if out.TopBeans[0].Bean != "Alpha" || out.TopBeans[0].Shots != 2 || *out.TopBeans[0].AverageScore != 85 {
-		t.Fatalf("top bean[0] = %+v, want Alpha 2 shots avg 85", out.TopBeans[0])
-	}
-	if out.TopBeans[1].Bean != "Beta" || *out.TopBeans[1].AverageScore != 65 {
-		t.Fatalf("top bean[1] = %+v, want Beta avg 65", out.TopBeans[1])
-	}
-	if len(out.Weekly) != 2 {
-		t.Fatalf("weekly = %d weeks, want 2", len(out.Weekly))
-	}
-	if out.Weekly[0].WeekStart != "2026-01-05" || out.Weekly[0].Shots != 3 || *out.Weekly[0].AverageScore != 80 {
-		t.Fatalf("week[0] = %+v, want 2026-01-05 3 shots avg 80", out.Weekly[0])
-	}
-	if out.Weekly[1].WeekStart != "2026-01-12" || out.Weekly[1].Shots != 1 {
-		t.Fatalf("week[1] = %+v, want 2026-01-12 1 shot", out.Weekly[1])
 	}
 }
 
@@ -782,29 +804,6 @@ func pinLocal(t *testing.T, loc *time.Location) {
 	prev := time.Local
 	time.Local = loc
 	t.Cleanup(func() { time.Local = prev })
-}
-
-// TestAnalyticsWeekStartsAtLocalMidnight is #2319: weeks start on Monday
-// 00:00 in the app's local time zone, not UTC. 00:30 Berlin on Monday
-// 2026-01-12 is still Sunday in UTC.
-func TestAnalyticsWeekStartsAtLocalMidnight(t *testing.T) {
-	berlin, err := time.LoadLocation("Europe/Berlin")
-	if err != nil {
-		t.Fatalf("LoadLocation(Europe/Berlin): %v", err)
-	}
-	pinLocal(t, berlin)
-	mondayEarly := time.Date(2026, 1, 12, 0, 30, 0, 0, berlin).Unix()
-	sundayLate := time.Date(2026, 1, 11, 23, 30, 0, 0, berlin).Unix()
-	out := aggregateAnalytics([]analyticsSample{
-		{Timestamp: sundayLate, Score: intptr(70)},
-		{Timestamp: mondayEarly, Score: intptr(90)},
-	}, sundayLate, mondayEarly+1)
-	if len(out.Weekly) != 2 {
-		t.Fatalf("weekly = %+v, want 2 weeks", out.Weekly)
-	}
-	if out.Weekly[0].WeekStart != "2026-01-05" || out.Weekly[1].WeekStart != "2026-01-12" {
-		t.Fatalf("week starts = %s, %s, want 2026-01-05, 2026-01-12", out.Weekly[0].WeekStart, out.Weekly[1].WeekStart)
-	}
 }
 
 // TestAnalyticsBeanGroupFollowsLibraryID is #2319: a shot groups under its
@@ -821,16 +820,16 @@ func TestAnalyticsBeanGroupFollowsLibraryID(t *testing.T) {
 	unlinkedUpper := annotated(map[string]any{"coffee": "GAMMA"})
 	mixed := annotated(beanMixAnnotation())
 
-	var samples []analyticsSample
+	var samples []analytics.Sample
 	for i, shot := range []shots.Shot{oldName, newName, unlinked, unlinkedUpper, mixed} {
-		s := analyticsSample{Timestamp: int64(1000 + i), Score: intptr(80)}
-		s.BeanKey, s.BeanName, s.BeanID = analyticsBeanGroup(shot, beans)
+		s := analytics.Sample{Timestamp: int64(1000 + i), Score: intptr(80)}
+		s.BeanKey, s.BeanName, s.BeanID = analytics.BeanGroup(shot, beans)
 		samples = append(samples, s)
 	}
 	if samples[4].BeanKey != "" {
 		t.Fatalf("mixed shot key = %q, want empty", samples[4].BeanKey)
 	}
-	out := aggregateAnalytics(samples, 0, 2000)
+	out := analytics.Summarize(samples, 0, 2000)
 	if out.ShotCount != 5 {
 		t.Fatalf("shot_count = %d, want 5 (the mixed shot still counts)", out.ShotCount)
 	}
@@ -880,5 +879,4 @@ func TestAnalyticsBeanFilterIsExact(t *testing.T) {
 	}
 }
 
-func intptr(v int) *int           { return &v }
-func floatptr(v float64) *float64 { return &v }
+func intptr(v int) *int { return &v }

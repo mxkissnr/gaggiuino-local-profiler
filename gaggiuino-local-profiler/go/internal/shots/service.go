@@ -43,6 +43,13 @@ func (s *Service) GetAllScored(limit int) ([]PageRow, error) {
 	return s.repo.FindAllScoredExcludingTrash(limit, loadBeanLookup())
 }
 
+// EachScoredExcludingTrash streams every non-trashed shot, oldest first, with
+// its cached score (Repository.EachScoredExcludingTrash) — the statistics
+// read (#2320).
+func (s *Service) EachScoredExcludingTrash(lookup func(Shot) *Bean, fn func(shot Shot, score *int) error) error {
+	return s.repo.EachScoredExcludingTrash(lookup, fn)
+}
+
 // CountToday counts the non-trashed shots (every machine) stamped on now's
 // local calendar day, server time.
 func (s *Service) CountToday(now time.Time) (int, error) {

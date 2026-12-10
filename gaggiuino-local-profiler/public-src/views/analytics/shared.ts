@@ -7,6 +7,8 @@ import { isBeanMix } from '../../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../../shared/bean-mix.js';
 import { filterAnalyticsShots } from '../analytics-summary.js';
 import type { AnalyticsPageFilter } from '../analytics-summary.js';
+import { getAnalytics } from '../../api/analytics.js';
+import type { AnalyticsReport } from '../../api/analytics.js';
 import type { LibraryRow, MachineRecord, ShotMeta } from '../../state/index.js';
 
 // state/index.ts types shot rows as metadata-only ShotMeta (id/timestamp plus
@@ -63,7 +65,6 @@ function _withoutAborted(rows: ShotRow[]): ShotRow[] {
 // ShotMeta's index signature makes its fields unknown, so every builder reads
 // rows through this alias instead of through S.shots directly.
 export function _shots(): ShotRow[] { return _withoutAborted(S.shots); }
-export function _allShots(): ShotRow[] { return _withoutAborted(S.allShots); }
 export function _machines(): MachineRow[] { return S.machines; }
 
 // ── Page filter: period + search (#1467) ──────────────────────────────────
@@ -96,6 +97,32 @@ export function _saveAnalyticsFilter(): void {
 }
 
 export function getAnalyticsFilter(): AnalyticsPageFilter { return { ..._pageFilter }; }
+
+// #2320: the page's figures come from GET /api/analytics. One report per
+// rebuild; a newer request supersedes an older one, so a quick filter change
+// never paints stale numbers.
+let _report: AnalyticsReport | null = null;
+let _reportToken = 0;
+
+export function _analyticsReport(): AnalyticsReport | null { return _report; }
+
+// Resolves to the new report, null when the request failed, or undefined
+// when a newer request took over (the caller then draws nothing).
+export async function loadAnalyticsReport(): Promise<AnalyticsReport | null | undefined> {
+  const token = ++_reportToken;
+  const id = S.activeMachineId;
+  const machine = id === null || id === 'all' ? null : id;
+  try {
+    const report = await getAnalytics({ days: _pageFilter.days, query: _pageFilter.query, machine });
+    if (token !== _reportToken) return undefined;
+    _report = report;
+    return report;
+  } catch {
+    if (token !== _reportToken) return undefined;
+    _report = null;
+    return null;
+  }
+}
 
 // The profile label buildProfileChart() groups by — and the search matches.
 export function _profileNameOf(s: ShotRow): string { return s.profile?.name || s.profileName || 'Unbekannt'; }
@@ -162,20 +189,6 @@ export function _chartCanvas(id: string): HTMLCanvasElement | null {
   return document.getElementById(id) as HTMLCanvasElement | null;
 }
 
-// Equipment groupings share one aggregation/rendering pair (a grinder name,
-// or a basket/puck-screen id resolved to a name at render time).
-export type EquipKey = string | number;
-
-export interface EquipStat { count: number; scores: number[]; durations: number[] }
-
-export interface EquipStatEntry {
-  name: string;
-  count: number;
-  avgScore: number | null;
-  bestScore: number | null;
-  avgDuration: number | null;
-}
-
 // CoffeeLibrary (state/index.ts) types beans/grinders only; the world map
 // additionally reads each bean's origin list and geocoded location.
 export interface SharedBean extends LibraryRow {
@@ -188,13 +201,6 @@ export interface SharedBean extends LibraryRow {
 }
 
 export function _beans(): SharedBean[] { return (S.coffeeLibrary.beans || []) as SharedBean[]; }
-
-// baskets/puckScreens are optional library collections (see CoffeeLibrary) —
-// same collection-by-name lookup views/shots/index.ts does for its own
-// annotation panel.
-export function _libCollection(name: 'baskets' | 'puckScreens'): Record<string, unknown>[] | undefined {
-  return S.coffeeLibrary[name];
-}
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 // Day keys come from the shared helpers. The local one is deliberate (not
