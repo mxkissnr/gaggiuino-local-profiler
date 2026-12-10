@@ -9,7 +9,7 @@ g.localStorage ??= { getItem: () => null, setItem: () => {} };
 g.navigator    ??= { language: 'en-US' };
 
 const { S } = await import('../public-src/state/index.js');
-const { _shots, _pageShots } = await import('../public-src/views/analytics/shared.js');
+const { _shots } = await import('../public-src/views/analytics/shared.js');
 
 const now = Math.floor(Date.now() / 1000);
 // Shot 1 to shot 3 is 100 s; the aborted shot 2 sits 10 s after shot 1.
@@ -28,10 +28,9 @@ describe('statistics skip date-unknown shots (#2278)', () => {
     S.shots = rowsWithUndated;
     S.allShots = rowsWithUndated;
     expect(_shots().map(s => s.id)).toEqual([7]);
-    expect(_pageShots().map(s => s.id)).toEqual([7]);
   });
 
-  it('keeps the date-unknown row out of the whole-history list too, not just the page list', () => {
+  it('keeps the date-unknown row out of the whole-history list too', () => {
     // The machine comparison and the lifetime facts used to read the separate
     // _allShots() list; it is gone (#2320) and _shots() is now the single
     // whole-history source, so the date-unknown rule must hold there as well.
@@ -40,10 +39,7 @@ describe('statistics skip date-unknown shots (#2278)', () => {
       { id: 8, timestamp: 16, score: 70, dateUnknown: true },
     ];
     S.shots = rowsWithUndated;
-    // The 30-day page filter drops the old-but-dated shot, while the
-    // whole-history accessor keeps it; the date-unknown row is what both drop.
     expect(_shots().map(s => s.id)).toEqual([7]);
-    expect(_pageShots().map(s => s.id)).toEqual([]);
   });
 });
 
@@ -55,9 +51,8 @@ describe('statistics shot lists leave aborted shots out (#2272)', () => {
     S.shots = rows;
     S.allShots = rows;
     // Shot 2 was aborted 10 s after shot 1; it must not become shot 1's
-    // follow-up in the whole-history or the page list.
+    // follow-up in the whole-history list.
     expect(_shots().map(s => s.id)).toEqual([1, 3]);
-    expect(_pageShots().map(s => s.id)).toEqual([1, 3]);
     expect(_shots().map(s => s.score)).toEqual([90, 80]);
     expect(_shots()).not.toContainEqual(expect.objectContaining({ aborted: true }));
   });

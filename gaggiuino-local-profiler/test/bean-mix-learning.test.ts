@@ -12,7 +12,6 @@ type BeanMixModule = typeof import('../public-src/shared/bean-mix.js');
 type ShotUtils = typeof import('../public-src/views/shots/utils.js');
 type AnalyticsShared = typeof import('../public-src/views/analytics/shared.js');
 type BeanShelfModule = typeof import('../public-src/views/analytics/bean-shelf.js');
-type SummaryModule = typeof import('../public-src/views/analytics-summary.js');
 type BeanCardModule = typeof import('../public-src/views/library/bean-card.js');
 type RankShot = Parameters<BeanShelfModule['_computeBeanRanking']>[0][number];
 type BeanCardRow = Parameters<BeanCardModule['renderBeanCard']>[0];
@@ -24,7 +23,6 @@ let findPreviousShotForBean: ShotUtils['findPreviousShotForBean'];
 let isNewestShotForBean: ShotUtils['isNewestShotForBean'];
 let _beanGroup: AnalyticsShared['_beanGroup'];
 let _computeBeanRanking: BeanShelfModule['_computeBeanRanking'];
-let filterAnalyticsShots: SummaryModule['filterAnalyticsShots'];
 let renderBeanCard: BeanCardModule['renderBeanCard'];
 
 // These modules pull in state/index.ts and i18n.ts, which read
@@ -53,7 +51,6 @@ beforeAll(async () => {
   // bean-shelf.ts directly: views/analytics.ts pulls in chart.js for the whole
   // page, which this pure aggregation does not need.
   ({ _computeBeanRanking } = await import('../public-src/views/analytics/bean-shelf.js'));
-  ({ filterAnalyticsShots } = await import('../public-src/views/analytics-summary.js'));
   ({ renderBeanCard } = await import('../public-src/views/library/bean-card.js'));
 });
 
@@ -158,7 +155,7 @@ describe('per-bean views skip mixed shots, overall stats keep them (#1837)', () 
     expect(at(rows, 0)).toMatchObject({ name: 'Bean A', shots: 1, avgScore: 90 });
   });
 
-  it('a mixed shot stays in the period list, the bean ranking leaves it out', () => {
+  it('the bean ranking leaves a mixed shot out', () => {
     const now = Date.UTC(2024, 2, 20, 12);
     const summaryShot = (id: number, beanId: number, coffee: string, score: number, mix?: typeof MIX): RankShot => ({
       id,
@@ -174,9 +171,6 @@ describe('per-bean views skip mixed shots, overall stats keep them (#1837)', () 
       // Would lift Bean A's average to 81 if a mix counted as Bean A.
       summaryShot(4, 7, 'Bean A', 100, MIX),
     ];
-
-    // Overall statistics still count the mixed shot.
-    expect(filterAnalyticsShots(shots, { days: 30, query: '' }, now, s => s.profileName ?? '')).toHaveLength(4);
 
     // The best bean averages only the single-bean Bean A shots.
     const rows = _computeBeanRanking(shots);

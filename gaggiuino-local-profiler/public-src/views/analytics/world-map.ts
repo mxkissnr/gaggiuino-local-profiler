@@ -6,28 +6,18 @@ import { esc, html, joinHtml, scoreClass, themeColor, onThemeChange } from '../.
 import type { Html } from '../../utils.js';
 import { openDetailSheet } from '../../components/detail-sheet.js';
 import type { DetailAnchorPoint } from '../../components/detail-sheet.js';
-import { _beans, _counterPeriod, _pageShots } from './shared.js';
-import type { SharedBean, ShotAnnotation, ShotRow } from './shared.js';
+import { _analyticsReport, _counterPeriod } from './shared.js';
+import type { AnalyticsReport } from '../../api/analytics.js';
 
-// World map: a bean's origins (a blend carries several), the per-country
-// stats the tooltip reads back off a series datum, and the params ECharts
-// hands a tooltip formatter.
-interface MapOrigin { code: string; weight: number }
-interface MapEntry { bean: SharedBean; origins: MapOrigin[] }
-interface MapStats {
-  shots: number;
-  beans: Set<string>;
-  beanShots: Map<string, number>;
-  scoreSum: number;
-  scoreCount: number;
-  beanScoreSum: Map<string, number>;
-  beanScoreCount: Map<string, number>;
-}
+// World map: the served per-country stats the tooltip reads back off a series
+// datum, and the params ECharts hands a tooltip formatter.
+type WorldMapData = AnalyticsReport['worldMap'];
+type MapCountry = WorldMapData['countries'][number];
 
 interface MapTooltipParams {
   seriesType?: string;
   name?: string;
-  data?: { _stats?: MapStats; _region?: string | null } | null;
+  data?: { _stats?: MapCountry; _region?: string | null } | null;
 }
 
 // GeoJSON pieces the antimeridian splitting touches: topojson.feature()
@@ -95,7 +85,7 @@ let _worldFeatures: GeoJsonFeature[] | null = null;
 // #1467: the map click handler is bound once per echarts instance, so it
 // reads the latest aggregation/home from here instead of closing over one
 // build's locals.
-let _mapClickData: { byCode: Record<string, MapStats>; home: [number, number] | null } | null = null;
+let _mapClickData: { byCode: Map<string, MapCountry>; home: [number, number] | null } | null = null;
 // #1467: ECharts names a map region from its GeoJSON properties.name (the
 // full country name), while the map data and detail sheet key countries by
 // ISO code — this maps the former to the latter for click-through.
@@ -362,10 +352,7 @@ export function worldMapTooltipFormatter(params: MapTooltipParams) {
     // Annotate a bean's weighted contribution only when it's a blend
     // (non-integer share) — a single-origin bean's full count is
     // already implied by the total, no need to repeat it per-bean.
-    const beanList = [...stats.beans].map(beanName => {
-      const share = stats.beanShots.get(beanName);
-      return Number.isInteger(share) ? esc(beanName) : `${esc(beanName)} (${Math.round(share ?? 0)})`;
-    }).join(', ');
+    const beanList = stats.beans.map(b => Number.isInteger(b.shots) ? esc(b.name) : `${esc(b.name)} (${Math.round(b.shots)})`).join(', ');
     return `${name}: ${Math.round(stats.shots)} ${t('analytics_map_shots')} (${beanList})`;
   }
   const region = params.data?._region;
@@ -530,11 +517,11 @@ function _clearMapExtras(wrap: HTMLElement): void {
   if (count) count.remove();
 }
 
-function _renderMapChips(wrap: HTMLElement, countries: string[], byCode: Record<string, MapStats>): void {
+function _renderMapChips(wrap: HTMLElement, countries: MapCountry[]): void {
   const host = _mapChipsHost(wrap);
   if (!host) return;
-  host.innerHTML = joinHtml(countries.map(code =>
-    html`<button type="button" class="chip" data-code="${esc(code)}">${esc(countryName(code, S.currentLang))} ${esc(Math.round(byCode[code]?.shots ?? 0))}</button>`));
+  host.innerHTML = joinHtml(countries.map(c =>
+    html`<button type="button" class="chip" data-code="${esc(c.code)}">${esc(countryName(c.code, S.currentLang))} ${esc(Math.round(c.shots))}</button>`));
   if (typeof host.querySelectorAll !== 'function') return;
   host.querySelectorAll<HTMLElement>('.chip').forEach(chip => {
     const code = chip.dataset.code;
@@ -560,19 +547,14 @@ function _renderMapHeadingCount(wrap: HTMLElement, n: number): void {
 // Detail sheet for one origin country: its beans (shot count + average score)
 // and — when a home point exists — the distance to the user's cup.
 function _openCountryDetail(code: string, anchor: HTMLElement | DetailAnchorPoint | null): void {
-  const stats = _mapClickData?.byCode[code];
+  const stats = _mapClickData?.byCode.get(code);
   if (!stats) return;
   const locale = localeFor(S.currentLang);
-  const avg = stats.scoreCount ? Math.round(stats.scoreSum / stats.scoreCount) : null;
-  const rows: Html[] = [...stats.beanShots.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([beanName, share]) => {
-      const count = stats.beanScoreCount.get(beanName) ?? 0;
-      const sum = stats.beanScoreSum.get(beanName) ?? 0;
-      const beanAvg = count ? Math.round(sum / count) : null;
-      const scHtml = beanAvg !== null ? html`<span class="${esc(scoreClass(beanAvg))}">${esc(beanAvg)}</span>` : esc('—');
-      return html`<div class="bests-row"><span class="bests-lbl">${esc(beanName)}</span><span class="bests-val">${esc(Math.round(share))} · ${scHtml}</span></div>`;
-    });
+  const avg = stats.avgScore;
+  const rows: Html[] = stats.beans.map(b => {
+    const scHtml = b.avgScore !== null ? html`<span class="${esc(scoreClass(b.avgScore))}">${esc(b.avgScore)}</span>` : esc('—');
+    return html`<div class="bests-row"><span class="bests-lbl">${esc(b.name)}</span><span class="bests-val">${esc(Math.round(b.shots))} · ${scHtml}</span></div>`;
+  });
   const centroid = COUNTRY_CENTROIDS[code];
   const home = _mapClickData?.home;
   if (home && centroid) {
@@ -609,89 +591,6 @@ function _onMapClick(raw: unknown): void {
   _openCountryDetail(code, anchor);
 }
 
-// #2200: everything the map draws, built from the filtered shots only. A bean
-// is on the map when at least one shot in `shots` used it; a country is in
-// byCode (highlighted, counted, given a chip and a route) when at least one such
-// bean comes from it. Library beans with an origin but no shot here are left
-// out, so the heading count and the drawn regions/points always match.
-interface WorldMapData {
-  entries: MapEntry[];               // brewed beans with an origin, library order
-  shotCounts: Map<MapEntry, number>; // whole shots per brewed bean
-  byCode: Record<string, MapStats>;  // origin countries of those beans only
-  countries: string[];               // the keys of byCode, most-brewed first
-}
-
-export function collectWorldMapData(
-  beans: readonly SharedBean[],
-  shots: readonly ShotRow[],
-  scoreOf: (shot: ShotRow) => number | null,
-): WorldMapData {
-  // bean name (lowercased) → { bean, origins:[{code, weight}] }, restricted to
-  // known coffee countries. A blend's weights come from its per-country
-  // percent when set (normalized to sum to 1), else split equally across its
-  // origin countries — so one shot of a 2-country blend contributes 0.5 to
-  // each by default, or e.g. 0.7/0.3 when weighted.
-  const nameToBean = new Map<string, MapEntry>();
-  const idToBean   = new Map<number, MapEntry>();
-  const allEntries: MapEntry[] = [];
-  for (const b of beans) {
-    const rawOrigins: { code?: string | null; percent?: number | null }[] =
-      Array.isArray(b.origins) && b.origins.length ? b.origins : (b.origin ? [{ code: b.origin }] : []);
-    const valid = rawOrigins.filter(o => COFFEE_COUNTRIES.some(c => c.code === o.code));
-    if (!valid.length) continue;
-    const totalPercent = valid.reduce((sum, o) => sum + (o.percent || 0), 0);
-    const origins = valid.map(o => ({
-      code: o.code as string,
-      weight: totalPercent > 0 ? (o.percent || 0) / totalPercent : 1 / valid.length,
-    }));
-    const entry = { bean: b, origins };
-    allEntries.push(entry);
-    nameToBean.set(String(b.name || '').toLowerCase(), entry);
-    if (b.id != null) idToBean.set(b.id, entry);
-  }
-  // #456: beanId-first lookup (survives bean renames), falling back to the
-  // name key for annotations that predate beanId or a name that no longer
-  // resolves to any current bean.
-  const resolveMapEntry = (ann: ShotAnnotation | null | undefined): MapEntry | undefined =>
-    (ann?.beanId != null && idToBean.get(ann.beanId))
-    || nameToBean.get(String(ann?.coffee || '').toLowerCase());
-
-  // code → { shots, beans, beanShots, ... }, built from the filtered shots
-  // only; beanShots tracks each bean's own weighted contribution to this
-  // country (only interesting, i.e. non-integer, for blends) for the tooltip.
-  const shotCounts = new Map<MapEntry, number>();
-  const byCode: Record<string, MapStats> = {};
-  for (const s of shots) {
-    const entry = resolveMapEntry(s.annotation);
-    if (!entry) continue;
-    shotCounts.set(entry, (shotCounts.get(entry) ?? 0) + 1);
-    const score = scoreOf(s);
-    for (const o of entry.origins) {
-      let stats = byCode[o.code];
-      if (!stats) {
-        stats = { shots: 0, beans: new Set(), beanShots: new Map(), scoreSum: 0, scoreCount: 0, beanScoreSum: new Map(), beanScoreCount: new Map() };
-        byCode[o.code] = stats;
-      }
-      stats.beans.add(entry.bean.name);
-      stats.shots += o.weight;
-      stats.beanShots.set(entry.bean.name, (stats.beanShots.get(entry.bean.name) ?? 0) + o.weight);
-      if (score !== null) {
-        stats.scoreSum += score;
-        stats.scoreCount++;
-        stats.beanScoreSum.set(entry.bean.name, (stats.beanScoreSum.get(entry.bean.name) ?? 0) + score);
-        stats.beanScoreCount.set(entry.bean.name, (stats.beanScoreCount.get(entry.bean.name) ?? 0) + 1);
-      }
-    }
-  }
-  for (const stats of Object.values(byCode)) {
-    stats.shots = Math.round(stats.shots * 10) / 10;
-    for (const [name, val] of stats.beanShots) stats.beanShots.set(name, Math.round(val * 10) / 10);
-  }
-  const countries = Object.keys(byCode)
-    .sort((a, b) => (byCode[b]?.shots ?? 0) - (byCode[a]?.shots ?? 0));
-  return { entries: allEntries.filter(e => shotCounts.has(e)), shotCounts, byCode, countries };
-}
-
 export async function buildWorldMap() {
   const token = ++_worldMapReqToken;
   const wrap = document.getElementById('worldMapWrap');
@@ -712,12 +611,8 @@ export async function buildWorldMap() {
     _worldMapThemeListenerRegistered = true;
   }
 
-  const { entries, shotCounts, byCode, countries: countriesWithShots } = collectWorldMapData(
-    _beans(),
-    _pageShots(),
-    // typeof guard: the headless race test runs this without a window global.
-    s => (typeof window !== 'undefined' && window.calcShotScore ? window.calcShotScore(s) : null),
-  );
+  const map: WorldMapData = _analyticsReport()?.worldMap ?? { countries: [], points: [] };
+  const countriesWithShots = map.countries.map(c => c.code);
 
   if (countriesWithShots.length === 0) {
     if (_echartsInstance) { _echartsInstance.dispose(); _echartsInstance = null; }
@@ -797,37 +692,32 @@ export async function buildWorldMap() {
     _worldMapRegistered = true;
   }
 
-  const mapData = Object.entries(byCode).map(([code, d]) => ({
-    name: code,
+  const mapData = map.countries.map(c => ({
+    name: c.code,
     value: 1, // presence only — fill color is boolean, not shot-count driven
-    _stats: d,
+    _stats: c,
   }));
 
   // Scatter points: bean.location if geocoded, else the country centroid
   // (jittered a few tenths of a degree per extra bean so points don't stack).
   const seenAtCentroid: Record<string, number> = {};
   const points: { name: string; value: number[]; _region: string | null; _code: string }[] = [];
-  for (const entry of entries) {
-    const { bean, origins } = entry;
+  for (const p of map.points) {
     // Even a blend gets exactly one map point — from its geocoded growing
     // region if resolved, else a centroid fallback keyed on its primary
     // (first-listed) origin country.
-    const primary = origins[0];
-    if (!primary) continue;
-    const primaryCode = primary.code;
-    let coord: number[] | null = bean.location ? [bean.location.lon, bean.location.lat] : null;
+    let coord: number[] | null = p.lat != null && p.lon != null ? [p.lon, p.lat] : null;
     if (!coord) {
-      const centroid = COUNTRY_CENTROIDS[primaryCode];
+      const centroid = COUNTRY_CENTROIDS[p.code];
       if (!centroid) continue;
-      const n = (seenAtCentroid[primaryCode] = (seenAtCentroid[primaryCode] || 0) + 1) - 1;
+      const n = (seenAtCentroid[p.code] = (seenAtCentroid[p.code] || 0) + 1) - 1;
       const jitter = n * 0.35;
       coord = [centroid[0] + (n % 2 === 0 ? jitter : -jitter), centroid[1] + (n % 3) * 0.2];
     }
-    const shots = shotCounts.get(entry) ?? 0;
     // #1467: the always-visible bean-name labels are gone (the chips below
     // the map replace them); the tooltip still names the bean. _code keys the
     // point back to its primary origin country for click-through.
-    points.push({ name: bean.name, value: [...coord, shots], _region: bean.region || null, _code: primaryCode });
+    points.push({ name: p.name, value: [...coord, p.shots], _region: p.region || null, _code: p.code });
   }
 
   // Brand + chrome colors, read live from the CSS custom properties so the
@@ -854,8 +744,8 @@ export async function buildWorldMap() {
     // than the padding (India) would otherwise be cut off at the edge — plus
     // the bean points and the home point. computeMapBoundingCoords() adds the
     // small margin; the zoom limits below are unchanged.
-    ...originFrameCoords(Object.keys(byCode), _mapCodeBounds ?? new Map<string, [number, number, number, number]>()),
-    ...Object.keys(byCode).map(code => COUNTRY_CENTROIDS[code]).filter(Boolean),
+    ...originFrameCoords(countriesWithShots, _mapCodeBounds ?? new Map<string, [number, number, number, number]>()),
+    ...countriesWithShots.map(code => COUNTRY_CENTROIDS[code]).filter(Boolean),
     ...points.map(p => [p.value[0] ?? 0, p.value[1] ?? 0]),
     // #1467: include the home point so the routes to it stay fully visible.
     ...(home ? [home] : []),
@@ -873,7 +763,7 @@ export async function buildWorldMap() {
         .filter((centroid): centroid is [number, number] => Array.isArray(centroid))
         .map(centroid => ({ coords: [centroid, home] }))
     : [];
-  _mapClickData = { byCode, home };
+  _mapClickData = { byCode: new Map(map.countries.map(c => [c.code, c])), home };
 
   _echartsInstance.setOption({
     backgroundColor: c.backgroundColor,
@@ -921,7 +811,7 @@ export async function buildWorldMap() {
   }, true);
 
   // #1467: chips + heading counter live outside the map wrapper.
-  _renderMapChips(wrap, countriesWithShots, byCode);
+  _renderMapChips(wrap, map.countries);
   _renderMapHeadingCount(wrap, countriesWithShots.length);
 
   if (!_resizeBound) {

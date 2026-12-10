@@ -1,17 +1,16 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
-// analytics.ts pulls in state/index.ts (localStorage/navigator at module load) —
-// same minimal stub other analytics test files use (analytics-new-charts.test.ts,
-// world-map-antimeridian.test.ts, library-load-render-race.test.ts).
-// vitest's node environment has no browser globals; stub them through a loose
-// view of globalThis (the same bridge test/shots-load-all-meta-throttle.test.ts
-// uses) so the minimal fakes below need not satisfy the full DOM shapes.
 const g = globalThis as unknown as Record<string, unknown>;
 g.localStorage ??= { getItem: () => null, setItem: () => {} };
 g.navigator    ??= { language: 'en-US' };
 
-const { S } = await import('../public-src/state/index.js');
+// The map draws the served report (#2382), so the analytics API is stubbed
+// with a hoisted report the cases set before loading it.
+const reportStub = vi.hoisted(() => ({ value: null as unknown }));
+vi.mock('../public-src/api/analytics.js', () => ({ getAnalytics: vi.fn(() => Promise.resolve(reportStub.value)) }));
+
 const { buildWorldMap } = await import('../public-src/views/analytics.js');
+const { loadAnalyticsReport } = await import('../public-src/views/analytics/shared.js');
 
 // #648: buildWorldMap()'s countries-110m.json fetch had no request-generation-
 // token guard, unlike library-profile-editor.ts's loadMachineProfileList() or
@@ -39,10 +38,13 @@ describe('buildWorldMap (#648 fetch race guard)', () => {
     const wrap = fakeWrap();
     g.document = { getElementById: (id: string) => (id === 'worldMapWrap' ? wrap : null) };
 
-    S.coffeeLibrary = { beans: [{ id: 1, name: 'Test Bean', origin: 'ET' }], grinders: [] };
-    // #2200: the map only draws beans brewed in the filter, so the bean needs a
-    // shot (inside the default 30-day period) to reach the topology fetch.
-    S.shots = [{ id: 1, timestamp: Math.floor(Date.now() / 1000) - 60, annotation: { beanId: 1, coffee: 'Test Bean' } }];
+    reportStub.value = {
+      worldMap: {
+        countries: [{ code: 'ET', shots: 1, avgScore: null, beans: [{ name: 'Test Bean', shots: 1, avgScore: null }] }],
+        points: [{ beanId: 1, name: 'Test Bean', code: 'ET', region: '', lat: null, lon: null, shots: 1 }],
+      },
+    };
+    await loadAnalyticsReport();
 
     // Assigned by the promise executors below, so TS cannot prove they are
     // set before the explicit reject calls further down.
@@ -83,8 +85,8 @@ describe('buildWorldMap (#648 fetch race guard)', () => {
     const wrap = fakeWrap();
     g.document = { getElementById: (id: string) => (id === 'worldMapWrap' ? wrap : null) };
 
-    S.coffeeLibrary = { beans: [], grinders: [] };
-    S.shots = [];
+    reportStub.value = { worldMap: { countries: [], points: [] } };
+    await loadAnalyticsReport();
 
     await buildWorldMap();
 
