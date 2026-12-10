@@ -5157,6 +5157,42 @@ paths:
                 $ref: '#/components/schemas/AnalyticsDialinPage'
         "400": { description: "Invalid n or machine parameter" }
 
+  /api/analytics/bean-compare:
+    get:
+      tags: [Shots]
+      summary: "Compare two library beans' shot figures (#2382)"
+      description: >
+        Two distinct library beans compared on one machine, computed in Go:
+        each side's shot count, scored shots, mean and best score, rating,
+        taste, dose, yield, brew time and first good shot, the grinder both
+        were pulled on, each side's best grind and which bean wins. Aborted,
+        date-unknown and mixed shots count nowhere; a bean's figures come from
+        its own samples only. The best grind always comes from every machine.
+      parameters:
+        - name: a
+          in: query
+          required: true
+          description: The first bean's library id.
+          schema: { type: integer, minimum: 1 }
+        - name: b
+          in: query
+          required: true
+          description: The second bean's library id.
+          schema: { type: integer, minimum: 1 }
+        - name: machine
+          in: query
+          description: Filter to one machine id. Omit or "all" for every machine.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The bean comparison
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsBeanComparison'
+        "400": { description: "Invalid a, b or machine parameter, or the same bean twice" }
+        "404": { description: "A bean id the library does not hold" }
+
   /api/analytics/compare:
     get:
       tags: [Shots]

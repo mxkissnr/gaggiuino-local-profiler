@@ -8270,6 +8270,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analytics/bean-compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare two library beans' shot figures (#2382)
+         * @description Two distinct library beans compared on one machine, computed in Go: each side's shot count, scored shots, mean and best score, rating, taste, dose, yield, brew time and first good shot, the grinder both were pulled on, each side's best grind and which bean wins. Aborted, date-unknown and mixed shots count nowhere; a bean's figures come from its own samples only. The best grind always comes from every machine.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description The first bean's library id. */
+                    a: number;
+                    /** @description The second bean's library id. */
+                    b: number;
+                    /** @description Filter to one machine id. Omit or "all" for every machine. */
+                    machine?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The bean comparison */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnalyticsBeanComparison"];
+                    };
+                };
+                /** @description Invalid a, b or machine parameter, or the same bean twice */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A bean id the library does not hold */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/analytics/compare": {
         parameters: {
             query?: never;
