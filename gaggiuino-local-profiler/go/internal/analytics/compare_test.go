@@ -380,3 +380,201 @@ func TestBeanCompareHandlerServesTheComparison(t *testing.T) {
 		t.Fatalf("a.bestGrind = %+v, want the stub combos' setting", body.A.BestGrind)
 	}
 }
+
+// The bean rating (#2389), ported from the browser's calcBeanRating tests:
+// one rule for the bean card and the bean comparison.
+
+// ratingShot is a counted 30 s shot carrying ann.
+func ratingShot(id, ts int64, ann map[string]any) fakeRow {
+	return fakeRow{shot: shots.Shot{"id": id, "timestamp": ts, "duration": 300.0, "annotation": ann}}
+}
+
+// ratingService holds library beans 1 "Current Name" and 2 "Other".
+func ratingService(rows ...fakeRow) *Service {
+	return NewService(fakeShots(rows), fakeLibrary{lib: library.Library{Beans: []library.Entity{
+		{"id": float64(1), "name": "Current Name"},
+		{"id": float64(2), "name": "Other"},
+	}}})
+}
+
+// ratingOrNil makes a rating readable in a failure message.
+func ratingOrNil(r *float64) any {
+	if r == nil {
+		return nil
+	}
+	return *r
+}
+
+func mustBeanRating(t *testing.T, svc *Service, beanID, machineID int64) BeanRating {
+	t.Helper()
+	got, err := svc.BeanRating(beanID, machineID)
+	if err != nil {
+		t.Fatalf("BeanRating(%d, %d): %v", beanID, machineID, err)
+	}
+	return got
+}
+
+func TestBeanRatingAveragesWholeStarsToOneDecimal(t *testing.T) {
+	svc := ratingService(
+		ratingShot(1, jan2026+1, map[string]any{"beanId": float64(1), "rating": float64(5)}),
+		ratingShot(2, jan2026+2, map[string]any{"beanId": float64(1), "rating": float64(4)}),
+		ratingShot(3, jan2026+3, map[string]any{"beanId": float64(1), "rating": float64(4)}),
+		ratingShot(4, jan2026+4, map[string]any{"beanId": float64(2), "rating": float64(1)}),
+	)
+	got := mustBeanRating(t, svc, 1, 0)
+	if got.Rating == nil || *got.Rating != 4.3 || got.RatedShots != 3 {
+		t.Fatalf("rating = %v of %d, want 4.3 of 3 (another bean's shot does not count)", ratingOrNil(got.Rating), got.RatedShots)
+	}
+}
+
+func TestBeanRatingSkipsMissingFractionalAndOutOfRangeRatings(t *testing.T) {
+	svc := ratingService(
+		ratingShot(1, jan2026+1, map[string]any{"beanId": float64(1)}),
+		ratingShot(2, jan2026+2, map[string]any{"beanId": float64(1), "rating": float64(0)}),
+		ratingShot(3, jan2026+3, map[string]any{"beanId": float64(1), "rating": float64(6)}),
+		ratingShot(4, jan2026+4, map[string]any{"beanId": float64(1), "rating": float64(4.5)}),
+		ratingShot(5, jan2026+5, map[string]any{"beanId": float64(1), "rating": float64(5)}),
+	)
+	got := mustBeanRating(t, svc, 1, 0)
+	if got.Rating == nil || *got.Rating != 5 || got.RatedShots != 1 {
+		t.Fatalf("rating = %v of %d, want 5 of 1 (only the whole star 5 counts)", ratingOrNil(got.Rating), got.RatedShots)
+	}
+}
+
+func TestBeanRatingFollowsTheLinkedBean(t *testing.T) {
+	svc := ratingService(
+		// Renamed bean: the stale coffee name does not matter, the beanId does.
+		ratingShot(1, jan2026+1, map[string]any{"beanId": float64(1), "coffee": "Old Name", "rating": float64(5)}),
+		// No beanId: the name matches case-insensitively.
+		ratingShot(2, jan2026+2, map[string]any{"coffee": "current name", "rating": float64(3)}),
+		// Names bean 1 but links to bean 2: it is bean 2's shot.
+		ratingShot(3, jan2026+3, map[string]any{"beanId": float64(2), "coffee": "Current Name", "rating": float64(1)}),
+	)
+	if got := mustBeanRating(t, svc, 1, 0); got.Rating == nil || *got.Rating != 4 || got.RatedShots != 2 {
+		t.Fatalf("bean 1 rating = %v of %d, want 4 of 2", ratingOrNil(got.Rating), got.RatedShots)
+	}
+	if got := mustBeanRating(t, svc, 2, 0); got.Rating == nil || *got.Rating != 1 || got.RatedShots != 1 {
+		t.Fatalf("bean 2 rating = %v of %d, want 1 of 1", ratingOrNil(got.Rating), got.RatedShots)
+	}
+}
+
+func TestBeanRatingSkipsMixedAbortedAndDateUnknownShots(t *testing.T) {
+	mix := map[string]any{
+		"coffee": "Current Name", "beanId": float64(1), "rating": float64(1),
+		"beanMix": []any{
+			map[string]any{"coffee": "Current Name", "beanId": float64(1), "grams": float64(12)},
+			map[string]any{"coffee": "Other", "beanId": float64(2), "grams": float64(6)},
+		},
+	}
+	svc := ratingService(
+		ratingShot(1, jan2026+1, mix),
+		fakeRow{shot: shots.Shot{"id": int64(2), "timestamp": jan2026 + 2, "duration": 50.0,
+			"annotation": map[string]any{"beanId": float64(1), "rating": float64(1)}}},
+		ratingShot(3, int64(1000), map[string]any{"beanId": float64(1), "rating": float64(1)}),
+		ratingShot(4, jan2026+4, map[string]any{"beanId": float64(1), "rating": float64(4)}),
+	)
+	if got := mustBeanRating(t, svc, 1, 0); got.Rating == nil || *got.Rating != 4 || got.RatedShots != 1 {
+		t.Fatalf("rating = %v of %d, want 4 of 1 (mixed, aborted and date-unknown shots count nowhere)", ratingOrNil(got.Rating), got.RatedShots)
+	}
+	if got := mustBeanRating(t, svc, 2, 0); got.Rating != nil || got.RatedShots != 0 {
+		t.Fatalf("bean 2 rating = %v of %d, want none (its only shot is a mix part)", ratingOrNil(got.Rating), got.RatedShots)
+	}
+}
+
+func TestBeanRatingOnOneMachine(t *testing.T) {
+	svc := ratingService(
+		fakeRow{shot: shots.Shot{"id": int64(1), "timestamp": jan2026 + 1, "duration": 300.0, "machineId": int64(2),
+			"annotation": map[string]any{"beanId": float64(1), "rating": float64(1)}}},
+		ratingShot(2, jan2026+2, map[string]any{"beanId": float64(1), "rating": float64(5)}),
+	)
+	for _, c := range []struct {
+		machine int64
+		want    float64
+	}{{1, 5}, {2, 1}, {0, 3}} {
+		got := mustBeanRating(t, svc, 1, c.machine)
+		if got.Rating == nil || *got.Rating != c.want || got.RatedShots == 0 {
+			t.Fatalf("machine %d rating = %v of %d, want %v", c.machine, ratingOrNil(got.Rating), got.RatedShots, c.want)
+		}
+	}
+}
+
+func TestBeanRatingUnknownBean(t *testing.T) {
+	if _, err := ratingService().BeanRating(99, 0); !errors.Is(err, ErrBeanNotFound) {
+		t.Fatalf("err = %v, want ErrBeanNotFound", err)
+	}
+}
+
+func TestBeanRatingEqualsTheComparisonRating(t *testing.T) {
+	svc := ratingService(
+		ratingShot(1, jan2026+1, map[string]any{"beanId": float64(1), "rating": float64(5)}),
+		ratingShot(2, jan2026+2, map[string]any{"beanId": float64(1), "rating": float64(4)}),
+		ratingShot(3, jan2026+3, map[string]any{"beanId": float64(1), "rating": float64(4)}),
+		ratingShot(4, jan2026+4, map[string]any{"beanId": float64(2), "rating": float64(3)}),
+	)
+	comp, err := svc.CompareBeans(1, 2, 0, nil)
+	if err != nil {
+		t.Fatalf("CompareBeans: %v", err)
+	}
+	card := mustBeanRating(t, svc, 1, 0)
+	if comp.A.Rating == nil || card.Rating == nil || *comp.A.Rating != *card.Rating {
+		t.Fatalf("comparison rating %v, card rating %v, want the same", ratingOrNil(comp.A.Rating), ratingOrNil(card.Rating))
+	}
+}
+
+func TestBeanRatingRouteServesTheRating(t *testing.T) {
+	mux := http.NewServeMux()
+	NewHandlers(ratingService(
+		ratingShot(1, jan2026+1, map[string]any{"beanId": float64(1), "rating": float64(5)}),
+		ratingShot(2, jan2026+2, map[string]any{"beanId": float64(1), "rating": float64(4)}),
+	)).RegisterRoutes(mux)
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/analytics/bean-rating?bean=1&machine=all", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Rating     *float64 `json:"rating"`
+		RatedShots *int     `json:"ratedShots"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body %q: %v", rec.Body.String(), err)
+	}
+	if body.Rating == nil || *body.Rating != 4.5 || body.RatedShots == nil || *body.RatedShots != 2 {
+		t.Fatalf("body = %s, want rating 4.5 of 2 shots", rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/analytics/bean-rating?bean=2", nil))
+	var unrated map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &unrated); err != nil {
+		t.Fatalf("decode body %q: %v", rec.Body.String(), err)
+	}
+	if v, ok := unrated["rating"]; rec.Code != http.StatusOK || !ok || v != nil || unrated["ratedShots"] != float64(0) {
+		t.Fatalf("unrated bean = %d %s, want 200 with rating null and ratedShots 0", rec.Code, rec.Body.String())
+	}
+}
+
+func TestBeanRatingRouteRejectsBadParameters(t *testing.T) {
+	mux := http.NewServeMux()
+	NewHandlers(ratingService()).RegisterRoutes(mux)
+
+	for _, target := range []string{
+		"/api/analytics/bean-rating",
+		"/api/analytics/bean-rating?bean=x",
+		"/api/analytics/bean-rating?bean=0",
+		"/api/analytics/bean-rating?bean=1&machine=x",
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s status = %d, want 400", target, rec.Code)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/analytics/bean-rating?bean=99", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown bean status = %d, want 404", rec.Code)
+	}
+}

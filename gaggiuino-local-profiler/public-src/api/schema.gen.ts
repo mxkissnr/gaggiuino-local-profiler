@@ -8330,6 +8330,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analytics/bean-rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One library bean's star rating (#2389)
+         * @description The bean card's rating, computed in Go with the bean comparison's rule: the mean of the whole-star ratings (1-5) of the bean's counted shots on one machine, rounded to one decimal, and how many shots carry a rating. Aborted, date-unknown and mixed shots count nowhere; a shot belongs to the bean it links by library id.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description The bean's library id. */
+                    bean: number;
+                    /** @description Filter to one machine id. Omit or "all" for every machine. */
+                    machine?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The bean's rating */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnalyticsBeanRating"];
+                    };
+                };
+                /** @description Invalid bean or machine parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A bean id the library does not hold */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/achievements": {
         parameters: {
             query?: never;
@@ -9510,6 +9568,13 @@ export interface components {
             reason: "dialin-same-grinder" | "dialin" | "best" | "rating" | "score" | "";
             /** @description Scored shots a side needs for a verdict (always 3) */
             minShots: number;
+        };
+        /** @description One library bean's star rating on one machine (#2389), shown on the bean card, with the bean comparison's rule. GET /api/analytics/bean-rating. */
+        AnalyticsBeanRating: {
+            /** @description Mean whole-star rating (1-5) of the bean's rated counted shots, one decimal; null without a rated shot */
+            rating: number | null;
+            /** @description How many of the bean's counted shots carry a rating */
+            ratedShots: number;
         };
         /** @description The origin map's numbers (#2200, #2382): the countries the window's beans come from, and one point per brewed bean. A shot counts for the library bean it resolves to; a mixed shot or a bean outside the library is on no map. */
         AnalyticsWorldMap: {

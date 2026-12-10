@@ -51,3 +51,14 @@ export function getBeanComparison(q: { a: number; b: number; machine: number | n
   const qs = params.toString();
   return apiFetchJson<BeanComparison>(`api/analytics/bean-compare?${qs}`);
 }
+
+// A library bean's star rating for the bean card, computed in Go (#2389).
+export type BeanRating = components['schemas']['AnalyticsBeanRating'];
+
+/** GET /api/analytics/bean-rating — one library bean's star rating. */
+export function getBeanRating(q: { bean: number; machine: number | null }): Promise<BeanRating> {
+  const params = new URLSearchParams({ bean: String(q.bean) });
+  if (q.machine !== null) params.set('machine', String(q.machine));
+  const qs = params.toString();
+  return apiFetchJson<BeanRating>(`api/analytics/bean-rating?${qs}`);
+}
