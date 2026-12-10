@@ -7,8 +7,13 @@
 //    instead of stepping through every shot looked at.
 //  - Back first closes the topmost open sheet or dialog and keeps the view;
 //    the boot step passes in the function that does that.
-//  - The app's first entry sits on a marked base entry: Back from there
-//    leaves the app as before, but only once nothing is open any more.
+//  - The start only rewrites the page's own entry and adds none: Chrome lets
+//    Back skip entries a page adds without a user gesture, so a start entry
+//    would not hold Back anyway. Back from the first view leaves the app the
+//    browser's normal way.
+//  - The address follows the open shot whenever it settles, also when the
+//    shot list arrives after routing started (the list load ends in the
+//    sidebar highlight, which calls syncRoute and rewrites the same entry).
 //  - A reload keeps the address. Home Assistant reloads its own page and
 //    recreates the app frame without the fragment, so the last route is also
 //    kept for the tab session and used when the address carries none.
@@ -27,11 +32,6 @@ export interface Route {
   mode: string;
   shotId: number | null;
 }
-
-type EntryKind = 'base' | 'app';
-
-const BASE_STATE = { glpRoute: 'base' };
-const APP_STATE = { glpRoute: 'app' };
 
 // '#/analytics' or '#/shots/42'; anything else (an empty or foreign fragment,
 // an unknown view, a shot id on another view) is null.
@@ -60,11 +60,6 @@ function _hasHistory(): boolean {
     && typeof window !== 'undefined' && typeof window.addEventListener === 'function';
 }
 
-function _entryKind(state: unknown): EntryKind | null {
-  const kind = (state as { glpRoute?: unknown } | null)?.glpRoute;
-  return kind === 'base' || kind === 'app' ? kind : null;
-}
-
 function _currentHash(): string {
   return routeHash(S.currentMode, S.primaryShotId);
 }
@@ -91,7 +86,8 @@ function _applyRoute(route: Route | null): void {
 }
 
 // Writes the current view's route to the address bar: another view pushes an
-// entry, the same view (another shot) replaces the current one.
+// entry, the same view (another shot, or the shot settling after the start)
+// replaces the current one.
 export function syncRoute(): void {
   if (!_started || _applying) return;
   const want = _currentHash();
@@ -99,19 +95,14 @@ export function syncRoute(): void {
   safeSessionStorage.setItem(ROUTE_STORAGE_KEY, want);
   if (location.hash === want) return;
   const shown = parseRoute(location.hash);
-  if (shown && shown.mode !== S.currentMode) history.pushState(APP_STATE, '', want);
+  if (shown && shown.mode !== S.currentMode) history.pushState(null, '', want);
   else history.replaceState(history.state, '', want);
 }
 
 function _onPopState(): void {
   // Back with a sheet or dialog open closes it and puts the left address back.
   if (_closeTopOverlay()) {
-    history.pushState(APP_STATE, '', _lastHash);
-    return;
-  }
-  // Nothing open and back on the base entry: leave the app as before.
-  if (_entryKind(history.state) === 'base') {
-    history.back();
+    history.pushState(null, '', _lastHash);
     return;
   }
   _applyRoute(parseRoute(location.hash));
@@ -125,15 +116,11 @@ export function startRouting(closeTopOverlay: () => boolean): void {
   const route = parseRoute(location.hash) ?? parseRoute(safeSessionStorage.getItem(ROUTE_STORAGE_KEY) ?? '');
   if (route) _applyRoute(route);
   _started = true;
+  window.addEventListener('popstate', _onPopState);
+  // The page's own entry takes the address. A shot list that is still loading
+  // fills in its shot later through syncRoute (same entry).
   const want = _currentHash();
-  if (_entryKind(history.state) === 'app') {
-    // A reload of an app entry: the history below it is already set up.
-    history.replaceState(history.state, '', want);
-  } else {
-    history.replaceState(BASE_STATE, '', want);
-    history.pushState(APP_STATE, '', want);
-  }
   _lastHash = want;
   safeSessionStorage.setItem(ROUTE_STORAGE_KEY, want);
-  window.addEventListener('popstate', _onPopState);
+  if (location.hash !== want) history.replaceState(history.state, '', want);
 }
