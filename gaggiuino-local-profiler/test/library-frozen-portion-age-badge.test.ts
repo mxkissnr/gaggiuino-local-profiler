@@ -46,6 +46,8 @@ const DAY = 86400000;
 const NOW = new Date(2026, 5, 15, 12, 0, 0);
 const NOW_MS = NOW.getTime();
 
+// #2388: the library serves each current-bag portion's ageDays and freshness
+// band; the fixtures carry the values the server computes for these dates.
 // #856: a frozen portion's own paused age (frozenPortionAgeDays) was only
 // ever surfaced as a tooltip — nothing on screen distinguished it from a
 // portion that kept aging at the bag's normal rate. Now it also renders as
@@ -77,7 +79,7 @@ describe('renderBeanList (#856 frozen-portion age badge)', () => {
           remainingG: 150,
           current: true,
           frozenPortions: [
-            { id: 1, frozenAt: now - 5 * DAY, portionCount: 4, remainingCount: 4, portionWeight_g: 18 },
+            { id: 1, frozenAt: now - 5 * DAY, portionCount: 4, remainingCount: 4, portionWeight_g: 18, ageDays: 5, freshness: 'almost' },
           ],
         }],
       }],
@@ -110,7 +112,7 @@ describe('renderBeanList (#856 frozen-portion age badge)', () => {
           remainingG: 150,
           current: true,
           frozenPortions: [
-            { id: 2, frozenAt: now - 15 * DAY, thawedAt: now - 2 * DAY, portionCount: 2, remainingCount: 0, portionWeight_g: 18 },
+            { id: 2, frozenAt: now - 15 * DAY, thawedAt: now - 2 * DAY, portionCount: 2, remainingCount: 0, portionWeight_g: 18, ageDays: 7, freshness: 'peak' },
           ],
         }],
       }],
@@ -123,5 +125,37 @@ describe('renderBeanList (#856 frozen-portion age badge)', () => {
     expect(html).toContain('class="badge lib-frozen"');
     // age at freeze (5d) + 2 days since thaw = 7d
     expect(html).toMatch(/<span class="badge[^"]*" title="[^"]*">7d<\/span>/);
+  });
+
+  it('shows the served portion age, not one computed from the dates', () => {
+    const { beanListUI, document } = fakeDocument();
+    g.document = document;
+
+    const now = NOW_MS;
+    S.coffeeLibrary = {
+      beans: [{
+        id: 3,
+        name: 'Test Bean',
+        bags: [{
+          id: 1,
+          roastDate: todayIsoDate(now - 10 * DAY),
+          stock_g: 250,
+          consumedG: 100,
+          remainingG: 150,
+          current: true,
+          frozenPortions: [
+            { id: 3, frozenAt: now - 5 * DAY, portionCount: 4, remainingCount: 4, portionWeight_g: 18, ageDays: 9, freshness: 'peak' },
+            { id: 4, frozenAt: now - 5 * DAY, portionCount: 1, remainingCount: 1, portionWeight_g: 18 },
+          ],
+        }],
+      }],
+      grinders: [],
+    };
+
+    beanListUI.innerHTML = renderBeanCard(S.coffeeLibrary.beans[0], S.coffeeLibrary.beans);
+
+    const html = beanListUI.innerHTML;
+    expect(html).toMatch(/<span class="badge badge--ok" title="[^"]*">9d<\/span>/);
+    expect(html).not.toMatch(/>5d<\/span>/);
   });
 });

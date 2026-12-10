@@ -339,6 +339,9 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
             stock_g: 250,
             remainingG: 240,
             bags: [{ id: 1, roastDate: ROAST, stock_g: 250, consumedG: 10, remainingG: 240, current: true, frozenPortions: [PORTION] }],
+            // #2388: the library serves the bag's calendar age (Go freshness_test.go
+            // pins that a frozen portion never discounts it); the badge renders it.
+            freshness: { ageDays: 117, state: 'old', windows: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 }, source: 'global', level: null },
         });
         expect(badge).toContain('>117d<');
     });
