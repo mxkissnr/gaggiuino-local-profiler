@@ -198,6 +198,29 @@ func bestGrindCombos(beanShots []grindShot, grinders []Entity) []GrindCombo {
 	return combos
 }
 
+// beanGrindShots is the bean's non-mixed shots (bean id first, else the
+// name), newest first.
+func beanGrindShots(repo *shots.Repository, q beanQuery) ([]grindShot, error) {
+	return loadGrindShots(repo, func(ann map[string]any) bool {
+		return !shots.IsBeanMix(ann) && q.matches(ann)
+	})
+}
+
+// BestGrindCombos is the bean's best grinder and grind setting combinations,
+// best first; the comparison page shows them (#2382). Without a bean name
+// there are none.
+func BestGrindCombos(lib Library, repo *shots.Repository, beanID int64, beanName string) ([]GrindCombo, error) {
+	q := beanQuery{id: beanID, hasID: beanID > 0, name: strings.TrimSpace(beanName)}
+	if q.name == "" {
+		return []GrindCombo{}, nil
+	}
+	beanShots, err := beanGrindShots(repo, q)
+	if err != nil {
+		return nil, err
+	}
+	return bestGrindCombos(beanShots, lib.Grinders), nil
+}
+
 // ComputeGrindSuggestion is the bean's grind suggestion from the library and
 // the shot history. beanID is 0 for a bean outside the library; grinder is the
 // Dial-In session's grinder ("" for none). Without a bean name only the start
@@ -206,9 +229,7 @@ func ComputeGrindSuggestion(lib Library, repo *shots.Repository, beanID int64, b
 	q := beanQuery{id: beanID, hasID: beanID > 0, name: strings.TrimSpace(beanName)}
 	out := GrindSuggestion{Combos: []GrindCombo{}}
 	if q.name != "" {
-		beanShots, err := loadGrindShots(repo, func(ann map[string]any) bool {
-			return !shots.IsBeanMix(ann) && q.matches(ann)
-		})
+		beanShots, err := beanGrindShots(repo, q)
 		if err != nil {
 			return out, err
 		}
