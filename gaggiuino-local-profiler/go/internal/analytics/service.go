@@ -124,7 +124,7 @@ func sampleOf(shot shots.Shot, score *int, lib library.Library) Sample {
 		v := *score
 		s.Score = &v
 	}
-	if r, ok := ratingValue(annotationOf(shot)["rating"]); ok {
+	if r, ok := RatingValue(annotationOf(shot)["rating"]); ok {
 		s.Rating = &r
 	}
 	m := shots.ComputeShotMetrics(shot)
@@ -268,9 +268,10 @@ func int64Of(v any) int64 {
 	return 0
 }
 
-// ratingValue parses a stored annotation rating as an integer in 1..5, the
-// MCP tools' rule (fractional and out-of-range values are no rating).
-func ratingValue(v any) (int, bool) {
+// RatingValue parses a stored annotation rating as an integer in 1..5, the one
+// rating parser, also used by the MCP tools (fractional and out-of-range
+// values are no rating).
+func RatingValue(v any) (int, bool) {
 	switch n := v.(type) {
 	case float64:
 		if !(n >= 1 && n <= 5) || n != math.Trunc(n) {
