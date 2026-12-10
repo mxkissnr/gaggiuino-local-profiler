@@ -3,15 +3,16 @@ import { t } from '../../i18n.js';
 import { localeFor } from '../../constants.js';
 import { esc, html, joinHtml } from '../../utils.js';
 import type { Html } from '../../utils.js';
-import { computeFacts } from '../analytics-facts.js';
+import { formatFacts } from '../analytics-facts.js';
 import type { Fact, FactIcon } from '../analytics-facts.js';
 import { openDetailSheet } from '../../components/detail-sheet.js';
-import { _shots } from './shared.js';
+import { _analyticsReport } from './shared.js';
 
 // ── "Did you know?" facts ────────────────────────────────────────────────────
-// Four cards at a time out of computeFacts()'s list. Shuffle advances to the
-// next four of a shuffled order and reshuffles once it runs past the end, so
-// there are always four cards while at least four facts hold.
+// Four cards at a time out of the Go-selected facts, formatted by formatFacts().
+// Shuffle advances to the next four of a shuffled order and reshuffles once it
+// runs past the end, so there are always four cards while at least four facts
+// hold.
 const FACTS_ICONS: Record<FactIcon, Html> = {
   moon: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.6 6.6 0 0 0 9.8 9.8Z"/></svg>`,
   cups: html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h12v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V9Z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3v2M12 3v2"/></svg>`,
@@ -82,11 +83,7 @@ export function buildFacts(): void {
   const card = document.getElementById('analyticsFactsCard');
   const el = document.getElementById('analyticsFacts');
   if (!card || !el) return;
-  const facts = computeFacts(
-    _shots(),
-    s => (window.calcShotScore ? window.calcShotScore(s) : null),
-    localeFor(S.currentLang),
-  );
+  const facts = formatFacts(_analyticsReport()?.facts ?? [], localeFor(S.currentLang));
   _factsList = facts;
   if (facts.length < 3) {
     card.style.display = 'none';
