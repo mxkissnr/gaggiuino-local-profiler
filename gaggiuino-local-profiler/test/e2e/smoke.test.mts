@@ -695,6 +695,33 @@ async function noSidewaysScrollingOnAPhone(): Promise<void> {
 
 void test('no view and no notes sheet scrolls sideways on a phone (#2214)', noSidewaysScrollingOnAPhone);
 
+// #2275: what the page shows when a routing wait times out, so a CI failure
+// tells a shot list that never loaded (no rows) from a router that never
+// started (no stored route) or an address that was not written.
+const readRouteState = (): string => JSON.stringify({
+    hash: location.hash,
+    historyState: history.state as unknown,
+    historyLength: history.length,
+    storedRoute: sessionStorage.getItem('glp_route'),
+    shotsView: document.getElementById('shots-view')?.style.display ?? null,
+    analyticsView: document.getElementById('analytics-view')?.style.display ?? null,
+    shotRows: document.querySelectorAll('[id^="wrapper-"]').length,
+    activeRow: document.querySelector('.shot-wrapper.active')?.id ?? null,
+    emptyState: document.getElementById('empty-state')?.style.display ?? null,
+    shotList: (document.getElementById('shots')?.textContent ?? '').trim().slice(0, 120),
+    machine: (document.getElementById('machineSwitcher') as HTMLSelectElement | null)?.value ?? null,
+    openSheet: !!document.querySelector('#detailSheet .lib-sheet'),
+});
+
+// waitForFunction that fails with the page state above on a timeout.
+async function waitOrReport(p: Page, ready: () => boolean, timeout: number, what: string): Promise<void> {
+    try {
+        await p.waitForFunction(ready, undefined, { timeout });
+    } catch (err) {
+        throw new Error(`${what}; page state: ${await p.evaluate(readRouteState)}`, { cause: err });
+    }
+}
+
 // #2275: hash routes and the Back button in a real browser, in its own page so
 // the shared page's history stays untouched. Back first closes the open notes
 // sheet and keeps the shot, then returns to the view before it; a reload keeps
@@ -705,36 +732,40 @@ void test('Back closes the notes sheet, then returns to the previous view, and a
         await p.goto(baseUrl, { waitUntil: 'networkidle' });
         await applyOverrides(p);
         await closeSetupWizardIfOpen(p);
-        // Routing starts once the shot list is loaded; the address then names the shot.
-        await p.waitForFunction(() => location.hash.startsWith('#/shots/'), undefined, { timeout: 10000 });
-        await p.waitForTimeout(500); // let a start-up popup appear, same margin as before()
-        if (await p.locator('#detailSheet .lib-sheet').count()) {
+        // A cold boot in a new context can take long to load the shot list
+        // (the phone test waits 60 s for it too, #2214). Routing starts after
+        // the list; the address names the open shot once it has settled.
+        await waitOrReport(p, () => document.querySelectorAll('[id^="wrapper-"]').length > 0, 60000, 'the fresh page did not render its shot list');
+        await waitOrReport(p, () => location.hash.startsWith('#/shots/'), 10000, 'the address does not name the open shot after the shot list loaded');
+        // A late setup wizard and the start-up popups (what's new, achievements;
+        // each a detail sheet that Escape closes) would take the Back presses.
+        await closeSetupWizardIfOpen(p);
+        for (let i = 0; i < 3; i++) {
+            await p.waitForTimeout(500);
+            if (!(await p.locator('#detailSheet .lib-sheet').count())) break;
             await p.keyboard.press('Escape');
             await p.waitForSelector('#detailSheet .lib-sheet', { state: 'detached', timeout: 5000 });
         }
 
-        await p.evaluate(() => { (window as unknown as { switchMode(mode: string): void }).switchMode('analytics'); });
-        await p.waitForFunction(() => location.hash === '#/analytics');
-
-        await p.evaluate(() => {
-            const id = Number(document.querySelector('[id^="wrapper-"]')?.id.slice('wrapper-'.length));
-            (window as unknown as { goToShot(shotId: number): void }).goToShot(id);
-        });
-        await p.waitForFunction(() => location.hash.startsWith('#/shots/'));
+        // Real tab clicks, so the pushed entries carry a user gesture as in use.
+        await openTopbarTab(p, '#btnAnalytics');
+        await waitOrReport(p, () => location.hash === '#/analytics', 5000, 'opening Analytics did not write #/analytics');
+        await openTopbarTab(p, '#btnShots');
+        await waitOrReport(p, () => location.hash.startsWith('#/shots/'), 5000, 'opening Shots did not write #/shots/<id>');
         await p.locator('#shotNotesOpen').evaluate(el => { (el as HTMLElement).click(); });
         await p.waitForSelector('#detailSheet #shotNotesPanel');
 
         await p.evaluate(() => { history.back(); });
         await p.waitForSelector('#detailSheet #shotNotesPanel', { state: 'detached', timeout: 5000 });
-        assert.ok((await p.evaluate(() => location.hash)).startsWith('#/shots/'), 'Back with the notes sheet open left the shot');
+        assert.ok((await p.evaluate(() => location.hash)).startsWith('#/shots/'), `Back with the notes sheet open left the shot: ${await p.evaluate(readRouteState)}`);
         assert.equal(await p.evaluate(() => document.getElementById('shots-view')?.style.display), 'flex');
 
         await p.evaluate(() => { history.back(); });
-        await p.waitForFunction(() => document.getElementById('analytics-view')?.style.display === 'flex', undefined, { timeout: 5000 });
+        await waitOrReport(p, () => document.getElementById('analytics-view')?.style.display === 'flex', 5000, 'the second Back did not return to Analytics');
         assert.equal(await p.evaluate(() => location.hash), '#/analytics');
 
         await p.reload({ waitUntil: 'networkidle' });
-        await p.waitForFunction(() => document.getElementById('analytics-view')?.style.display === 'flex', undefined, { timeout: 10000 });
+        await waitOrReport(p, () => document.getElementById('analytics-view')?.style.display === 'flex', 60000, 'the reload did not reopen Analytics');
     } finally {
         await p.close();
     }
