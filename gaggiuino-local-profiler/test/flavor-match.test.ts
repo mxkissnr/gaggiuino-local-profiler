@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { FLAVOR_WHEEL, FLAVOR_ALIASES, type FlavorNode } from '../public-src/flavor-data.js';
 import { SCA_FLAVOR_COLORS } from '../public-src/sca-flavor-colors.js';
-import { matchFlavors, normalizeFlavor, colorForNode, muteHex, contrastTextColor, parentIdOf, nodeById, pathToNode } from '../public-src/flavor-match.js';
+import { matchFlavors, normalizeFlavor, colorForNode, muteHex, contrastTextColor, parentIdOf, nodeById, pathToNode, aromaKey, sharedAromaKeys } from '../public-src/flavor-match.js';
 
 function collectIds(nodes: FlavorNode[], seen: Set<string> = new Set()): Set<string> {
   for (const n of nodes) {
@@ -175,5 +175,18 @@ describe('parentIdOf / pathToNode / nodeById', () => {
     expect(nodeById('cherry')?.en).toBe('Cherry');
     expect(nodeById('fruity')?.en).toBe('Fruity');
     expect(nodeById('does_not_exist')).toBe(null);
+  });
+});
+
+// #2119/#2388: moved from the bean comparison's stats module with the helpers.
+describe('shared aromas', () => {
+  it('finds the aromas both beans share across languages and spellings', () => {
+    const shared = sharedAromaKeys(['Blueberry', 'Chocolate', 'Zzyzx'], ['Blaubeere', 'Jasmine', ' zzyzx ']);
+    expect(shared.size).toBe(2);
+    expect(aromaKey('Blaubeere')).toBe(aromaKey('Blueberry'));
+    expect(shared.has(aromaKey('Blueberry'))).toBe(true);
+    expect(shared.has(aromaKey('Zzyzx'))).toBe(true);
+    expect(sharedAromaKeys(['Chocolate'], []).size).toBe(0);
+    expect(sharedAromaKeys(undefined, ['Chocolate']).size).toBe(0);
   });
 });

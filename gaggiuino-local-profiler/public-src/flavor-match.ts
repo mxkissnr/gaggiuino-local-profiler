@@ -180,3 +180,20 @@ export function contrastTextColor(hex: string): string {
   const yiq = (r * 299 + g * 587 + b * 114) / 1000;
   return yiq >= 128 ? '#000000' : '#ffffff';
 }
+
+// ── Shared aromas (#2119) ────────────────────────────────────────────────
+// The bean comparison highlights the aromas both beans list. One key per
+// aroma: the wheel node it matches, so "Blueberry" and "Blaubeere" are the
+// same aroma; an unmatched aroma by its trimmed, lower-cased text. Display
+// matching like the wheel's own lighting, so it stays next to matchFlavors
+// (#2388).
+export function aromaKey(raw: string): string {
+  const node = [...matchFlavors([raw]).matched][0];
+  return node ?? `text:${raw.trim().toLowerCase()}`;
+}
+
+// The aroma keys both beans list.
+export function sharedAromaKeys(a: readonly string[] | null | undefined, b: readonly string[] | null | undefined): Set<string> {
+  const bKeys = new Set((b ?? []).map(aromaKey));
+  return new Set((a ?? []).map(aromaKey).filter(key => bKeys.has(key)));
+}

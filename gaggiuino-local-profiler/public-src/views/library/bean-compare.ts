@@ -1,8 +1,8 @@
 // Compare two beans side by side (#2119): a full view inside the library,
 // opened from a bean sheet's overflow menu after picking the second bean.
-// The shot figures and the verdict come from the server (#2382); the bean's own
-// facts come from the stats module next to this one. This module renders them
-// and remembers which two beans are shown. While the page is open the library
+// The shot figures, the verdict, the bean's own facts and the better marks come
+// from the server (#2382, #2388); the shared aromas follow the flavour wheel's
+// matching. This module renders them and remembers which two beans are shown. While the page is open the library
 // view carries data-compare, and the stylesheet hides the library's tabs and
 // lists behind it. Back returns to the shelf with the starting bean's sheet open
 // again.
@@ -17,13 +17,10 @@ import { shelfBagImage } from './shelf.js';
 import { originDisplay } from './bean-card.js';
 import { getBeanComparison } from '../../api/analytics.js';
 import type { BeanComparison, CompareSide } from '../../api/analytics.js';
+import { aromaKey, sharedAromaKeys } from '../../flavor-match.js';
 import { openBeanSheet } from './bean-sheet.js';
 import { _beanList } from './bean-shared.js';
 import type { BeanListRow } from './bean-shared.js';
-import {
-  aromaKey, beanFacts, betterSide, freshnessRank, FRESHNESS_TEXT_KEYS, sharedAromaKeys,
-} from './bean-compare-stats.js';
-import type { BeanFacts, Side } from './bean-compare-stats.js';
 import * as libraryView from '../library.js';
 
 // Circular with library.ts (it imports this module): the namespace is read
@@ -37,6 +34,17 @@ const ICON_SWAP = `<svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="tr
 const ICON_BACK = `<svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>` as Html;
 
 const DASH = '–';
+
+type Side = 'a' | 'b';
+
+// The freshness wording the shot annotation uses for a served band.
+const FRESHNESS_TEXT_KEYS: Record<string, string> = {
+  degassing: 'degas_too_fresh',
+  almost: 'degas_almost',
+  peak: 'degas_optimal',
+  fading: 'degas_aging',
+  old: 'degas_old',
+};
 
 const REASON_KEYS: Record<string, string> = {
   'dialin-same-grinder': 'bean_cmp_reason_dialin_same_grinder',
@@ -160,7 +168,7 @@ function _score(v: number | null): Html {
   return v === null ? esc(DASH) : html`<span class="${esc(scoreClass(v))}">${esc(v)}</span>`;
 }
 
-function _row(label: string, a: Html, b: Html, better: Side | null): Html {
+function _row(label: string, a: Html, b: Html, better: Side | null | undefined): Html {
   const dot = html`<span class="lib-compare-dot" role="img" aria-label="${tHtml('bean_cmp_better')}"></span>`;
   return html`<div class="lib-compare-row">
     <span class="lib-compare-label">${esc(label)}</span>
@@ -183,20 +191,20 @@ function _section(titleKey: string, body: Html, count: string | null): Html {
   </section>`;
 }
 
-function _resultsRows({ a, b }: BeanComparison): Html {
+function _resultsRows({ a, b, better }: BeanComparison): Html {
   const rating = (s: CompareSide): Html => esc(_fmt(s.rating, n => `${n.toFixed(1)} / 5`));
   const taste = (s: CompareSide): Html => esc(s.taste && s.taste in TASTE_TAG_LABELS
     ? t(TASTE_TAG_LABELS[s.taste]) : DASH);
   return joinHtml([
-    _row(t('bean_stat_avg'), _cell(a, _score(a.avgScore), true), _cell(b, _score(b.avgScore), true), betterSide(a.avgScore, b.avgScore, 'higher')),
-    _row(t('bean_cmp_best_shot'), _cell(a, _score(a.best), false), _cell(b, _score(b.best), false), betterSide(a.best, b.best, 'higher')),
-    _row(t('bean_cmp_rating'), _cell(a, rating(a), false), _cell(b, rating(b), false), betterSide(a.rating, b.rating, 'higher')),
+    _row(t('bean_stat_avg'), _cell(a, _score(a.avgScore), true), _cell(b, _score(b.avgScore), true), better.avgScore),
+    _row(t('bean_cmp_best_shot'), _cell(a, _score(a.best), false), _cell(b, _score(b.best), false), better.best),
+    _row(t('bean_cmp_rating'), _cell(a, rating(a), false), _cell(b, rating(b), false), better.rating),
     _row(t('bean_stat_shots'), _cell(a, esc(a.shots), false), _cell(b, esc(b.shots), false), null),
     _row(t('bean_cmp_taste'), _cell(a, taste(a), false), _cell(b, taste(b), false), null),
   ]);
 }
 
-function _dialinRows({ a, b, grinder }: BeanComparison): Html {
+function _dialinRows({ a, b, grinder, better }: BeanComparison): Html {
   // On a shared grinder its name heads the section, so the setting alone is enough.
   const grind = (s: CompareSide): Html => esc(!s.bestGrind ? DASH
     : grinder !== null ? s.bestGrind.grindSetting
@@ -209,20 +217,20 @@ function _dialinRows({ a, b, grinder }: BeanComparison): Html {
     _row(t('bean_cmp_best_grind'), _cell(a, grind(a), true), _cell(b, grind(b), true), null),
     _row(t('recipe_dose_yield'), _cell(a, recipe(a), false), _cell(b, recipe(b), false), null),
     _row(t('bean_cmp_shot_time'), _cell(a, time(a), false), _cell(b, time(b), false), null),
-    _row(t('bean_cmp_first_good'), _cell(a, firstGood(a), false), _cell(b, firstGood(b), false), betterSide(a.firstGood, b.firstGood, 'lower')),
+    _row(t('bean_cmp_first_good'), _cell(a, firstGood(a), false), _cell(b, firstGood(b), false), better.firstGood),
   ]);
 }
 
-function _beanRows(fa: BeanFacts, fb: BeanFacts, beanA: BeanListRow, beanB: BeanListRow): Html {
-  const age = (f: BeanFacts): Html => esc(f.roastAgeDays === null || f.freshness === null
-    ? DASH : t(FRESHNESS_TEXT_KEYS[f.freshness], f.roastAgeDays));
-  const price = (f: BeanFacts): Html => esc(_fmt(f.pricePerShot, n => `${n.toFixed(2)} €`));
-  const grams = (f: BeanFacts): Html => esc(_fmt(f.gramsLeft, n => `${n} g`));
+function _beanRows({ a, b, better }: BeanComparison, beanA: BeanListRow, beanB: BeanListRow): Html {
+  const age = (s: CompareSide): Html => esc(s.roastAgeDays === null || s.freshness === null
+    ? DASH : t(FRESHNESS_TEXT_KEYS[s.freshness] ?? 'degas_old', s.roastAgeDays));
+  const price = (s: CompareSide): Html => esc(_fmt(s.pricePerShot, n => `${n.toFixed(2)} €`));
+  const grams = (s: CompareSide): Html => esc(_fmt(s.gramsLeft, n => `${n} g`));
   return joinHtml([
     _row(t('lib_bean_origin'), esc(originDisplay(beanA) || DASH), esc(originDisplay(beanB) || DASH), null),
-    _row(t('bean_cmp_roast_age'), age(fa), age(fb), betterSide(freshnessRank(fa.freshness), freshnessRank(fb.freshness), 'lower')),
-    _row(t('bean_cmp_price_per_shot'), price(fa), price(fb), betterSide(fa.pricePerShot, fb.pricePerShot, 'lower')),
-    _row(t('bean_cmp_grams_left'), grams(fa), grams(fb), null),
+    _row(t('bean_cmp_roast_age'), age(a), age(b), better.freshness),
+    _row(t('bean_cmp_price_per_shot'), price(a), price(b), better.pricePerShot),
+    _row(t('bean_cmp_grams_left'), grams(a), grams(b), null),
   ]);
 }
 
@@ -271,8 +279,6 @@ function _verdict({ verdict }: BeanComparison, beanA: BeanListRow, beanB: BeanLi
 // The verdict, the four sections and the aromas, from the served comparison.
 function _content(c: BeanComparison, beanA: BeanListRow, beanB: BeanListRow): Html {
   const shared = sharedAromaKeys(beanA.flavors, beanB.flavors);
-  const fa = beanFacts(beanA, c.a.dose);
-  const fb = beanFacts(beanB, c.b.dose);
   return html`${_verdict(c, beanA, beanB)}
     <div class="lib-compare-cols">
       <div class="lib-compare-col">
@@ -281,7 +287,7 @@ function _content(c: BeanComparison, beanA: BeanListRow, beanB: BeanListRow): Ht
       </div>
       <div class="lib-compare-col">
         ${_section('lib_sheet_aromas', html`<div class="lib-compare-aromas">${_aromaSide(beanA, shared)}${_aromaSide(beanB, shared)}</div>`, t('bean_cmp_shared_aromas', shared.size))}
-        ${_section('bean_cmp_section_bean', _beanRows(fa, fb, beanA, beanB), null)}
+        ${_section('bean_cmp_section_bean', _beanRows(c, beanA, beanB), null)}
       </div>
     </div>`;
 }

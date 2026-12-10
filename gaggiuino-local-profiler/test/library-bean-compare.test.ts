@@ -73,17 +73,19 @@ const GAMMA = { id: 3, name: 'Gamma Brazil', bags: [] };
 function side(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     shots: 0, scoredShots: 0, avgScore: null, best: null, rating: null, taste: null, bestGrind: null,
-    dose: null, yield: null, avgTime: null, firstGood: null, ...over,
+    dose: null, yield: null, avgTime: null, firstGood: null,
+    pricePerShot: null, gramsLeft: null, roastAgeDays: null, freshness: null, ...over,
   };
 }
 
 // What the server serves for Alpha (left) against Beta (right).
 function comparison(): Record<string, unknown> {
   return {
-    a: side({ shots: 5, scoredShots: 5, avgScore: 86, best: 92, dose: 18, yield: 36, avgTime: 28, firstGood: 1 }),
+    a: side({ shots: 5, scoredShots: 5, avgScore: 86, best: 92, dose: 18, yield: 36, avgTime: 28, firstGood: 1, pricePerShot: 1.08, gramsLeft: 200, roastAgeDays: 10, freshness: 'peak' }),
     b: side({ shots: 4, scoredShots: 4, avgScore: 80, best: 88, dose: 18, yield: 36, avgTime: 30, firstGood: 2 }),
     grinder: 'Niche',
     verdict: { kind: 'winner', side: '', winner: 'a', diff: 6, reason: 'best', minShots: 3 },
+    better: { avgScore: 'a', best: 'a', rating: null, firstGood: 'a', freshness: null, pricePerShot: null },
   };
 }
 
@@ -208,6 +210,20 @@ describe('bean comparison view (#2119)', () => {
     expect(html).toContain(t('bean_cmp_verdict_winner', 'Alpha Ethiopia', t('bean_cmp_reason_best')));
     expect(html).toContain('>6<');
     expect(html).toContain('class="lib-compare-dot"');
+  });
+
+  it('shows the served bean facts and marks only the rows the server names', async () => {
+    setup([ALPHA, BETA]);
+    cmp.value = {
+      ...comparison(),
+      better: { avgScore: null, best: null, rating: null, firstGood: null, freshness: null, pricePerShot: 'a' },
+    };
+    await openPair();
+    const html = host.innerHTML;
+    expect(html).toContain(t('degas_optimal', 10));
+    expect(html).toContain('1.08 €');
+    expect(html).toContain('200 g');
+    expect(html.split('class="lib-compare-dot"').length - 1).toBe(1);
   });
 
   it('swaps sides without leaving the page', async () => {
