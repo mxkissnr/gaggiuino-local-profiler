@@ -5,9 +5,9 @@ import { dirname, join } from 'node:path';
 
 // Bean mix (#1837): a mixed shot records 2-4 beans in one dose and names only
 // its primary bean at the top level. The shot list, the detail view and the
-// exports must therefore name every part. The bean rating keeps ignoring mixed
-// shots (they have no single bean to rate) in Go (#2389). The single-bean
-// output is pinned as unchanged throughout.
+// exports must therefore name every part, while the bean rating keeps ignoring
+// mixed shots (they have no single bean to rate) — in Go since #2389. The
+// single-bean output is pinned as unchanged throughout.
 
 const mock = vi.hoisted(() => ({ blob: null as Blob | null }));
 

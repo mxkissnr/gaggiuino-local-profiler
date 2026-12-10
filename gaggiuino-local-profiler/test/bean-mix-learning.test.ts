@@ -129,7 +129,7 @@ describe('per-bean views skip mixed shots, overall stats keep them (#1837)', () 
     };
   });
 
-  it('the bean card leaves the rating to the served value, not the shot list', () => {
+  it("the bean card leaves a mixed shot's rating out of the rating it shows", () => {
     S.shots = [
       { id: 1, timestamp: 1001, annotation: { beanId: 7, coffee: 'Bean A', rating: '4' } },
       { id: 2, timestamp: 1002, annotation: { beanId: 7, coffee: 'Bean A', rating: '1', beanMix: MIX } },
