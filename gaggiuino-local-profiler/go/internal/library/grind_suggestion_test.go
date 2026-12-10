@@ -1,11 +1,12 @@
 package library
 
 import (
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
 // Ported from the frontend's best-combo tests (#2329).
@@ -87,11 +88,11 @@ func scorableShotData() string {
 	return string(data)
 }
 
-// beanShotsRepo seeds the libraries and three scored shots on one setting for
-// bean 7, then returns the repository and the library the shots match.
-func beanShotsRepo(t *testing.T) (*Repository, *sql.DB, Library) {
+// beanShotsRepo seeds three scored shots on grinder Niche at 18 for bean 7
+// and returns the shot repository and the library the shots match (#2382).
+func beanShotsRepo(t *testing.T) (*shots.Repository, Library) {
 	t.Helper()
-	_, repo, sqlDB := newTestHandlers(t)
+	h, repo, sqlDB := newTestHandlers(t)
 	l := lib(nil, Entity{"id": float64(7), "name": "Bean A"})
 	if err := repo.SaveLibrary(l); err != nil {
 		t.Fatal(err)
@@ -105,21 +106,21 @@ func beanShotsRepo(t *testing.T) (*Repository, *sql.DB, Library) {
 			t.Fatal(err)
 		}
 	}
-	return repo, sqlDB, l
+	return h.shotsRepo, l
 }
 
 // The comparison's combos are the suggestion's combos: one implementation
 // feeds both (#2382).
 func TestBestGrindCombosEqualsSuggestionCombos(t *testing.T) {
-	repo, _, l := beanShotsRepo(t)
-	suggestion, err := ComputeGrindSuggestion(l, repo, 7, "Bean A", "")
+	shotsRepo, l := beanShotsRepo(t)
+	suggestion, err := ComputeGrindSuggestion(l, shotsRepo, 7, "Bean A", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(suggestion.Combos) == 0 {
 		t.Fatalf("the seeded shots must make a combo: %+v", suggestion)
 	}
-	combos, err := BestGrindCombos(l, repo, 7, "Bean A")
+	combos, err := BestGrindCombos(l, shotsRepo, 7, "Bean A")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +132,7 @@ func TestBestGrindCombosEqualsSuggestionCombos(t *testing.T) {
 			t.Fatalf("combo %d = %+v, want %+v", i, combos[i], suggestion.Combos[i])
 		}
 	}
-	if empty, err := BestGrindCombos(l, repo, 7, " "); err != nil || empty == nil || len(empty) != 0 {
+	if empty, err := BestGrindCombos(l, shotsRepo, 7, " "); err != nil || empty == nil || len(empty) != 0 {
 		t.Fatalf("an empty name gives an empty non-nil list: %v %v", empty, err)
 	}
 }
