@@ -167,6 +167,53 @@ describe('bean freshness settings card (#1835)', () => {
     expect(utils.freshnessState(20)).toBe('fading');
   });
 
+  it('reloads the library once the saved windows reached the server (#2388)', async () => {
+    const loadLibrary = vi.fn();
+    (g.window as Record<string, unknown>).loadLibrary = loadLibrary;
+    const card = await loadCard();
+    const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    doc.getElementById('bfDegasUntil').value = '3';
+    doc.getElementById('bfPeakFrom').value = '6';
+    doc.getElementById('bfPeakUntil').value = '18';
+    doc.getElementById('bfFadingUntil').value = '30';
+    doc.getElementById('bfLowStock').value = '120';
+    card.saveBeanFreshnessSettings();
+
+    await vi.waitFor(() => { expect(loadLibrary).toHaveBeenCalledTimes(1); });
+    delete (g.window as Record<string, unknown>).loadLibrary;
+  });
+
+  it('reloads the library after a reset, too (#2388)', async () => {
+    const loadLibrary = vi.fn();
+    (g.window as Record<string, unknown>).loadLibrary = loadLibrary;
+    const card = await loadCard();
+    card.resetBeanFreshnessSettings();
+
+    await vi.waitFor(() => { expect(loadLibrary).toHaveBeenCalledTimes(1); });
+    delete (g.window as Record<string, unknown>).loadLibrary;
+  });
+
+  it('does not reload the library while the save has not reached the server (#2388)', async () => {
+    const loadLibrary = vi.fn();
+    (g.window as Record<string, unknown>).loadLibrary = loadLibrary;
+    const okFetch = globalThis.fetch;
+    globalThis.fetch = () => Promise.resolve({ ok: false, status: 503 } as Response);
+    const card = await loadCard();
+    const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    doc.getElementById('bfDegasUntil').value = '3';
+    doc.getElementById('bfPeakFrom').value = '6';
+    doc.getElementById('bfPeakUntil').value = '18';
+    doc.getElementById('bfFadingUntil').value = '30';
+    doc.getElementById('bfLowStock').value = '120';
+    card.saveBeanFreshnessSettings();
+    // Lets the failed PUT and the flush settle.
+    await new Promise<void>(resolve => setImmediate(resolve));
+
+    expect(loadLibrary).not.toHaveBeenCalled();
+    globalThis.fetch = okFetch;
+    delete (g.window as Record<string, unknown>).loadLibrary;
+  });
+
   it('does nothing when the card is not in the page', async () => {
     g.document = { getElementById: () => undefined };
     const card = await loadCard();

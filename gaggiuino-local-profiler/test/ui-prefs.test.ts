@@ -454,6 +454,57 @@ describe('setUiPref (#1375)', () => {
   });
 });
 
+describe('flushUiPrefsNow (#2388)', () => {
+  it('sends the queued keys at once and resolves true', async () => {
+    const mod = await loadModule();
+    const fetchMock = vi.fn<FetchFn>(() => Promise.resolve(okJson({})));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.useFakeTimers();
+
+    mod.setUiPref('bean_freshness', { degasUntil: 3, peakFrom: 6, peakUntil: 18, fadingUntil: 30 });
+    expect(await mod.flushUiPrefsNow()).toBe(true);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sentBody(fetchMock.mock.calls[0])).toEqual({ bean_freshness: { degasUntil: 3, peakFrom: 6, peakUntil: 18, fadingUntil: 30 } });
+    expect(pendingKeys()).toEqual([]);
+    // The debounced PUT it replaced does not fire a second time.
+    await vi.advanceTimersByTimeAsync(600);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for a PUT in flight, then sends the newer value', async () => {
+    const mod = await loadModule();
+    const resolvers: Array<(r: Response) => void> = [];
+    const fetchMock = vi.fn<FetchFn>(() => new Promise<Response>(res => { resolvers.push(res); }));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.useFakeTimers();
+
+    mod.setUiPref('bean_low_stock_g', 120);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    mod.setUiPref('bean_low_stock_g', 150);
+    const done = mod.flushUiPrefsNow();
+    resolvers[0]?.(okJson({}));
+    await vi.waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(2); });
+    resolvers[1]?.(okJson({}));
+
+    expect(await done).toBe(true);
+    expect(sentBody(fetchMock.mock.calls[1])).toEqual({ bean_low_stock_g: 150 });
+  });
+
+  it('resolves false and keeps the key queued when the PUT fails', async () => {
+    const mod = await loadModule();
+    vi.stubGlobal('fetch', vi.fn<FetchFn>(() => Promise.resolve({ ok: false, status: 503 } as Response)));
+    vi.useFakeTimers();
+
+    mod.setUiPref('bean_low_stock_g', 120);
+
+    expect(await mod.flushUiPrefsNow()).toBe(false);
+    expect(pendingKeys()).toEqual(['bean_low_stock_g']);
+  });
+});
+
 describe('loadUiPrefsFromServer (#1375, #1403)', () => {
   it('lets the server win and drops local-only keys once it has preferences', async () => {
     _store.set('glp_ui_prefs', JSON.stringify({ 'lib.shelf': { filter: 'espresso' }, localOnly: 1 }));
