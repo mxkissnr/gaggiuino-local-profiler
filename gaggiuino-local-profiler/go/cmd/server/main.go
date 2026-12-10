@@ -348,7 +348,11 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	if err := library.LinkGrinderNames(libRepo, shotsRepo); err != nil {
 		log.Printf("grinder ids: linking remembered grind settings and the default grinder, leaving the pass for the next start: %v", err)
 	}
+	// #1835: shared by the ui-prefs routes, the low-stock threshold read and
+	// (#2388) the served bean freshness windows.
+	uiprefsRepo := uiprefs.NewRepository(sqlDB)
 	libraryHandlers := library.NewHandlers(libRepo, shotsRepo)
+	libraryHandlers.SetFreshnessPrefs(uiprefsRepo.Get)
 	libraryHandlers.RegisterRoutes(mux)
 
 	// Statistics page figures, computed in Go (#2320).
@@ -463,8 +467,6 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 
 	haClient := ha.NewClientFromEnv()
 	ordersRepo := orders.NewRepository(sqlDB)
-	// #1835: shared by the ui-prefs routes and the low-stock threshold read.
-	uiprefsRepo := uiprefs.NewRepository(sqlDB)
 	// #2186: the experimental score models exist on a dev build only; a stable
 	// build keeps classic as its only registered model.
 	registerDevScoreModels()

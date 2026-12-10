@@ -1517,6 +1517,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Judge a roast age by the freshness windows (#2388)
+         * @description The freshness windows that apply to a library bean (its best-for-use override, else its roast level, else the global set), to a roast level, or the global set, read from the ui prefs bean_freshness_<level> and bean_freshness, else the built-in sets; plus the built-in set they replace and, with days, the band of that age.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description A library bean id; an id the library does not hold reads as the global set. */
+                    bean?: number;
+                    /** @description A roast level, used when no bean is given. */
+                    level?: "light" | "medium-light" | "medium" | "medium-dark" | "dark";
+                    /** @description A roast age in days to band. */
+                    days?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The windows and the band */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FreshnessJudgement"];
+                    };
+                };
+                /** @description Invalid bean, level or days */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/grind-suggestion": {
         parameters: {
             query?: never;
@@ -10093,6 +10146,13 @@ export interface components {
                     remainingCount?: number;
                     /** @description Unix ms */
                     thawedAt?: number | null;
+                    /** @description The portion's own age in days (frozen time counts at a twentieth), computed on read for the current bag's portions (#2388); absent without a roast date */
+                    ageDays?: number;
+                    /**
+                     * @description The portion age's freshness band under the bean's windows, computed on read with ageDays (#2388)
+                     * @enum {string}
+                     */
+                    freshness?: "degassing" | "almost" | "peak" | "fading" | "old";
                 }[];
                 /** @description Grams drawn from this bag, computed on read (#1122); absent for an untracked bag */
                 consumedG?: number;
@@ -10119,6 +10179,60 @@ export interface components {
             consumedG?: number;
             /** @description Grams still in the freezer: every portion not thawed, its remaining count times its weight, summed over all bags and rounded to 0.1 g. Computed on read (#2293); absent when nothing is frozen */
             frozenG?: number;
+            /** @description The roast age of the current bag (else the bean's roast date) and its freshness band, computed on read (#2388); absent without a usable roast date */
+            freshness?: components["schemas"]["BeanFreshness"];
+        };
+        /** @description A roast age judged by the bean's freshness windows (#2388): a valid best-for-use override replaces the peak band, else the roast level's window, else the global one (ui prefs bean_freshness_<level> and bean_freshness, else the built-in sets). */
+        BeanFreshness: {
+            /** @description Whole local calendar days since roast */
+            ageDays: number;
+            /**
+             * @description The freshness band
+             * @enum {string}
+             */
+            state: "degassing" | "almost" | "peak" | "fading" | "old";
+            windows: components["schemas"]["FreshnessWindows"];
+            /**
+             * @description Which layer supplied the windows
+             * @enum {string}
+             */
+            source: "custom" | "level" | "global";
+            /**
+             * @description The bean's known roast level, else null
+             * @enum {string|null}
+             */
+            level: "light" | "medium-light" | "medium" | "medium-dark" | "dark" | null;
+        };
+        /** @description The freshness windows for a bean, a roast level or the global set (#2388), the built-in set they replace and the band of an asked age. */
+        FreshnessJudgement: {
+            /**
+             * @description The band of days; null without days
+             * @enum {string|null}
+             */
+            state: "degassing" | "almost" | "peak" | "fading" | "old" | null;
+            windows: components["schemas"]["FreshnessWindows"];
+            defaults: components["schemas"]["FreshnessWindows"];
+            /**
+             * @description Which layer supplied the windows
+             * @enum {string}
+             */
+            source: "custom" | "level" | "global";
+            /**
+             * @description The roast level, else null
+             * @enum {string|null}
+             */
+            level: "light" | "medium-light" | "medium" | "medium-dark" | "dark" | null;
+        };
+        /** @description Freshness band bounds in days since roast (#2388). */
+        FreshnessWindows: {
+            /** @description Days below this still count as degassing */
+            degasUntil: number;
+            /** @description The first peak day */
+            peakFrom: number;
+            /** @description The last peak day */
+            peakUntil: number;
+            /** @description The last fading day; later is old */
+            fadingUntil: number;
         };
         /** @description A grinder's valid grind settings (#1961, #2225). stepped and stepless: settings are min + k * step, up to max; min is at least 0, step is above 0 and at most max - min, each with at most 3 decimals; a stepped scale has fewer than 500 values. dial: a reading in parts such as 8.3 (number.tick), 1.2.3 (rotation.number.click) or 12E (number + letter); min and max are readings, and a stepless dial takes in-between values after a comma (8.2,5) in steps of 1/resolution of a tick. Absent for a grinder without a scale, whose grind setting stays free text. */
         GrinderScale: {
