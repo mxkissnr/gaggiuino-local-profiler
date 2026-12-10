@@ -10,10 +10,7 @@ import type { ShotLike } from '../public-src/views/shots/utils.js';
 
 type BeanMixModule = typeof import('../public-src/shared/bean-mix.js');
 type ShotUtils = typeof import('../public-src/views/shots/utils.js');
-type AnalyticsShared = typeof import('../public-src/views/analytics/shared.js');
-type BeanShelfModule = typeof import('../public-src/views/analytics/bean-shelf.js');
 type BeanCardModule = typeof import('../public-src/views/library/bean-card.js');
-type RankShot = Parameters<BeanShelfModule['_computeBeanRanking']>[0][number];
 type BeanCardRow = Parameters<BeanCardModule['renderBeanCard']>[0];
 
 let beanMix: BeanMixModule['beanMix'];
@@ -21,8 +18,6 @@ let isBeanMix: BeanMixModule['isBeanMix'];
 let beanLabel: BeanMixModule['beanLabel'];
 let findPreviousShotForBean: ShotUtils['findPreviousShotForBean'];
 let isNewestShotForBean: ShotUtils['isNewestShotForBean'];
-let _beanGroup: AnalyticsShared['_beanGroup'];
-let _computeBeanRanking: BeanShelfModule['_computeBeanRanking'];
 let renderBeanCard: BeanCardModule['renderBeanCard'];
 
 // These modules pull in state/index.ts and i18n.ts, which read
@@ -37,7 +32,7 @@ beforeAll(async () => {
     value: { language: 'en' },
     configurable: true, writable: true,
   });
-  // The bean shelf scores its rows through window.calcShotScore.
+  // The bean card scores its shots through window.calcShotScore.
   Object.defineProperty(globalThis, 'window', {
     value: {
       calcShotScore: (shot: { score?: number | null }) => shot.score ?? null,
@@ -47,10 +42,6 @@ beforeAll(async () => {
   });
   ({ beanMix, isBeanMix, beanLabel } = await import('../public-src/shared/bean-mix.js'));
   ({ findPreviousShotForBean, isNewestShotForBean } = await import('../public-src/views/shots/utils.js'));
-  ({ _beanGroup } = await import('../public-src/views/analytics/shared.js'));
-  // bean-shelf.ts directly: views/analytics.ts pulls in chart.js for the whole
-  // page, which this pure aggregation does not need.
-  ({ _computeBeanRanking } = await import('../public-src/views/analytics/bean-shelf.js'));
   ({ renderBeanCard } = await import('../public-src/views/library/bean-card.js'));
 });
 
@@ -136,45 +127,6 @@ describe('per-bean views skip mixed shots, overall stats keep them (#1837)', () 
       ],
       grinders: [],
     };
-  });
-
-  it('_beanGroup groups a single-bean shot but drops a mixed one', () => {
-    const beans = [{ id: 7, name: 'Bean A' }, { id: 8, name: 'Bean B' }];
-    expect(_beanGroup({ beanId: 7, coffee: 'Bean A' }, beans))
-      .toEqual({ key: 'id:7', label: 'Bean A', beanId: 7 });
-    expect(_beanGroup({ beanId: 7, coffee: 'Bean A', beanMix: MIX }, beans)).toBeNull();
-  });
-
-  it('the bean ranking leaves mixed shots out of the bean shot count', () => {
-    const rankingShots: RankShot[] = [
-      { id: 1, timestamp: 1001, score: 90, annotation: { beanId: 7, coffee: 'Bean A' } },
-      { id: 2, timestamp: 1002, score: 60, annotation: { beanId: 7, coffee: 'Bean A', beanMix: MIX } },
-    ];
-    const rows = _computeBeanRanking(rankingShots);
-    expect(rows).toHaveLength(1);
-    expect(at(rows, 0)).toMatchObject({ name: 'Bean A', shots: 1, avgScore: 90 });
-  });
-
-  it('the bean ranking leaves a mixed shot out', () => {
-    const now = Date.UTC(2024, 2, 20, 12);
-    const summaryShot = (id: number, beanId: number, coffee: string, score: number, mix?: typeof MIX): RankShot => ({
-      id,
-      timestamp: Math.floor(now / 1000) - id * 60,
-      score,
-      profileName: 'Turbo',
-      annotation: mix ? { beanId, coffee, beanMix: mix } : { beanId, coffee },
-    });
-    const shots = [
-      summaryShot(1, 7, 'Bean A', 70),
-      summaryShot(2, 7, 'Bean A', 72),
-      summaryShot(3, 8, 'Bean B', 60),
-      // Would lift Bean A's average to 81 if a mix counted as Bean A.
-      summaryShot(4, 7, 'Bean A', 100, MIX),
-    ];
-
-    // The best bean averages only the single-bean Bean A shots.
-    const rows = _computeBeanRanking(shots);
-    expect(at(rows, 0)).toMatchObject({ name: 'Bean A', shots: 2, avgScore: 71 });
   });
 
   it('the bean rating ignores the rating a mixed shot carries', () => {
