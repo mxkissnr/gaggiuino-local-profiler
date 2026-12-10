@@ -30,6 +30,7 @@ vi.mock('../public-src/api/analytics.js', () => {
       stats: { current: 0, longest: null, busiest: null, perfect: 0, perfectShare: 0 },
     },
     facts: [],
+    worldMap: { countries: [], points: [] },
   } satisfies AnalyticsReport)) };
 });
 

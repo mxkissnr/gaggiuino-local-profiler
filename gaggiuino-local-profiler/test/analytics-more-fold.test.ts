@@ -31,6 +31,7 @@ function report(shots: number): AnalyticsReport {
       stats: { current: 0, longest: null, busiest: null, perfect: 0, perfectShare: 0 },
     },
     facts: [],
+    worldMap: { countries: [], points: [] },
   };
 }
 

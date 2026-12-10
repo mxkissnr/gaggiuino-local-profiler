@@ -9255,6 +9255,54 @@ export interface components {
             calendar: components["schemas"]["AnalyticsCalendar"];
             /** @description The selected "Did you know?" facts (#1467, #2320), in a fixed order; empty with fewer than three. Go only picks a fact and returns its raw values, the browser formats them */
             facts: components["schemas"]["AnalyticsFact"][];
+            worldMap: components["schemas"]["AnalyticsWorldMap"];
+        };
+        /** @description The origin map's numbers (#2200, #2382): the countries the window's beans come from, and one point per brewed bean. A shot counts for the library bean it resolves to; a mixed shot or a bean outside the library is on no map. */
+        AnalyticsWorldMap: {
+            /** @description One entry per origin country of the window's brewed beans, most shots first */
+            countries: components["schemas"]["AnalyticsMapCountry"][];
+            /** @description One point per brewed bean with an origin, in library order */
+            points: components["schemas"]["AnalyticsMapPoint"][];
+        };
+        /** @description One origin country on the map (#2200, #2382): the weighted shot count (a blend's shot is split by its origin shares), the mean score of the shots that reached it and its beans, most shots first. */
+        AnalyticsMapCountry: {
+            /** @description The ISO alpha-2 country code */
+            code: string;
+            /** @description Weighted shot count, rounded to 0.1; a blend's shot is split by its origin shares */
+            shots: number;
+            /** @description Mean score of the shots that reached the country, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description The country's beans, most shots first */
+            beans: components["schemas"]["AnalyticsMapBean"][];
+        };
+        /** @description One bean's weighted share of an origin country (#2200, #2382). */
+        AnalyticsMapBean: {
+            /** @description The bean's name */
+            name: string;
+            /** @description The bean's weighted shot count in the country, rounded to 0.1 */
+            shots: number;
+            /** @description Mean score of the bean's shots in the country, rounded; null without a scored shot */
+            avgScore: number | null;
+        };
+        /** @description One brewed bean on the map (#2200, #2382): its primary (first) origin, its geocoded location when known and its whole shot count in the window. */
+        AnalyticsMapPoint: {
+            /**
+             * Format: int64
+             * @description The library bean id
+             */
+            beanId: number;
+            /** @description The bean's name */
+            name: string;
+            /** @description The ISO alpha-2 code of the bean's primary (first) origin */
+            code: string;
+            /** @description The bean's region text; empty without one */
+            region: string;
+            /** @description The bean's geocoded latitude; null without a location */
+            lat: number | null;
+            /** @description The bean's geocoded longitude; null without a location */
+            lon: number | null;
+            /** @description The bean's whole shot count in the window */
+            shots: number;
         };
         /** @description One selected "Did you know?" fact (#1467, #2320). Go returns the raw values, the browser formats dates, units and weekday names. */
         AnalyticsFact: {

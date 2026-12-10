@@ -276,7 +276,7 @@ components:
     AnalyticsReport:
       type: object
       description: "Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics."
-      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines, doseBins, ratioBins, hours, heatmap, calendar, facts]
+      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines, doseBins, ratioBins, hours, heatmap, calendar, facts, worldMap]
       properties:
         summary:
           $ref: '#/components/schemas/AnalyticsSummary'
@@ -348,6 +348,60 @@ components:
           description: "The selected \"Did you know?\" facts (#1467, #2320), in a fixed order; empty with fewer than three. Go only picks a fact and returns its raw values, the browser formats them"
           items:
             $ref: '#/components/schemas/AnalyticsFact'
+        worldMap:
+          $ref: '#/components/schemas/AnalyticsWorldMap'
+
+    AnalyticsWorldMap:
+      type: object
+      description: "The origin map's numbers (#2200, #2382): the countries the window's beans come from, and one point per brewed bean. A shot counts for the library bean it resolves to; a mixed shot or a bean outside the library is on no map."
+      required: [countries, points]
+      properties:
+        countries:
+          type: array
+          description: "One entry per origin country of the window's brewed beans, most shots first"
+          items:
+            $ref: '#/components/schemas/AnalyticsMapCountry'
+        points:
+          type: array
+          description: "One point per brewed bean with an origin, in library order"
+          items:
+            $ref: '#/components/schemas/AnalyticsMapPoint'
+
+    AnalyticsMapCountry:
+      type: object
+      description: "One origin country on the map (#2200, #2382): the weighted shot count (a blend's shot is split by its origin shares), the mean score of the shots that reached it and its beans, most shots first."
+      required: [code, shots, avgScore, beans]
+      properties:
+        code:     { type: string, description: "The ISO alpha-2 country code" }
+        shots:    { type: number, description: "Weighted shot count, rounded to 0.1; a blend's shot is split by its origin shares" }
+        avgScore: { type: integer, nullable: true, description: "Mean score of the shots that reached the country, rounded; null without a scored shot" }
+        beans:
+          type: array
+          description: "The country's beans, most shots first"
+          items:
+            $ref: '#/components/schemas/AnalyticsMapBean'
+
+    AnalyticsMapBean:
+      type: object
+      description: "One bean's weighted share of an origin country (#2200, #2382)."
+      required: [name, shots, avgScore]
+      properties:
+        name:     { type: string, description: "The bean's name" }
+        shots:    { type: number, description: "The bean's weighted shot count in the country, rounded to 0.1" }
+        avgScore: { type: integer, nullable: true, description: "Mean score of the bean's shots in the country, rounded; null without a scored shot" }
+
+    AnalyticsMapPoint:
+      type: object
+      description: "One brewed bean on the map (#2200, #2382): its primary (first) origin, its geocoded location when known and its whole shot count in the window."
+      required: [beanId, name, code, region, lat, lon, shots]
+      properties:
+        beanId: { type: integer, format: int64, description: "The library bean id" }
+        name:   { type: string, description: "The bean's name" }
+        code:   { type: string, description: "The ISO alpha-2 code of the bean's primary (first) origin" }
+        region: { type: string, description: "The bean's region text; empty without one" }
+        lat:    { type: number, nullable: true, description: "The bean's geocoded latitude; null without a location" }
+        lon:    { type: number, nullable: true, description: "The bean's geocoded longitude; null without a location" }
+        shots:  { type: integer, description: "The bean's whole shot count in the window" }
 
     AnalyticsFact:
       type: object
