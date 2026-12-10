@@ -53,6 +53,11 @@ func TestSummarizeWindow(t *testing.T) {
 	if out.TopBeans[1].Bean != "Beta" || *out.TopBeans[1].AverageScore != 65 {
 		t.Fatalf("top bean[1] = %+v, want Beta avg 65", out.TopBeans[1])
 	}
+	for _, bean := range out.TopBeans {
+		if bean.Bean == "Ignored" {
+			t.Fatalf("top beans include Ignored, a sample before the window")
+		}
+	}
 	if len(out.Weekly) != 2 {
 		t.Fatalf("weekly = %d weeks, want 2", len(out.Weekly))
 	}
@@ -61,6 +66,51 @@ func TestSummarizeWindow(t *testing.T) {
 	}
 	if out.Weekly[1].WeekStart != "2026-01-12" || out.Weekly[1].Shots != 1 {
 		t.Fatalf("week[1] = %+v, want 2026-01-12 1 shot", out.Weekly[1])
+	}
+}
+
+// TestSummarizeTopBeansByShotCount is the MCP top beans order: the shelf rows
+// by shot count, then name, not by the shelf's score order (Beta has the best
+// average but fewer shots than Zeta and ties Alpha, which sorts first by
+// name), and at most maxTopBeans.
+func TestSummarizeTopBeansByShotCount(t *testing.T) {
+	var samples []Sample
+	ts := int64(1000)
+	add := func(key, name string, n, score int) {
+		for i := 0; i < n; i++ {
+			samples = append(samples, Sample{
+				Timestamp: ts, Score: intPtr(score), BeanKey: key, BeanName: name,
+			})
+			ts++
+		}
+	}
+	add("name:zeta", "Zeta", 3, 70)
+	add("name:beta", "Beta", 2, 90)
+	add("name:alpha", "Alpha", 2, 60)
+	for i := 1; i <= 8; i++ {
+		add(fmt.Sprintf("name:s%02d", i), fmt.Sprintf("S%02d", i), 1, 50)
+	}
+
+	out := Summarize(samples, 0, 1_000_000)
+	if len(out.TopBeans) != 10 {
+		t.Fatalf("top beans = %d, want 10 (maxTopBeans)", len(out.TopBeans))
+	}
+	want := []string{"Zeta", "Alpha", "Beta", "S01", "S02", "S03", "S04", "S05", "S06", "S07"}
+	for i, name := range want {
+		if out.TopBeans[i].Bean != name {
+			t.Fatalf("top bean[%d] = %q, want %q", i, out.TopBeans[i].Bean, name)
+		}
+	}
+	if out.TopBeans[0].Shots != 3 || out.TopBeans[0].AverageScore == nil || *out.TopBeans[0].AverageScore != 70 {
+		t.Fatalf("top bean[0] = %+v, want Zeta 3 shots avg 70", out.TopBeans[0])
+	}
+	if out.TopBeans[2].AverageScore == nil || *out.TopBeans[2].AverageScore != 90 {
+		t.Fatalf("top bean[2] = %+v, want Beta avg 90", out.TopBeans[2])
+	}
+	for _, bean := range out.TopBeans {
+		if bean.Bean == "S08" {
+			t.Fatalf("top beans include S08, cut by maxTopBeans")
+		}
 	}
 }
 
@@ -208,45 +258,5 @@ func TestReportAndSummarizeAgree(t *testing.T) {
 	}
 	if sum.AverageRating != nil {
 		t.Fatalf("average rating = %v, want nil (no rating in the fixture)", sum.AverageRating)
-	}
-}
-
-// TestSummarizeTopBeansByShotCount is the MCP top beans order: the shelf rows
-// by shot count, then name, not by the shelf's score order (Beta has the best
-// average but fewer shots than Zeta and ties Alpha, which sorts first by
-// name), and at most maxTopBeans.
-func TestSummarizeTopBeansByShotCount(t *testing.T) {
-	var samples []Sample
-	ts := int64(1000)
-	add := func(key, name string, n, score int) {
-		for i := 0; i < n; i++ {
-			samples = append(samples, Sample{
-				Timestamp: ts, Score: intPtr(score), BeanKey: key, BeanName: name,
-			})
-			ts++
-		}
-	}
-	add("name:zeta", "Zeta", 3, 70)
-	add("name:beta", "Beta", 2, 90)
-	add("name:alpha", "Alpha", 2, 60)
-	for i := 1; i <= 8; i++ {
-		add(fmt.Sprintf("name:s%02d", i), fmt.Sprintf("S%02d", i), 1, 50)
-	}
-
-	out := Summarize(samples, 0, 1_000_000)
-	if len(out.TopBeans) != 10 {
-		t.Fatalf("top beans = %d, want 10 (maxTopBeans)", len(out.TopBeans))
-	}
-	want := []string{"Zeta", "Alpha", "Beta", "S01", "S02", "S03", "S04", "S05", "S06", "S07"}
-	for i, name := range want {
-		if out.TopBeans[i].Bean != name {
-			t.Fatalf("top bean[%d] = %q, want %q", i, out.TopBeans[i].Bean, name)
-		}
-	}
-	if out.TopBeans[0].Shots != 3 || out.TopBeans[0].AverageScore == nil || *out.TopBeans[0].AverageScore != 70 {
-		t.Fatalf("top bean[0] = %+v, want Zeta 3 shots avg 70", out.TopBeans[0])
-	}
-	if out.TopBeans[2].AverageScore == nil || *out.TopBeans[2].AverageScore != 90 {
-		t.Fatalf("top bean[2] = %+v, want Beta avg 90", out.TopBeans[2])
 	}
 }
