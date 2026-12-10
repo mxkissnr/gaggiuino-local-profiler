@@ -184,6 +184,11 @@ function _formSheetVisible(): boolean {
   return !!_formSheetHost && _formSheetHost.classList?.contains('open') === true;
 }
 
+// #2275: the Back button closes an open form sheet first.
+export function beanFormOpen(): boolean {
+  return _formSheetVisible();
+}
+
 function _onFormSheetKeydown(e: KeyboardEvent): void {
   // While the discard question is up, the dialog owns Esc and Tab (#2144).
   if (!_formSheetVisible() || _askingDiscard) return;
