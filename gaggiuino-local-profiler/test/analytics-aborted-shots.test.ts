@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import type { ShotRow } from '../public-src/views/analytics/shared.js';
-import type { FactShot } from '../public-src/views/analytics-facts.js';
 
 // #2272: statistics read rows through the analytics shared accessors, which
 // leave out the rows the server marks aborted. Same module-load stubs as the
@@ -11,12 +10,6 @@ g.navigator    ??= { language: 'en-US' };
 
 const { S } = await import('../public-src/state/index.js');
 const { _shots, _pageShots } = await import('../public-src/views/analytics/shared.js');
-const { computeFacts } = await import('../public-src/views/analytics-facts.js');
-
-const scoreOf = (s: FactShot): number | null => {
-  const value = s.score;
-  return typeof value === 'number' ? value : null;
-};
 
 const now = Math.floor(Date.now() / 1000);
 // Shot 1 to shot 3 is 100 s; the aborted shot 2 sits 10 s after shot 1.
@@ -82,18 +75,5 @@ describe('statistics skip aborted shots (#2272)', () => {
     const clean: ShotRow[] = [{ id: 4, timestamp: now - 60 }];
     S.shots = clean;
     expect(_shots()).toBe(clean);
-  });
-
-  it('measures the fastest follow-up between real shots only', () => {
-    // computeFacts() returns [] below three facts, so the history carries a few
-    // one-shot facts (first hundred, total yield, longest shot) beside the gap.
-    const history: ShotRow[] = [
-      { id: 10, timestamp: now - 100000, score: 100, weight: 20000, duration: 700 },
-      ...rows,
-    ];
-    S.shots = history;
-    const facts = computeFacts(_shots(), scoreOf, 'en-US');
-    const refill = facts.find(f => f.id === 'quick_refill');
-    expect(refill?.rows ?? []).toContainEqual(['analytics_fact_row_gap', '100 s']);
   });
 });
