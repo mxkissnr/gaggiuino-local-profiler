@@ -10,6 +10,7 @@ import type { BeanMixPartInput } from '../shared/bean-mix.js';
 import type { ShotMeta } from '../state/index.js';
 import { safeLocalStorage } from '../storage.js';
 import { newestUnratedShotId, quickRatingHtml } from './quick-rating.js';
+import { syncRoute } from './route.js';
 
 // state/index.ts types shot rows as metadata-only `ShotMeta` with an index
 // signature; these local aliases name the fields the sidebar actually reads.
@@ -320,6 +321,9 @@ export function updateSidebarHighlighting(): void {
   document.querySelectorAll<HTMLElement>('.shot-compare').forEach(btn => {
     btn.setAttribute('aria-pressed', String(Number(btn.dataset.shotId) === S.compareShotId));
   });
+  // #2275: every change of the open shot passes here, so the address follows
+  // it (the same view only rewrites the current history entry).
+  syncRoute();
 }
 
 // Bean filter (shot history) — set via a bean click in the Library view

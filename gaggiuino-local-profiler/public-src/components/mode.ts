@@ -3,6 +3,7 @@ import { setDesktopSidebarCollapsed, updateMobileShotSidebarVisibility } from '.
 import { applyBottomNavActiveState } from './bottom-nav.js';
 import { layoutTopbarNav } from './topbar-nav-overflow.js';
 import { shotsRenderedLang } from '../views/shots/index.js';
+import { syncRoute } from './route.js';
 
 export function goToShot(id: number): void {
   switchMode('shots');
@@ -105,4 +106,6 @@ export function switchMode(mode: string): void {
   // the "More" menu, so this is also what brings a tab opened from the menu
   // back into the row.
   layoutTopbarNav();
+  // #2275: the view's address, a new history entry for a new view.
+  syncRoute();
 }
