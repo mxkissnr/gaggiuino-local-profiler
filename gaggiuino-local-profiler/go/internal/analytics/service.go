@@ -60,6 +60,7 @@ type Sample struct {
 	Coffee    string // bean name on the annotation
 	Score     *int
 	Rating    *int
+	TasteTag  string   // known taste tag, "" for none
 	Dose      *float64 // dose in grams from shots.ComputeShotMetrics
 	Yield     *float64 // yield in grams from shots.ComputeShotMetrics
 	Ratio     *float64 // yield / dose from shots.ComputeShotMetrics
@@ -135,6 +136,7 @@ func sampleOf(shot shots.Shot, score *int, lib library.Library) Sample {
 	if r, ok := RatingValue(annotationOf(shot)["rating"]); ok {
 		s.Rating = &r
 	}
+	s.TasteTag = shots.TasteTagOf(annotationOf(shot))
 	m := shots.ComputeShotMetrics(shot)
 	if m.HasDose {
 		v := m.DoseG
