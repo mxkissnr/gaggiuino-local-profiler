@@ -360,6 +360,7 @@ func (h *Handlers) getBeanRating(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.WriteJSON(w, http.StatusOK, rating)
 }
+
 // getBeanCompare serves the library's bean comparison (#2382): two distinct
 // library bean ids on one machine, the shared grinder, each side's shot
 // figures, the best grind and the verdict.
