@@ -235,3 +235,28 @@ func TestBestGrindCombos_GroupsByGrinderIDAndShowsTheCurrentName(t *testing.T) {
 		t.Fatalf("combos = %+v, want 4 shots each under the current names", combos)
 	}
 }
+
+// An entry that stores a grinder id matches only that grinder (even under a
+// stale name); an entry without one matches by trimmed name ignoring case.
+func TestKnownSetting_ByIDThenByName(t *testing.T) {
+	niche := Entity{"id": int64(5), "name": "Niche"}
+	lagom := Entity{"id": int64(6), "name": "Lagom"}
+	bean := Entity{"id": 7.0, "name": "Bean A", "knownGrindSettings": []any{
+		map[string]any{"grinder": "Lagom", "grinderId": 9.0, "grindSetting": "1"},
+		map[string]any{"grinder": "Old name", "grinderId": 5.0, "grindSetting": "12"},
+		map[string]any{"grinder": "lagom ", "grindSetting": "4"},
+		map[string]any{"grinder": "Hand", "grindSetting": "3"},
+	}}
+	if g, id, v, ok := knownSetting(bean, niche, "Niche"); !ok || g != "Old name" || id != 5 || v != "12" {
+		t.Fatalf("by id: %q %d %q %v", g, id, v, ok)
+	}
+	if g, id, v, ok := knownSetting(bean, lagom, "Lagom"); !ok || g != "lagom " || id != 0 || v != "4" {
+		t.Fatalf("another grinder's id must not match, the name-only entry does: %q %d %q %v", g, id, v, ok)
+	}
+	if g, _, v, ok := knownSetting(bean, nil, "hand"); !ok || g != "Hand" || v != "3" {
+		t.Fatalf("free-text grinder by name: %q %q %v", g, v, ok)
+	}
+	if g, id, _, ok := knownSetting(bean, nil, ""); !ok || g != "Lagom" || id != 9 {
+		t.Fatalf("no grinder asked: the first entry: %q %d %v", g, id, ok)
+	}
+}

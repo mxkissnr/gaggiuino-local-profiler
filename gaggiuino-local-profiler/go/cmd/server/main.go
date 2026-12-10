@@ -342,6 +342,11 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 		return lib.Grinders, nil
 	})
 	backfillGrinderIDs(libRepo, shotsRepo)
+	// #2379: the same link for a bean's remembered grind settings and an old
+	// shot-defaults grinder name; logged only, the next start retries.
+	if err := library.LinkGrinderNames(libRepo, shotsRepo); err != nil {
+		log.Printf("grinder ids: linking remembered grind settings and the default grinder, leaving the pass for the next start: %v", err)
+	}
 	libraryHandlers := library.NewHandlers(libRepo, shotsRepo)
 	libraryHandlers.RegisterRoutes(mux)
 

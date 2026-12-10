@@ -1362,3 +1362,64 @@ func TestRestore_NameOnlyAnnotationsGetTheGrinderID(t *testing.T) {
 		t.Fatalf("shot 2 = %v, want no grinderId for a name no grinder carries", ann)
 	}
 }
+
+// TestRestore_NameOnlyKnownGrindAndDefaultGrinderGetLinked (#2379): a backup
+// from before the link restores; its beans' remembered grind settings get the
+// restored library grinder's id right away (a name no grinder carries stays
+// without), and its shot-defaults grinder name becomes the default flag.
+func TestRestore_NameOnlyKnownGrindAndDefaultGrinderGetLinked(t *testing.T) {
+	useImageDir(t)
+
+	h1, deps1, _ := newTestHandlers(t)
+	seedLib := library.Library{}
+	seedLib.Grinders = []library.Entity{{"id": int64(5), "name": "Niche Zero"}}
+	seedLib.Beans = []library.Entity{{"id": int64(1), "name": "Alpha", "knownGrindSettings": []any{
+		map[string]any{"grinder": "niche zero", "grindSetting": "12"},
+		map[string]any{"grinder": "Hand grinder", "grindSetting": "3"},
+	}}}
+	if err := deps1.LibRepo.SaveLibrary(seedLib); err != nil {
+		t.Fatal(err)
+	}
+	if err := deps1.ShotsRepo.SaveShotDefaults(map[string]any{"grinder": "Niche Zero", "dose": 18.0}); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := doJSON(t, newMux(h1), http.MethodPost, "/api/backup", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("export status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	zipBytes := append([]byte(nil), rec.Body.Bytes()...)
+
+	useImageDirAt(t, t.TempDir())
+	h2, deps2, _ := newTestHandlersInDir(t)
+	if rr := doZip(t, newMux(h2), "/api/restore", zipBytes, nil); rr.Code != http.StatusOK {
+		t.Fatalf("restore status = %d; body=%s", rr.Code, rr.Body.String())
+	}
+
+	lib, err := deps2.LibRepo.GetLibrary()
+	if err != nil || len(lib.Beans) != 1 || len(lib.Grinders) != 1 {
+		t.Fatalf("restored library = %+v, %v", lib, err)
+	}
+	known, _ := lib.Beans[0]["knownGrindSettings"].([]any)
+	if len(known) != 2 {
+		t.Fatalf("known = %v, want both entries", known)
+	}
+	first, _ := known[0].(map[string]any)
+	second, _ := known[1].(map[string]any)
+	if first["grinderId"] != float64(5) || first["grinder"] != "niche zero" {
+		t.Fatalf("first = %v, want grinderId 5 and the stored name", first)
+	}
+	if _, has := second["grinderId"]; has {
+		t.Fatalf("second = %v, want no grinderId for a name no grinder carries", second)
+	}
+	if second["grinder"] != "Hand grinder" || second["grindSetting"] != "3" {
+		t.Fatalf("second = %v, want the unmatched name and its setting kept", second)
+	}
+	if lib.Grinders[0]["isDefault"] != true {
+		t.Fatalf("grinder = %v, want the default flag", lib.Grinders[0])
+	}
+	defaults, err := deps2.ShotsRepo.GetShotDefaults()
+	if err != nil || defaults["grinder"] != "" || defaults["dose"] != 18.0 {
+		t.Fatalf("defaults = %v, %v; want the name cleared and the dose kept", defaults, err)
+	}
+}

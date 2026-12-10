@@ -517,6 +517,7 @@ components:
             type: object
             properties:
               grinder:      { type: string, maxLength: 200 }
+              grinderId:    { type: integer, description: "Library grinder the setting belongs to (#2379), set by the server from the grinder name on save; clients cannot set it, absent for a grinder outside the library, and the grinder name stays the display fallback" }
               grindSetting: { type: string, maxLength: 50 }
         pinnedProfiles:
           type: array

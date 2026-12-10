@@ -100,6 +100,15 @@ func (h *Handlers) applyRestore(p restorePlan, shotIter func(yield func(shots.Sh
 		}
 	}
 
+	// #2379: an older backup's remembered grind settings and shot-defaults
+	// grinder name get linked to the restored library grinders right away (the
+	// start-up pass would only run on the next start). Best effort, like it.
+	if d.LibRepo != nil {
+		if err := library.LinkGrinderNames(d.LibRepo, d.ShotsRepo); err != nil {
+			log.Printf("restore: linking grinder names: %v", err)
+		}
+	}
+
 	return nil
 }
 
