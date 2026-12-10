@@ -129,6 +129,27 @@ describe('per-bean views skip mixed shots, overall stats keep them (#1837)', () 
     };
   });
 
+  it('the bean card leaves the rating to the served value, not the shot list', () => {
+    S.shots = [
+      { id: 1, timestamp: 1001, annotation: { beanId: 7, coffee: 'Bean A', rating: '4' } },
+      { id: 2, timestamp: 1002, annotation: { beanId: 7, coffee: 'Bean A', rating: '1', beanMix: MIX } },
+    ];
+    const bean: BeanCardRow = { id: 7, name: 'Bean A', bags: [] };
+
+    // #2389: the card renders a slot and the server rates the bean, so neither
+    // a single-bean nor a mixed shot's rating is averaged into the markup.
+    const card = renderBeanCard(bean, [bean]);
+    expect(card).toContain('data-bean-rating="7"');
+    expect(card).not.toContain('lib-rating-row');
+
+    S.shots = [
+      { id: 2, timestamp: 1002, annotation: { beanId: 7, coffee: 'Bean A', rating: '1', beanMix: MIX } },
+    ];
+    const mixOnly = renderBeanCard(bean, [bean]);
+    expect(mixOnly).toContain('data-bean-rating="7"');
+    expect(mixOnly).not.toContain('lib-rating-num');
+  });
+
   it('the bean card shows the last single-bean grind, not a later mixed one', () => {
     S.shots = [
       { id: 1, timestamp: 1001, score: 90, annotation: { beanId: 7, coffee: 'Bean A', grinder: 'Niche Zero', grindSetting: '18' } },
