@@ -47,14 +47,23 @@ describe('statistics skip date-unknown shots (#2278)', () => {
   });
 });
 
-describe('statistics skip aborted shots (#2272)', () => {
+// The shot lists feed every statistics builder: the page counters, the charts
+// and, since #2320, the Go facts. An aborted row must never reach them, not
+// even as a neighbour a follow-up gap could be measured against.
+describe('statistics shot lists leave aborted shots out (#2272)', () => {
   it('leaves aborted rows out of the statistics shot lists', () => {
     S.shots = rows;
     S.allShots = rows;
+    // Shot 2 was aborted 10 s after shot 1; it must not become shot 1's
+    // follow-up in the whole-history or the page list.
     expect(_shots().map(s => s.id)).toEqual([1, 3]);
     expect(_pageShots().map(s => s.id)).toEqual([1, 3]);
+    expect(_shots().map(s => s.score)).toEqual([90, 80]);
+    expect(_shots()).not.toContainEqual(expect.objectContaining({ aborted: true }));
   });
+});
 
+describe('statistics skip aborted shots (#2272)', () => {
   it('leaves aborted rows out of the whole-history list as well', () => {
     // Same reason as the date-unknown case: _shots() replaced _allShots() as
     // the whole-history source, so it owes the same aborted-row guarantee.

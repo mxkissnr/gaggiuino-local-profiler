@@ -191,22 +191,6 @@ describe('formatFacts total_time (#2320)', () => {
 });
 
 describe('formatFacts longest_break (#2320)', () => {
-  it('formats a longest break as days and hours in the viewer locale', () => {
-    const ts = at(2024, 3, 4, 10, 0);
-    const facts = formatFacts([fact({
-      id: 'longest_break',
-      icon: 'suitcase',
-      at: ts,
-      until: ts + 3 * 86400 + 2 * 3600,
-      score: 88,
-      values: { gap: 3 * 86400 + 2 * 3600 },
-    })], 'en-US');
-    const lb = byId(facts, 'longest_break');
-    expect(lb?.big).toBe('3 days');
-    expect(lb?.rows[2]?.[1]).toBe('3 days 2 h');
-    expect(lb?.vars.score).toBe('88');
-  });
-
   it('writes the gap with the language units (de, #2300)', () => {
     const ts = at(2024, 3, 4, 10, 0);
     const facts = formatFacts([fact({
@@ -249,11 +233,44 @@ describe('formatFacts longest_shot (#2320)', () => {
 });
 
 describe('formatFacts server values (#2320)', () => {
+  it('leaves the night flag off a day fact', () => {
+    const facts = formatFacts([fact({ id: 'odd_hour', textKey: 'analytics_fact_odd_hour_day', at: at(2024, 3, 6, 15, 30) })], 'en-US');
+    expect(byId(facts, 'odd_hour')?.night).toBeUndefined();
+  });
+
+  it('returns nothing for an empty report', () => {
+    expect(formatFacts([])).toEqual([]);
+  });
+});
+
+// Go names each fact's kind and its sentence key (#2320); these cases pin how
+// formatFacts() turns one server fact into the display fact the card draws.
+describe('formatFacts reads the server fact (#2320)', () => {
+  it('formats a longest break as days and hours in the viewer locale', () => {
+    const ts = at(2024, 3, 4, 10, 0);
+    const facts = formatFacts([fact({
+      id: 'longest_break',
+      icon: 'suitcase',
+      textKey: 'analytics_fact_longest_break',
+      at: ts,
+      until: ts + 3 * 86400 + 2 * 3600,
+      score: 88,
+      values: { gap: 3 * 86400 + 2 * 3600 },
+    })], 'en-US');
+    const lb = byId(facts, 'longest_break');
+    expect(lb?.big).toBe('3 days');
+    expect(lb?.rows[2]?.[1]).toBe('3 days 2 h');
+    expect(lb?.rows[2]?.[0]).toBe('analytics_fact_row_gap');
+    expect(lb?.vars.score).toBe('88');
+    expect(lb?.textKey).toBe('analytics_fact_longest_break');
+  });
+
   it('formats the best weekday name from the server weekday number', () => {
     const en = formatFacts([fact({ id: 'best_weekday', values: { weekday: 1, avg: 95, shots: 10 } })], 'en-US');
     const de = formatFacts([fact({ id: 'best_weekday', values: { weekday: 1, avg: 95, shots: 10 } })], 'de-DE');
     expect(byId(en, 'best_weekday')?.big).toBe('Monday');
     expect(byId(de, 'best_weekday')?.big).toBe('Montag');
+    expect(byId(en, 'best_weekday')?.vars.weekday).toBe('Monday');
   });
 
   it('copies text key night flag and gauge from the server fact', () => {
@@ -262,21 +279,16 @@ describe('formatFacts server values (#2320)', () => {
       fact({ id: 'total_yield', textKey: 'analytics_fact_total_yield', gauge: 12, values: { grams: 1200, shots: 3 } }),
     ], 'en-US');
     expect(byId(facts, 'night_round')?.night).toBe(true);
+    expect(byId(facts, 'night_round')?.textKey).toBe('analytics_fact_night_round');
     const ty = byId(facts, 'total_yield');
     expect(ty?.gauge).toBe(12);
     expect(ty?.textKey).toBe('analytics_fact_total_yield');
-  });
-
-  it('leaves the night flag off a day fact', () => {
-    const facts = formatFacts([fact({ id: 'odd_hour', textKey: 'analytics_fact_odd_hour_day', at: at(2024, 3, 6, 15, 30) })], 'en-US');
-    expect(byId(facts, 'odd_hour')?.night).toBeUndefined();
+    expect(ty?.night).toBeUndefined();
   });
 
   it('skips an unknown fact id', () => {
-    expect(formatFacts([fact({ id: 'nope' })])).toEqual([]);
-  });
-
-  it('returns nothing for an empty report', () => {
-    expect(formatFacts([])).toEqual([]);
+    const unknown = fact({ id: 'nope' });
+    expect(formatFacts([unknown])).toEqual([]);
+    expect(formatFacts([unknown, fact({ id: 'longest_shot', at: at(2024, 3, 6, 10, 0), values: { seconds: 70 } })])).toHaveLength(1);
   });
 });
