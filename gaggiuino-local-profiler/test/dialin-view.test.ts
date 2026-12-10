@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -6,7 +6,7 @@ import type { DialinRow, DialinVerdict } from '../public-src/api/analytics.js';
 import type { ShotMetrics } from '../public-src/api/types.js';
 
 // The page is decided in Go (#2382); this view only renders it.
-const pageStub = vi.hoisted(() => ({ value: null as unknown, calls: [] as unknown[] }));
+const pageStub: { value: unknown; calls: unknown[] } = vi.hoisted(() => ({ value: null, calls: [] }));
 vi.mock('../public-src/api/analytics.js', () => ({
   getDialinPage: vi.fn((q: unknown) => {
     pageStub.calls.push(q);
@@ -65,17 +65,9 @@ beforeAll(async () => {
 beforeEach(() => {
   S.currentLang = 'en';
   S.activeMachineId = null;
-  S.shots = [];
-  S.allShotsLoaded = true;
-  S.shotsLoadFailed = false;
   pageStub.value = null;
   pageStub.calls.length = 0;
   delete g.document;
-});
-
-afterEach(() => {
-  const w = g.window as Record<string, unknown> | undefined;
-  if (w) delete w.calcShotScore;
 });
 
 describe('Dial-In naming (#1465)', () => {

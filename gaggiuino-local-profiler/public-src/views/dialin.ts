@@ -15,7 +15,6 @@ import { openDetailSheet } from '../components/detail-sheet.js';
 import { getShotMetrics } from '../shot-curves.js';
 import { COFFEE_ICON_SVG } from '../icons.js';
 import { _miniShotChart } from './shots/grind.js';
-import type { GrindShot } from './shots/grind.js';
 import { getDialinPage } from '../api/analytics.js';
 import type { DialinRow, DialinVerdict } from '../api/analytics.js';
 
@@ -235,7 +234,7 @@ export function openDialinShot(id: number, anchor: HTMLElement | null): void {
   openDetailSheet({
     title: formatDate(row.timestamp * 1000, locale, 'short', true),
     ...(parts.length ? { sub: parts.join(' · ') } : {}),
-    body: html`<div class="dialin-sheet-chart">${_miniShotChart({ id: row.id } as unknown as GrindShot)}</div>`,
+    body: html`<div class="dialin-sheet-chart">${_miniShotChart({ id: row.id })}</div>`,
     actions: html`<button type="button" class="lib-sheet-iconbtn" data-action="dialin-goto-shot" data-id="${esc(row.id)}" aria-label="${tHtml('dialin_wizard_goto_shot')}" title="${tHtml('dialin_wizard_goto_shot')}">${COFFEE_ICON_SVG}</button>`,
     anchor,
   });
