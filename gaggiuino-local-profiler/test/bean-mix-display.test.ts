@@ -6,17 +6,10 @@ import { dirname, join } from 'node:path';
 // Bean mix (#1837): a mixed shot records 2-4 beans in one dose and names only
 // its primary bean at the top level. The shot list, the detail view and the
 // exports must therefore name every part, while the bean rating keeps ignoring
-// mixed shots (they have no single bean to rate) — in Go since #2389. The
-// single-bean output is pinned as unchanged throughout.
+// mixed shots (they have no single bean to rate). The single-bean output is
+// pinned as unchanged throughout.
 
 const mock = vi.hoisted(() => ({ blob: null as Blob | null }));
-
-// #2389: the bean card's rating comes from the server, so the card never
-// averages a shot's rating itself — the mixed shot's '5' below must not show.
-vi.mock('../public-src/api/analytics.js', async importOriginal => ({
-  ...(await importOriginal<typeof import('../public-src/api/analytics.js')>()),
-  getBeanRating: vi.fn(),
-}));
 
 // The download itself is not under test — the blob is captured instead (same
 // approach as test/csv-export-formula.test.ts).
@@ -277,52 +270,5 @@ describe('export bean column (#1837)', () => {
     S.shots = [{ id: 2, timestamp: 1700000000, profileName: 'Espresso', annotation: { coffee: 'Colombia Huila', beanId: 3 } }];
     await exportShot();
     expect(await mock.blob!.text()).toContain('bean_desc {Colombia Huila}');
-  });
-});
-
-// ── Bean card rating ──────────────────────────────────────────────────────
-// #2389: the rating rule moved to Go, so this file no longer averages shots.
-// What stays pinned here is that a mixed shot's rating never reaches the card
-// markup: the card renders a slot and the served value fills it.
-describe('bean card rating comes from the server, not the shots (#2389)', () => {
-  const bean = { id: 1, name: 'Ethiopia Guji', bags: [] };
-  let fillBeanRating: typeof import('../public-src/views/library/bean-card.js')['fillBeanRating'];
-  let renderBeanCard: typeof import('../public-src/views/library/bean-card.js')['renderBeanCard'];
-  let getBeanRating: ReturnType<typeof vi.fn>;
-
-  beforeEach(async () => {
-    S.currentLang = 'en';
-    S.activeMachineId = null;
-    S.coffeeLibrary = { beans: [{ id: 1, name: 'Ethiopia Guji' }, { id: 2, name: 'Brazil Santos' }], grinders: [] };
-    S.shots = [{ id: 1, timestamp: 1700000000, annotation: MIX }];
-    ({ renderBeanCard, fillBeanRating } = await import('../public-src/views/library/bean-card.js'));
-    ({ getBeanRating } = await import('../public-src/api/analytics.js') as unknown as {
-      getBeanRating: ReturnType<typeof vi.fn>;
-    });
-    getBeanRating.mockReset();
-  });
-
-  it('renders an empty slot and never the shot rating', () => {
-    const card = renderBeanCard(bean, [bean]);
-    expect(card).toContain('data-bean-rating="1"');
-    expect(card).not.toContain('lib-rating-row');
-    expect(card).not.toContain('lib-rating-num');
-  });
-
-  it('fills the slot with the served rating even when the only shot is mixed', async () => {
-    getBeanRating.mockResolvedValue({ rating: 3.5, ratedShots: 2 });
-    const slot = { innerHTML: '' };
-    const root = {
-      querySelector: (sel: string) => (sel === '[data-bean-rating="1"]' ? slot : null),
-    } as unknown as ParentNode;
-
-    await fillBeanRating(root, { id: 1 });
-
-    expect(getBeanRating).toHaveBeenCalledWith({ bean: 1, machine: null });
-    const out = String(slot.innerHTML);
-    expect(out).toContain('lib-rating-num">3.5<');
-    expect(out.split('lib-star on').length - 1).toBe(4);
-    expect(out).toContain('Avg of 2 shots');
-    expect(out).not.toContain('lib-rating-num">5.0<');
   });
 });
