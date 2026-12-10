@@ -261,14 +261,14 @@ func TestKnownSetting_ByIDThenByName(t *testing.T) {
 	}
 }
 
+// startGrindOnK6 seeds library grinder K6 (stepped 0-60, zero point 40, then
+// 42 from t=1000 s) and one shot per annotation (timestamp in seconds), then
+// returns the startGrind of GET /api/library/grind-suggestion?grinder=K6.
 type k6Shot struct {
 	ts  int64
 	ann string
 }
 
-// startGrindOnK6 seeds library grinder K6 (stepped 0-60, zero point 40, then
-// 42 from t=1000 s) and one shot per annotation (timestamp in seconds), then
-// returns the startGrind of GET /api/library/grind-suggestion?grinder=K6.
 func startGrindOnK6(t *testing.T, rows []k6Shot) any {
 	t.Helper()
 	h, repo, sqlDB := newTestHandlers(t)
