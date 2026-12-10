@@ -188,6 +188,75 @@ func TestDialinStartGrind_ComboForGrinderThenKnown(t *testing.T) {
 	}
 }
 
+// k6Shot is one seeded shot: its timestamp in seconds and its annotation JSON.
+type k6Shot struct {
+	ts  int64
+	ann string
+}
+
+// startGrindOnK6 seeds library grinder K6 (stepped 0-60, zero point 40, then
+// 42 from t=1000 s) and one shot per annotation, then returns the startGrind of
+// GET /api/library/grind-suggestion?grinder=K6.
+func startGrindOnK6(t *testing.T, rows []k6Shot) any {
+	t.Helper()
+	h, repo, sqlDB := newTestHandlers(t)
+	k6 := Entity{
+		"id":    int64(5),
+		"name":  "K6",
+		"scale": map[string]any{"type": "stepped", "min": 0.0, "max": 60.0, "step": 1.0},
+		// Zero point 40 until t=1000 s, then 42: a 20 pulled before reads 22 today.
+		"zeroPointHistory": []any{
+			map[string]any{"zeroPoint": 40.0, "since": 0.0},
+			map[string]any{"zeroPoint": 42.0, "since": 1_000_000.0},
+		},
+	}
+	if err := repo.SaveLibrary(lib([]Entity{k6})); err != nil {
+		t.Fatal(err)
+	}
+	for i, row := range rows {
+		id := int64(i + 1)
+		if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (?, ?, 300, 'P', '{}', 1)`, id, row.ts); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.Exec(`INSERT INTO annotations (shot_id, data) VALUES (?, ?)`, id, row.ann); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := httptest.NewRecorder()
+	newMux(h).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/library/grind-suggestion?grinder=K6", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	return decodeBody(t, rec.Body.Bytes())["startGrind"]
+}
+
+// The newest shot on K6 has no grind setting and the one before it has a
+// setting the stepped scale cannot read; the oldest shot still gives the start
+// grind, moved from zero point 40 to today's 42 (#2387).
+func TestDialinStartGrind_SkipsNewerShotsWithoutAReadableSetting(t *testing.T) {
+	got := startGrindOnK6(t, []k6Shot{
+		// Older shot, linked by id under an old name, pulled at 20 on zero point 40.
+		{500, `{"coffee":"A","grinder":"K6 old","grinderId":5,"grindSetting":"20"}`},
+		{1500, `{"coffee":"B","grinder":"K6","grindSetting":"fine"}`},
+		{2000, `{"coffee":"B","grinder":"k6"}`},
+	})
+	if got != "22" {
+		t.Fatalf("startGrind = %v, want the older shot's 20 moved to today's zero point (22)", got)
+	}
+}
+
+// With no shot on the grinder carrying a readable setting the wizard still
+// has no start grind, exactly as before (#2387).
+func TestDialinStartGrind_NoReadableSettingOnTheGrinderGivesNone(t *testing.T) {
+	got := startGrindOnK6(t, []k6Shot{
+		{1500, `{"coffee":"B","grinder":"K6","grindSetting":"fine"}`},
+		{2000, `{"coffee":"B","grinder":"K6","grindSetting":""}`},
+	})
+	if got != nil {
+		t.Fatalf("startGrind = %v, want none", got)
+	}
+}
+
 func TestGrindSuggestionRoute_StartGrindFromTheGrindersLastShot(t *testing.T) {
 	h, _, sqlDB := newTestHandlers(t)
 	for _, row := range []struct {
