@@ -636,3 +636,72 @@ func TestAnnotateShotStoresBeanAge(t *testing.T) {
 		t.Fatalf("get_shot annotation.beanAgeDays = %v, want %d", got, want)
 	}
 }
+
+// TestSetKnownGrindStoresTheGrinderID (#2379): set_known_grind links a library
+// grinder by id, a rename keeps the remembered setting, and a grinder outside
+// the library has no id.
+func TestSetKnownGrindStoresTheGrinderID(t *testing.T) {
+	ts, _, libRepo, _, _ := newWriteServer(t, true)
+	lib, err := libRepo.GetLibrary()
+	if err != nil {
+		t.Fatalf("GetLibrary: %v", err)
+	}
+	lib.Grinders = []library.Entity{{"id": int64(5), "name": "Niche Zero"}}
+	lib.Beans = []library.Entity{{"id": int64(1), "name": "Alpha", "enabled": true}}
+	if err := libRepo.SaveLibrary(lib); err != nil {
+		t.Fatalf("SaveLibrary: %v", err)
+	}
+	session := connect(t, ts.URL+Path)
+
+	res := call(t, session, "set_known_grind", map[string]any{"bean_id": 1, "grinder": "niche zero", "grind_setting": "12"})
+	if res.IsError {
+		t.Fatalf("set_known_grind failed: %s", errorText(t, res))
+	}
+	got := objects(structured(t, res), "known_grind_settings")
+	if len(got) != 1 {
+		t.Fatalf("known_grind_settings = %v, want one entry", got)
+	}
+	first, _ := got[0].(map[string]any)
+	if first["grinder_id"] != float64(5) || first["grinder"] != "niche zero" || first["grind_setting"] != "12" {
+		t.Fatalf("first = %v, want grinder_id 5 with the saved name and setting", first)
+	}
+
+	if _, _, err := library.UpdateGrinder(libRepo, 5, library.Entity{"name": "Niche Duo"}); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	res = call(t, session, "set_known_grind", map[string]any{"bean_id": 1, "grinder": "Niche Duo", "grind_setting": "14"})
+	if res.IsError {
+		t.Fatalf("set_known_grind after the rename failed: %s", errorText(t, res))
+	}
+	settings := objects(structured(t, res), "known_grind_settings")
+	if len(settings) != 1 {
+		t.Fatalf("after the rename = %v, want one entry", settings)
+	}
+	first, _ = settings[0].(map[string]any)
+	if first["grinder"] != "Niche Duo" || first["grinder_id"] != float64(5) || first["grind_setting"] != "14" {
+		t.Fatalf("after the rename = %v, want the setting on grinder 5", settings)
+	}
+
+	res = call(t, session, "set_known_grind", map[string]any{"bean_id": 1, "grinder": "Hand grinder", "grind_setting": "3"})
+	if res.IsError {
+		t.Fatalf("set_known_grind free text failed: %s", errorText(t, res))
+	}
+	got = objects(structured(t, res), "known_grind_settings")
+	if len(got) != 2 {
+		t.Fatalf("known_grind_settings = %v, want the free-text entry on top of the linked one", got)
+	}
+	first, _ = got[0].(map[string]any)
+	if first["grinder"] != "Hand grinder" {
+		t.Fatalf("first = %v, want the free-text grinder", first)
+	}
+	if _, has := first["grinder_id"]; has {
+		t.Fatalf("free-text grinder = %v, want no grinder_id", first)
+	}
+	if first["grind_setting"] != "3" {
+		t.Fatalf("first = %v, want the free-text setting kept", first)
+	}
+	linked, _ := got[1].(map[string]any)
+	if linked["grinder_id"] != float64(5) || linked["grinder"] != "Niche Duo" {
+		t.Fatalf("linked = %v, want the library grinder entry still there", linked)
+	}
+}

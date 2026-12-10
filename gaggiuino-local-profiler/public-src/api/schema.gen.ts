@@ -9737,6 +9737,8 @@ export interface components {
             /** @description Guided Dial-In (#310) — remembered (grinder, grindSetting) pairs, see POST .../known-grind */
             knownGrindSettings?: {
                 grinder?: string;
+                /** @description Library grinder the setting belongs to (#2379), set by the server from the grinder name on save; clients cannot set it, absent for a grinder outside the library, and the grinder name stays the display fallback */
+                grinderId?: number;
                 grindSetting?: string;
             }[];
             /** @description Profiles the user pinned as proven for this bean (#1963), per machine. Matched to shots by profile name, trimmed and case-insensitive. Sending the field replaces the whole list; an empty list clears it. */

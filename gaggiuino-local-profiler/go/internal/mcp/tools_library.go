@@ -39,6 +39,7 @@ type originShare struct {
 
 type knownGrindSetting struct {
 	Grinder      string `json:"grinder" jsonschema:"grinder name the setting applies to"`
+	GrinderID    int64  `json:"grinder_id,omitempty" jsonschema:"the library grinder's id (the grinders list of get_library); omitted for a grinder outside the library"`
 	GrindSetting string `json:"grind_setting" jsonschema:"remembered winning grind setting for this grinder"`
 }
 
@@ -473,7 +474,7 @@ func knownGrinds(bean library.Entity) []knownGrindSetting {
 		if grinder == "" && setting == "" {
 			continue
 		}
-		out = append(out, knownGrindSetting{Grinder: grinder, GrindSetting: setting})
+		out = append(out, knownGrindSetting{Grinder: grinder, GrinderID: shots.AnnotationGrinderID(m), GrindSetting: setting})
 	}
 	return out
 }
