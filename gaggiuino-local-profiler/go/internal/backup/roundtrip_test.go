@@ -1420,4 +1420,3 @@ func TestRestore_NameOnlyKnownGrindAndDefaultGrinderGetLinked(t *testing.T) {
 		t.Fatalf("defaults = %v, %v; want the name cleared and the dose kept", defaults, err)
 	}
 }
-

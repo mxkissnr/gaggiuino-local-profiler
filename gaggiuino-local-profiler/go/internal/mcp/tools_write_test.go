@@ -698,4 +698,3 @@ func TestSetKnownGrindStoresTheGrinderID(t *testing.T) {
 		t.Fatalf("free-text grinder = %v, want no grinder_id", first)
 	}
 }
-
