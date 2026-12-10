@@ -13,9 +13,9 @@ import (
 const DialinAllBeans = "all"
 
 type DialinPage struct {
-	Beans   []DialinOption `json:"beans"`   // most recently used first
-	Bean    string         `json:"bean"`    // the shown key or "all"
-	Shots   []DialinRow    `json:"shots"`   // newest first
+	Beans   []DialinOption `json:"beans"` // most recently used first
+	Bean    string         `json:"bean"`  // the shown key or "all"
+	Shots   []DialinRow    `json:"shots"` // newest first
 	Verdict DialinVerdict  `json:"verdict"`
 	Shared  DialinShared   `json:"shared"`
 }
@@ -30,7 +30,7 @@ type DialinRow struct {
 	Timestamp int64    `json:"timestamp"`
 	Score     *int     `json:"score"`
 	Grind     *float64 `json:"grind"`
-	GrindDir  string   `json:"grindDir"`  // "down" | "up" | ""
+	GrindDir  string   `json:"grindDir"` // "down" | "up" | ""
 	Dose      *float64 `json:"dose"`
 	Yield     *float64 `json:"yield"`
 	Ratio     *float64 `json:"ratio"`
@@ -41,7 +41,7 @@ type DialinRow struct {
 }
 
 type DialinVerdict struct {
-	Kind   string `json:"kind"`   // dialled | close | off | last
+	Kind   string `json:"kind"` // dialled | close | off | last
 	Newest *int   `json:"newest"`
 	Trend  *int   `json:"trend"`
 	Seq    []int  `json:"seq"`
