@@ -1,6 +1,8 @@
 package library
 
 import (
+	"database/sql"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -60,6 +62,77 @@ func TestBestGrindCombos_OnScaleAndZeroPoint(t *testing.T) {
 	got := bestGrindCombos(shots, grinders)
 	if len(got) != 1 || got[0] != (GrindCombo{Grinder: "K6", GrindSetting: "22", AvgScore: 90, ShotCount: 3}) {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// scorableShotData is shot data CalcShotScore scores 100: 30 s, 8 bar, 90 C,
+// 45 g out on an 18 g dose.
+func scorableShotData() string {
+	bar := make([]any, 20)
+	for i := range bar {
+		bar[i] = 80.0
+	}
+	temp := make([]any, 10)
+	for i := range temp {
+		temp[i] = 900.0
+	}
+	time := make([]any, 20)
+	for i := range time {
+		time[i] = float64(i) * 10
+	}
+	weight := []any{0.0, 450.0} // 0 to 45 g
+	data, _ := json.Marshal(map[string]any{"datapoints": map[string]any{
+		"pressure": bar, "temperature": temp, "timeInShot": time, "weight": weight,
+	}})
+	return string(data)
+}
+
+// beanShotsRepo seeds three scored shots on one setting for bean 7.
+func beanShotsRepo(t *testing.T) (*Repository, *sql.DB, Library) {
+	t.Helper()
+	_, repo, sqlDB := newTestHandlers(t)
+	l := lib(nil, Entity{"id": float64(7), "name": "Bean A"})
+	if err := repo.SaveLibrary(l); err != nil {
+		t.Fatal(err)
+	}
+	for i, ts := range []int64{1000, 2000, 3000} {
+		id := int64(i + 1)
+		if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (?, ?, 300, 'P', ?, 1)`, id, ts, scorableShotData()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.Exec(`INSERT INTO annotations (shot_id, data) VALUES (?, ?)`, id,
+			`{"coffee":"Bean A","beanId":7,"grinder":"Niche","grindSetting":"18","dose":18}`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return repo, sqlDB, l
+}
+
+// The comparison's combos are the suggestion's combos: one implementation
+// feeds both (#2382).
+func TestBestGrindCombosEqualsSuggestionCombos(t *testing.T) {
+	repo, _, l := beanShotsRepo(t)
+	suggestion, err := ComputeGrindSuggestion(l, repo, 7, "Bean A", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(suggestion.Combos) == 0 {
+		t.Fatalf("the seeded shots must make a combo: %+v", suggestion)
+	}
+	combos, err := BestGrindCombos(l, repo, 7, "Bean A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(combos) != len(suggestion.Combos) {
+		t.Fatalf("combos = %+v, want the suggestion's %+v", combos, suggestion.Combos)
+	}
+	for i := range combos {
+		if combos[i] != suggestion.Combos[i] {
+			t.Fatalf("combo %d = %+v, want %+v", i, combos[i], suggestion.Combos[i])
+		}
+	}
+	if empty, err := BestGrindCombos(l, repo, 7, " "); err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("an empty name gives an empty non-nil list: %v %v", empty, err)
 	}
 }
 
