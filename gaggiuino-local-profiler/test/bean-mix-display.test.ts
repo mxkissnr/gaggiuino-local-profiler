@@ -11,8 +11,6 @@ import { dirname, join } from 'node:path';
 
 const mock = vi.hoisted(() => ({ blob: null as Blob | null }));
 
-// The download itself is not under test — the blob is captured instead (same
-// approach as test/csv-export-formula.test.ts).
 // #2389: the bean card's rating comes from the server, so the card never
 // averages a shot's rating itself — the mixed shot's '5' below must not show.
 vi.mock('../public-src/api/analytics.js', async importOriginal => ({
@@ -20,6 +18,8 @@ vi.mock('../public-src/api/analytics.js', async importOriginal => ({
   getBeanRating: vi.fn(),
 }));
 
+// The download itself is not under test — the blob is captured instead (same
+// approach as test/csv-export-formula.test.ts).
 vi.mock('../public-src/utils.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../public-src/utils.js')>()),
   shareOrDownloadBlob: vi.fn((blob: Blob) => { mock.blob = blob; return Promise.resolve(); }),
@@ -56,10 +56,6 @@ const { beanLabel } = await import('../public-src/shared/bean-mix.js');
 const { renderSidebar, filterShots, setBeanFilter, clearBeanFilter } =
   await import('../public-src/components/sidebar.js');
 const { exportCSV, exportShot } = await import('../public-src/views/shots/export.js');
-const { fillBeanRating, renderBeanCard } = await import('../public-src/views/library/bean-card.js');
-const analyticsApi = await import('../public-src/api/analytics.js') as unknown as {
-  getBeanRating: ReturnType<typeof vi.fn>;
-};
 
 // A shot whose dose came from two beans; the top-level coffee/beanId name the
 // primary (heaviest) part, exactly as the backend stores it.
@@ -290,12 +286,20 @@ describe('export bean column (#1837)', () => {
 // markup: the card renders a slot and the served value fills it.
 describe('bean card rating comes from the server, not the shots (#2389)', () => {
   const bean = { id: 1, name: 'Ethiopia Guji', bags: [] };
+  let fillBeanRating: typeof import('../public-src/views/library/bean-card.js')['fillBeanRating'];
+  let renderBeanCard: typeof import('../public-src/views/library/bean-card.js')['renderBeanCard'];
+  let getBeanRating: ReturnType<typeof vi.fn>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     S.currentLang = 'en';
+    S.activeMachineId = null;
     S.coffeeLibrary = { beans: [{ id: 1, name: 'Ethiopia Guji' }, { id: 2, name: 'Brazil Santos' }], grinders: [] };
     S.shots = [{ id: 1, timestamp: 1700000000, annotation: MIX }];
-    analyticsApi.getBeanRating.mockReset();
+    ({ renderBeanCard, fillBeanRating } = await import('../public-src/views/library/bean-card.js'));
+    ({ getBeanRating } = await import('../public-src/api/analytics.js') as unknown as {
+      getBeanRating: ReturnType<typeof vi.fn>;
+    });
+    getBeanRating.mockReset();
   });
 
   it('renders an empty slot and never the shot rating', () => {
@@ -306,7 +310,7 @@ describe('bean card rating comes from the server, not the shots (#2389)', () => 
   });
 
   it('fills the slot with the served rating even when the only shot is mixed', async () => {
-    analyticsApi.getBeanRating.mockResolvedValue({ rating: 3.5, ratedShots: 2 });
+    getBeanRating.mockResolvedValue({ rating: 3.5, ratedShots: 2 });
     const slot = { innerHTML: '' };
     const root = {
       querySelector: (sel: string) => (sel === '[data-bean-rating="1"]' ? slot : null),
@@ -314,7 +318,7 @@ describe('bean card rating comes from the server, not the shots (#2389)', () => 
 
     await fillBeanRating(root, { id: 1 });
 
-    expect(analyticsApi.getBeanRating).toHaveBeenCalledWith({ bean: 1, machine: null });
+    expect(getBeanRating).toHaveBeenCalledWith({ bean: 1, machine: null });
     const out = String(slot.innerHTML);
     expect(out).toContain('lib-rating-num">3.5<');
     expect(out.split('lib-star on').length - 1).toBe(4);
