@@ -636,3 +636,52 @@ func TestAnnotateShotStoresBeanAge(t *testing.T) {
 		t.Fatalf("get_shot annotation.beanAgeDays = %v, want %d", got, want)
 	}
 }
+
+// TestSetKnownGrindStoresTheGrinderID (#2379): set_known_grind links a library
+// grinder by id, a rename keeps the remembered setting, and a grinder outside
+// the library has no id.
+func TestSetKnownGrindStoresTheGrinderID(t *testing.T) {
+	ts, _, libRepo, _, _ := newWriteServer(t, true)
+	lib, err := libRepo.GetLibrary()
+	if err != nil {
+		t.Fatalf("GetLibrary: %v", err)
+	}
+	lib.Grinders = []library.Entity{{"id": int64(5), "name": "Niche Zero"}}
+	lib.Beans = []library.Entity{{"id": int64(1), "name": "Alpha", "enabled": true}}
+	if err := libRepo.SaveLibrary(lib); err != nil {
+		t.Fatalf("SaveLibrary: %v", err)
+	}
+	session := connect(t, ts.URL+Path)
+
+	res := call(t, session, "set_known_grind", map[string]any{"bean_id": 1, "grinder": "niche zero", "grind_setting": "12"})
+	if res.IsError {
+		t.Fatalf("set_known_grind failed: %s", errorText(t, res))
+	}
+	first, _ := objects(structured(t, res), "known_grind_settings")[0].(map[string]any)
+	if first["grinder_id"] != float64(5) {
+		t.Fatalf("first = %v, want grinder_id 5", first)
+	}
+
+	if _, _, err := library.UpdateGrinder(libRepo, 5, library.Entity{"name": "Niche Duo"}); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	res = call(t, session, "set_known_grind", map[string]any{"bean_id": 1, "grinder": "Niche Duo", "grind_setting": "14"})
+	if res.IsError {
+		t.Fatalf("set_known_grind after the rename failed: %s", errorText(t, res))
+	}
+	settings := objects(structured(t, res), "known_grind_settings")
+	first, _ = settings[0].(map[string]any)
+	if len(settings) != 1 || first["grinder"] != "Niche Duo" || first["grinder_id"] != float64(5) || first["grind_setting"] != "14" {
+		t.Fatalf("after the rename = %v, want one entry on grinder 5", settings)
+	}
+
+	res = call(t, session, "set_known_grind", map[string]any{"bean_id": 1, "grinder": "Hand grinder", "grind_setting": "3"})
+	if res.IsError {
+		t.Fatalf("set_known_grind free text failed: %s", errorText(t, res))
+	}
+	first, _ = objects(structured(t, res), "known_grind_settings")[0].(map[string]any)
+	if _, has := first["grinder_id"]; has {
+		t.Fatalf("free-text grinder = %v, want no grinder_id", first)
+	}
+}
+
