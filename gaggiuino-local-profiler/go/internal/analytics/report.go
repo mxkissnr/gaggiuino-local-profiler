@@ -45,6 +45,7 @@ type Report struct {
 	Heatmap     [][]int        `json:"heatmap"`
 	Calendar    Calendar       `json:"calendar"`
 	Facts       []Fact         `json:"facts"`
+	WorldMap    WorldMap       `json:"worldMap"`
 }
 
 type Summary struct {
@@ -74,6 +75,10 @@ func (s *Service) Report(q Query, now time.Time) (Report, error) {
 	}
 	scoped := forMachine(all, q.MachineID)
 	page := inPeriod(scoped, q, now.Unix())
+	lib, err := s.readLibrary()
+	if err != nil {
+		return Report{}, err
+	}
 	return Report{
 		Summary:     summarize(page, q.Days, now.Unix()),
 		Trend:       trendOf(page, q.Days),
@@ -91,6 +96,7 @@ func (s *Service) Report(q Query, now time.Time) (Report, error) {
 		Heatmap:     heatmapOf(page),
 		Calendar:    calendarOf(scoped, now),
 		Facts:       factsOf(scoped),
+		WorldMap:    worldMapOf(page, lib.Beans),
 	}, nil
 }
 
