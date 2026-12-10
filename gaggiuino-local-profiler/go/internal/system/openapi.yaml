@@ -467,6 +467,14 @@ components:
         reason:   { type: string, enum: [dialin-same-grinder, dialin, best, rating, score, ""], description: "For winner: why it wins, else empty" }
         minShots: { type: integer, description: "Scored shots a side needs for a verdict (always 3)" }
 
+    AnalyticsBeanRating:
+      type: object
+      description: "One library bean's star rating on one machine (#2389), shown on the bean card, with the bean comparison's rule. GET /api/analytics/bean-rating."
+      required: [rating, ratedShots]
+      properties:
+        rating:     { type: number, nullable: true, description: "Mean whole-star rating (1-5) of the bean's rated counted shots, one decimal; null without a rated shot" }
+        ratedShots: { type: integer, description: "How many of the bean's counted shots carry a rating" }
+
     AnalyticsWorldMap:
       type: object
       description: "The origin map's numbers (#2200, #2382): the countries the window's beans come from, and one point per brewed bean. A shot counts for the library bean it resolves to; a mixed shot or a bean outside the library is on no map."
@@ -5191,6 +5199,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/AnalyticsBeanComparison'
         "400": { description: "Invalid a, b or machine parameter, or the same bean twice" }
+        "404": { description: "A bean id the library does not hold" }
+
+  /api/analytics/bean-rating:
+    get:
+      tags: [Shots]
+      summary: "One library bean's star rating (#2389)"
+      description: >
+        The bean card's rating, computed in Go with the bean comparison's
+        rule: the mean of the whole-star ratings (1-5) of the bean's counted
+        shots on one machine, rounded to one decimal, and how many shots carry
+        a rating. Aborted, date-unknown and mixed shots count nowhere; a shot
+        belongs to the bean it links by library id.
+      parameters:
+        - name: bean
+          in: query
+          required: true
+          description: The bean's library id.
+          schema: { type: integer, minimum: 1 }
+        - name: machine
+          in: query
+          description: Filter to one machine id. Omit or "all" for every machine.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The bean's rating
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsBeanRating'
+        "400": { description: "Invalid bean or machine parameter" }
         "404": { description: "A bean id the library does not hold" }
 
   /api/achievements:

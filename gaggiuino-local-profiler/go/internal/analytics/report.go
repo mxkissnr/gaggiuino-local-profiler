@@ -260,6 +260,7 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/analytics", h.getReport)
 	mux.HandleFunc("GET /api/analytics/dialin", h.getDialin)
 	mux.HandleFunc("GET /api/analytics/bean-compare", h.getBeanCompare)
+	mux.HandleFunc("GET /api/analytics/bean-rating", h.getBeanRating)
 }
 
 func (h *Handlers) getReport(w http.ResponseWriter, r *http.Request) {
@@ -334,6 +335,31 @@ func machineParam(raw string) (int64, error) {
 	return n, nil
 }
 
+// getBeanRating serves one library bean's star rating on one machine for the
+// bean card (#2389), with the bean comparison's rule.
+func (h *Handlers) getBeanRating(w http.ResponseWriter, r *http.Request) {
+	v := r.URL.Query()
+	bean, err := strconv.ParseInt(strings.TrimSpace(v.Get("bean")), 10, 64)
+	if err != nil || bean <= 0 {
+		httputil.WriteError(w, http.StatusBadRequest, "invalid bean")
+		return
+	}
+	machineID, err := machineParam(v.Get("machine"))
+	if err != nil {
+		httputil.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	rating, err := h.service.BeanRating(bean, machineID)
+	if errors.Is(err, ErrBeanNotFound) {
+		httputil.WriteError(w, http.StatusNotFound, "bean not found")
+		return
+	}
+	if err != nil {
+		httputil.InternalError(w, "analytics", err)
+		return
+	}
+	httputil.WriteJSON(w, http.StatusOK, rating)
+}
 // getBeanCompare serves the library's bean comparison (#2382): two distinct
 // library bean ids on one machine, the shared grinder, each side's shot
 // figures, the best grind and the verdict.
