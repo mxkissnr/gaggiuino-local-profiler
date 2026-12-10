@@ -1,9 +1,6 @@
 import { S } from '../../state/index.js';
 import { t } from '../../i18n.js';
 import { esc, formatDate, html, localDateKey, utcDateKey, scoreColor, themeColor } from '../../utils.js';
-import { resolveBeanForAnnotation } from '../shots/utils.js';
-import { _parseGrindNum } from '../shots/grind.js';
-import { isBeanMix } from '../../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../../shared/bean-mix.js';
 import type { AnalyticsPageFilter } from '../analytics-summary.js';
 import { getAnalytics } from '../../api/analytics.js';
@@ -220,64 +217,4 @@ export function _scoreChartColor(sc: number | null): string {
   const token = scoreColor(sc);
   const name = token.startsWith('var(') ? token.slice(4, -1) : '';
   return themeColor(name, _SCORE_FALLBACK[name] ?? '');
-}
-
-// #1625: the stable key a shot's bean groups under — the resolved library
-// bean's id when the annotation links to one ('id:<id>'), else the lower-cased
-// coffee name ('name:<name>'). The label is the library bean's CURRENT name,
-// so a rename follows the id; an unresolved bean keeps its annotated name.
-// Returns null when the shot names no bean and resolves to none either.
-// #1837: a mixed shot also returns null — its top-level beanId/coffee only name
-// the primary part, so grouping it under that bean would charge the whole
-// mixed dose's score to one bean. Per-bean views (shelf, ranking, dial-in
-// progression) therefore leave mixed shots out.
-export function _beanGroup(annotation: ShotAnnotation | null | undefined, beans: SharedBean[]): { key: string; label: string; beanId: number | null } | null {
-  if (isBeanMix(annotation)) return null;
-  const resolved = resolveBeanForAnnotation(annotation, beans);
-  if (resolved) {
-    return { key: `id:${resolved.id}`, label: String(resolved.name || annotation?.coffee || ''), beanId: resolved.id ?? null };
-  }
-  const name = annotation?.coffee;
-  if (!name) return null;
-  return { key: `name:${name.toLowerCase()}`, label: name, beanId: null };
-}
-
-// ── Your recipe on average ────────────────────────────────────────────────
-// Moved here from views/analytics.ts (#2119) so the bean comparison can use
-// it without importing the analytics page.
-export interface RecipeSummary {
-  dose: number | null;
-  yield: number | null;
-  ratio: number | null;
-  time: number | null;
-  grindMin: number | null;
-  grindMax: number | null;
-}
-
-// Pure averages over the shots the trend window shows (#1467). Yield is the
-// list row's weight in tenths of a gram (the /10 the rest of analytics
-// applies); grind goes through _parseGrindNum so string and number settings
-// mix. Any field is null when no shot carries it.
-export function computeRecipeSummary(shots: ShotRow[]): RecipeSummary {
-  const doses: number[] = [], yields: number[] = [], times: number[] = [];
-  let grindMin: number | null = null, grindMax: number | null = null;
-  for (const s of shots) {
-    const dose = s.annotation?.dose;
-    if (typeof dose === 'number' && dose > 0) doses.push(dose);
-    const weight = s.weight;
-    if (typeof weight === 'number' && weight > 0) yields.push(weight / 10);
-    const dur = s.duration;
-    if (typeof dur === 'number' && dur > 0) times.push(dur / 10);
-    const g = _parseGrindNum(s.annotation?.grindSetting);
-    if (g !== null) {
-      grindMin = grindMin === null ? g : Math.min(grindMin, g);
-      grindMax = grindMax === null ? g : Math.max(grindMax, g);
-    }
-  }
-  const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
-  const dose = doses.length ? Math.round(mean(doses) * 10) / 10 : null;
-  const yieldG = yields.length ? Math.round(mean(yields) * 10) / 10 : null;
-  const ratio = dose !== null && dose > 0 && yieldG !== null ? Math.round((yieldG / dose) * 10) / 10 : null;
-  const time = times.length ? Math.round(mean(times)) : null;
-  return { dose, yield: yieldG, ratio, time, grindMin, grindMax };
 }
