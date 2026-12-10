@@ -36,5 +36,6 @@ export function getDialinPage(q: DialinQuery): Promise<DialinPage> {
   const params = new URLSearchParams({ n: String(q.n) });
   if (q.bean) params.set('bean', q.bean);
   if (q.machine !== null) params.set('machine', String(q.machine));
-  return apiFetchJson<DialinPage>(`api/analytics/dialin?${params.toString()}`);
+  const qs = params.toString();
+  return apiFetchJson<DialinPage>(`api/analytics/dialin?${qs}`);
 }
