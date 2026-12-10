@@ -43,6 +43,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/achievements"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/analytics"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/auth"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/backup"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/config"
@@ -349,6 +350,9 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	}
 	libraryHandlers := library.NewHandlers(libRepo, shotsRepo)
 	libraryHandlers.RegisterRoutes(mux)
+
+	// Statistics page figures, computed in Go (#2320).
+	analytics.NewHandlers(analytics.NewService(shots.NewService(shotsRepo), libRepo)).RegisterRoutes(mux)
 
 	// #961: one-time optimization of an already-populated image library —
 	// downscale oversized JPEG/PNG photos, strip their metadata, and

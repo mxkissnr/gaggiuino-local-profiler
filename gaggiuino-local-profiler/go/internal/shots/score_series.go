@@ -155,6 +155,12 @@ func tempStabilityDev(v any) *float64 {
 	return tempDeviation(temp, target)
 }
 
+// TempStabilityDev is the shot's temperature stability (tempStabilityDev
+// over its datapoints) for the statistics' machine comparison (#2320).
+func TempStabilityDev(shot Shot) *float64 {
+	return tempStabilityDev(shot["datapoints"])
+}
+
 // tempDeviation is tempStabilityDev's arithmetic over already-decoded
 // temperature/target series.
 func tempDeviation(temp, target []float64) *float64 {

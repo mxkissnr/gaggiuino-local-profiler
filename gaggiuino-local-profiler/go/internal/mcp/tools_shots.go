@@ -14,6 +14,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/analytics"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
@@ -745,33 +746,11 @@ func annotationString(shot shots.Shot, key string) string {
 	return v
 }
 
-// ratingValue parses a stored annotation rating as an integer in 1..5. Stored
-// ratings are validated as integers (internal/shots rejects fractional ones),
-// so a float64 like 3.5 is rejected rather than rounded to 3; NaN fails every
-// comparison and is rejected too. Both the read tools (ratingOf) and the write
-// tools (annotationRating) go through this one parser (#1622 slice 12), which
-// is what keeps their answers consistent. Bounding the value before the int
-// conversion keeps it safe (and CodeQL happy).
+// ratingValue parses a stored annotation rating as an integer in 1..5; the
+// rule lives in the analytics package, so the MCP tools and the statistics
+// share the one parser.
 func ratingValue(v any) (int, bool) {
-	switch n := v.(type) {
-	case float64:
-		if !(n >= 1 && n <= 5) || n != math.Trunc(n) {
-			return 0, false
-		}
-		return int(n), true
-	case int:
-		if n < 1 || n > 5 {
-			return 0, false
-		}
-		return n, true
-	case int64:
-		if n < 1 || n > 5 {
-			return 0, false
-		}
-		return int(n), true
-	default:
-		return 0, false
-	}
+	return analytics.RatingValue(v)
 }
 
 // ratingOf reads shot's annotation rating through ratingValue.

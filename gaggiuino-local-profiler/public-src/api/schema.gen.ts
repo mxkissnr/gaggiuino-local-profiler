@@ -8164,6 +8164,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Statistics page figures for one period, search and machine (#2320)
+         * @description The Statistics page's verdict header, computed in Go: the shot count and mean score of the selected period, the last 7 days against that mean and the recent trend warning. The period is a rolling window of the last days x 24 h (0 = whole history); future-dated shots count nowhere.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Rolling period in days, 0 = whole history. */
+                    days?: 0 | 7 | 30 | 90;
+                    /** @description Free-text search over the bean and profile names (case-insensitive substring). */
+                    q?: string;
+                    /** @description Filter to one machine id. Omit or "all" for every machine. */
+                    machine?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The Statistics page figures */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnalyticsReport"];
+                    };
+                };
+                /** @description Invalid days or machine parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/achievements": {
         parameters: {
             query?: never;
@@ -9171,6 +9224,306 @@ export interface components {
             targetFlowMlS: number | null;
             /** @description Mean target temperature */
             targetTempC: number | null;
+        };
+        /** @description Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics. */
+        AnalyticsReport: {
+            summary: components["schemas"]["AnalyticsSummary"];
+            trend: components["schemas"]["AnalyticsTrend"];
+            recipe: components["schemas"]["AnalyticsRecipe"];
+            /** @description One row per bean group of the window (Beans by score, #1467), ordered by average score (null last), then shot count, name and key */
+            beans: components["schemas"]["AnalyticsBeanRow"][];
+            /** @description One entry per bean group of the window, ordered by lower-cased name then key, each with its shots oldest first (dial-in progression, #1467) */
+            dialin: components["schemas"]["AnalyticsDialinBean"][];
+            /** @description One row per profile with at least one scored shot in the window, ordered by average score (highest first) then name; a shot without a profile groups under the empty name */
+            profiles: components["schemas"]["AnalyticsProfileRow"][];
+            /** @description One card per grinder name on the window's annotations, ordered by shot count (highest first), then name */
+            grinders: components["schemas"]["AnalyticsEquipmentRow"][];
+            /** @description One card per basket library id used in the window, ordered by shot count (highest first), then name and id; an id whose library entry is gone is dropped */
+            baskets: components["schemas"]["AnalyticsEquipmentRow"][];
+            /** @description One card per puck-screen library id used in the window, ordered by shot count (highest first), then name and id; an id whose library entry is gone is dropped */
+            puckScreens: components["schemas"]["AnalyticsEquipmentRow"][];
+            /** @description One comparison row per machine with counted shots over the whole history, ordered by machine id; ignores the machine filter and the period */
+            machines: components["schemas"]["AnalyticsMachineRow"][];
+            /** @description The window's dose distribution in half-gram bins (#2320): doses strictly between 5 and 50 g, one bin per half-gram step from the lowest to the highest; empty with fewer than five doses */
+            doseBins: components["schemas"]["AnalyticsBin"][];
+            /** @description The window's ratio distribution in tenths (#2320): ratios from ComputeShotMetrics strictly between 1 and 4, one bin per tenth from the lowest to the highest; empty with fewer than five ratios */
+            ratioBins: components["schemas"]["AnalyticsBin"][];
+            /** @description One entry per local hour of the day (#2320), index 0 to 23; always 24 entries */
+            hours: components["schemas"]["AnalyticsHourStat"][];
+            /** @description Counted shots per weekday and local hour (#2320): 7 rows of 24 columns, row 0 is Monday; always 7 x 24 */
+            heatmap: number[][];
+            calendar: components["schemas"]["AnalyticsCalendar"];
+            /** @description The selected "Did you know?" facts (#1467, #2320), in a fixed order; empty with fewer than three. Go only picks a fact and returns its raw values, the browser formats them */
+            facts: components["schemas"]["AnalyticsFact"][];
+        };
+        /** @description One selected "Did you know?" fact (#1467, #2320). Go returns the raw values, the browser formats dates, units and weekday names. */
+        AnalyticsFact: {
+            /** @description The fact id: odd_hour, night_round, first_hundred, hundred_run, best_weekday, total_yield, total_time, longest_break, quick_refill or longest_shot */
+            id: string;
+            /** @description The icon name the browser draws */
+            icon: string;
+            /** @description The i18n key of the fact's sentence */
+            textKey: string;
+            /** @description True when the fact is about a night-time shot */
+            night: boolean;
+            /** @description The 0 to 100 gauge value of total_yield; null for every other fact */
+            gauge: number | null;
+            /**
+             * Format: int64
+             * @description The fact's shot timestamp in Unix seconds, or the run's first shot; null when the fact has none
+             */
+            at: number | null;
+            /**
+             * Format: int64
+             * @description The last shot timestamp of a night round, hundred run or break; null otherwise
+             */
+            until: number | null;
+            /** @description The score of the fact's shot; null without one */
+            score: number | null;
+            /** @description The fact's raw values by name, an object even when empty */
+            values: {
+                [key: string]: number;
+            };
+            /** @description The fact's detail rows, an array even when empty */
+            rows: components["schemas"]["AnalyticsFactRow"][];
+        };
+        /** @description One detail row of a fact (#1467, #2320): a shot time with its score, or a weekday summary. */
+        AnalyticsFactRow: {
+            /**
+             * Format: int64
+             * @description The row's shot timestamp in Unix seconds; null for a weekday row
+             */
+            at: number | null;
+            /** @description The weekday, 0 = Sunday; null for a shot row */
+            weekday: number | null;
+            /** @description The weekday's scored shot count; null for a shot row */
+            shots: number | null;
+            /** @description The shot row's score; null without one */
+            score: number | null;
+            /** @description The weekday's rounded average score; null for a shot row */
+            avg: number | null;
+        };
+        /** @description The coffee year (#1467, #2320): one entry per local day of the machine's whole history and the streak figures above the grid. */
+        AnalyticsCalendar: {
+            /** @description The local date of the request, YYYY-MM-DD */
+            today: string;
+            /** @description One entry per local day with a counted shot over the whole history, oldest first */
+            days: components["schemas"]["AnalyticsCalendarDay"][];
+            stats: components["schemas"]["AnalyticsCalendarStats"];
+        };
+        /** @description One local calendar day of the coffee year (#1467, #2320). */
+        AnalyticsCalendarDay: {
+            /** @description The local calendar day, YYYY-MM-DD */
+            date: string;
+            /** @description Counted shots on the day */
+            count: number;
+            /** @description Mean score of the day's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description True when any of the day's shots scored 100 or more */
+            perfect: boolean;
+            /** @description The day's counted shot ids, oldest first */
+            shotIds: number[];
+        };
+        /** @description The coffee year's figures (#1467, #2320). */
+        AnalyticsCalendarStats: {
+            /** @description Consecutive days ending today, or ending yesterday when today has no shot; 0 without either */
+            current: number;
+            /** @description The longest run of consecutive days with a shot, the first run on ties; null without shots */
+            longest: {
+                /** @description The run's length in days */
+                len: number;
+                /** @description The run's first local day, YYYY-MM-DD */
+                start: string;
+                /** @description The run's last local day, YYYY-MM-DD */
+                end: string;
+            } | null;
+            /** @description The day with the most shots, the earliest on ties; null without shots */
+            busiest: {
+                /** @description The day, YYYY-MM-DD */
+                day: string;
+                /** @description Counted shots on the day */
+                count: number;
+            } | null;
+            /** @description Scored shots with a score of 100 or more */
+            perfect: number;
+            /** @description Rounded perfect / shots * 100, 0 without shots */
+            perfectShare: number;
+        };
+        /** @description One bar of a distribution chart (#2320): the bucket's value on the x axis and the number of shots in it. */
+        AnalyticsBin: {
+            /** @description The bucket's value in grams for doses or as a ratio for ratios */
+            value: number;
+            /** @description Counted shots in the bucket */
+            count: number;
+        };
+        /** @description One local hour of the day on the time-of-day chart (#2320). */
+        AnalyticsHourStat: {
+            /** @description Counted shots in the hour */
+            count: number;
+            /** @description Mean score of the hour's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
+        };
+        /** @description One profile's score bar on the profile chart (#2320). */
+        AnalyticsProfileRow: {
+            /** @description The profile name; empty for shots without one */
+            name: string;
+            /** @description Counted shots of the profile in the window */
+            shots: number;
+            /** @description Mean score of the profile's scored shots, rounded */
+            avgScore: number;
+        };
+        /** @description One grinder, basket or puck screen card (#668, #674, #2320). */
+        AnalyticsEquipmentRow: {
+            /** @description The grinder name, or the library entry's current name */
+            name: string;
+            /** @description Counted shots of the group in the window */
+            shots: number;
+            /** @description Mean score of the group's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description Highest score of the group's scored shots; null without a scored shot */
+            bestScore: number | null;
+            /** @description Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one */
+            avgDuration: number | null;
+        };
+        /** @description One machine's comparison row (#957, #2320). */
+        AnalyticsMachineRow: {
+            /** @description The machine id */
+            machineId: number;
+            /** @description Counted shots of the machine over the whole history */
+            shots: number;
+            /** @description Mean score of the machine's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one */
+            avgDuration: number | null;
+            /** @description Mean per-shot temperature stability (mean absolute deviation from target), rounded to 0.1; null without a usable curve */
+            avgStability: number | null;
+        };
+        /** @description One bean's aggregate on the Beans by score shelf (#1467, #2320); the group is Sample.BeanKey, so old and new names of a renamed library bean stay one row. */
+        AnalyticsBeanRow: {
+            /** @description The bean group's key: id:<library id> or name:<lower-cased name> */
+            key: string;
+            /** @description The bean group's label: the library bean's current name, else the name on the shot */
+            name: string;
+            /** @description The library bean id; null for a name group */
+            beanId: number | null;
+            /** @description Counted shots of the bean in the window */
+            shots: number;
+            /** @description Mean score of the bean's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description Highest score of the bean's scored shots; null without a scored shot */
+            best: number | null;
+            /** @description Scored shots with a score of 100 or more */
+            hundreds: number;
+            /** @description Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one */
+            avgTime: number | null;
+            /** @description The 1-based chronological position of the first shot scoring 80 or more among all the bean's shots; null without one */
+            firstGood: number | null;
+            /** @description The grind setting of the newest shot that carries one; null without one */
+            lastGrind: string | null;
+            /** @description Mean score of the newest five scored shots minus the up to five before them, rounded to 0.1; null with fewer than seven scored shots */
+            trend: number | null;
+        };
+        /** @description One bean's shot sequence on the dial-in progression chart (#1467, #2320). */
+        AnalyticsDialinBean: {
+            /** @description The bean group's key: id:<library id> or name:<lower-cased name> */
+            key: string;
+            /** @description The bean group's label: the library bean's current name, else the name on the shot */
+            name: string;
+            /** @description The bean's counted shots in the window, oldest first */
+            shots: components["schemas"]["AnalyticsDialinShot"][];
+        };
+        AnalyticsDialinShot: {
+            /** @description Shot id */
+            id: number;
+            /** @description The grind position without a scale; null when unreadable */
+            grind: number | null;
+            /** @description Shot score; null without one */
+            score: number | null;
+        };
+        /** @description The score trend card (#1490, #2320): one point per scored shot on the 7- and 30-day periods, one entry per local calendar day with a seven-day band on the 90-day and whole-history periods. */
+        AnalyticsTrend: {
+            /** @description True for the 90-day and whole-history periods, which draw one entry per local calendar day instead of one point per shot */
+            long: boolean;
+            /** @description Mean score of the window's scored shots, rounded; null without a scored shot */
+            avg: number | null;
+            /** @description One entry per scored shot, oldest first; empty on the long view */
+            points: components["schemas"]["AnalyticsTrendPoint"][];
+            /** @description One entry per local calendar day from the first to the last scored shot; empty on the short view */
+            days: components["schemas"]["AnalyticsTrendDay"][];
+        };
+        AnalyticsTrendPoint: {
+            /** @description Shot id */
+            id: number;
+            /** @description Shot time as Unix seconds */
+            timestamp: number;
+            /** @description Shot score */
+            score: number;
+            /** @description Shot duration in seconds */
+            durationS: number | null;
+            /** @description Annotated dose in grams */
+            dose: number | null;
+            /** @description Yield in grams from the shared shot-yield rule */
+            yield: number | null;
+            /** @description Yield divided by dose; null without both */
+            ratio: number | null;
+            /** @description The stored grind setting as text; empty when absent */
+            grind: string;
+            /** @description Profile name */
+            profile: string;
+            /** @description Bean name on the annotation */
+            coffee: string;
+        };
+        /** @description One local calendar day of the long trend; mean, min and max cover the seven-day window ending that day and are null when it holds no shot. */
+        AnalyticsTrendDay: {
+            /** @description Local calendar day, YYYY-MM-DD */
+            date: string;
+            /** @description Mean score over the seven-day window, rounded */
+            mean: number | null;
+            /** @description Lowest score in the seven-day window */
+            min: number | null;
+            /** @description Highest score in the seven-day window */
+            max: number | null;
+        };
+        /** @description The Your recipe on average card (#1467, #2320): averages over the window's scored shots. Every field is null when no shot carries it. */
+        AnalyticsRecipe: {
+            /** @description Mean dose in grams, rounded to 0.1 */
+            dose: number | null;
+            /** @description Mean yield in grams, rounded to 0.1 */
+            yield: number | null;
+            /** @description Rounded yield divided by the rounded dose; null without both */
+            ratio: number | null;
+            /** @description Mean shot duration in whole seconds */
+            time: number | null;
+            /** @description Lowest grind position; null without a readable setting */
+            grindMin: number | null;
+            /** @description Highest grind position; null without a readable setting */
+            grindMax: number | null;
+        };
+        /** @description The verdict header (#2320): the window's shot count and mean score, the last 7 days against that mean, and the recent trend warning. */
+        AnalyticsSummary: {
+            /** @description Counted shots in the window */
+            shots: number;
+            /** @description Mean score of the window's scored shots; null without a scored shot */
+            avgScore: number | null;
+            /** @description The last 7 days against the window average; null with fewer than 3 scored shots in the last 7 days or when the window is 7 days */
+            delta: components["schemas"]["AnalyticsDelta"] | null;
+            /** @description Set when the newest scored shots' score is falling faster than 1.5 points per shot; null otherwise */
+            trendWarning: components["schemas"]["AnalyticsTrendWarning"] | null;
+        };
+        AnalyticsDelta: {
+            /**
+             * @description How far the last 7 days sit above or below the window average
+             * @enum {string}
+             */
+            bucket: "well-above" | "above" | "on-par" | "below" | "well-below";
+            /** @description Mean score of the last 7 days' scored shots */
+            avg7: number;
+        };
+        AnalyticsTrendWarning: {
+            /** @description How many scored shots the trend was fitted on (3 to 5) */
+            shots: number;
+            /** @description The fitted drop in points per shot */
+            drop: number;
         };
         /** @description An extraction-time window in seconds. */
         DialinBand: {
