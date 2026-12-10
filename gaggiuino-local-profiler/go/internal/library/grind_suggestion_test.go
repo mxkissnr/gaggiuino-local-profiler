@@ -276,6 +276,7 @@ func startGrindOnK6(t *testing.T, rows []k6Shot) any {
 		"id":    int64(5),
 		"name":  "K6",
 		"scale": map[string]any{"type": "stepped", "min": 0.0, "max": 60.0, "step": 1.0},
+		// Zero point 40 until t=1000 s, then 42: a 20 pulled before reads 22 today.
 		"zeroPointHistory": []any{
 			map[string]any{"zeroPoint": 40.0, "since": 0.0},
 			map[string]any{"zeroPoint": 42.0, "since": 1_000_000.0},
