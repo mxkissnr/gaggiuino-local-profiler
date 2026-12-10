@@ -100,6 +100,48 @@ func beanNameOf(lib library.Library, id int64) (string, bool) {
 	return "", false
 }
 
+// BeanRating is one library bean's star rating (#2389): the mean of the
+// whole-star ratings (1-5) of its counted shots, rounded to one decimal (nil
+// without a rated shot), and how many counted shots carry a rating. The bean
+// card shows it; the bean comparison's rating is the same rule
+// (beanRatingOf).
+type BeanRating struct {
+	Rating     *float64 `json:"rating"`
+	RatedShots int      `json:"ratedShots"`
+}
+
+// BeanRating rates library bean beanID on machineID (0 = every machine).
+func (s *Service) BeanRating(beanID, machineID int64) (BeanRating, error) {
+	lib, err := s.readLibrary()
+	if err != nil {
+		return BeanRating{}, err
+	}
+	if _, ok := beanNameOf(lib, beanID); !ok {
+		return BeanRating{}, ErrBeanNotFound
+	}
+	samples, err := s.Samples(machineID, nil)
+	if err != nil {
+		return BeanRating{}, err
+	}
+	return beanRatingOf(samplesOfBean(samples, beanID)), nil
+}
+
+// beanRatingOf is the one bean rating rule over a bean's own samples.
+func beanRatingOf(own []Sample) BeanRating {
+	ratings := make([]int, 0, len(own))
+	for _, s := range own {
+		if s.Rating != nil {
+			ratings = append(ratings, *s.Rating)
+		}
+	}
+	out := BeanRating{RatedShots: len(ratings)}
+	if len(ratings) > 0 {
+		v := round1(meanOf(ratings))
+		out.Rating = &v
+	}
+	return out
+}
+
 // compareBeans builds both sides and the verdict from the scoped samples.
 func compareBeans(scoped []Sample, a, b int64, combosA, combosB []library.GrindCombo) BeanComparison {
 	aOwn := samplesOfBean(scoped, a)
@@ -210,16 +252,7 @@ func compareSide(own []Sample, key string, shared bool, combos []library.GrindCo
 		}
 	}
 
-	ratings := make([]int, 0, len(own))
-	for _, s := range own {
-		if s.Rating != nil {
-			ratings = append(ratings, *s.Rating)
-		}
-	}
-	if len(ratings) > 0 {
-		v := round1(meanOf(ratings))
-		side.Rating = &v
-	}
+	side.Rating = beanRatingOf(own).Rating
 
 	side.Taste = mostCommonTaste(own)
 

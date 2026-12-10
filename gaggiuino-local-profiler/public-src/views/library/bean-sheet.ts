@@ -8,7 +8,7 @@ import { applySheetFlavorHighlight, resetSheetFlavorHighlight } from '../../comp
 import { attachSheetSwipe, attachSheetScrollState, animateSheetOut, settleSheetOut } from '../../components/sheet-swipe.js';
 import { classifyBeanBags } from './bags.js';
 import { shelfStock, beanInitials } from './shelf.js';
-import { renderBeanCard, beanFreshBadge, originDisplay, fillBestCombo } from './bean-card.js';
+import { renderBeanCard, beanFreshBadge, originDisplay, fillBestCombo, fillBeanRating } from './bean-card.js';
 import { _beanList } from './bean-shared.js';
 import { beanCompareMenuItem } from './bean-compare.js';
 import type { BeanListRow } from './bean-shared.js';
@@ -242,6 +242,7 @@ export function renderBeanSheet(enter = false): void {
       <div class="lib-sheet-body">${renderBeanCard(bean, beans)}</div>
     </section>`;
   void fillBestCombo(host, bean);
+  void fillBeanRating(host, bean);
   if (openForms) restoreOpenSheetForms(openForms, formId => document.getElementById(formId));
   host.classList?.add('open');
   // Re-apply an aroma highlight that was active before this rebuild (the fresh

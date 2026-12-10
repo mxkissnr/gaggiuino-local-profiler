@@ -1,8 +1,6 @@
 import type { Chart } from 'chart.js';
 import type { RecordedPhaseTransition } from './constants.js';
 import { safeLocalStorage } from './storage.js';
-import { isBeanMix } from './shared/bean-mix.js';
-import type { BeanMixPartInput } from './shared/bean-mix.js';
 
 // #1547: this module holds pure helpers and renders no <input>/<select>/<textarea>,
 // so there is no form field here to give an accessible name.
@@ -468,9 +466,9 @@ export function parseBrewRatio(brewRatio: string | number | null | undefined): n
 // LibraryService.resolveBeanForAnnotation mirrors. This is the single
 // implementation; views/shots/utils.ts's exported resolveBeanForAnnotation
 // wraps it to default the bean list to the current library. Kept here, in the
-// pure helper module (beans are passed in), so calcBeanRating below does not
-// pull the state-backed shots utils into the import graph of modules that
-// only need utils. When beanId resolves to a bean it is trusted exclusively;
+// pure helper module (beans are passed in), so modules that only need utils
+// do not pull the state-backed shots utils into their import graph. When
+// beanId resolves to a bean it is trusted exclusively;
 // only an absent, or dangling, beanId falls back to a case-insensitive name
 // match (recovering a delete+reimport under the same name, and covering
 // annotations that predate beanId).
@@ -488,37 +486,6 @@ export function resolveBeanForAnnotation(
   if (!name) return null;
   const key = String(name).toLowerCase();
   return list.find(b => String(b.name || '').toLowerCase() === key) || null;
-}
-
-// ── Bean rating ───────────────────────────────────────────────────────────
-// Average star rating (1-5) across all shots that belong to this bean, joined
-// through resolveBeanForAnnotation so a renamed bean (or a reimport under a
-// new name) keeps its history: a shot counts when it links to bean.id, and
-// only shots that resolve to no bean at all fall back to the name comparison.
-// Takes the library bean ({ id, name }); a bare name string is still accepted
-// for the name-only path. Returns { avg, count } or null when nothing matches.
-export function calcBeanRating(
-  bean: { id?: number | null; name?: string | null } | string | null | undefined,
-  shots: { annotation?: { coffee?: string | null; beanId?: number | null; rating?: string | null; beanMix?: readonly BeanMixPartInput[] | null | undefined } | null }[] | null | undefined,
-  beans?: unknown,
-): { avg: number; count: number } | null {
-  const beanId = bean && typeof bean === 'object' ? bean.id ?? null : null;
-  const name = ((typeof bean === 'string' ? bean : bean?.name) || '').toLowerCase();
-  if ((!name && beanId == null) || !Array.isArray(shots)) return null;
-  const ratings = shots
-    .filter(s => {
-      // #1837: a mixed shot has no single bean to rate — it names only its
-      // primary part at the top level, which would skew that bean's rating.
-      if (isBeanMix(s.annotation)) return false;
-      const resolved = resolveBeanForAnnotation(s.annotation, beans);
-      if (resolved) return beanId != null && resolved.id === beanId;
-      return (s.annotation?.coffee || '').toLowerCase() === name;
-    })
-    .map(s => parseFloat(s.annotation?.rating ?? ''))
-    .filter(r => r >= 1 && r <= 5);
-  if (!ratings.length) return null;
-  const mean = ratings.reduce((a, b) => a + b, 0) / ratings.length;
-  return { avg: Math.round(mean * 10) / 10, count: ratings.length };
 }
 
 // ── Share-or-download a file blob ──────────────────────────────────────────

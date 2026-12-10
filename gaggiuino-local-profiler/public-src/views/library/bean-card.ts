@@ -1,10 +1,12 @@
 import { t, tHtml } from '../../i18n.js';
 import * as libraryApi from '../../api/library.js';
 import type { GrindCombo } from '../../api/library.js';
+import { getBeanRating } from '../../api/analytics.js';
+import type { BeanRating } from '../../api/analytics.js';
 import { S } from '../../state/index.js';
 import type { ShotMeta } from '../../state/index.js';
 import { localeFor, countryName } from '../../constants.js';
-import { esc, roastAgeDays, frozenPortionAgeDays, freshnessSourceLabelKey, resolveFreshness, freshnessOverrideFrom, calcBeanRating, shouldShowFreshBadge, formatDate, isoDateInputToMs, localIsoDate, todayIsoDate, html, joinHtml, safeHttpUrl } from '../../utils.js';
+import { esc, roastAgeDays, frozenPortionAgeDays, freshnessSourceLabelKey, resolveFreshness, freshnessOverrideFrom, shouldShowFreshBadge, formatDate, isoDateInputToMs, localIsoDate, todayIsoDate, html, joinHtml, safeHttpUrl } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { generateBeanQR } from '../../glp-qr.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
@@ -42,7 +44,7 @@ interface FrozenPortion {
 }
 
 // Shot rows are metadata-only (ShotMeta); the bean list reads the annotation's
-// coffee/rating fields and the timestamp — named here, same convention as
+// coffee/grind fields and the timestamp — named here, same convention as
 // views/library/recipes.ts's RecipeShotRow.
 type BeanShotRow = ShotMeta & {
   annotation: {
@@ -50,16 +52,10 @@ type BeanShotRow = ShotMeta & {
     grindSetting: string;
     beanId?: number | null;
     coffee?: string | null;
-    rating?: string | null;
     beanMix?: readonly BeanMixPartInput[] | null;
   };
 };
 function _shots(): BeanShotRow[] { return S.shots as BeanShotRow[]; }
-// #1837: mixed shots never feed per-bean statistics — the rating a mixed shot
-// carries is the mix's, not the primary bean's on its own.
-function _singleBeanShots(shots: BeanShotRow[]): BeanShotRow[] {
-  return shots.filter(s => !isBeanMix(s.annotation));
-}
 
 // Bean origin display — beans predating the blend feature (or ones without an
 // origins[] array yet) fall back to the legacy singular `origin` field.
@@ -256,11 +252,9 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
       <button type="button" class="btn btn--quiet btn--icon" data-action="open-edit-frozen-form" data-portion-id="${esc(fp.id)}" title="${tHtml('bag_frozen_edit_btn')}">${EDIT_ICON_SVG}</button>${editForm}`;
   }))}</div>` : esc('');
 
-  const rating = calcBeanRating(b, _singleBeanShots(_shots()), S.coffeeLibrary?.beans);
-  const ratingHtml: Html = rating ? html`<div class="lib-rating-row" title="${esc(t('bean_rating_tooltip', rating.count))}">
-    ${joinHtml(Array.from({ length: 5 }, (_, i) => html`<span class="lib-star${esc(i < Math.round(rating.avg) ? ' on' : '')}">${STAR_ICON_SVG}</span>`))}
-    <span class="lib-rating-num">${esc(rating.avg.toFixed(1))}</span>
-  </div>` : esc('');
+  // #2389: the server rates the bean with the bean comparison's rule;
+  // fillBeanRating fills this slot.
+  const ratingHtml: Html = html`<div data-bean-rating="${esc(b.id)}"></div>`;
 
   // Only the single best combo is shown — with several grinders/grind
   // settings tested per bean this can get noisy fast, and "the one thing
@@ -390,6 +384,34 @@ export async function fillBestCombo(root: ParentNode, bean: { id: number; name?:
   if (!combo) return;
   // codeql[js/xss-through-dom] false positive: esc()/escapeHtml() already applied, see #760
   slot.innerHTML = bestComboRowHtml(combo);
+}
+
+// #2389: the bean card's rating row from the served rating: five stars, the
+// mean with one decimal and the rated-shot count as tooltip.
+export function ratingRowHtml(rating: number, ratedShots: number): Html {
+  return html`<div class="lib-rating-row" title="${esc(t('bean_rating_tooltip', ratedShots))}">
+    ${joinHtml(Array.from({ length: 5 }, (_, i) => html`<span class="lib-star${esc(i < Math.round(rating) ? ' on' : '')}">${STAR_ICON_SVG}</span>`))}
+    <span class="lib-rating-num">${esc(rating.toFixed(1))}</span>
+  </div>`;
+}
+
+// #2389: fills the bean card's rating slot with the server's rating on the
+// active machine; an unrated bean or a failed request leaves the slot empty.
+export async function fillBeanRating(root: ParentNode, bean: { id: number }): Promise<void> {
+  // No slot means this card is not on the page: skip the request entirely.
+  const slot = root.querySelector<HTMLElement>(`[data-bean-rating="${bean.id}"]`);
+  if (!slot) return;
+  const id = S.activeMachineId;
+  const machine = id === null || id === 'all' ? null : id;
+  let served: BeanRating;
+  try {
+    served = await getBeanRating({ bean: bean.id, machine });
+  } catch {
+    return;
+  }
+  if (served.rating == null) return;
+  // codeql[js/xss-through-dom] false positive: esc()/escapeHtml() already applied, see #760
+  slot.innerHTML = ratingRowHtml(served.rating, served.ratedShots);
 }
 
 // `roastDate` is only passed right after creating a bean (#1933), so the bag
