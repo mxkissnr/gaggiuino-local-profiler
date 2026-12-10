@@ -8,8 +8,13 @@ import { describe, it, expect, vi } from 'vitest';
 const g = globalThis as unknown as Record<string, unknown>;
 g.localStorage ??= { getItem: () => null, setItem: () => {} };
 g.navigator ??= { language: 'en-US' };
-// Reduced motion keeps the bean sheet's animation out of the way.
-g.window = { matchMedia: () => ({ matches: true }) };
+// Reduced motion keeps the bean sheet's animation out of the way; the library
+// import chain reads window.calcShotScore at module load like the analytics
+// shelf does.
+g.window = {
+  calcShotScore: (shot: { score?: number | null }) => shot.score ?? null,
+  matchMedia: () => ({ matches: true }),
+};
 
 // The served comparison: a stub the test can replace, and the calls it saw.
 const cmp = vi.hoisted(() => ({ value: null as unknown, calls: [] as unknown[] }));
@@ -24,8 +29,7 @@ vi.mock('../public-src/components/detail-sheet.js', async (importOriginal) => ({
   openDetailSheet: sheet.open,
   closeDetailSheet: sheet.close,
 }));
-vi.mock('../public-src/api/analytics.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../public-src/api/analytics.js')>()),
+vi.mock('../public-src/api/analytics.js', () => ({
   getBeanComparison: vi.fn((q: unknown) => {
     cmp.calls.push(q);
     return cmp.value instanceof Error ? Promise.reject(cmp.value) : Promise.resolve(cmp.value);

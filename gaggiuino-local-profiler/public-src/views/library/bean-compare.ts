@@ -51,6 +51,8 @@ const REASON_KEYS: Record<string, string> = {
 let _pair: { a: number; b: number; from: number } | null = null;
 // The left bean while the picker chooses the right one.
 let _pickFor: number | null = null;
+// Guards a slow answer against a newer render or a close.
+let _renderToken = 0;
 
 // The bean sheet's overflow entry; nothing while the library holds no second bean.
 export function beanCompareMenuItem(id: number): Html {
@@ -284,8 +286,6 @@ function _content(c: BeanComparison, beanA: BeanListRow, beanB: BeanListRow): Ht
     </div>`;
 }
 
-let _renderToken = 0;
-
 // `enter` (a fresh open) scrolls the library view back to the top.
 export async function renderBeanCompare(enter = false): Promise<void> {
   const pair = _pair;
@@ -313,8 +313,9 @@ export async function renderBeanCompare(enter = false): Promise<void> {
     host.hidden = false;
     view?.setAttribute('data-compare', '');
     if (enter && view) view.scrollTop = 0;
-    libraryView.loadBeanThumbnails();
   };
+  // Show the bar and the two beans at once, so a slow answer never leaves the
+  // user on the shelf after tapping a bean.
   draw(html``);
   const id = S.activeMachineId;
   const machine = id === null || id === 'all' ? null : id;
@@ -326,4 +327,5 @@ export async function renderBeanCompare(enter = false): Promise<void> {
   }
   if (token !== _renderToken || _pair !== pair) return; // a newer render or a close took over
   draw(c === null ? html`<p class="empty-note">${tHtml('error_load')}</p>` : _content(c, beanA, beanB));
+  libraryView.loadBeanThumbnails();
 }
