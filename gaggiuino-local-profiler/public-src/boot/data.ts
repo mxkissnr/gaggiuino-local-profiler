@@ -28,8 +28,6 @@ import { renderBeanFreshnessSettings } from '../components/bean-freshness-settin
 import { applyBlindRating } from '../components/dev-score-settings.js';
 import { syncHomeCountrySetting } from './home-country.js';
 import { renderApiTokenCard } from './settings.js';
-import { startRouting } from '../components/route.js';
-import { closeTopOverlay } from './back-button.js';
 import { runBootTasks } from './run-step.js';
 import { checkAchievementPopups, renderPopupSettings, startPopups } from './popups.js';
 import { startEmptyBeanOffers } from '../views/library/empty-offer.js';
@@ -229,9 +227,5 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
     },
     // #1958: after the popups task, which initialises the queue the offer waits in.
     { name: 'empty bean offers', requires: ['popups'], run: startEmptyBeanOffers },
-    // #2275: hash routes and the Back button. After the shot list (a route can
-    // name a shot) and the status (the orders view only exists with orders on);
-    // ordering only, so a failed load still gets routing.
-    { name: 'routing', after: ['shots', 'status'], run: () => { startRouting(closeTopOverlay); } },
   ]);
 }

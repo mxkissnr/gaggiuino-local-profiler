@@ -6,13 +6,7 @@
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
-// #2275: each entry keeps its close action, so Back can close the topmost one.
-interface StackEntry {
-  host: HTMLElement;
-  onEscape: () => void;
-}
-
-const _stack: StackEntry[] = [];
+const _stack: HTMLElement[] = [];
 
 export interface DialogKeyboardHandle {
   release: () => void;
@@ -53,8 +47,7 @@ export function attachDialogKeyboard(
   if (!host || typeof document === 'undefined') return { release: () => {} };
 
   const opener = opts.returnFocus ?? ((document.activeElement as HTMLElement | null) ?? null);
-  const entry: StackEntry = { host, onEscape };
-  _stack.push(entry);
+  _stack.push(host);
 
   const target = opts.initialFocus ?? focusablesWithin(host)[0] ?? host;
   if (target === host && typeof host.setAttribute === 'function'
@@ -64,7 +57,7 @@ export function attachDialogKeyboard(
   if (typeof target.focus === 'function') target.focus();
 
   const onKey = (e: KeyboardEvent): void => {
-    if (_stack[_stack.length - 1] !== entry) return;
+    if (_stack[_stack.length - 1] !== host) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       onEscape();
@@ -79,7 +72,7 @@ export function attachDialogKeyboard(
     release(): void {
       if (released) return;
       released = true;
-      const at = _stack.lastIndexOf(entry);
+      const at = _stack.lastIndexOf(host);
       if (at >= 0) _stack.splice(at, 1);
       if (typeof document.removeEventListener === 'function') document.removeEventListener('keydown', onKey);
       if (opener && opener !== document.body && typeof opener.focus === 'function'
@@ -88,13 +81,4 @@ export function attachDialogKeyboard(
       }
     },
   };
-}
-
-// #2275: the browser or phone Back button closes the topmost open dialog the
-// way Escape does. False when no dialog is open.
-export function closeTopDialog(): boolean {
-  const top = _stack[_stack.length - 1];
-  if (!top) return false;
-  top.onEscape();
-  return true;
 }
