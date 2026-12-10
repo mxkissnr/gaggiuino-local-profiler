@@ -6,7 +6,7 @@ g.navigator    ??= { language: 'en-US' };
 
 // The map draws the served report (#2382), so the analytics API is stubbed
 // with a hoisted report the cases set before loading it.
-const reportStub = vi.hoisted(() => ({ value: null as unknown }));
+const reportStub = vi.hoisted((): { value: unknown } => ({ value: null }));
 vi.mock('../public-src/api/analytics.js', () => ({ getAnalytics: vi.fn(() => Promise.resolve(reportStub.value)) }));
 
 const { buildWorldMap } = await import('../public-src/views/analytics.js');
