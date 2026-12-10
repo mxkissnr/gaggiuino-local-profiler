@@ -3,6 +3,10 @@ import { describe, it, expect, beforeAll } from 'vitest';
 // analytics.ts's import chain reads localStorage/navigator at module load and
 // zrender's env detection wants a Node.js UA (same stubs as
 // analytics-calendar-stats.test.ts). _trendAxisMin() itself is pure.
+//
+// The recipe rows are no longer computed here (#2320): the averages and the
+// grind range come from the Go report, asserted in trend_test.go's recipe
+// cases, and their rendering in analytics-period-counters.test.ts.
 type Analytics = typeof import('../public-src/views/analytics.js');
 let trendAxisMin: Analytics['_trendAxisMin'];
 

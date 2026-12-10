@@ -270,6 +270,24 @@ func TestRecipeAveragesAndRounding(t *testing.T) {
 	mustInt(t, r.Time, 29, "Time")
 }
 
+// TestRecipeSkipsZeroFigures is #1467: a shot that recorded a zero dose,
+// yield or time (an aborted or half-logged one) contributes to neither the
+// average nor the ratio, so the figures of the good shots stand alone.
+func TestRecipeSkipsZeroFigures(t *testing.T) {
+	r := recipeOf([]Sample{
+		recipeSample(floatPtr(18), floatPtr(36), floatPtr(30), nil),
+		recipeSample(floatPtr(0), floatPtr(0), floatPtr(0), nil),
+	})
+
+	if r.Dose == nil || *r.Dose != 18 {
+		t.Fatalf("Dose = %v, want 18 (the zero shot skipped)", r.Dose)
+	}
+	if r.Yield == nil || *r.Yield != 36 {
+		t.Fatalf("Yield = %v, want 36 (the zero shot skipped)", r.Yield)
+	}
+	mustInt(t, r.Time, 30, "Time")
+}
+
 // TestRecipeGrindRangeMixesStringAndNumber mixes numeric and free-text
 // settings, and gives min == max for a single setting.
 func TestRecipeGrindRangeMixesStringAndNumber(t *testing.T) {
