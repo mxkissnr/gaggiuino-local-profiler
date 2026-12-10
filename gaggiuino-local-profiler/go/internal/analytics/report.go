@@ -249,6 +249,7 @@ func NewHandlers(service *Service) *Handlers { return &Handlers{service: service
 // RegisterRoutes mounts the analytics routes on mux.
 func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/analytics", h.getReport)
+	mux.HandleFunc("GET /api/analytics/dialin", h.getDialin)
 }
 
 func (h *Handlers) getReport(w http.ResponseWriter, r *http.Request) {
@@ -265,6 +266,32 @@ func (h *Handlers) getReport(w http.ResponseWriter, r *http.Request) {
 	httputil.WriteJSON(w, http.StatusOK, report)
 }
 
+// getDialin serves the Dial-In page: the shot count n (default 5, one of
+// 3, 5, 10), the bean choice and the machine.
+func (h *Handlers) getDialin(w http.ResponseWriter, r *http.Request) {
+	v := r.URL.Query()
+	n := 5
+	if raw := v.Get("n"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || (parsed != 3 && parsed != 5 && parsed != 10) {
+			httputil.WriteError(w, http.StatusBadRequest, "invalid n")
+			return
+		}
+		n = parsed
+	}
+	machineID, err := machineParam(v.Get("machine"))
+	if err != nil {
+		httputil.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	page, err := h.service.DialinPage(machineID, strings.TrimSpace(v.Get("bean")), n)
+	if err != nil {
+		httputil.InternalError(w, "analytics", err)
+		return
+	}
+	httputil.WriteJSON(w, http.StatusOK, page)
+}
+
 // parseQuery reads days (default 30, one of 0/7/30/90), q (free text) and
 // machine (id or "all", 0 = every machine).
 func parseQuery(v url.Values) (Query, error) {
@@ -276,12 +303,23 @@ func parseQuery(v url.Values) (Query, error) {
 		}
 		q.Days = days
 	}
-	if m := v.Get("machine"); m != "" && m != "all" {
-		n, err := strconv.ParseInt(m, 10, 64)
-		if err != nil || n <= 0 {
-			return Query{}, errInvalidMachine
-		}
-		q.MachineID = n
+	machineID, err := machineParam(v.Get("machine"))
+	if err != nil {
+		return Query{}, err
 	}
+	q.MachineID = machineID
 	return q, nil
+}
+
+// machineParam reads the machine parameter: absent or "all" means every
+// machine (0), else a positive integer.
+func machineParam(raw string) (int64, error) {
+	if raw == "" || raw == "all" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n <= 0 {
+		return 0, errInvalidMachine
+	}
+	return n, nil
 }
