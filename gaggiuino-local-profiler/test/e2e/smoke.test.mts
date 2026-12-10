@@ -24,6 +24,8 @@ import { openTopbarTab } from '../../scripts/topbar-nav.mts';
 let browser: Browser;
 let page: Page;
 let baseUrl = '';
+// The API token the shared page received at boot; see serveBootToken below.
+let bootToken = '';
 const consoleErrors: string[] = [];
 
 before(async () => {
@@ -35,7 +37,12 @@ before(async () => {
     page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
     page.on('pageerror', err => consoleErrors.push(String(err)));
 
+    // Read the token from the shared page's own boot request (no extra call
+    // to GET /api/token, which is rate-limited; see serveBootToken).
+    const tokenResponse = page.waitForResponse(r => r.url().endsWith('/api/token'));
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    bootToken = ((await (await tokenResponse).json()) as { apiToken?: string }).apiToken ?? '';
+    assert.ok(bootToken, 'the shared page received no API token at boot');
     await applyOverrides();
     await page.waitForTimeout(500); // let async post-load renders settle, same as screenshots.mts
 });
@@ -50,6 +57,17 @@ before(async () => {
 async function applyOverrides(target: Page = page): Promise<void> {
     await target.addStyleTag({ content: '#glpUpdateBanner{display:none!important}' });
     await target.addStyleTag({ content: '#btnLive{display:flex!important}' });
+}
+
+// GET /api/token answers a direct (non-Ingress) caller only 10 times a minute
+// per IP. seed(), the shared page's boot and the top bar test's reloads use
+// most of that, so a later fresh page got 429, booted without a token and saw
+// every API call fail with 401 (#2275). Later fresh pages therefore answer the
+// token request with the token the shared page booted with. Create them with
+// serviceWorkers: 'block' so a reload under the app's service worker cannot
+// bypass this route.
+async function serveBootToken(p: Page): Promise<void> {
+    await p.route('**/api/token', async route => { await route.fulfill({ json: { apiToken: bootToken } }); });
 }
 
 after(async () => {
@@ -612,9 +630,10 @@ async function noSidewaysScrollingOnAPhone(): Promise<void> {
     // second cold boot in the same run left the landing view waiting for a
     // shot list that was still loading (#2214). The width is the only thing
     // under test, and a resize exercises it without paying for a second boot.
-    const context = await browser.newContext({ viewport: { width: PHONE_START_WIDTH, height: 844 }, isMobile: true, hasTouch: true });
+    const context = await browser.newContext({ viewport: { width: PHONE_START_WIDTH, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     try {
         const phone = await context.newPage();
+        await serveBootToken(phone);
         await phone.goto(baseUrl, { waitUntil: 'networkidle' });
         await applyOverrides(phone);
         await phone.waitForTimeout(500);
@@ -727,7 +746,8 @@ async function waitOrReport(p: Page, ready: () => boolean, timeout: number, what
 // sheet and keeps the shot, then returns to the view before it; a reload keeps
 // that view.
 void test('Back closes the notes sheet, then returns to the previous view, and a reload keeps it (#2275)', async () => {
-    const p = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    const p = await browser.newPage({ viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' });
+    await serveBootToken(p);
     try {
         await p.goto(baseUrl, { waitUntil: 'networkidle' });
         await applyOverrides(p);
