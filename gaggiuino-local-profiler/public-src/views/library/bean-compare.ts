@@ -186,7 +186,7 @@ function _section(titleKey: string, body: Html, count: string | null): Html {
 function _resultsRows({ a, b }: BeanComparison): Html {
   const rating = (s: CompareSide): Html => esc(_fmt(s.rating, n => `${n.toFixed(1)} / 5`));
   const taste = (s: CompareSide): Html => esc(s.taste && s.taste in TASTE_TAG_LABELS
-    ? t(TASTE_TAG_LABELS[s.taste as keyof typeof TASTE_TAG_LABELS]) : DASH);
+    ? t(TASTE_TAG_LABELS[s.taste]) : DASH);
   return joinHtml([
     _row(t('bean_stat_avg'), _cell(a, _score(a.avgScore), true), _cell(b, _score(b.avgScore), true), betterSide(a.avgScore, b.avgScore, 'higher')),
     _row(t('bean_cmp_best_shot'), _cell(a, _score(a.best), false), _cell(b, _score(b.best), false), betterSide(a.best, b.best, 'higher')),

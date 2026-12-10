@@ -17,7 +17,9 @@ g.window = {
 };
 
 // The served comparison: a stub the test can replace, and the calls it saw.
-const cmp = vi.hoisted(() => ({ value: null as unknown, calls: [] as unknown[] }));
+const cmp = vi.hoisted((): { value: Record<string, unknown> | Error | null; calls: unknown[] } => ({
+  value: null, calls: [],
+}));
 
 interface SheetOptions { title: string; body: string }
 const sheet = vi.hoisted(() => ({
