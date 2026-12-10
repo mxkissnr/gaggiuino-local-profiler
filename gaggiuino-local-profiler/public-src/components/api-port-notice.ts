@@ -8,6 +8,9 @@
 //     most other views don't render an error at all in this state — they
 //     just come up empty (library, orders, maintenance, analytics all
 //     `return` on a failed fetch), which is just as unexplained.
+// #2396: tokenRateLimitedHtml() is the same kind of in-view notice for a
+// session whose GET /api/token was refused with 429 (its one retry
+// included), so it also boots without a token.
 import { t, tHtml } from '../i18n.js';
 import { isApiPortBlocked } from '../api/transport.js';
 import { devBannerHeight } from './dev-banner.js';
@@ -24,6 +27,24 @@ export function apiPortClosedHtml(): Html {
     <div style="font-size:var(--fs-2);line-height:1.45">${tHtml('api_port_closed_desc')}</div>
     <button type="button" data-action="goto-settings" class="btn btn--tonal" style="margin-top:var(--sp-3)">${tHtml('api_port_closed_settings_btn')}</button>
   </div>`;
+}
+
+// #2396: the in-view replacement for "HTTP 401" when the token fetch was
+// rate-limited. Same layout as apiPortClosedHtml(); instead of a Settings
+// button it offers a page reload (there is nothing to change, only to wait
+// and reload), because an installed app has no browser reload control.
+export function tokenRateLimitedHtml(): Html {
+  return html`<div class="loading-state" style="max-width:520px;margin:0 auto;text-align:center">
+    <div style="font-weight:600;margin-bottom:6px">${tHtml('token_rate_limited_title')}</div>
+    <div style="font-size:var(--fs-2);line-height:1.45">${tHtml('token_rate_limited_desc')}</div>
+    <button type="button" data-action="reload-page" class="btn btn--tonal" style="margin-top:var(--sp-3)">${tHtml('btn_reload')}</button>
+  </div>`;
+}
+
+// #2396: the notice's reload button (delegation action 'reload-page'). A
+// full reload, not a list refetch: only a new page load fetches the token.
+export function reloadPage(): void {
+  location.reload();
 }
 
 // Same shape/stacking convention as the machine-unreachable and legacy-

@@ -637,6 +637,8 @@ const de: Partial<Translations> = {
     api_port_closed_desc:'Diese Sitzung kann keine Daten laden, weil expose_api_port in der App-Konfiguration deaktiviert ist und die Anfrage nicht über HA Ingress kam. Öffne die App über das Home-Assistant-Ingress-Panel oder aktiviere expose_api_port wieder in der App-Konfiguration.',
     api_port_closed_settings_btn:'Zu den Einstellungen',
     api_port_closed_badge:'Direktport deaktiviert',
+    token_rate_limited_title:'Zu viele Anfragen',
+    token_rate_limited_desc:'Die App hat innerhalb einer Minute zu oft einen Token angefordert, zum Beispiel nach vielen Neuladevorgängen. Warte eine Minute und lade die Seite dann neu.',
     settings_devtools_title:'Entwickler-Tools', settings_devtools_desc:'Nur im GLP-DEV-Kanal — bei einer echten Installation nie verfügbar.', settings_devtools_export_db:'Rohe Datenbank herunterladen',
     settings_devtools_import_db:'Rohe Datenbank hochladen …', settings_devtools_import_db_confirm:'Dies ersetzt die komplette Datenbank durch die hochgeladene Datei. Ein Backup der aktuellen Datenbank bleibt erhalten, aber ein Neustart ist nötig, damit der Import wirksam wird. Fortfahren?', settings_devtools_import_db_done:'Import erfolgreich — App neu starten, damit sie geladen wird.', settings_devtools_import_db_failed:'Import fehlgeschlagen.', settings_devtools_export_db_failed:'Download fehlgeschlagen.', settings_devtools_score_model:'Score-Modell', settings_devtools_score_model_desc:'Welches Modell deine Shots bewertet. Ein Wechsel lädt die App neu; Stable-Builds nutzen immer classic.', settings_devtools_blind_rating:'Blind bewerten — Score und Urteil eines Shots erst nach der Sternebewertung zeigen',
     preheat_warming:'Aufheizen …',
