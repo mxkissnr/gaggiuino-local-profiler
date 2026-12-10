@@ -8332,7 +8332,7 @@ export interface paths {
         };
         /**
          * Compare two library beans' shot figures (#2382)
-         * @description Two distinct library beans compared on one machine, computed in Go: each side's shot count, scored shots, mean and best score, rating, taste, dose, yield, brew time and first good shot, the grinder both were pulled on, each side's best grind and which bean wins. Aborted, date-unknown and mixed shots count nowhere; a bean's figures come from its own samples only. The best grind always comes from every machine.
+         * @description Two distinct library beans compared on one machine, computed in Go: each side's shot count, scored shots, mean and best score, rating, taste, dose, yield, brew time and first good shot, the grinder both were pulled on, each side's best grind and which bean wins. Aborted, date-unknown and mixed shots count nowhere; a bean's figures come from its own samples only. The best grind always comes from every machine. Each side also carries the bean's own facts read from the library bean as GET /api/library serves it (price per shot at the side's dose, grams left, roast age, freshness band), and `better` names the side with the better value per row (#2388).
          */
         get: {
             parameters: {
@@ -9565,6 +9565,7 @@ export interface components {
             /** @description The grinder both beans were pulled on, else null */
             grinder: string | null;
             verdict: components["schemas"]["AnalyticsCompareVerdict"];
+            better: components["schemas"]["AnalyticsCompareBetter"];
         };
         /** @description One bean's figures in a comparison (#2382). A null field means the shots do not provide it. */
         AnalyticsCompareSide: {
@@ -9593,6 +9594,17 @@ export interface components {
             avgTime: number | null;
             /** @description How many tries the dial-in shots took to first reach a good score */
             firstGood: number | null;
+            /** @description Price of a shot at the mean dose, euros rounded to cents: the current bag's price per gram, else the next full bag's (#2388) */
+            pricePerShot: number | null;
+            /** @description The bean's grams left, rounded, never below 0 (#2388) */
+            gramsLeft: number | null;
+            /** @description The bean's roast age in days, the same value as the library bean's freshness.ageDays (#2388) */
+            roastAgeDays: number | null;
+            /**
+             * @description The bean's freshness band, the same value as the library bean's freshness.state (#2388)
+             * @enum {string|null}
+             */
+            freshness: "degassing" | "almost" | "peak" | "fading" | "old" | null;
         };
         /** @description A bean's best grind combo (#2382). */
         AnalyticsCompareGrind: {
@@ -9621,6 +9633,21 @@ export interface components {
             reason: "dialin-same-grinder" | "dialin" | "best" | "rating" | "score" | "";
             /** @description Scored shots a side needs for a verdict (always 3) */
             minShots: number;
+        };
+        /** @description The side with the better value per row (#2388): a, b, or null on a tie or a missing value. Higher mean score, best score and rating win; fewer tries to a good shot, a fresher band (peak, then almost or fading, then degassing or old) and a cheaper shot win. */
+        AnalyticsCompareBetter: {
+            /** @enum {string|null} */
+            avgScore: "a" | "b" | null;
+            /** @enum {string|null} */
+            best: "a" | "b" | null;
+            /** @enum {string|null} */
+            rating: "a" | "b" | null;
+            /** @enum {string|null} */
+            firstGood: "a" | "b" | null;
+            /** @enum {string|null} */
+            freshness: "a" | "b" | null;
+            /** @enum {string|null} */
+            pricePerShot: "a" | "b" | null;
         };
         /** @description One library bean's star rating on one machine (#2389), shown on the bean card, with the bean comparison's rule. GET /api/analytics/bean-rating. */
         AnalyticsBeanRating: {

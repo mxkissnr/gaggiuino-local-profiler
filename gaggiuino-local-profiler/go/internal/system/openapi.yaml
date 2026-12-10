@@ -423,17 +423,18 @@ components:
     AnalyticsBeanComparison:
       type: object
       description: "Two library beans compared on one machine (#2382): each side's shot figures, the shared grinder and which bean wins. GET /api/analytics/bean-compare."
-      required: [a, b, grinder, verdict]
+      required: [a, b, grinder, verdict, better]
       properties:
         a: { $ref: '#/components/schemas/AnalyticsCompareSide' }
         b: { $ref: '#/components/schemas/AnalyticsCompareSide' }
         grinder: { type: string, nullable: true, description: "The grinder both beans were pulled on, else null" }
         verdict: { $ref: '#/components/schemas/AnalyticsCompareVerdict' }
+        better: { $ref: '#/components/schemas/AnalyticsCompareBetter' }
 
     AnalyticsCompareSide:
       type: object
       description: "One bean's figures in a comparison (#2382). A null field means the shots do not provide it."
-      required: [shots, scoredShots, avgScore, best, rating, taste, bestGrind, dose, yield, avgTime, firstGood]
+      required: [shots, scoredShots, avgScore, best, rating, taste, bestGrind, dose, yield, avgTime, firstGood, pricePerShot, gramsLeft, roastAgeDays, freshness]
       properties:
         shots:       { type: integer, description: "The bean's counted shots" }
         scoredShots: { type: integer, description: "How many of them have a score" }
@@ -446,6 +447,10 @@ components:
         yield:       { type: number, nullable: true, description: "Mean yield, grams, of the dial-in shots" }
         avgTime:     { type: number, nullable: true, description: "Mean pump time, seconds, of the dial-in shots" }
         firstGood:   { type: integer, nullable: true, description: "How many tries the dial-in shots took to first reach a good score" }
+        pricePerShot: { type: number, nullable: true, description: "Price of a shot at the mean dose, euros rounded to cents: the current bag's price per gram, else the next full bag's (#2388)" }
+        gramsLeft:    { type: integer, nullable: true, description: "The bean's grams left, rounded, never below 0 (#2388)" }
+        roastAgeDays: { type: integer, nullable: true, description: "The bean's roast age in days, the same value as the library bean's freshness.ageDays (#2388)" }
+        freshness:    { type: string, enum: [degassing, almost, peak, fading, old, null], nullable: true, description: "The bean's freshness band, the same value as the library bean's freshness.state (#2388)" }
 
     AnalyticsCompareGrind:
       type: object
@@ -466,6 +471,18 @@ components:
         diff:     { type: integer, description: "Absolute difference of the two mean scores" }
         reason:   { type: string, enum: [dialin-same-grinder, dialin, best, rating, score, ""], description: "For winner: why it wins, else empty" }
         minShots: { type: integer, description: "Scored shots a side needs for a verdict (always 3)" }
+
+    AnalyticsCompareBetter:
+      type: object
+      description: "The side with the better value per row (#2388): a, b, or null on a tie or a missing value. Higher mean score, best score and rating win; fewer tries to a good shot, a fresher band (peak, then almost or fading, then degassing or old) and a cheaper shot win."
+      required: [avgScore, best, rating, firstGood, freshness, pricePerShot]
+      properties:
+        avgScore:     { type: string, enum: [a, b, null], nullable: true }
+        best:         { type: string, enum: [a, b, null], nullable: true }
+        rating:       { type: string, enum: [a, b, null], nullable: true }
+        firstGood:    { type: string, enum: [a, b, null], nullable: true }
+        freshness:    { type: string, enum: [a, b, null], nullable: true }
+        pricePerShot: { type: string, enum: [a, b, null], nullable: true }
 
     AnalyticsBeanRating:
       type: object
@@ -5243,6 +5260,10 @@ paths:
         were pulled on, each side's best grind and which bean wins. Aborted,
         date-unknown and mixed shots count nowhere; a bean's figures come from
         its own samples only. The best grind always comes from every machine.
+        Each side also carries the bean's own facts read from the library bean
+        as GET /api/library serves it (price per shot at the side's dose, grams
+        left, roast age, freshness band), and `better` names the side with the
+        better value per row (#2388).
       parameters:
         - name: a
           in: query
