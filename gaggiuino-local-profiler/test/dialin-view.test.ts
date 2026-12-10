@@ -153,10 +153,19 @@ describe('_dialinRowHtml (#1465)', () => {
     g.window = globalThis;
   });
 
-  it('draws the down arrow for a served down step', () => {
-    const out = _dialinRowHtml(row({ id: 2, grind: 12, grindDir: 'down' }), 89, [], 'en-US');
-    expect(out).toContain('dialin-grind-dir');
-    expect(out).toContain('↓');
+  it('spells out dose → yield and the ratio, the sub line and the row action', async () => {
+    const { primeCurve, __resetCurveCacheForTests } = await import('../public-src/shot-curves.js');
+    primeCurve(2, {}, undefined, { avgPressureBar: 9 } as ShotMetrics);
+    const out = _dialinRowHtml(
+      row({ id: 2, dose: 18, yield: 36, ratio: 2, grind: 12, grinder: 'Niche', profile: 'Profil' }),
+      89, ['Profil'], 'en-US',
+    );
+    expect(out).toContain('18 → 36.0 g · 1:2.0');
+    const sub = /<span class="settings-row-sub">(.*?)<\/span>/.exec(out)?.[1] ?? '';
+    expect(sub).toContain('9.0 bar · Profil');
+    expect(out).toContain('score-great');
+    expect(out).toContain('data-action="open-dialin-shot"');
+    __resetCurveCacheForTests();
   });
 
   it('draws the up arrow for a served up step', () => {
@@ -167,19 +176,10 @@ describe('_dialinRowHtml (#1465)', () => {
     expect(_dialinRowHtml(row({ id: 2, grind: 12, grindDir: '' }), 89, [], 'en-US')).not.toContain('dialin-grind-dir');
   });
 
-  it('spells out dose → yield and the ratio, the sub line and the row action', async () => {
-    const { primeCurve, __resetCurveCacheForTests } = await import('../public-src/shot-curves.js');
-    primeCurve(2, {}, undefined, { avgPressureBar: 9 } as ShotMetrics);
-    const out = _dialinRowHtml(
-      row({ id: 2, dose: 18, yield: 36, ratio: 2, grind: 12, grinder: 'Niche', profile: 'Profil' }),
-      89, ['Profil'], 'en-US',
-    );
-    expect(out).toContain('18 → 36.0 g · 1:2.0');
-    expect(out).toContain('9.0 bar');
-    expect(out).toContain('score-great');
-    expect(out).toContain('data-action="open-dialin-shot"');
-    expect(out).toContain('Profil');
-    __resetCurveCacheForTests();
+  it('draws the down arrow for a served down step', () => {
+    const out = _dialinRowHtml(row({ id: 2, grind: 12, grindDir: 'down' }), 89, [], 'en-US');
+    expect(out).toContain('dialin-grind-dir');
+    expect(out).toContain('↓');
   });
 
   describe('row titles and the grind avatar (#2295)', () => {
@@ -256,30 +256,6 @@ describe('renderDialin (#1465)', () => {
     (g.window as Record<string, unknown>).ensureCurves = async () => {};
   });
 
-  it('renders one shared verdict and one row per shot, not the repeated profile', async () => {
-    pageStub.value = pageWithRows;
-    const ids: Record<string, FakeElement> = {
-      dialinCount: { value: '5', innerHTML: '' },
-      dialinGrid: { innerHTML: '' },
-      dialinVerdict: { innerHTML: '', hidden: true },
-      dialinBeanSelect: { innerHTML: '', value: '' },
-    };
-    installDom(ids);
-
-    await renderDialin();
-
-    const grid = ids.dialinGrid!.innerHTML;
-    expect((grid.match(/dialin-row/g) || [])).toHaveLength(3);
-    expect(grid).toContain('data-action="open-dialin-shot"');
-    const verdict = ids.dialinVerdict!.innerHTML;
-    expect(verdict).toContain('Profil X');
-    expect((verdict.match(/Profil X/g) || [])).toHaveLength(1);
-    expect(grid).not.toContain('Profil X');
-    expect(ids.dialinVerdict!.hidden).toBe(false);
-    expect(ids.dialinBeanSelect!.innerHTML).toContain('All beans');
-    expect(ids.dialinBeanSelect!.innerHTML).toContain('Bean A');
-  });
-
   it('switches the verdict to "Last N shots" for all beans', async () => {
     pageStub.value = servedPage({
       bean: 'all',
@@ -298,23 +274,6 @@ describe('renderDialin (#1465)', () => {
     await renderDialin();
 
     expect(ids.dialinVerdict!.innerHTML).toContain('Last 3 shots');
-  });
-
-  it('explains an empty page and hides the verdict', async () => {
-    pageStub.value = servedPage({ shots: [] });
-    const ids: Record<string, FakeElement> = {
-      dialinCount: { value: '5', innerHTML: '' },
-      dialinGrid: { innerHTML: '' },
-      dialinVerdict: { innerHTML: '', hidden: false },
-      dialinBeanSelect: { innerHTML: '', value: '' },
-    };
-    installDom(ids);
-
-    await renderDialin();
-
-    expect(ids.dialinGrid!.innerHTML).toContain('dialin-empty');
-    expect(ids.dialinGrid!.innerHTML).toContain('No shots yet');
-    expect(ids.dialinVerdict!.hidden).toBe(true);
   });
 
   it('shows the load error when the request fails', async () => {
@@ -349,6 +308,49 @@ describe('renderDialin (#1465)', () => {
 
     expect(pageStub.calls.at(-1)).toEqual({ bean: 'id:3', n: 5, machine: 2 });
   });
+
+  it('renders one shared verdict and one row per shot, not the repeated profile', async () => {
+    pageStub.value = pageWithRows;
+    const ids: Record<string, FakeElement> = {
+      dialinCount: { value: '5', innerHTML: '' },
+      dialinGrid: { innerHTML: '' },
+      dialinVerdict: { innerHTML: '', hidden: true },
+      dialinBeanSelect: { innerHTML: '', value: '' },
+    };
+    installDom(ids);
+
+    await renderDialin();
+
+    const grid = ids.dialinGrid!.innerHTML;
+    expect((grid.match(/dialin-row/g) || [])).toHaveLength(3);
+    expect(grid).toContain('data-action="open-dialin-shot"');
+    const verdict = ids.dialinVerdict!.innerHTML;
+    expect(verdict).toContain('Profil X');
+    expect((verdict.match(/Profil X/g) || [])).toHaveLength(1);
+    expect(grid).not.toContain('Profil X');
+    expect(ids.dialinVerdict!.hidden).toBe(false);
+    expect(ids.dialinBeanSelect!.innerHTML).toContain('All beans');
+    expect(ids.dialinBeanSelect!.innerHTML).toContain('Bean A');
+  });
+
+  it('explains an empty page and hides the verdict', async () => {
+    pageStub.value = servedPage({ shots: [] });
+    const ids: Record<string, FakeElement> = {
+      dialinCount: { value: '5', innerHTML: '' },
+      dialinGrid: { innerHTML: '' },
+      dialinVerdict: { innerHTML: '', hidden: false },
+      dialinBeanSelect: { innerHTML: '', value: '' },
+    };
+    installDom(ids);
+
+    await renderDialin();
+
+    expect(ids.dialinGrid!.innerHTML).toContain('dialin-empty');
+    expect(ids.dialinGrid!.innerHTML).toContain('No shots yet');
+    expect(ids.dialinVerdict!.hidden).toBe(true);
+  });
+
+
 });
 
 interface SheetHost {
