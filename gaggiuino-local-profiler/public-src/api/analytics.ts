@@ -48,5 +48,6 @@ export type CompareSide = BeanComparison['a'];
 export function getBeanComparison(q: { a: number; b: number; machine: number | null }): Promise<BeanComparison> {
   const params = new URLSearchParams({ a: String(q.a), b: String(q.b) });
   if (q.machine !== null) params.set('machine', String(q.machine));
-  return apiFetchJson<BeanComparison>(`api/analytics/bean-compare?${params.toString()}`);
+  const qs = params.toString();
+  return apiFetchJson<BeanComparison>(`api/analytics/bean-compare?${qs}`);
 }
