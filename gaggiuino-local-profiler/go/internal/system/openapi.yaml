@@ -420,6 +420,53 @@ components:
         bean:    { type: string, description: "The bean label every shown shot has while every bean is shown, else empty" }
         grinder: { type: string, description: "The grinder name every shown shot has, else empty" }
 
+    AnalyticsBeanComparison:
+      type: object
+      description: "Two library beans compared on one machine (#2382): each side's shot figures, the shared grinder and which bean wins. GET /api/analytics/compare."
+      required: [a, b, grinder, verdict]
+      properties:
+        a: { $ref: '#/components/schemas/AnalyticsCompareSide' }
+        b: { $ref: '#/components/schemas/AnalyticsCompareSide' }
+        grinder: { type: string, nullable: true, description: "The grinder both beans were pulled on, else null" }
+        verdict: { $ref: '#/components/schemas/AnalyticsCompareVerdict' }
+
+    AnalyticsCompareSide:
+      type: object
+      description: "One bean's figures in a comparison (#2382). A null field means the shots do not provide it."
+      required: [shots, scoredShots, avgScore, best, rating, taste, bestGrind, dose, yield, avgTime, firstGood]
+      properties:
+        shots:       { type: integer, description: "The bean's counted shots" }
+        scoredShots: { type: integer, description: "How many of them have a score" }
+        avgScore:    { type: integer, nullable: true, description: "Mean score of the scored shots" }
+        best:        { type: integer, nullable: true, description: "Highest score of the scored shots" }
+        rating:      { type: number, nullable: true, description: "Mean 1-5 star rating of the rated shots" }
+        taste:       { type: string, enum: [sour, bitter, balanced, thin, null], nullable: true, description: "The most common taste tag" }
+        bestGrind:   { allOf: [{ $ref: '#/components/schemas/AnalyticsCompareGrind' }], nullable: true, description: "The bean's best grind on the shared grinder" }
+        dose:        { type: number, nullable: true, description: "Mean dose, grams, of the dial-in shots" }
+        yield:       { type: number, nullable: true, description: "Mean yield, grams, of the dial-in shots" }
+        avgTime:     { type: number, nullable: true, description: "Mean pump time, seconds, of the dial-in shots" }
+        firstGood:   { type: integer, nullable: true, description: "How many tries the dial-in shots took to first reach a good score" }
+
+    AnalyticsCompareGrind:
+      type: object
+      description: "A bean's best grind combo (#2382)."
+      required: [grinder, grindSetting]
+      properties:
+        grinder:      { type: string, description: "The grinder name" }
+        grindSetting: { type: string, description: "The grind setting as the grinder's scale writes it" }
+
+    AnalyticsCompareVerdict:
+      type: object
+      description: "Which bean wins a comparison (#2382)."
+      required: [kind, side, winner, diff, reason, minShots]
+      properties:
+        kind:     { type: string, enum: [few, tie, winner], description: "few = a side has too few scored shots, tie = equal averages, winner = one side wins" }
+        side:     { type: string, description: "For few: the side with too few scored shots, else empty" }
+        winner:   { type: string, description: "For winner: a or b, else empty" }
+        diff:     { type: integer, description: "Absolute difference of the two mean scores" }
+        reason:   { type: string, description: "For winner: dialin-same-grinder, dialin, best, rating or score, else empty" }
+        minShots: { type: integer, description: "Scored shots a side needs for a verdict (always 3)" }
+
     AnalyticsWorldMap:
       type: object
       description: "The origin map's numbers (#2200, #2382): the countries the window's beans come from, and one point per brewed bean. A shot counts for the library bean it resolves to; a mixed shot or a bean outside the library is on no map."
@@ -5109,6 +5156,39 @@ paths:
               schema:
                 $ref: '#/components/schemas/AnalyticsDialinPage'
         "400": { description: "Invalid n or machine parameter" }
+
+  /api/analytics/compare:
+    get:
+      tags: [Shots]
+      summary: "Bean comparison: figures and verdict (#2382)"
+      description: >
+        Two library beans compared on one machine, computed in Go: each side's
+        shot count, scored shots, mean and best score, rating, taste, dose,
+        yield, brew time and first good shot, the grinder both were pulled on
+        and which bean wins. Aborted, date-unknown and mixed shots count
+        nowhere; a bean's figures come from its own samples only.
+      parameters:
+        - name: a
+          in: query
+          description: The first bean's library id.
+          schema: { type: integer, minimum: 1 }
+        - name: b
+          in: query
+          description: The second bean's library id.
+          schema: { type: integer, minimum: 1 }
+        - name: machine
+          in: query
+          description: Filter to one machine id. Omit or "all" for every machine.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The bean comparison
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsBeanComparison'
+        "400": { description: "Invalid a, b or machine parameter" }
+        "404": { description: "A bean id the library does not hold" }
 
   /api/achievements:
     get:

@@ -8270,6 +8270,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analytics/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bean comparison: figures and verdict (#2382)
+         * @description Two library beans compared on one machine, computed in Go: each side's shot count, scored shots, mean and best score, rating, taste, dose, yield, brew time and first good shot, the grinder both were pulled on and which bean wins. Aborted, date-unknown and mixed shots count nowhere; a bean's figures come from its own samples only.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The first bean's library id. */
+                    a?: number;
+                    /** @description The second bean's library id. */
+                    b?: number;
+                    /** @description Filter to one machine id. Omit or "all" for every machine. */
+                    machine?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The bean comparison */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnalyticsBeanComparison"];
+                    };
+                };
+                /** @description Invalid a, b or machine parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A bean id the library does not hold */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/achievements": {
         parameters: {
             query?: never;
@@ -9386,6 +9446,67 @@ export interface components {
             bean: string;
             /** @description The grinder name every shown shot has, else empty */
             grinder: string;
+        };
+        /** @description Two library beans compared on one machine (#2382): each side's shot figures, the shared grinder and which bean wins. GET /api/analytics/compare. */
+        AnalyticsBeanComparison: {
+            a: components["schemas"]["AnalyticsCompareSide"];
+            b: components["schemas"]["AnalyticsCompareSide"];
+            /** @description The grinder both beans were pulled on, else null */
+            grinder: string | null;
+            verdict: components["schemas"]["AnalyticsCompareVerdict"];
+        };
+        /** @description One bean's figures in a comparison (#2382). A null field means the shots do not provide it. */
+        AnalyticsCompareSide: {
+            /** @description The bean's counted shots */
+            shots: number;
+            /** @description How many of them have a score */
+            scoredShots: number;
+            /** @description Mean score of the scored shots */
+            avgScore: number | null;
+            /** @description Highest score of the scored shots */
+            best: number | null;
+            /** @description Mean 1-5 star rating of the rated shots */
+            rating: number | null;
+            /**
+             * @description The most common taste tag
+             * @enum {string|null}
+             */
+            taste: "sour" | "bitter" | "balanced" | "thin" | null;
+            /** @description The bean's best grind on the shared grinder */
+            bestGrind: components["schemas"]["AnalyticsCompareGrind"] | null;
+            /** @description Mean dose, grams, of the dial-in shots */
+            dose: number | null;
+            /** @description Mean yield, grams, of the dial-in shots */
+            yield: number | null;
+            /** @description Mean pump time, seconds, of the dial-in shots */
+            avgTime: number | null;
+            /** @description How many tries the dial-in shots took to first reach a good score */
+            firstGood: number | null;
+        };
+        /** @description A bean's best grind combo (#2382). */
+        AnalyticsCompareGrind: {
+            /** @description The grinder name */
+            grinder: string;
+            /** @description The grind setting as the grinder's scale writes it */
+            grindSetting: string;
+        };
+        /** @description Which bean wins a comparison (#2382). */
+        AnalyticsCompareVerdict: {
+            /**
+             * @description few = a side has too few scored shots, tie = equal averages, winner = one side wins
+             * @enum {string}
+             */
+            kind: "few" | "tie" | "winner";
+            /** @description For few: the side with too few scored shots, else empty */
+            side: string;
+            /** @description For winner: a or b, else empty */
+            winner: string;
+            /** @description Absolute difference of the two mean scores */
+            diff: number;
+            /** @description For winner: dialin-same-grinder, dialin, best, rating or score, else empty */
+            reason: string;
+            /** @description Scored shots a side needs for a verdict (always 3) */
+            minShots: number;
         };
         /** @description The origin map's numbers (#2200, #2382): the countries the window's beans come from, and one point per brewed bean. A shot counts for the library bean it resolves to; a mixed shot or a bean outside the library is on no map. */
         AnalyticsWorldMap: {
