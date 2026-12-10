@@ -687,10 +687,13 @@ func TestSetKnownGrindStoresTheGrinderID(t *testing.T) {
 		t.Fatalf("set_known_grind free text failed: %s", errorText(t, res))
 	}
 	got = objects(structured(t, res), "known_grind_settings")
-	if len(got) != 1 {
-		t.Fatalf("known_grind_settings = %v, want one entry", got)
+	if len(got) != 2 {
+		t.Fatalf("known_grind_settings = %v, want the free-text entry on top of the linked one", got)
 	}
 	first, _ = got[0].(map[string]any)
+	if first["grinder"] != "Hand grinder" {
+		t.Fatalf("first = %v, want the free-text grinder", first)
+	}
 	if _, has := first["grinder_id"]; has {
 		t.Fatalf("free-text grinder = %v, want no grinder_id", first)
 	}
