@@ -352,7 +352,11 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	libraryHandlers.RegisterRoutes(mux)
 
 	// Statistics page figures, computed in Go (#2320).
-	analytics.NewHandlers(analytics.NewService(shots.NewService(shotsRepo), libRepo)).RegisterRoutes(mux)
+	analytics.NewHandlers(analytics.NewService(shots.NewService(shotsRepo), libRepo)).
+		WithGrindCombos(func(lib library.Library, beanID int64, beanName string) ([]library.GrindCombo, error) {
+			return library.BestGrindCombos(lib, shotsRepo, beanID, beanName)
+		}).
+		RegisterRoutes(mux)
 
 	// #961: one-time optimization of an already-populated image library —
 	// downscale oversized JPEG/PNG photos, strip their metadata, and

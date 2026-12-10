@@ -241,16 +241,26 @@ func roundInt(v float64) int { return int(math.Floor(v + 0.5)) }
 func round1(v float64) float64 { return math.Floor(v*10+0.5) / 10 }
 
 // Handlers serves GET /api/analytics.
-type Handlers struct{ service *Service }
+type Handlers struct {
+	service *Service
+	combos  GrindCombosFunc
+}
 
 // NewHandlers returns the Statistics page handlers reading service.
 func NewHandlers(service *Service) *Handlers { return &Handlers{service: service} }
+
+// WithGrindCombos sets the best-grind source of the bean comparison.
+func (h *Handlers) WithGrindCombos(f GrindCombosFunc) *Handlers {
+	h.combos = f
+	return h
+}
 
 // RegisterRoutes mounts the analytics routes on mux.
 func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/analytics", h.getReport)
 	mux.HandleFunc("GET /api/analytics/dialin", h.getDialin)
 	mux.HandleFunc("GET /api/analytics/compare", h.getCompare)
+	mux.HandleFunc("GET /api/analytics/bean-compare", h.getBeanCompare)
 }
 
 func (h *Handlers) getReport(w http.ResponseWriter, r *http.Request) {
@@ -325,6 +335,38 @@ func machineParam(raw string) (int64, error) {
 	return n, nil
 }
 
+// getBeanCompare serves the library's bean comparison (#2382): two distinct
+// library bean ids on one machine, the shared grinder, each side's shot
+// figures, the best grind and the verdict.
+func (h *Handlers) getBeanCompare(w http.ResponseWriter, r *http.Request) {
+	v := r.URL.Query()
+	a, err := strconv.ParseInt(strings.TrimSpace(v.Get("a")), 10, 64)
+	if err != nil || a <= 0 {
+		httputil.WriteError(w, http.StatusBadRequest, "invalid bean")
+		return
+	}
+	b, err := strconv.ParseInt(strings.TrimSpace(v.Get("b")), 10, 64)
+	if err != nil || b <= 0 || b == a {
+		httputil.WriteError(w, http.StatusBadRequest, "invalid bean")
+		return
+	}
+	machineID, err := machineParam(v.Get("machine"))
+	if err != nil {
+		httputil.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	comp, err := h.service.CompareBeans(a, b, machineID, h.combos)
+	if errors.Is(err, ErrBeanNotFound) {
+		httputil.WriteError(w, http.StatusNotFound, "bean not found")
+		return
+	}
+	if err != nil {
+		httputil.InternalError(w, "analytics", err)
+		return
+	}
+	httputil.WriteJSON(w, http.StatusOK, comp)
+}
+
 // getCompare serves the bean comparison (#2382): two library bean ids on one
 // machine, the shared grinder, each side's shot figures and the verdict.
 func (h *Handlers) getCompare(w http.ResponseWriter, r *http.Request) {
@@ -344,7 +386,7 @@ func (h *Handlers) getCompare(w http.ResponseWriter, r *http.Request) {
 		httputil.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	comp, err := h.service.CompareBeans(a, b, machineID, nil)
+	comp, err := h.service.CompareBeans(a, b, machineID, h.combos)
 	if errors.Is(err, ErrBeanNotFound) {
 		httputil.WriteError(w, http.StatusNotFound, err.Error())
 		return
