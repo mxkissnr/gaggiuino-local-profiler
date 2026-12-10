@@ -161,12 +161,7 @@ export async function renderDialin(): Promise<void> {
   const token = ++_renderToken;
   const id = S.activeMachineId;
   const machine = id === null || id === 'all' ? null : id;
-  let page: Awaited<ReturnType<typeof getDialinPage>> | null;
-  try {
-    page = await getDialinPage({ bean: _chosenBean ?? '', n, machine });
-  } catch {
-    page = null;
-  }
+  const page = await getDialinPage({ bean: _chosenBean ?? '', n, machine }).catch(() => null);
   if (token !== _renderToken) return; // a newer render took over
 
   const beanSelect = document.getElementById('dialinBeanSelect') as HTMLSelectElement | null;

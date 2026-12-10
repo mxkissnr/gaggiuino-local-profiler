@@ -193,6 +193,8 @@ describe('_dialinRowHtml (#1465)', () => {
   describe('row titles and the grind avatar (#2295)', () => {
     it('titles a row without a weight by its date and leaves the date out of the sub line', async () => {
       const { formatDate } = await import('../public-src/utils.js');
+      const { __resetCurveCacheForTests } = await import('../public-src/shot-curves.js');
+      __resetCurveCacheForTests();
       (g.window as Record<string, unknown>).getShotDataById = () => null;
       const r = row({ id: 2, durationS: 28 });
       const out = _dialinRowHtml(r, 89, [], 'en-US');
