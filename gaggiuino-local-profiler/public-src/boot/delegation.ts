@@ -43,6 +43,7 @@ import { openRefPicker, chooseReferenceShot, openLiveSetupSheet, renderLiveQuick
 import { quickRateShot } from '../views/shots/annotation.js';
 import { isActiveMachineGaggiMate } from './library.js';
 import { openSettingsPage } from './settings-page.js';
+import { reloadPage } from '../components/api-port-notice.js';
 
 // #1619: keep role="button" cards operable without turning their block
 // children into invalid <button> content. Native buttons are excluded so
@@ -161,6 +162,8 @@ export function wireDelegation(): void {
       case 'quick-taste':        void quickRateShot(numId(), 'tasteTag', el.dataset.val ?? '').then(renderLiveQuickRating); break;
       case 'quick-rate-dismiss': dismissLiveQuickRating(); break;
       case 'reload-data':        void loadData(); break;
+      // #2396: the "Too many requests" notice (components/api-port-notice.ts).
+      case 'reload-page':        reloadPage(); break;
       // #807: the "why is this empty" notices (in-view block and app-wide
       // banner, components/api-port-notice.ts) both link here. #2283: an
       // optional data-page opens that settings page (empty shot list: Machines).
