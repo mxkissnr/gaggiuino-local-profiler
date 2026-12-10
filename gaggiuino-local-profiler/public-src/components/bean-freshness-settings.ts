@@ -4,7 +4,7 @@
 // roast level's override under `bean_freshness_<level>` — the same keys
 // utils.ts's freshnessWindows()/resolveFreshnessWindows() and the Go low-stock
 // check already read. This module only edits them.
-import { setUiPref, getUiPref } from '../ui-prefs.js';
+import { setUiPref, getUiPref, flushUiPrefsNow } from '../ui-prefs.js';
 import { t, tHtml } from '../i18n.js';
 import {
   DEFAULT_FRESHNESS_WINDOWS,
@@ -177,9 +177,12 @@ export function saveBeanFreshnessSettings(): void {
   setUiPref(freshnessPrefKey(scope), { degasUntil, peakFrom, peakUntil, fadingUntil });
   if (!scope) setUiPref('bean_low_stock_g', lowStockG);
   _fillForm(parse.values);
-  // Bean cards render their freshness badge off the windows; the shot list and
-  // the annotation tracker pick the new bands up on their next render.
-  window.renderBeanList?.();
+  // #2388: the server judges the bean freshness, so the bean cards recolour
+  // once the prefs reached it and the library is reloaded; the shot list and
+  // the annotation tracker pick the new bands up on their next render. Without
+  // the server the PUT stays queued and the next library load picks the
+  // windows up.
+  void flushUiPrefsNow().then(sent => { if (sent) void window.loadLibrary?.(); });
   const btn = document.getElementById('bfSaveBtn');
   if (btn) {
     btn.innerHTML = html`${CHECK_ICON_SVG} ${tHtml('bf_saved')}`;
