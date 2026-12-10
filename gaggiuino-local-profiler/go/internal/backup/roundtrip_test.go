@@ -1412,6 +1412,9 @@ func TestRestore_NameOnlyKnownGrindAndDefaultGrinderGetLinked(t *testing.T) {
 	if _, has := second["grinderId"]; has {
 		t.Fatalf("second = %v, want no grinderId for a name no grinder carries", second)
 	}
+	if second["grinder"] != "Hand grinder" || second["grindSetting"] != "3" {
+		t.Fatalf("second = %v, want the unmatched name and its setting kept", second)
+	}
 	if lib.Grinders[0]["isDefault"] != true {
 		t.Fatalf("grinder = %v, want the default flag", lib.Grinders[0])
 	}

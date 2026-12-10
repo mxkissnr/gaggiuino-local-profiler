@@ -662,8 +662,8 @@ func TestSetKnownGrindStoresTheGrinderID(t *testing.T) {
 		t.Fatalf("known_grind_settings = %v, want one entry", got)
 	}
 	first, _ := got[0].(map[string]any)
-	if first["grinder_id"] != float64(5) {
-		t.Fatalf("first = %v, want grinder_id 5", first)
+	if first["grinder_id"] != float64(5) || first["grinder"] != "niche zero" || first["grind_setting"] != "12" {
+		t.Fatalf("first = %v, want grinder_id 5 with the saved name and setting", first)
 	}
 
 	if _, _, err := library.UpdateGrinder(libRepo, 5, library.Entity{"name": "Niche Duo"}); err != nil {
@@ -696,5 +696,12 @@ func TestSetKnownGrindStoresTheGrinderID(t *testing.T) {
 	}
 	if _, has := first["grinder_id"]; has {
 		t.Fatalf("free-text grinder = %v, want no grinder_id", first)
+	}
+	if first["grind_setting"] != "3" {
+		t.Fatalf("first = %v, want the free-text setting kept", first)
+	}
+	linked, _ := got[1].(map[string]any)
+	if linked["grinder_id"] != float64(5) || linked["grinder"] != "Niche Duo" {
+		t.Fatalf("linked = %v, want the library grinder entry still there", linked)
 	}
 }
