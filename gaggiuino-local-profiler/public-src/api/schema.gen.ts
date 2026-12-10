@@ -8217,6 +8217,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analytics/dialin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dial-In page: shown bean, newest shots and verdict (#2382)
+         * @description The Dial-In page's answer, computed in Go: the bean picker's options, the shown bean, its newest rows with the grind direction, the values every shown row shares and the verdict. The rows take dose, yield and ratio from the shot metrics.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The chosen bean key; omit or "all" for every bean. */
+                    bean?: string;
+                    /** @description How many of the shown bean's newest shots to return. */
+                    n?: 3 | 5 | 10;
+                    /** @description Filter to one machine id. Omit or "all" for every machine. */
+                    machine?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The Dial-In page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnalyticsDialinPage"];
+                    };
+                };
+                /** @description Invalid n or machine parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/achievements": {
         parameters: {
             query?: never;
@@ -9256,6 +9309,83 @@ export interface components {
             /** @description The selected "Did you know?" facts (#1467, #2320), in a fixed order; empty with fewer than three. Go only picks a fact and returns its raw values, the browser formats them */
             facts: components["schemas"]["AnalyticsFact"][];
             worldMap: components["schemas"]["AnalyticsWorldMap"];
+        };
+        /** @description The Dial-In page (#1465, #2382): the bean options, the shown bean, its newest rows, the verdict and the values every shown shot shares. GET /api/analytics/dialin. */
+        AnalyticsDialinPage: {
+            /** @description One option per bean group of the machine's counted shots, most recently used first */
+            beans: components["schemas"]["AnalyticsDialinOption"][];
+            /** @description The shown bean key, or all for every bean */
+            bean: string;
+            /** @description The shown shots, newest first */
+            shots: components["schemas"]["AnalyticsDialinRow"][];
+            verdict: components["schemas"]["AnalyticsDialinVerdict"];
+            shared: components["schemas"]["AnalyticsDialinShared"];
+        };
+        /** @description One entry of the Dial-In page's bean picker (#2382). */
+        AnalyticsDialinOption: {
+            /** @description The bean group's key: id:<library id> or name:<lower-cased name> */
+            key: string;
+            /** @description The bean group's label: the library bean's current name, else the name on the shot */
+            label: string;
+        };
+        /** @description One shot row of the Dial-In page (#2382). Dose, yield and ratio come from the shot metrics, never from the row's weight. */
+        AnalyticsDialinRow: {
+            /**
+             * Format: int64
+             * @description Shot id
+             */
+            id: number;
+            /**
+             * Format: int64
+             * @description Shot timestamp in Unix seconds
+             */
+            timestamp: number;
+            /** @description Shot score; null without one */
+            score: number | null;
+            /** @description The grind position without a scale; null when unreadable */
+            grind: number | null;
+            /**
+             * @description The arrow towards the next older row on the same grinder: down when this row's setting is the smaller number, up when it is the larger; empty otherwise
+             * @enum {string}
+             */
+            grindDir: "down" | "up" | "";
+            /** @description Annotated dose in grams; null without one */
+            dose: number | null;
+            /** @description Yield in grams from the shot metrics; null without one */
+            yield: number | null;
+            /** @description Yield divided by dose from the shot metrics; null without both */
+            ratio: number | null;
+            /** @description Shot duration in seconds; null without one */
+            durationS: number | null;
+            /** @description The profile name; empty without one */
+            profile: string;
+            /** @description The row's bean label: the group's label, else the name on the annotation; empty for a mixed shot or a shot without a bean */
+            bean: string;
+            /** @description The grinder name on the annotation; empty without one */
+            grinder: string;
+        };
+        /** @description The Dial-In page's verdict (#2382), decided by the shown shots' scores on the shared score scale. */
+        AnalyticsDialinVerdict: {
+            /**
+             * @description dialled when all of the newest three scored shots reach the great step, close when the newest reaches the good step, last when every bean is shown or nothing is scored, off otherwise
+             * @enum {string}
+             */
+            kind: "dialled" | "close" | "off" | "last";
+            /** @description The newest score; null without one */
+            newest: number | null;
+            /** @description The newest score minus the oldest of the newest three; null with fewer than two scored shots */
+            trend: number | null;
+            /** @description The newest up to three scores, oldest first; empty with fewer than two */
+            seq: number[];
+        };
+        /** @description The values every shown Dial-In row agrees on; empty when they differ or are empty. Bean is set only while every bean is shown. */
+        AnalyticsDialinShared: {
+            /** @description The profile name every shown shot has, else empty */
+            profile: string;
+            /** @description The bean label every shown shot has while every bean is shown, else empty */
+            bean: string;
+            /** @description The grinder name every shown shot has, else empty */
+            grinder: string;
         };
         /** @description The origin map's numbers (#2200, #2382): the countries the window's beans come from, and one point per brewed bean. A shot counts for the library bean it resolves to; a mixed shot or a bean outside the library is on no map. */
         AnalyticsWorldMap: {

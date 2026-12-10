@@ -351,6 +351,75 @@ components:
         worldMap:
           $ref: '#/components/schemas/AnalyticsWorldMap'
 
+    AnalyticsDialinPage:
+      type: object
+      description: "The Dial-In page (#1465, #2382): the bean options, the shown bean, its newest rows, the verdict and the values every shown shot shares. GET /api/analytics/dialin."
+      required: [beans, bean, shots, verdict, shared]
+      properties:
+        beans:
+          type: array
+          description: "One option per bean group of the machine's counted shots, most recently used first"
+          items:
+            $ref: '#/components/schemas/AnalyticsDialinOption'
+        bean: { type: string, description: "The shown bean key, or all for every bean" }
+        shots:
+          type: array
+          description: "The shown shots, newest first"
+          items:
+            $ref: '#/components/schemas/AnalyticsDialinRow'
+        verdict:
+          $ref: '#/components/schemas/AnalyticsDialinVerdict'
+        shared:
+          $ref: '#/components/schemas/AnalyticsDialinShared'
+
+    AnalyticsDialinOption:
+      type: object
+      description: "One entry of the Dial-In page's bean picker (#2382)."
+      required: [key, label]
+      properties:
+        key:   { type: string, description: "The bean group's key: id:<library id> or name:<lower-cased name>" }
+        label: { type: string, description: "The bean group's label: the library bean's current name, else the name on the shot" }
+
+    AnalyticsDialinRow:
+      type: object
+      description: "One shot row of the Dial-In page (#2382). Dose, yield and ratio come from the shot metrics, never from the row's weight."
+      required: [id, timestamp, score, grind, grindDir, dose, yield, ratio, durationS, profile, bean, grinder]
+      properties:
+        id:        { type: integer, format: int64, description: "Shot id" }
+        timestamp: { type: integer, format: int64, description: "Shot timestamp in Unix seconds" }
+        score:     { type: integer, nullable: true, description: "Shot score; null without one" }
+        grind:     { type: number, nullable: true, description: "The grind position without a scale; null when unreadable" }
+        grindDir:  { type: string, enum: ["down", "up", ""], description: "The arrow towards the next older row on the same grinder: down when this row's setting is the smaller number, up when it is the larger; empty otherwise" }
+        dose:      { type: number, nullable: true, description: "Annotated dose in grams; null without one" }
+        yield:     { type: number, nullable: true, description: "Yield in grams from the shot metrics; null without one" }
+        ratio:     { type: number, nullable: true, description: "Yield divided by dose from the shot metrics; null without both" }
+        durationS: { type: number, nullable: true, description: "Shot duration in seconds; null without one" }
+        profile:   { type: string, description: "The profile name; empty without one" }
+        bean:      { type: string, description: "The row's bean label: the group's label, else the name on the annotation; empty for a mixed shot or a shot without a bean" }
+        grinder:   { type: string, description: "The grinder name on the annotation; empty without one" }
+
+    AnalyticsDialinVerdict:
+      type: object
+      description: "The Dial-In page's verdict (#2382), decided by the shown shots' scores on the shared score scale."
+      required: [kind, newest, trend, seq]
+      properties:
+        kind:   { type: string, enum: [dialled, close, off, last], description: "dialled when all of the newest three scored shots reach the great step, close when the newest reaches the good step, last when every bean is shown or nothing is scored, off otherwise" }
+        newest: { type: integer, nullable: true, description: "The newest score; null without one" }
+        trend:  { type: integer, nullable: true, description: "The newest score minus the oldest of the newest three; null with fewer than two scored shots" }
+        seq:
+          type: array
+          description: "The newest up to three scores, oldest first; empty with fewer than two"
+          items: { type: integer }
+
+    AnalyticsDialinShared:
+      type: object
+      description: "The values every shown Dial-In row agrees on; empty when they differ or are empty. Bean is set only while every bean is shown."
+      required: [profile, bean, grinder]
+      properties:
+        profile: { type: string, description: "The profile name every shown shot has, else empty" }
+        bean:    { type: string, description: "The bean label every shown shot has while every bean is shown, else empty" }
+        grinder: { type: string, description: "The grinder name every shown shot has, else empty" }
+
     AnalyticsWorldMap:
       type: object
       description: "The origin map's numbers (#2200, #2382): the countries the window's beans come from, and one point per brewed bean. A shot counts for the library bean it resolves to; a mixed shot or a bean outside the library is on no map."
@@ -5009,6 +5078,37 @@ paths:
               schema:
                 $ref: '#/components/schemas/AnalyticsReport'
         "400": { description: "Invalid days or machine parameter" }
+
+  /api/analytics/dialin:
+    get:
+      tags: [Shots]
+      summary: "Dial-In page: shown bean, newest shots and verdict (#2382)"
+      description: >
+        The Dial-In page's answer, computed in Go: the bean picker's options,
+        the shown bean, its newest rows with the grind direction, the values
+        every shown row shares and the verdict. The rows take dose, yield and
+        ratio from the shot metrics.
+      parameters:
+        - name: bean
+          in: query
+          description: The chosen bean key; omit or "all" for every bean.
+          schema: { type: string }
+        - name: n
+          in: query
+          description: How many of the shown bean's newest shots to return.
+          schema: { type: integer, enum: [3, 5, 10], default: 5 }
+        - name: machine
+          in: query
+          description: Filter to one machine id. Omit or "all" for every machine.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The Dial-In page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsDialinPage'
+        "400": { description: "Invalid n or machine parameter" }
 
   /api/achievements:
     get:
