@@ -87,7 +87,8 @@ func scorableShotData() string {
 	return string(data)
 }
 
-// beanShotsRepo seeds three scored shots on one setting for bean 7.
+// beanShotsRepo seeds the libraries and three scored shots on one setting for
+// bean 7, then returns the repository and the library the shots match.
 func beanShotsRepo(t *testing.T) (*Repository, *sql.DB, Library) {
 	t.Helper()
 	_, repo, sqlDB := newTestHandlers(t)
@@ -95,12 +96,11 @@ func beanShotsRepo(t *testing.T) (*Repository, *sql.DB, Library) {
 	if err := repo.SaveLibrary(l); err != nil {
 		t.Fatal(err)
 	}
-	for i, ts := range []int64{1000, 2000, 3000} {
-		id := int64(i + 1)
-		if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (?, ?, 300, 'P', ?, 1)`, id, ts, scorableShotData()); err != nil {
+	for i := int64(1); i <= 3; i++ {
+		if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (?, ?, 300, 'P', ?, 1)`, i, 1000+i*1000, scorableShotData()); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := sqlDB.Exec(`INSERT INTO annotations (shot_id, data) VALUES (?, ?)`, id,
+		if _, err := sqlDB.Exec(`INSERT INTO annotations (shot_id, data) VALUES (?, ?)`, i,
 			`{"coffee":"Bean A","beanId":7,"grinder":"Niche","grindSetting":"18","dose":18}`); err != nil {
 			t.Fatal(err)
 		}

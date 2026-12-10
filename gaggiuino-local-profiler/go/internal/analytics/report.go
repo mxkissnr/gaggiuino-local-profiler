@@ -386,7 +386,7 @@ func (h *Handlers) getCompare(w http.ResponseWriter, r *http.Request) {
 		httputil.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	comp, err := h.service.CompareBeans(a, b, machineID, h.combos)
+	comp, err := h.service.CompareBeans(a, b, machineID, nil)
 	if errors.Is(err, ErrBeanNotFound) {
 		httputil.WriteError(w, http.StatusNotFound, err.Error())
 		return
