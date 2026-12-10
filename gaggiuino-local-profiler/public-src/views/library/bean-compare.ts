@@ -299,6 +299,23 @@ export async function renderBeanCompare(enter = false): Promise<void> {
     return;
   }
   const token = ++_renderToken;
+  const view = document.getElementById('library-view');
+  // The bar and the two beans are known before the request; the sections land
+  // when the server answers.
+  const draw = (body: Html): void => {
+    host.innerHTML = html`<div class="lib-compare-bar">
+      <button type="button" class="lib-sheet-close" data-action="compare-back" aria-label="${tHtml('settings_back')}">${ICON_BACK}</button>
+      <h2 class="lib-sheet-bar-title">${tHtml('bean_cmp_title')}</h2>
+      <button type="button" class="lib-sheet-iconbtn" data-action="compare-swap" aria-label="${tHtml('bean_cmp_swap')}">${ICON_SWAP}</button>
+    </div>
+    <div class="lib-compare-head">${_headBean(beanA, 'a')}${_headBean(beanB, 'b')}</div>
+    ${body}`;
+    host.hidden = false;
+    view?.setAttribute('data-compare', '');
+    if (enter && view) view.scrollTop = 0;
+    libraryView.loadBeanThumbnails();
+  };
+  draw(html``);
   const id = S.activeMachineId;
   const machine = id === null || id === 'all' ? null : id;
   let c: BeanComparison | null;
@@ -308,19 +325,5 @@ export async function renderBeanCompare(enter = false): Promise<void> {
     c = null;
   }
   if (token !== _renderToken || _pair !== pair) return; // a newer render or a close took over
-  const body = c === null
-    ? html`<p class="empty-note">${tHtml('error_load')}</p>`
-    : _content(c, beanA, beanB);
-  host.innerHTML = html`<div class="lib-compare-bar">
-      <button type="button" class="lib-sheet-close" data-action="compare-back" aria-label="${tHtml('settings_back')}">${ICON_BACK}</button>
-      <h2 class="lib-sheet-bar-title">${tHtml('bean_cmp_title')}</h2>
-      <button type="button" class="lib-sheet-iconbtn" data-action="compare-swap" aria-label="${tHtml('bean_cmp_swap')}">${ICON_SWAP}</button>
-    </div>
-    <div class="lib-compare-head">${_headBean(beanA, 'a')}${_headBean(beanB, 'b')}</div>
-    ${body}`;
-  host.hidden = false;
-  const view = document.getElementById('library-view');
-  view?.setAttribute('data-compare', '');
-  if (enter && view) view.scrollTop = 0;
-  libraryView.loadBeanThumbnails();
+  draw(c === null ? html`<p class="empty-note">${tHtml('error_load')}</p>` : _content(c, beanA, beanB));
 }
