@@ -422,7 +422,7 @@ components:
 
     AnalyticsBeanComparison:
       type: object
-      description: "Two library beans compared on one machine (#2382): each side's shot figures, the shared grinder and which bean wins. GET /api/analytics/compare."
+      description: "Two library beans compared on one machine (#2382): each side's shot figures, the shared grinder and which bean wins. GET /api/analytics/bean-compare."
       required: [a, b, grinder, verdict]
       properties:
         a: { $ref: '#/components/schemas/AnalyticsCompareSide' }
@@ -5191,39 +5191,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/AnalyticsBeanComparison'
         "400": { description: "Invalid a, b or machine parameter, or the same bean twice" }
-        "404": { description: "A bean id the library does not hold" }
-
-  /api/analytics/compare:
-    get:
-      tags: [Shots]
-      summary: "Bean comparison: figures and verdict (#2382)"
-      description: >
-        Two library beans compared on one machine, computed in Go: each side's
-        shot count, scored shots, mean and best score, rating, taste, dose,
-        yield, brew time and first good shot, the grinder both were pulled on
-        and which bean wins. Aborted, date-unknown and mixed shots count
-        nowhere; a bean's figures come from its own samples only.
-      parameters:
-        - name: a
-          in: query
-          description: The first bean's library id.
-          schema: { type: integer, minimum: 1 }
-        - name: b
-          in: query
-          description: The second bean's library id.
-          schema: { type: integer, minimum: 1 }
-        - name: machine
-          in: query
-          description: Filter to one machine id. Omit or "all" for every machine.
-          schema: { type: string }
-      responses:
-        "200":
-          description: The bean comparison
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AnalyticsBeanComparison'
-        "400": { description: "Invalid a, b or machine parameter" }
         "404": { description: "A bean id the library does not hold" }
 
   /api/achievements:

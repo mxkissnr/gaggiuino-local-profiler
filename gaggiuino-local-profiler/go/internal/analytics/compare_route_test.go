@@ -33,7 +33,7 @@ func TestCompareRouteServesComparison(t *testing.T) {
 	NewHandlers(compareTestService()).RegisterRoutes(mux)
 
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/analytics/compare?a=1&b=2&machine=all", nil))
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/analytics/bean-compare?a=1&b=2&machine=all", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
 	}
@@ -69,10 +69,10 @@ func TestCompareRouteRejectsBadParameters(t *testing.T) {
 	NewHandlers(compareTestService()).RegisterRoutes(mux)
 
 	for _, target := range []string{
-		"/api/analytics/compare",
-		"/api/analytics/compare?a=x&b=2",
-		"/api/analytics/compare?a=1&b=0",
-		"/api/analytics/compare?a=1&b=2&machine=x",
+		"/api/analytics/bean-compare",
+		"/api/analytics/bean-compare?a=x&b=2",
+		"/api/analytics/bean-compare?a=1&b=0",
+		"/api/analytics/bean-compare?a=1&b=2&machine=x",
 	} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
@@ -82,7 +82,7 @@ func TestCompareRouteRejectsBadParameters(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/analytics/compare?a=1&b=99", nil))
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/analytics/bean-compare?a=1&b=99", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown bean status = %d, want 404", rec.Code)
 	}
