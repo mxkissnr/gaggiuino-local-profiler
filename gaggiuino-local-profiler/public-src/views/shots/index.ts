@@ -9,11 +9,11 @@ import { localeFor, phasePlugin, corsairPlugin, clearChartOnTouchEnd, buildGmPha
 import {
   esc, max, fmt, formatTimeLabel, formatDelta,
   scoreClass,
-  chartColors, freshnessSourceLabelKey, resolveFreshness, html, joinHtml
+  chartColors, html, joinHtml
 } from '../../utils.js';
 import { renderSidebar, updateSidebarHighlighting } from '../../components/sidebar.js';
 import { apiPortClosedHtml, tokenRateLimitedHtml }            from '../../components/api-port-notice.js';
-import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindLabel, shotBeanAge, beanFreshnessContext } from './utils.js';
+import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindLabel, shotBeanAge, freshnessBeanId } from './utils.js';
 import type { ShotLike } from './utils.js';
 import { formatTimeWindow } from '../library/profile-time-target.js';
 import { mapShotDatapoints } from '../../utils.js';
@@ -22,7 +22,7 @@ import { shotHasNoExtraction, _miniShotChart } from './grind.js';
 import { renderAnnotationPanel, annotationBusy, _applyShotDefaults } from './annotation.js';
 import { markDirty }                                          from '../../live-sync.js';
 import { updatePQChart }                                      from './charts.js';
-import { processGroupHtml, shotWhenText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, tempText } from './detail-page.js';
+import { renderFreshnessBadge, hideFreshnessBadge, processGroupHtml, shotWhenText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, tempText } from './detail-page.js';
 import { updateMachineBanner, updateOnboardingPanel }          from '../../components/onboarding.js';
 import { GEAR_ICON_SVG, COFFEE_ICON_SVG, TARGET_ICON_SVG, LIGHTNING_ICON_SVG, SCALE_ICON_SVG, BAR_CHART_ICON_SVG } from '../../icons.js';
 import { loadShotImageBlobUrl, invalidateShotImage }          from '../../bean-image.js';
@@ -806,24 +806,8 @@ export async function updateView(): Promise<void> {
   const freshEl  = _el('freshnessBadge');
   const beanAge  = shotBeanAge(ann, shotA.timestamp, { relativeToNow: !shotB });
   if (!shotB && beanAge != null && beanAge.days >= 0 && beanAge.days <= 365) {
-    const ageAtShot = beanAge.days;
-    // #1835/#1977: the badge follows the same resolved windows as the
-    // annotation panel's tracker — per-bean override → roast level → global —
-    // and degassing/almost/peak all read as "fresh". The tooltip names the
-    // source so a "fading" verdict is explainable.
-    const fresh = beanFreshnessContext(ann);
-    const resolved = resolveFreshness(ageAtShot, fresh.roastLevel, fresh.override);
-    const state = resolved.state;
-    const cls = state === 'fading' ? 'badge--warn' : state === 'old' ? 'badge--err' : 'badge--ok';
-    const sourceKey = freshnessSourceLabelKey(resolved);
-    const sourceLabel = sourceKey ? t(sourceKey) : '';
-    freshEl.className   = `badge ${cls}`;
-    freshEl.textContent = beanAge.atShot ? t('bean_age_badge', ageAtShot) : t('freshness_badge', ageAtShot);
-    freshEl.title       = beanAge.atShot
-      ? t('bean_age_at_shot', ageAtShot) + (sourceLabel ? ` · ${sourceLabel}` : '')
-      : t('freshness_title', ageAtShot, resolved.windows.peakFrom, resolved.windows.peakUntil, sourceLabel);
-    freshEl.style.display = '';
-  } else { freshEl.style.display = 'none'; }
+    void renderFreshnessBadge(freshEl, beanAge, freshnessBeanId(ann));
+  } else { hideFreshnessBadge(freshEl); }
 
   // Firmware version badge
   const fwEl = _el('firmwareVersionBadge');

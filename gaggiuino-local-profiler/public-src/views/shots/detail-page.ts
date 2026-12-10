@@ -5,7 +5,7 @@
 // updateView() fills them and calls the builders here.
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
-import { esc, fmt, formatDate, formatDelta, formatTimeLabel, html, joinHtml, relativeTime, scoreClass } from '../../utils.js';
+import { esc, fmt, formatDate, formatDelta, formatTimeLabel, freshnessSourceLabelKey, html, joinHtml, relativeTime, scoreClass } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { localeFor } from '../../constants.js';
 import { LIGHTNING_ICON_SVG } from '../../icons.js';
@@ -15,6 +15,8 @@ import { beanLabel } from '../../shared/bean-mix.js';
 import { annotationBusy, flushAutoSave } from './annotation.js';
 import { shareCard } from './export.js';
 import { buildGrinderGrindLabel, calcShotScore } from './utils.js';
+import type { ShotBeanAge } from './utils.js';
+import { getFreshness } from '../../api/library.js';
 import { TASTE_TAG_LABELS, tasteTagOf } from './grind.js';
 import type { TasteTag } from './grind.js';
 import { _shots } from './shared.js';
@@ -405,4 +407,37 @@ export function openShotNotes(field?: string): void {
     },
   });
   if (field) _focusNotesField(field);
+}
+
+// Guards the freshness badge against a slower answer for an earlier shot.
+let _freshnessToken = 0;
+
+// #1835/#1977/#2388: the server judges the shot's bean age by the same windows
+// as the annotation panel's tracker — per-bean override → roast level →
+// global; degassing/almost/peak all read as "fresh". The tooltip names the
+// source so a "fading" verdict is explainable. The badge stays hidden when the
+// server does not answer.
+export async function renderFreshnessBadge(freshEl: HTMLElement, beanAge: ShotBeanAge, beanId: number | null): Promise<void> {
+  const token = ++_freshnessToken;
+  const judged = await getFreshness({ days: beanAge.days, bean: beanId });
+  if (token !== _freshnessToken) return;
+  if (!judged) { freshEl.style.display = 'none'; return; }
+  const ageAtShot = beanAge.days;
+  const state = judged.state;
+  const cls = state === 'fading' ? 'badge--warn' : state === 'old' ? 'badge--err' : 'badge--ok';
+  const sourceKey = freshnessSourceLabelKey(judged);
+  const sourceLabel = sourceKey ? t(sourceKey) : '';
+  freshEl.className   = `badge ${cls}`;
+  freshEl.textContent = beanAge.atShot ? t('bean_age_badge', ageAtShot) : t('freshness_badge', ageAtShot);
+  freshEl.title       = beanAge.atShot
+    ? t('bean_age_at_shot', ageAtShot) + (sourceLabel ? ` · ${sourceLabel}` : '')
+    : t('freshness_title', ageAtShot, judged.windows.peakFrom, judged.windows.peakUntil, sourceLabel);
+  freshEl.style.display = '';
+}
+
+// A shot without a bean age (or a comparison) shows no badge, and a still
+// pending answer for the previous shot must not bring it back.
+export function hideFreshnessBadge(freshEl: HTMLElement): void {
+  _freshnessToken++;
+  freshEl.style.display = 'none';
 }

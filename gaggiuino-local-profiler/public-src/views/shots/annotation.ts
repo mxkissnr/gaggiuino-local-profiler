@@ -5,10 +5,10 @@ import { getMenu }                        from '../../api/orders.js';
 import { listMilks } from '../../api/library.js';
 import { annotateShot, getShotDefaults, deleteShotImage, shotImageUrl } from '../../api/shots.js';
 import type { AnnotateResult, ImageCrop, ShotDefaults } from '../../api/types.js';
-import { esc, formatDate, germanToIso, html, joinHtml, parseRoastDate, resolveFreshness, roastAgeDays } from '../../utils.js';
+import { esc, formatDate, germanToIso, html, joinHtml, parseRoastDate, roastAgeDays } from '../../utils.js';
+import { getFreshness } from '../../api/library.js';
 import { renderSidebar, updateSidebarHighlighting } from '../../components/sidebar.js';
-import { shotBeanAge, beanAgeForSave, _roastDateFromLibrary, resolveBeanForAnnotation, beanFreshnessContext } from './utils.js';
-import type { BeanFreshnessContext } from './utils.js';
+import { shotBeanAge, beanAgeForSave, _roastDateFromLibrary, resolveBeanForAnnotation, freshnessBeanId } from './utils.js';
 import { defaultGrinderName, TASTE_TAGS, TASTE_TAG_LABELS, tasteTagOf } from './grind.js';
 import { getGrindSuggestion } from '../../api/library.js';
 import type { TasteTag } from './grind.js';
@@ -583,7 +583,7 @@ export function selectFrozenPortion(id: string | null | undefined): void {
   // matches the badge the shot will show once saved.
   const mix = mixFields(mixParts());
   const ann = { ...(shot?.annotation ?? {}), coffee: beanName, beanId, frozenPortionId: id ? parseInt(id, 10) : null, beanMix: mix ? mix.beanMix : null };
-  updateDegassing(_roastDateFromLibrary(beanName, shot?.timestamp, beanId) || '', _frozenShotAge(ann, shot?.timestamp), beanFreshnessContext(ann));
+  void updateDegassing(_roastDateFromLibrary(beanName, shot?.timestamp, beanId) || '', _frozenShotAge(ann, shot?.timestamp), freshnessBeanId(ann));
   scheduleAutoSave();
 }
 
@@ -804,11 +804,15 @@ export function _frozenShotAge(ann: AnnotationData, shotTimestampSec: number | u
   return shotBeanAge(ann, shotTimestampSec, { relativeToNow: false })?.days;
 }
 
-export function updateDegassing(
+// Guards the tracker against a slower answer for an earlier roast date.
+let _degasToken = 0;
+
+export async function updateDegassing(
   val: string | null | undefined,
   effectiveDays?: number | null,
-  freshness?: BeanFreshnessContext | null,
-): void {
+  beanId?: number | null,
+): Promise<void> {
+  const token = ++_degasToken;
   const tracker = document.getElementById('degassingTracker') as HTMLElement;
   const fill    = document.getElementById('degassingFill') as HTMLElement;
   const label   = document.getElementById('degassingLabel') as HTMLElement;
@@ -820,16 +824,18 @@ export function updateDegassing(
   // so the tracker cannot disagree with the badge by a day.
   const days = effectiveDays ?? roastAgeDays(val);
   if (days == null || days < 0 || days > 180) { tracker.style.display = 'none'; return; }
+  // #1835/#1977/#2388: the server judges the age by the same windows as the
+  // badge — per-bean override → roast level → global; the bar keeps its 42-day
+  // scale, measured from the end of the fading band so a wider window still
+  // fills the bar at the same point.
+  const judged = await getFreshness({ days, bean: beanId ?? null });
+  if (token !== _degasToken) return;
+  if (!judged) { tracker.style.display = 'none'; return; }
   tracker.style.display = 'block';
-  // #1835/#1977: the bands come from the same resolved windows as the badge —
-  // per-bean override → roast level → global; the bar keeps its 42-day scale,
-  // measured from the end of the fading band so a wider window still fills the
-  // bar at the same point.
-  const resolved = resolveFreshness(days, freshness?.roastLevel, freshness?.override);
-  const w = resolved.windows;
+  const w = judged.windows;
   const pct = Math.min(100, (days / (w.fadingUntil + 7)) * 100);
   fill.style.width = pct + '%';
-  const state = resolved.state ?? 'old';
+  const state = judged.state ?? 'old';
   let color: string, text: string;
   switch (state) {
     case 'degassing': color = '#52525b'; text = t('degas_too_fresh', days); break;
@@ -948,7 +954,7 @@ export function renderAnnotationPanel(shot: AnnotationShot): void {
   // #1837: after the bean select and the dose it renders row 1 from — a saved
   // mix restores its rows and takes the dose over as their sum.
   loadBeanMix(ann);
-  updateDegassing(_roastDateFromLibrary(ann.coffee, shot?.timestamp, ann.beanId) || '', _frozenShotAge(ann, shot?.timestamp), beanFreshnessContext(ann));
+  void updateDegassing(_roastDateFromLibrary(ann.coffee, shot?.timestamp, ann.beanId) || '', _frozenShotAge(ann, shot?.timestamp), freshnessBeanId(ann));
   (document.getElementById('annTds') as HTMLInputElement).value          = String(ann.tds         || '');
   (document.getElementById('annNotes') as HTMLInputElement).value        = ann.notes        || '';
   _renderTasteTagPills(tasteTagOf(ann) ?? '');
@@ -1000,7 +1006,7 @@ export async function quickClone(): Promise<void> {
   renderGrinderField('annGrinder', 'annGrinderOther', clonedGrinder);
   renderGrindField('annGrindSetting', clonedGrinder, defaultGrinder ? suggested.grindSetting : (suggested.grindSetting || ann.grindSetting || ''));
   (document.getElementById('annDose') as HTMLInputElement).value         = String(suggested.dose         || ann.dose         || '');
-  updateDegassing(_roastDateFromLibrary(beanName, currentShot?.timestamp, beanId) || '', undefined, beanFreshnessContext({ coffee: beanName, beanId }));
+  void updateDegassing(_roastDateFromLibrary(beanName, currentShot?.timestamp, beanId) || '', undefined, freshnessBeanId({ coffee: beanName, beanId }));
   // Basket/puck screen are equipment, not per-shot state — carried over from
   // the previous shot like the grinder above, rather than reset like the
   // frozen-portion choice below.

@@ -7,7 +7,7 @@ import type { Bean } from '../api/types.js';
 import { tHtml } from '../i18n.js';
 import { html } from '../utils.js';
 import { renderStars, scheduleAutoSave, flushAutoSave, updateDegassing, calcBeanAgeAtShot,
-         defaultGrinderName, _renderFrozenPortionPills, beanFreshnessContext,
+         defaultGrinderName, _renderFrozenPortionPills, freshnessBeanId,
          renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange } from '../views/shots.js';
 import { getGrindSuggestion } from '../api/library.js';
 import { BEAN_ICON_SVG } from '../icons.js';
@@ -82,7 +82,7 @@ export function wireAnnotationPanel(): void {
       }
 
       // Update degassing tracker from library roast date
-      updateDegassing(roastDate || '', undefined, beanFreshnessContext({ coffee: name, beanId: bean.id }));
+      void updateDegassing(roastDate || '', undefined, freshnessBeanId({ coffee: name, beanId: bean.id }));
 
       // Bean changed — the frozen-portion choices (if any) belong to the
       // previously selected bean's bag, never carry over. Reset to unset.
