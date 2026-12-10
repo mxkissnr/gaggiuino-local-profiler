@@ -360,6 +360,13 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 		WithGrindCombos(func(lib library.Library, beanID int64, beanName string) ([]library.GrindCombo, error) {
 			return library.BestGrindCombos(lib, shotsRepo, beanID, beanName)
 		}).
+		WithBeans(func(lib library.Library) ([]library.Entity, error) {
+			doseRows, err := shotsRepo.GetAnnotatedDoses()
+			if err != nil {
+				return nil, err
+			}
+			return library.DecorateBeans(lib.Beans, doseRows, library.FreshnessPrefs(uiprefsRepo.Get), time.Now()), nil
+		}).
 		RegisterRoutes(mux)
 
 	// #961: one-time optimization of an already-populated image library —
