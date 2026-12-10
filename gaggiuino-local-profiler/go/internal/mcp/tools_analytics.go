@@ -16,10 +16,10 @@ import (
 
 // get_analytics_summary is a compact, Go-computed aggregate over the shot
 // history — deliberately not a port of the frontend analytics view. The
-// aggregation itself is analytics.Summarize, so the summary and the Statistics
-// page share one calculation; getAnalyticsSummary reads the counted shots
-// through the analytics package (aborted and date-unknown shots count nowhere,
-// #2320) and applies the window.
+// aggregation is analytics.Summarize, which takes every figure the Statistics
+// page also shows from the page's own report sections (#2382);
+// getAnalyticsSummary reads the counted shots through the analytics package
+// (aborted and date-unknown shots count nowhere, #2320) and applies the window.
 //
 // Beans group and filter by library bean id and days and weeks follow the
 // app's local time zone (time.Local, set from TZ), the same rules as the app's
@@ -38,7 +38,7 @@ type analyticsBeanStat struct {
 	BeanID       *int64   `json:"bean_id,omitempty" jsonschema:"library bean id; omitted for a bean name that matches no library bean"`
 	Bean         string   `json:"bean" jsonschema:"the library bean's current name, else the bean (coffee) name on the shot"`
 	Shots        int      `json:"shots" jsonschema:"shots with this bean in the window"`
-	AverageScore *float64 `json:"average_score,omitempty" jsonschema:"mean score of this bean's scored shots"`
+	AverageScore *float64 `json:"average_score,omitempty" jsonschema:"mean score of this bean's scored shots, a whole number as on the Statistics page"`
 }
 
 type analyticsWeekStat struct {
@@ -51,11 +51,11 @@ type analyticsSummaryOutput struct {
 	Since            string              `json:"since" jsonschema:"window start, RFC 3339"`
 	Until            string              `json:"until" jsonschema:"window end (exclusive), RFC 3339"`
 	ShotCount        int                 `json:"shot_count" jsonschema:"number of shots in the window"`
-	AverageScore     *float64            `json:"average_score,omitempty" jsonschema:"mean GLP score over the scored shots"`
+	AverageScore     *float64            `json:"average_score,omitempty" jsonschema:"mean GLP score over the scored shots, a whole number as on the Statistics page"`
 	MedianScore      *float64            `json:"median_score,omitempty" jsonschema:"median GLP score over the scored shots"`
 	AverageRating    *float64            `json:"average_rating,omitempty" jsonschema:"mean 1-5 star rating over the rated shots"`
-	AverageRatio     *float64            `json:"average_ratio,omitempty" jsonschema:"mean yield-to-dose ratio (as 1:X) over scored shots"`
-	AverageDurationS *float64            `json:"average_duration_s,omitempty" jsonschema:"mean pump time, seconds, over timed shots"`
+	AverageRatio     *float64            `json:"average_ratio,omitempty" jsonschema:"the Statistics page's recipe ratio (as 1:X): mean yield over mean dose of the scored shots, to 0.1"`
+	AverageDurationS *float64            `json:"average_duration_s,omitempty" jsonschema:"mean pump time of the scored shots, whole seconds, as on the Statistics page"`
 	TopBeans         []analyticsBeanStat `json:"top_beans" jsonschema:"most-pulled beans, shot count descending; mixed shots count in the totals but in no bean row"`
 	Weekly           []analyticsWeekStat `json:"weekly" jsonschema:"one entry per week that has shots, oldest first"`
 }

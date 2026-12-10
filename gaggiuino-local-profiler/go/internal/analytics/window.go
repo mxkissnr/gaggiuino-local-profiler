@@ -8,8 +8,14 @@ import (
 // maxTopBeans bounds the TopBeans list of a WindowSummary.
 const maxTopBeans = 10
 
-// WindowSummary is one window's figures: the MCP analytics summary and,
-// through the same rule, the Statistics page's window numbers.
+// WindowSummary is one window's figures for the MCP analytics summary. The
+// figures the Statistics page also shows are the Report's own section
+// results for that window, not a second aggregation (#2382): ShotCount and
+// AverageScore are the verdict header's (summarize), AverageRatio and
+// AverageDurationS the recipe card's ratio and time (recipeOf), and TopBeans
+// the bean shelf rows (beanRowsOf) ordered by shot count. MedianScore,
+// AverageRating and Weekly appear only in the MCP summary and are computed
+// here. A whole-number page figure widens to float64 unchanged.
 type WindowSummary struct {
 	ShotCount        int
 	AverageScore     *float64
@@ -38,127 +44,107 @@ type WindowWeek struct {
 	AverageScore *float64
 }
 
-// Summarize is the MCP summary's window figures, from the same Samples as the
-// Statistics page (#2320): the shots whose timestamp falls in
-// [sinceSec, untilSec), with deterministic output — top beans by count
-// descending then name ascending, weekly buckets oldest first, and weeks
-// following time.Local (weekStartSeconds).
+// Summarize is the MCP summary's figures over the shots whose timestamp
+// falls in [sinceSec, untilSec), read from the same Samples as the
+// Statistics page (#2320). It selects the window and hands it to the
+// Report's section functions (#2382), so a figure both show is computed
+// once. Output is deterministic: top beans by shot count descending, then
+// name and key ascending; weekly buckets oldest first, weeks following
+// time.Local (weekStartSeconds).
 func Summarize(samples []Sample, sinceSec, untilSec int64) WindowSummary {
-	out := WindowSummary{
-		TopBeans: []WindowBean{},
-		Weekly:   []WindowWeek{},
-	}
-	var (
-		scores                      []int
-		ratingSum, ratioSum, durSum float64
-		ratingN, ratioN, durN       int
-		beanShots                   = map[string]int{}
-		beanFirst                   = map[string]Sample{}
-		beanScoreSum, beanScoreN    = map[string]int{}, map[string]int{}
-		weekShots                   = map[int64]int{}
-		weekScoreSum, weekScoreN    = map[int64]int{}, map[int64]int{}
-	)
+	window := make([]Sample, 0, len(samples))
 	for _, s := range samples {
-		if s.Timestamp < sinceSec || s.Timestamp >= untilSec {
-			continue
-		}
-		out.ShotCount++
-		if s.Score != nil {
-			scores = append(scores, *s.Score)
-		}
-		if s.Rating != nil {
-			ratingSum += float64(*s.Rating)
-			ratingN++
-		}
-		if s.Ratio != nil {
-			ratioSum += *s.Ratio
-			ratioN++
-		}
-		if s.DurationS != nil {
-			durSum += *s.DurationS
-			durN++
-		}
-		if s.BeanKey != "" {
-			if _, seen := beanFirst[s.BeanKey]; !seen {
-				beanFirst[s.BeanKey] = s
-			}
-			beanShots[s.BeanKey]++
-			if s.Score != nil {
-				beanScoreSum[s.BeanKey] += *s.Score
-				beanScoreN[s.BeanKey]++
-			}
-		}
-		week := weekStartSeconds(s.Timestamp)
-		weekShots[week]++
-		if s.Score != nil {
-			weekScoreSum[week] += *s.Score
-			weekScoreN[week]++
+		if s.Timestamp >= sinceSec && s.Timestamp < untilSec {
+			window = append(window, s)
 		}
 	}
-	if len(scores) > 0 {
-		out.AverageScore = ptrFloat(meanInts(scores))
+	// Only Shots and AvgScore of the verdict header are read; its delta and
+	// trend warning belong to the page.
+	head := summarize(window, 0, untilSec)
+	recipe := recipeOf(window)
+	out := WindowSummary{
+		ShotCount:        head.Shots,
+		AverageScore:     floatOfInt(head.AvgScore),
+		AverageRatio:     recipe.Ratio,
+		AverageDurationS: floatOfInt(recipe.Time),
+		TopBeans:         topBeansOf(beanRowsOf(window)),
+		Weekly:           weeklyOf(window),
+	}
+	if scores := scoredOf(window); len(scores) > 0 {
 		out.MedianScore = ptrFloat(medianInts(scores))
 	}
+	ratingSum, ratingN := 0, 0
+	for _, s := range window {
+		if s.Rating != nil {
+			ratingSum += *s.Rating
+			ratingN++
+		}
+	}
 	if ratingN > 0 {
-		out.AverageRating = ptrFloat(ratingSum / float64(ratingN))
+		out.AverageRating = ptrFloat(float64(ratingSum) / float64(ratingN))
 	}
-	if ratioN > 0 {
-		out.AverageRatio = ptrFloat(ratioSum / float64(ratioN))
-	}
-	if durN > 0 {
-		out.AverageDurationS = ptrFloat(durSum / float64(durN))
-	}
+	return out
+}
 
-	// Top beans: count descending, then name and key ascending for
-	// determinism. The label and id come from the first sample of the group
-	// (pages are newest-first, so the newest shot's name for a name group).
-	type beanCount struct {
-		key, name string
-		id        *int64
-		count     int
-	}
-	beans := make([]beanCount, 0, len(beanShots))
-	for key, count := range beanShots {
-		first := beanFirst[key]
-		beans = append(beans, beanCount{key: key, name: first.BeanName, id: first.BeanID, count: count})
-	}
-	sort.Slice(beans, func(i, j int) bool {
-		if beans[i].count != beans[j].count {
-			return beans[i].count > beans[j].count
+// topBeansOf turns the bean shelf rows into the MCP top beans: shot count
+// descending, then name and key ascending, at most maxTopBeans. rows is
+// beanRowsOf's fresh slice and is re-sorted in place.
+func topBeansOf(rows []BeanRow) []WindowBean {
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].Shots != rows[j].Shots {
+			return rows[i].Shots > rows[j].Shots
 		}
-		if beans[i].name != beans[j].name {
-			return beans[i].name < beans[j].name
+		if rows[i].Name != rows[j].Name {
+			return rows[i].Name < rows[j].Name
 		}
-		return beans[i].key < beans[j].key
+		return rows[i].Key < rows[j].Key
 	})
-	for i, b := range beans {
-		if i >= maxTopBeans {
-			break
-		}
-		stat := WindowBean{BeanID: b.id, Bean: b.name, Shots: b.count}
-		if beanScoreN[b.key] > 0 {
-			stat.AverageScore = ptrFloat(float64(beanScoreSum[b.key]) / float64(beanScoreN[b.key]))
-		}
-		out.TopBeans = append(out.TopBeans, stat)
+	n := min(len(rows), maxTopBeans)
+	out := make([]WindowBean, 0, n)
+	for _, r := range rows[:n] {
+		out = append(out, WindowBean{BeanID: r.BeanID, Bean: r.Name, Shots: r.Shots, AverageScore: floatOfInt(r.AvgScore)})
 	}
+	return out
+}
 
-	// Weekly series, oldest first.
-	weeks := make([]int64, 0, len(weekShots))
-	for week := range weekShots {
+// weeklyOf is the MCP-only weekly series: one row per local week that has
+// shots, oldest first, with the mean of that week's scored shots.
+func weeklyOf(window []Sample) []WindowWeek {
+	count := map[int64]int{}
+	scoreSum, scoreN := map[int64]int{}, map[int64]int{}
+	for _, s := range window {
+		week := weekStartSeconds(s.Timestamp)
+		count[week]++
+		if s.Score != nil {
+			scoreSum[week] += *s.Score
+			scoreN[week]++
+		}
+	}
+	weeks := make([]int64, 0, len(count))
+	for week := range count {
 		weeks = append(weeks, week)
 	}
 	sort.Slice(weeks, func(i, j int) bool { return weeks[i] < weeks[j] })
+	out := make([]WindowWeek, 0, len(weeks))
 	for _, week := range weeks {
 		stat := WindowWeek{
 			WeekStart: time.Unix(week, 0).In(time.Local).Format("2006-01-02"),
-			Shots:     weekShots[week],
+			Shots:     count[week],
 		}
-		if weekScoreN[week] > 0 {
-			stat.AverageScore = ptrFloat(float64(weekScoreSum[week]) / float64(weekScoreN[week]))
+		if scoreN[week] > 0 {
+			stat.AverageScore = ptrFloat(float64(scoreSum[week]) / float64(scoreN[week]))
 		}
-		out.Weekly = append(out.Weekly, stat)
+		out = append(out, stat)
 	}
 	return out
+}
+
+// floatOfInt widens an optional whole-number page figure for the MCP output.
+func floatOfInt(v *int) *float64 {
+	if v == nil {
+		return nil
+	}
+	return ptrFloat(float64(*v))
 }
 
 // weekStartSeconds returns the Unix time of Monday 00:00 local time
@@ -169,14 +155,6 @@ func weekStartSeconds(ts int64) int64 {
 	offsetDays := (int(t.Weekday()) + 6) % 7 // Monday == 0
 	start := time.Date(t.Year(), t.Month(), t.Day()-offsetDays, 0, 0, 0, 0, time.Local)
 	return start.Unix()
-}
-
-func meanInts(values []int) float64 {
-	var sum int
-	for _, v := range values {
-		sum += v
-	}
-	return float64(sum) / float64(len(values))
 }
 
 func medianInts(values []int) float64 {
