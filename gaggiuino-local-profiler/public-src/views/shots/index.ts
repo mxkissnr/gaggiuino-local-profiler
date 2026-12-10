@@ -238,6 +238,9 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
     if (savedCompare && S.shots.find(s => s.id === savedCompare) && savedCompare !== S.primaryShotId) {
       S.compareShotId = savedCompare;
     }
+    // #2275: the open shot is only known now (renderSidebar above ran before it
+    // was chosen): mark its row, and the address names it (syncRoute).
+    updateSidebarHighlighting();
     void updateView();
   } else {
     empty.style.display     = 'flex';
