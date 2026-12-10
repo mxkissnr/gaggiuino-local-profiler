@@ -360,7 +360,8 @@ func startSetting(grinders []Entity, id int64, grinder, value string) *string {
 // dialinStartGrind is the wizard's start grind (#310, #1954): with a default
 // grinder the bean's prefill; else the bean's best combo on grinder (or its
 // best combo at all), its known setting for grinder, and last the grinder's
-// most recent shot of any bean on today's zero point.
+// most recent shot of any bean whose setting reads on the grinder's scale
+// (#2387: a newer shot without one is skipped), on today's zero point.
 func dialinStartGrind(lib Library, repo *shots.Repository, q beanQuery, s GrindSuggestion, grinder string) (*string, error) {
 	if def := defaultGrinderName(lib.Grinders); def != "" {
 		if q.name == "" {
@@ -388,24 +389,28 @@ func dialinStartGrind(lib Library, repo *shots.Repository, q beanQuery, s GrindS
 	grinderShots, err := loadGrindShots(repo, func(ann map[string]any) bool {
 		return onGrinder(ann, session, grinder)
 	})
-	if err != nil || len(grinderShots) == 0 {
+	if err != nil {
 		return nil, err
 	}
-	last := grinderShots[0]
-	lastID := shots.AnnotationGrinderID(last.ann)
-	scale := grindscale.ForGrinder(lib.Grinders, lastID, grinder)
-	pos, ok := grindscale.Position(scale, valueText(last.ann["grindSetting"]))
-	if !ok {
-		return nil, nil
+	// #2387: newest first; a shot without a setting, or with one the grinder's
+	// scale cannot read, is skipped instead of ending the search.
+	for _, shot := range grinderShots {
+		id := shots.AnnotationGrinderID(shot.ann)
+		scale := grindscale.ForGrinder(lib.Grinders, id, grinder)
+		pos, ok := grindscale.Position(scale, valueText(shot.ann["grindSetting"]))
+		if !ok {
+			continue
+		}
+		if toNow := GrindNormalizer(lib.Grinders, id, grinder); toNow != nil {
+			pos = toNow(pos, shot.ts)
+		}
+		text := numberText(pos)
+		if scale != nil {
+			text = scale.Format(pos)
+		}
+		return &text, nil
 	}
-	if toNow := GrindNormalizer(lib.Grinders, lastID, grinder); toNow != nil {
-		pos = toNow(pos, last.ts)
-	}
-	text := numberText(pos)
-	if scale != nil {
-		text = scale.Format(pos)
-	}
-	return &text, nil
+	return nil, nil
 }
 
 // grindSuggestion serves GET /api/library/grind-suggestion?beanId=&bean=&grinder=
