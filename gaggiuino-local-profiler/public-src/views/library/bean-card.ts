@@ -56,6 +56,7 @@ type BeanShotRow = ShotMeta & {
   };
 };
 function _shots(): BeanShotRow[] { return S.shots as BeanShotRow[]; }
+
 // Bean origin display — beans predating the blend feature (or ones without an
 // origins[] array yet) fall back to the legacy singular `origin` field.
 export function originDisplay(bean: OriginBean): string {
