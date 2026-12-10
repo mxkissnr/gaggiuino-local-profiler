@@ -88,15 +88,11 @@ func scorableShotData() string {
 	return string(data)
 }
 
-// beanShotsRepo seeds three scored shots on grinder Niche at 18 for bean 7
-// and returns the shot repository and the library the shots match (#2382).
-func beanShotsRepo(t *testing.T) (*shots.Repository, Library) {
+// beanShotsRepo seeds three scored shots on grinder Niche at 18 for the
+// library bean 7 and returns the shot repository (#2382).
+func beanShotsRepo(t *testing.T) *shots.Repository {
 	t.Helper()
-	h, repo, sqlDB := newTestHandlers(t)
-	l := lib(nil, Entity{"id": float64(7), "name": "Bean A"})
-	if err := repo.SaveLibrary(l); err != nil {
-		t.Fatal(err)
-	}
+	h, _, sqlDB := newTestHandlers(t)
 	for i := int64(1); i <= 3; i++ {
 		if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (?, ?, 300, 'P', ?, 1)`, i, 1000+i*1000, scorableShotData()); err != nil {
 			t.Fatal(err)
@@ -106,13 +102,14 @@ func beanShotsRepo(t *testing.T) (*shots.Repository, Library) {
 			t.Fatal(err)
 		}
 	}
-	return h.shotsRepo, l
+	return h.shotsRepo
 }
 
 // The comparison's combos are the suggestion's combos: one implementation
 // feeds both (#2382).
 func TestBestGrindCombosEqualsSuggestionCombos(t *testing.T) {
-	shotsRepo, l := beanShotsRepo(t)
+	shotsRepo := beanShotsRepo(t)
+	l := lib(nil, Entity{"id": float64(7), "name": "Bean A"})
 	suggestion, err := ComputeGrindSuggestion(l, shotsRepo, 7, "Bean A", "")
 	if err != nil {
 		t.Fatal(err)

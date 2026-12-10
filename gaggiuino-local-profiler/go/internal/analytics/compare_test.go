@@ -1,7 +1,10 @@
 package analytics
 
 import (
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"testing"
 
@@ -303,5 +306,77 @@ func TestCompareBeansReadsLibraryAndMachine(t *testing.T) {
 
 	if _, err := svc.CompareBeans(1, 99, 0, nil); !errors.Is(err, ErrBeanNotFound) {
 		t.Fatalf("CompareBeans unknown id: err = %v, want ErrBeanNotFound", err)
+	}
+}
+
+// beanCompareMux serves bean-compare with a stub best-grind source.
+func beanCompareMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	NewHandlers(compareTestService()).
+		WithGrindCombos(func(library.Library, int64, string) ([]library.GrindCombo, error) {
+			return []library.GrindCombo{{Grinder: "Niche", GrindSetting: "18", AvgScore: 90, ShotCount: 3}}, nil
+		}).
+		RegisterRoutes(mux)
+	return mux
+}
+
+func TestBeanCompareHandlerValidates(t *testing.T) {
+	mux := beanCompareMux()
+	for _, target := range []string{
+		"/api/analytics/bean-compare",
+		"/api/analytics/bean-compare?a=1&b=1",
+		"/api/analytics/bean-compare?a=x&b=2",
+		"/api/analytics/bean-compare?a=1&b=2&machine=0",
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s status = %d, want 400 (body %s)", target, rec.Code, rec.Body.String())
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/analytics/bean-compare?a=1&b=99", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown bean status = %d, want 404 (body %s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestBeanCompareHandlerServesTheComparison(t *testing.T) {
+	mux := beanCompareMux()
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/analytics/bean-compare?a=1&b=2&machine=all", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		A *struct {
+			Shots     *int `json:"shots"`
+			BestGrind *struct {
+				Grinder      string `json:"grinder"`
+				GrindSetting string `json:"grindSetting"`
+			} `json:"bestGrind"`
+		} `json:"a"`
+		B *struct {
+			Shots *int `json:"shots"`
+		} `json:"b"`
+		Verdict *struct {
+			MinShots int `json:"minShots"`
+		} `json:"verdict"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body %q: %v", rec.Body.String(), err)
+	}
+	if body.A == nil || body.A.Shots == nil || *body.A.Shots != 3 {
+		t.Fatalf("a = %+v, want 3 shots", body.A)
+	}
+	if body.B == nil || body.B.Shots == nil || *body.B.Shots != 3 {
+		t.Fatalf("b = %+v, want 3 shots", body.B)
+	}
+	if body.Verdict == nil || body.Verdict.MinShots != minVerdictShots {
+		t.Fatalf("verdict = %+v, want minShots %d", body.Verdict, minVerdictShots)
+	}
+	if body.A.BestGrind == nil || body.A.BestGrind.GrindSetting != "18" {
+		t.Fatalf("a.bestGrind = %+v, want the stub combos' setting", body.A.BestGrind)
 	}
 }
