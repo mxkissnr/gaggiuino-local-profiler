@@ -365,4 +365,3 @@ func (h *Handlers) getBeanCompare(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.WriteJSON(w, http.StatusOK, comp)
 }
-
