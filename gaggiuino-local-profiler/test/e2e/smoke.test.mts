@@ -694,4 +694,49 @@ async function noSidewaysScrollingOnAPhone(): Promise<void> {
 }
 
 void test('no view and no notes sheet scrolls sideways on a phone (#2214)', noSidewaysScrollingOnAPhone);
+
+// #2275: hash routes and the Back button in a real browser, in its own page so
+// the shared page's history stays untouched. Back first closes the open notes
+// sheet and keeps the shot, then returns to the view before it; a reload keeps
+// that view.
+void test('Back closes the notes sheet, then returns to the previous view, and a reload keeps it (#2275)', async () => {
+    const p = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    try {
+        await p.goto(baseUrl, { waitUntil: 'networkidle' });
+        await applyOverrides(p);
+        await closeSetupWizardIfOpen(p);
+        // Routing starts once the shot list is loaded; the address then names the shot.
+        await p.waitForFunction(() => location.hash.startsWith('#/shots/'), undefined, { timeout: 10000 });
+        await p.waitForTimeout(500); // let a start-up popup appear, same margin as before()
+        if (await p.locator('#detailSheet .lib-sheet').count()) {
+            await p.keyboard.press('Escape');
+            await p.waitForSelector('#detailSheet .lib-sheet', { state: 'detached', timeout: 5000 });
+        }
+
+        await p.evaluate(() => { (window as unknown as { switchMode(mode: string): void }).switchMode('analytics'); });
+        await p.waitForFunction(() => location.hash === '#/analytics');
+
+        await p.evaluate(() => {
+            const id = Number(document.querySelector('[id^="wrapper-"]')?.id.slice('wrapper-'.length));
+            (window as unknown as { goToShot(shotId: number): void }).goToShot(id);
+        });
+        await p.waitForFunction(() => location.hash.startsWith('#/shots/'));
+        await p.locator('#shotNotesOpen').evaluate(el => { (el as HTMLElement).click(); });
+        await p.waitForSelector('#detailSheet #shotNotesPanel');
+
+        await p.evaluate(() => { history.back(); });
+        await p.waitForSelector('#detailSheet #shotNotesPanel', { state: 'detached', timeout: 5000 });
+        assert.ok((await p.evaluate(() => location.hash)).startsWith('#/shots/'), 'Back with the notes sheet open left the shot');
+        assert.equal(await p.evaluate(() => document.getElementById('shots-view')?.style.display), 'flex');
+
+        await p.evaluate(() => { history.back(); });
+        await p.waitForFunction(() => document.getElementById('analytics-view')?.style.display === 'flex', undefined, { timeout: 5000 });
+        assert.equal(await p.evaluate(() => location.hash), '#/analytics');
+
+        await p.reload({ waitUntil: 'networkidle' });
+        await p.waitForFunction(() => document.getElementById('analytics-view')?.style.display === 'flex', undefined, { timeout: 10000 });
+    } finally {
+        await p.close();
+    }
+});
 /* eslint-enable no-undef */
