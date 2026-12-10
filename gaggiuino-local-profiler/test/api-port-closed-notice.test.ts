@@ -23,7 +23,7 @@ g.sessionStorage = {
 
 const { S } = await import('../public-src/state/index.js');
 const { isApiPortBlocked } = await import('../public-src/api/transport.js');
-const { apiPortClosedHtml, updateApiPortClosedBanner } =
+const { apiPortClosedHtml, updateApiPortClosedBanner, tokenRateLimitedHtml } =
   await import('../public-src/components/api-port-notice.js');
 
 // The DOM stand-in the banner component builds against: only the members the
@@ -117,6 +117,18 @@ describe('in-view notice (#807)', () => {
     expect(html).toContain('Ingress');
     expect(html).toContain('data-action="goto-settings"');
     expect(html).not.toContain('HTTP 401');
+  });
+});
+
+describe('token rate-limited notice (#2396)', () => {
+  it('explains the refused token instead of a bare status code', () => {
+    S.currentLang = 'en';
+    const html = tokenRateLimitedHtml();
+    expect(html).toContain('Too many requests');
+    expect(html).toContain('reload the page');
+    expect(html).not.toContain('HTTP 401');
+    expect(html).not.toContain('expose_api_port');
+    expect(html).not.toContain('data-action');
   });
 });
 

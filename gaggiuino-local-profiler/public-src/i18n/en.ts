@@ -648,6 +648,8 @@ const en: Translations = {
     api_port_closed_desc:'This session cannot load any data because expose_api_port is turned off in the app configuration and the request did not arrive via HA Ingress. Open the app through the Home Assistant Ingress panel, or turn expose_api_port back on in the app configuration.',
     api_port_closed_settings_btn:'Go to Settings',
     api_port_closed_badge:'Direct port off',
+    token_rate_limited_title:'Too many requests',
+    token_rate_limited_desc:'The app asked for its access token too often within one minute, for example after many reloads. Wait a minute, then reload the page.',
     settings_devtools_title:'Dev Tools', settings_devtools_desc:'GLP DEV channel only — never available on a real install.', settings_devtools_export_db:'Download raw database',
     settings_devtools_import_db:'Upload raw database …', settings_devtools_import_db_confirm:'This replaces the entire database with the uploaded file. A backup of the current database is kept, but a restart is required for the import to take effect. Continue?', settings_devtools_import_db_done:'Import successful — restart the app to load it.', settings_devtools_import_db_failed:'Import failed.', settings_devtools_export_db_failed:'Download failed.', settings_devtools_score_model:'Score model', settings_devtools_score_model_desc:'Which model scores your shots. Changing it reloads the app; stable builds always use classic.', settings_devtools_blind_rating:'Blind rating — hide a shot\'s score and verdict until it has a star rating',
     preheat_warming:'Warming up …',

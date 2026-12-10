@@ -648,6 +648,8 @@ const nl: Partial<Translations> = {
     api_port_closed_desc:'Deze sessie kan geen gegevens laden omdat expose_api_port is uitgeschakeld in de app-configuratie en het verzoek niet via HA Ingress binnenkwam. Open de app via het Home Assistant Ingress-paneel of zet expose_api_port weer aan in de app-configuratie.',
     api_port_closed_settings_btn:'Naar instellingen',
     api_port_closed_badge:'Directe poort uit',
+    token_rate_limited_title:'Te veel verzoeken',
+    token_rate_limited_desc:'De app heeft binnen een minuut te vaak een toegangstoken opgevraagd, bijvoorbeeld na veel keer herladen. Wacht een minuut en laad de pagina daarna opnieuw.',
     settings_devtools_title:'Ontwikkelaarstools', settings_devtools_desc:'Alleen GLP DEV-kanaal — nooit beschikbaar op een echte installatie.', settings_devtools_export_db:'Ruwe database downloaden',
     settings_devtools_import_db:'Ruwe database uploaden …', settings_devtools_import_db_confirm:'Dit vervangt de volledige database door het geüploade bestand. Er blijft een back-up van de huidige database bewaard, maar een herstart is nodig voordat de import actief wordt. Doorgaan?', settings_devtools_import_db_done:'Import geslaagd — herstart de app om deze te laden.', settings_devtools_import_db_failed:'Import mislukt.', settings_devtools_export_db_failed:'Download mislukt.', settings_devtools_score_model:'Scoremodel', settings_devtools_score_model_desc:'Welk model de shots beoordeelt. Wisselen herlaadt de app; stabiele builds gebruiken altijd classic.', settings_devtools_blind_rating:'Blind beoordelen — score en oordeel van een shot verbergen tot het sterren heeft',
     preheat_warming:'Opwarmen …',
