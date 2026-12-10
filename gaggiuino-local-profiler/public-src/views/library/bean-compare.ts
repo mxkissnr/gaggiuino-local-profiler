@@ -2,10 +2,10 @@
 // opened from a bean sheet's overflow menu after picking the second bean.
 // The shot figures, the verdict, the bean's own facts and the better marks come
 // from the server (#2382, #2388); the shared aromas follow the flavour wheel's
-// matching. This module renders them and remembers which two beans are shown. While the page is open the library
-// view carries data-compare, and the stylesheet hides the library's tabs and
-// lists behind it. Back returns to the shelf with the starting bean's sheet open
-// again.
+// matching. This module renders them and remembers which two beans are shown.
+// While the page is open the library view carries data-compare, and the
+// stylesheet hides the library's tabs and lists behind it. Back returns to the
+// shelf with the starting bean's sheet open again.
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
 import { esc, html, joinHtml, normalizeRoastLevel, scoreClass } from '../../utils.js';
