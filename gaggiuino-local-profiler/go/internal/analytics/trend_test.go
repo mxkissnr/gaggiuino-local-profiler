@@ -265,9 +265,44 @@ func TestRecipeAveragesAndRounding(t *testing.T) {
 		t.Fatalf("Yield = %v, want 36.7", r.Yield)
 	}
 	if r.Ratio == nil || *r.Ratio != 2 {
-		t.Fatalf("Ratio = %v, want 2 (round1(36.7/18.3))", r.Ratio)
+		t.Fatalf("Ratio = %v, want 2 (round1 of the mean of 2 and 2.02)", r.Ratio)
 	}
 	mustInt(t, r.Time, 29, "Time")
+}
+
+// TestRecipeRatioOnlyFromShotsWithDoseAndYield is #2414: dose and yield
+// average over the shots that carry them, but the ratio is the mean of the
+// per-shot ratios of the shots that carry both, never yield mean / dose mean
+// of different shots.
+func TestRecipeRatioOnlyFromShotsWithDoseAndYield(t *testing.T) {
+	r := recipeOf([]Sample{
+		recipeSample(floatPtr(18), floatPtr(36), nil, nil),
+		recipeSample(floatPtr(19), floatPtr(57), nil, nil),
+		recipeSample(nil, floatPtr(35), nil, nil),
+		recipeSample(nil, floatPtr(36), nil, nil),
+		recipeSample(floatPtr(17), nil, nil, nil),
+	})
+
+	if r.Dose == nil || *r.Dose != 18 {
+		t.Fatalf("Dose = %v, want 18 (the three shots with a dose)", r.Dose)
+	}
+	if r.Yield == nil || *r.Yield != 41 {
+		t.Fatalf("Yield = %v, want 41 (the four shots with a yield)", r.Yield)
+	}
+	if r.Ratio == nil || *r.Ratio != 2.5 {
+		t.Fatalf("Ratio = %v, want 2.5 (mean of 1:2 and 1:3, not 41/18 = 2.3)", r.Ratio)
+	}
+	if r.RatioShots != 2 {
+		t.Fatalf("RatioShots = %d, want 2", r.RatioShots)
+	}
+
+	none := recipeOf([]Sample{
+		recipeSample(floatPtr(18), nil, nil, nil),
+		recipeSample(nil, floatPtr(36), nil, nil),
+	})
+	if none.Ratio != nil || none.RatioShots != 0 {
+		t.Fatalf("Ratio = %v (%d shots), want nil and 0 without a shot carrying both", none.Ratio, none.RatioShots)
+	}
 }
 
 // TestRecipeSkipsZeroFigures is #1467: a shot that recorded a zero dose,

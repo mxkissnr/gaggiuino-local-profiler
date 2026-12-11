@@ -767,11 +767,12 @@ components:
     AnalyticsRecipe:
       type: object
       description: "The Your recipe on average card (#1467, #2320): averages over the window's scored shots. Every field is null when no shot carries it."
-      required: [dose, yield, ratio, time, grindMin, grindMax]
+      required: [dose, yield, ratio, ratioShots, time, grindMin, grindMax]
       properties:
-        dose:     { type: number, nullable: true, description: "Mean dose in grams, rounded to 0.1" }
-        yield:    { type: number, nullable: true, description: "Mean yield in grams, rounded to 0.1" }
-        ratio:    { type: number, nullable: true, description: "Rounded yield divided by the rounded dose; null without both" }
+        dose:     { type: number, nullable: true, description: "Mean dose in grams of the shots with a dose, rounded to 0.1" }
+        yield:    { type: number, nullable: true, description: "Mean yield in grams of the shots with a yield, rounded to 0.1" }
+        ratio:    { type: number, nullable: true, description: "Mean of the per-shot yield/dose ratios of the shots with both, rounded to 0.1; null when no shot has both (#2414)" }
+        ratioShots: { type: integer, description: "How many shots the ratio averages over (#2414)" }
         time:     { type: integer, nullable: true, description: "Mean shot duration in whole seconds" }
         grindMin: { type: number, nullable: true, description: "Lowest grind position; null without a readable setting" }
         grindMax: { type: number, nullable: true, description: "Highest grind position; null without a readable setting" }
