@@ -30,8 +30,11 @@ vi.mock('../public-src/api/system.js', () => ({
 }));
 
 const annotateShotMock = vi.fn((..._args: unknown[]) => Promise.resolve({ ok: true }));
+// #2428: the live strip asks for the shot's verdict once the shot is there.
+const getShotAdviceMock = vi.fn((..._args: unknown[]) => Promise.resolve(null as unknown));
 vi.mock('../public-src/api/shots.js', () => ({
   annotateShot: (...args: unknown[]) => annotateShotMock(...args) as unknown,
+  getShotAdvice: (...args: unknown[]) => getShotAdviceMock(...args) as unknown,
 }));
 
 // #1613: autoApplyRefShot() -> _applyRefShotById() -> getShotCurve(); mocked so
@@ -56,7 +59,7 @@ vi.mock('../public-src/views/shots/annotation.js', () => ({
 }));
 
 const { S } = await import('../public-src/state/index.js');
-const { fetchLiveData, handleLiveSnapshotEvent, dismissLiveQuickRating } = await import('../public-src/views/live.js');
+const { fetchLiveData, handleLiveSnapshotEvent, dismissLiveQuickRating, renderLiveQuickRating } = await import('../public-src/views/live.js');
 
 // The DOM stand-in these tests touch: only the members the live view reads
 // off each element.
@@ -356,6 +359,8 @@ describe('quick rating strip after a brew (#2226)', () => {
     vi.useFakeTimers();
     getLiveDataMock.mockReset();
     annotateShotMock.mockClear();
+    getShotAdviceMock.mockReset();
+    getShotAdviceMock.mockImplementation(() => Promise.resolve(null));
     g.document = makeFakeDocument();
 
     draftStore = {};
@@ -487,5 +492,70 @@ describe('quick rating strip after a brew (#2226)', () => {
 
     await vi.advanceTimersByTimeAsync(20000);
     expect(annotateShotMock).not.toHaveBeenCalled();
+  });
+
+  // #2428: the server's score and grind verdict head the strip.
+  it('shows the shot\'s score and the server\'s verdict above the strip (#2428)', async () => {
+    getShotAdviceMock.mockImplementation(() => Promise.resolve({
+      verdict: { type: 'finer', icon: 'finer', text: 'Grind finer' }, comparative: null, compare: null,
+    }));
+
+    await triggerBrewEnd({
+      newShotsAfterSync: [
+        { id: 10, machineId: 1, timestamp: 0, annotation: {} },
+        { id: 12, machineId: 1, timestamp: 0, annotation: {}, score: 82 },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(getShotAdviceMock).toHaveBeenCalledWith(12, 'en');
+    const markup = host().innerHTML ?? '';
+    expect(markup).toContain('live-shot-verdict');
+    expect(markup).toContain('>82<');
+    expect(markup).toContain('score-');
+    expect(markup).toContain('Grind finer');
+    expect(markup.indexOf('live-shot-verdict')).toBeLessThan(markup.indexOf('data-shot-id="12"'));
+  });
+
+  it('shows a dash and the no-verdict text when the server has neither (#2428)', async () => {
+    await triggerBrewEnd({
+      newShotsAfterSync: [
+        { id: 10, machineId: 1, timestamp: 0, annotation: {} },
+        { id: 12, machineId: 1, timestamp: 0, annotation: {} },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    const markup = host().innerHTML ?? '';
+    expect(markup).toContain('>\u2013<');
+    expect(markup).toContain('Not enough data yet for a verdict.');
+  });
+
+  it('asks for the verdict again after a taste tag (#2428)', async () => {
+    getShotAdviceMock.mockImplementation(() => Promise.resolve({
+      verdict: { type: 'finer', icon: 'finer', text: 'Grind finer' }, comparative: null, compare: null,
+    }));
+
+    await triggerBrewEnd({
+      newShotsAfterSync: [
+        { id: 10, machineId: 1, timestamp: 0, annotation: {} },
+        { id: 12, machineId: 1, timestamp: 0, annotation: {}, score: 82 },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getShotAdviceMock).toHaveBeenCalledTimes(1);
+
+    const row = S.shots.find(s => s.id === 12);
+    row!.annotation = { tasteTag: 'sour' };
+    renderLiveQuickRating();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(getShotAdviceMock).toHaveBeenCalledTimes(2);
+    expect(getShotAdviceMock.mock.calls[0]?.[0]).toBe(12);
+    expect(getShotAdviceMock.mock.calls[1]?.[0]).toBe(12);
+
+    renderLiveQuickRating();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getShotAdviceMock).toHaveBeenCalledTimes(2);
   });
 });
