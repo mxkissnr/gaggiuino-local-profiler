@@ -584,7 +584,8 @@ export function buildRecipeSummary() {
 
   const rows: Html[] = [];
   if (r.dose !== null && r.yield !== null) {
-    const ratioPart = r.ratio !== null ? ` · 1:${r.ratio.toFixed(1)}` : '';
+    // #2414: the ratio comes from the shots with both dose and yield; say how many.
+    const ratioPart = r.ratio !== null ? ` · 1:${r.ratio.toFixed(1)} (${r.ratioShots} ${t('analytics_unit_shots', r.ratioShots)})` : '';
     rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('analytics_recipe_recipe')}</span><span class="bests-val">${esc(r.dose.toFixed(1))} g → ${esc(r.yield.toFixed(1))} g${esc(ratioPart)}</span></div>`);
   }
   if (r.time !== null) {

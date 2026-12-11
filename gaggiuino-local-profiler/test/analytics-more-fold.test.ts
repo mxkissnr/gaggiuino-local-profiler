@@ -13,7 +13,7 @@ function report(shots: number): AnalyticsReport {
   return {
     summary: { shots, avgScore: null, delta: null, trendWarning: null },
     trend: { long: false, avg: null, points: [], days: [] },
-    recipe: { dose: null, yield: null, ratio: null, time: null, grindMin: null, grindMax: null },
+    recipe: { dose: null, yield: null, ratio: null, ratioShots: 0, time: null, grindMin: null, grindMax: null },
     beans: [],
     dialin: [],
     profiles: [],

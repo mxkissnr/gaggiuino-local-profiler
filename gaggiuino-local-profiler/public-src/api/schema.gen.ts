@@ -9485,7 +9485,7 @@ export interface components {
             eyBand: "great" | "ok" | "bad" | null;
             /** @description Whether the pressure dropped by more than 1.5 bar within 3 s while above 5 bar */
             channeling: boolean;
-            /** @description Mean pressure of the samples above 1.5 bar */
+            /** @description Mean pressure of the samples from 5 bar (the extraction; the grind verdict uses the same value), or of the samples above 1.5 bar when the shot never reaches 5 bar */
             avgPressureBar: number | null;
             /** @description Mean pump flow of the samples above 0.2 ml/s */
             avgFlowMlS: number | null;
@@ -9984,12 +9984,14 @@ export interface components {
         };
         /** @description The Your recipe on average card (#1467, #2320): averages over the window's scored shots. Every field is null when no shot carries it. */
         AnalyticsRecipe: {
-            /** @description Mean dose in grams, rounded to 0.1 */
+            /** @description Mean dose in grams of the shots with a dose, rounded to 0.1 */
             dose: number | null;
-            /** @description Mean yield in grams, rounded to 0.1 */
+            /** @description Mean yield in grams of the shots with a yield, rounded to 0.1 */
             yield: number | null;
-            /** @description Rounded yield divided by the rounded dose; null without both */
+            /** @description Mean of the per-shot yield/dose ratios of the shots with both, rounded to 0.1; null when no shot has both (#2414) */
             ratio: number | null;
+            /** @description How many shots the ratio averages over (#2414) */
+            ratioShots: number;
             /** @description Mean shot duration in whole seconds */
             time: number | null;
             /** @description Lowest grind position; null without a readable setting */

@@ -5,7 +5,7 @@
 // updateView() fills them and calls the builders here.
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
-import { esc, fmt, formatDate, formatDelta, formatTimeLabel, freshnessBadgeClass, freshnessSourceLabelKey, freshnessTextKey, html, joinHtml, relativeTime, scoreClass } from '../../utils.js';
+import { esc, fmt, formatDate, formatDelta, formatTimeLabel, freshnessBadgeClass, freshnessSourceLabelKey, freshnessTextKey, html, joinHtml, scoreClass } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { localeFor } from '../../constants.js';
 import { LIGHTNING_ICON_SVG } from '../../icons.js';
@@ -218,15 +218,16 @@ export function similarShotsTitle(count: number): string {
 
 // ── Compare ──────────────────────────────────────────────────────────────
 
-// #2289: when the shot was pulled, for the shot page header: relative under
-// a day ("3 hours ago"), else the date with the time.
-const SHOT_WHEN_RELATIVE_MS = 24 * 60 * 60 * 1000;
-export function shotWhenText(timestampS: number, nowMs: number, locale: string): string {
-  const ms = timestampS * 1000;
-  const age = nowMs - ms;
-  return age >= 0 && age < SHOT_WHEN_RELATIVE_MS
-    ? relativeTime(ms, nowMs, locale)
-    : formatDate(ms, locale, 'short', true);
+// #2289/#2412: the shot page header line: the date and time the shot was
+// pulled (today's shots too), the machine's name and its own shot number
+// (#2315). A date-unknown shot shows its badge instead of a date (#2278).
+// The machine's network address stays in Settings, out of screenshots.
+export function shotSubtitleText(shot: { timestamp: number; dateUnknown?: boolean; machineShotId?: number | null }, machineName: string | null, locale: string): string {
+  const parts: string[] = [];
+  if (shot.dateUnknown !== true) parts.push(formatDate(shot.timestamp * 1000, locale, 'short', true));
+  if (machineName) parts.push(machineName);
+  if (typeof shot.machineShotId === 'number') parts.push(t('shot_machine_number', shot.machineShotId));
+  return parts.join(' · ');
 }
 
 // #2278: a picker row's date, or "Date unknown" for a shot the server marks
