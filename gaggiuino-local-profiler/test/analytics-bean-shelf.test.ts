@@ -305,7 +305,7 @@ describe('bean shelf renders the served rows (#2320)', () => {
 });
 
 describe('bean shelf empty text names the period (#2424)', () => {
-  it('names the period when the period has no bean rows', async () => {
+  it('names the period when the period has no bean rows (#2424)', async () => {
     // The report only carries the period's beans, so an empty shelf means "no
     // shots with a bean in this period", not "no beans anywhere yet". The
     // default filter (localStorage empty) is 30 days.

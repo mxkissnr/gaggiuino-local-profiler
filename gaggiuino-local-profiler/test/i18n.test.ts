@@ -295,6 +295,23 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
         }
     });
 
+    // #2424: the bean shelf names the period with the same phrase the toolbar
+    // shows, so every language carries the key and takes exactly one
+    // parameter; all time keeps analytics_no_beans, which stays defined.
+    it('the empty bean shelf names the period in every language (#2424)', () => {
+        const englishLine = en.analytics_no_beans_in as (period: string) => string;
+        const englishPeriod = en.analytics_period_days as (n: number) => string;
+        expect(englishLine(englishPeriod(30))).toBe('No shots with a bean in the last 30 days.');
+        for (const [name, dict] of Object.entries(LANGS)) {
+            const line = dict.analytics_no_beans_in as ((period: string) => string) | undefined;
+            const period = dict.analytics_period_days as ((n: number) => string) | undefined;
+            expect(typeof line, `${name} defines analytics_no_beans_in`).toBe('function');
+            expect(line?.length, `${name} takes one placeholder`).toBe(1);
+            expect(line?.(period?.(30) ?? ''), `${name} names the period`).toContain(period?.(30) ?? '');
+            expect(dict.analytics_no_beans, `${name} keeps the all-time line`).toBeTruthy();
+        }
+    });
+
     it('every language defines exactly the English key set', () => {
         const base = new Set(Object.keys(en));
         for (const [name, dict] of Object.entries(LANGS)) {
