@@ -312,7 +312,7 @@ const de: Partial<Translations> = {
     analytics_cal_less:'weniger', analytics_cal_more:'mehr', analytics_cal_perfect_dot:'Shot mit Score 100',
     analytics_cal_earlier:'Frühere Wochen', analytics_cal_later:'Spätere Wochen',
     analytics_no_trend:'Nicht genug Shots mit Score für den Trend.',
-    analytics_no_beans:'Noch keine Bohnen in Annotationen eingetragen.',
+    analytics_no_beans:'Noch keine Bohnen in Annotationen eingetragen.', analytics_no_beans_in:(period)=>`Keine Shots mit Bohne in ${period}.`,
     analytics_no_profiles:'Keine Profil-Daten verfügbar.',
     analytics_no_grinders:'Noch keine Mühle in Annotationen eingetragen.',
     analytics_no_baskets:'Noch kein Sieb in Annotationen eingetragen.', analytics_no_puckscreens:'Noch kein Puck Screen in Annotationen eingetragen.',

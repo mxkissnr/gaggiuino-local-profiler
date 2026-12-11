@@ -312,7 +312,7 @@ const es: Partial<Translations> = {
     analytics_cal_less:'menos', analytics_cal_more:'más', analytics_cal_perfect_dot:'un shot con 100',
     analytics_cal_earlier:'Semanas anteriores', analytics_cal_later:'Semanas posteriores',
     analytics_no_trend:'No hay suficientes shots con score.',
-    analytics_no_beans:'No se han introducido granos en las notas.',
+    analytics_no_beans:'No se han introducido granos en las notas.', analytics_no_beans_in:(period)=>`Ningún shot con grano en ${period}.`,
     analytics_no_profiles:'No hay datos de perfil disponibles.',
     analytics_no_grinders:'Ningún molino en las anotaciones.',
     analytics_no_baskets:'Ninguna canasta en las anotaciones.', analytics_no_puckscreens:'Ningún puck screen en las anotaciones.',
