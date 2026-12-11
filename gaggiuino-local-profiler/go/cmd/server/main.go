@@ -563,8 +563,8 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// clean-shutdown path.
 	poller := system.NewPoller(registry, machinesHandlers, hub, haClient)
 	// #1409: a GaggiMate firmware v1.9.0+ evt:history-shot-saved frame syncs the
-	// default machine's shot history right away instead of waiting for the
-	// post-brew timer. The hook hand-offs to SafeGo inside SyncAfterShotSaved.
+	// shot history of the machine that sent it (#2421) right away instead of
+	// waiting for the post-brew timer. The hook hand-offs to SafeGo inside SyncAfterShotSaved.
 	machinesHandlers.SetOnShotSaved(poller.SyncAfterShotSaved)
 	// #1543: a default-machine switch while the new default is already on
 	// would otherwise leave the preheat countdown stuck at the full window;
