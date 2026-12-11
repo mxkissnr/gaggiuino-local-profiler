@@ -102,6 +102,12 @@ describe('annotation save retry (#2431)', () => {
   });
 
   describe('the boot wiring', () => {
+    it('the page error row has a retry button (#2431)', () => {
+      const here = dirname(fileURLToPath(import.meta.url));
+      const markup = readFileSync(join(here, '../public-src/index.html'), 'utf8');
+      expect(markup).toContain('data-action="retry-annotation-save" data-i18n="ann_save_retry"');
+    });
+
     it('the page row has a retry action (#2431)', () => {
       const here = dirname(fileURLToPath(import.meta.url));
       const source = (rel: string): string => readFileSync(join(here, rel), 'utf8');
