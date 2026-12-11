@@ -1,19 +1,14 @@
 // Settings → "Bean freshness" card (#1835, part B; per-roast-level scopes
 // #1977): the days that separate the freshness bands and the grams below which
 // a bag counts as running low. The global set lives under `bean_freshness`, each
-// roast level's override under `bean_freshness_<level>` — the same keys
-// utils.ts's freshnessWindows()/resolveFreshnessWindows() and the Go low-stock
-// check already read. This module only edits them.
+// roast level's override under `bean_freshness_<level>` — the same keys the Go
+// freshness rule (library freshness.go, #2388) and the Go low-stock check read.
+// This module only edits them; the windows the app applies and the built-in
+// sets come from GET /api/library/freshness.
 import { setUiPref, getUiPref, flushUiPrefsNow } from '../ui-prefs.js';
 import { t, tHtml } from '../i18n.js';
-import {
-  DEFAULT_FRESHNESS_WINDOWS,
-  DEFAULT_LEVEL_FRESHNESS_WINDOWS,
-  LEVEL_FRESHNESS_PREF,
-  ROAST_LEVELS,
-  freshnessWindows,
-  html,
-} from '../utils.js';
+import { getFreshness } from '../api/library.js';
+import { ROAST_LEVELS, html } from '../utils.js';
 import type { RoastLevel } from '../utils.js';
 import { CHECK_ICON_SVG } from '../icons.js';
 
@@ -44,20 +39,32 @@ export interface BeanFreshnessParse {
   orderError: boolean;
 }
 
-export function defaultBeanFreshness(scope: FreshnessScope = ''): BeanFreshnessInputs {
-  const windows = scope ? DEFAULT_LEVEL_FRESHNESS_WINDOWS[scope] : DEFAULT_FRESHNESS_WINDOWS;
-  return { ...windows, lowStockG: DEFAULT_LOW_STOCK_G };
-}
-
 /** A usable low-stock threshold, mirroring the Go side's 1..5000 whole grams. */
 function _validGrams(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_GRAMS;
 }
 
-/** The configured set as the app actually applies it (defaults when unusable). */
-export function currentBeanFreshness(scope: FreshnessScope = ''): BeanFreshnessInputs {
+/** The saved low-stock threshold, else the default. */
+function _currentLowStockG(): number {
   const grams = getUiPref<unknown>('bean_low_stock_g');
-  return { ...freshnessWindows(scope), lowStockG: _validGrams(grams) ? grams : DEFAULT_LOW_STOCK_G };
+  return _validGrams(grams) ? grams : DEFAULT_LOW_STOCK_G;
+}
+
+export interface LoadedBeanFreshness {
+  /** The set the server applies for the scope (defaults when unusable). */
+  current: BeanFreshnessInputs;
+  /** The scope's built-in set with the default threshold. */
+  defaults: BeanFreshnessInputs;
+}
+
+/** Reads a scope's applied and built-in windows from the server; null without an answer. */
+export async function loadBeanFreshness(scope: FreshnessScope = ''): Promise<LoadedBeanFreshness | null> {
+  const judged = await getFreshness({ level: scope || null });
+  if (!judged) return null;
+  return {
+    current: { ...judged.windows, lowStockG: _currentLowStockG() },
+    defaults: { ...judged.defaults, lowStockG: DEFAULT_LOW_STOCK_G },
+  };
 }
 
 function _wholeNumber(raw: string): number | null {
@@ -68,9 +75,9 @@ function _wholeNumber(raw: string): number | null {
 
 /**
  * Validates the five form fields. The windows must be strictly ascending
- * because freshnessWindows() treats equal bounds as an unusable set and falls
- * back to the defaults as a whole — saving an equal-bound set would silently
- * discard the user's input.
+ * because the server treats equal bounds as an unusable set and falls back to
+ * the defaults as a whole — saving an equal-bound set would silently discard
+ * the user's input.
  */
 export function parseBeanFreshnessForm(raw: BeanFreshnessForm): BeanFreshnessParse {
   const fieldErrors: BeanFreshnessFieldErrors = {};
@@ -107,9 +114,9 @@ function _selectedScope(): FreshnessScope {
   return (ROAST_LEVELS as readonly string[]).includes(value) ? value as RoastLevel : '';
 }
 
-/** The ui-prefs key holding a scope's window set. */
+/** The ui-prefs key holding a scope's window set (flat: `bean_freshness_medium_light`). */
 export function freshnessPrefKey(scope: FreshnessScope): string {
-  return scope ? LEVEL_FRESHNESS_PREF[scope] : 'bean_freshness';
+  return scope ? `bean_freshness_${scope.replace(/-/g, '_')}` : 'bean_freshness';
 }
 
 function _readForm(): BeanFreshnessForm {
@@ -152,20 +159,30 @@ function _renderErrors(errors: BeanFreshnessFieldErrors, orderError: boolean): v
   el.style.display = messages.length ? '' : 'none';
 }
 
-/** Fills the card from the current stored set; no-op when the card is absent. */
+// Guards the card against a slower answer for an earlier scope.
+let _fillToken = 0;
+
+/** Fills the fields with the set the server applies for the selected scope. */
+async function _fillFromServer(): Promise<void> {
+  const scope = _selectedScope();
+  const token = ++_fillToken;
+  _syncLowStockRow(scope);
+  _renderErrors({}, false);
+  const loaded = await loadBeanFreshness(scope);
+  if (token !== _fillToken || !loaded) return;
+  _fillForm(loaded.current);
+}
+
+/** Fills the card from the current applied set; no-op when the card is absent. */
 export function renderBeanFreshnessSettings(): void {
   if (!document.getElementById('beanFreshnessCard')) return;
-  _fillForm(currentBeanFreshness(_selectedScope()));
-  _syncLowStockRow(_selectedScope());
-  _renderErrors({}, false);
+  void _fillFromServer();
 }
 
 /** Refills the day fields after the scope picker changed (global ↔ a level). */
 export function refreshBeanFreshnessScope(): void {
   if (!document.getElementById('beanFreshnessCard')) return;
-  _fillForm(currentBeanFreshness(_selectedScope()));
-  _syncLowStockRow(_selectedScope());
-  _renderErrors({}, false);
+  void _fillFromServer();
 }
 
 export function saveBeanFreshnessSettings(): void {
@@ -177,11 +194,10 @@ export function saveBeanFreshnessSettings(): void {
   setUiPref(freshnessPrefKey(scope), { degasUntil, peakFrom, peakUntil, fadingUntil });
   if (!scope) setUiPref('bean_low_stock_g', lowStockG);
   _fillForm(parse.values);
-  // #2388: the server judges the bean freshness, so the bean cards recolour
-  // once the prefs reached it and the library is reloaded; the shot list and
-  // the annotation tracker pick the new bands up on their next render. Without
-  // the server the PUT stays queued and the next library load picks the
-  // windows up.
+  // #2388: the server applies the windows, so the bean cards recolour once the
+  // prefs reached it and the library is reloaded; the shot badge and the
+  // annotation tracker ask the server on their next render. Without the server
+  // the PUT stays queued and the next library load picks the windows up.
   void flushUiPrefsNow().then(sent => { if (sent) void window.loadLibrary?.(); });
   const btn = document.getElementById('bfSaveBtn');
   if (btn) {
@@ -192,10 +208,16 @@ export function saveBeanFreshnessSettings(): void {
 
 /** Restores the built-in windows for the selected scope and saves right away. */
 export function resetBeanFreshnessSettings(): void {
+  void _resetToDefaults();
+}
+
+async function _resetToDefaults(): Promise<void> {
   const scope = _selectedScope();
-  const defaults = defaultBeanFreshness(scope);
+  const token = ++_fillToken;
+  const loaded = await loadBeanFreshness(scope);
+  if (token !== _fillToken || !loaded) return;
   // A level reset restores only that level's four days; the global low-stock
   // grams stay whatever the user set them to.
-  _fillForm(scope ? { ...defaults, lowStockG: currentBeanFreshness('').lowStockG } : defaults);
+  _fillForm(scope ? { ...loaded.defaults, lowStockG: _currentLowStockG() } : loaded.defaults);
   saveBeanFreshnessSettings();
 }
