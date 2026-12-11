@@ -173,10 +173,14 @@ async function _fillFromServer(): Promise<void> {
   _fillForm(loaded.current);
 }
 
-/** Fills the card from the current applied set; no-op when the card is absent. */
-export function renderBeanFreshnessSettings(): void {
-  if (!document.getElementById('beanFreshnessCard')) return;
-  void _fillFromServer();
+/**
+ * Fills the card from the current applied set; no-op when the card is absent.
+ * Resolves once the fields hold the server's answer, so a caller that reads
+ * them right after (the settings row, on dialog close) sees the stored values.
+ */
+export function renderBeanFreshnessSettings(): Promise<void> {
+  if (!document.getElementById('beanFreshnessCard')) return Promise.resolve();
+  return _fillFromServer();
 }
 
 /** Refills the day fields after the scope picker changed (global ↔ a level). */

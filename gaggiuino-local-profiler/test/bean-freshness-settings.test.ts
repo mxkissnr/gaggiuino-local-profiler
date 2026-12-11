@@ -252,6 +252,20 @@ describe('bean freshness settings card (#1835)', () => {
     const card = await loadCard();
     expect(() => card.renderBeanFreshnessSettings()).not.toThrow();
   });
+
+  // #2388: the Settings row reads the fields right after the reload, so the
+  // render has to resolve once the server's set is in them — otherwise the row
+  // keeps showing whatever the user typed and did not save.
+  it('resolves only after the server\'s set replaced the fields', async () => {
+    const card = await loadCard();
+    const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    doc.getElementById('bfPeakFrom').value = '9';
+    doc.getElementById('bfPeakUntil').value = '30';
+
+    await card.renderBeanFreshnessSettings();
+
+    expect(shownValues(doc)).toEqual(['4', '7', '21', '35', '100']);
+  });
 });
 
 // #1977: the card's scope picker decides which flat ui-prefs key the four day
