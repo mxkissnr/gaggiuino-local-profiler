@@ -5,7 +5,7 @@
 // machine-backups-sheet.test.ts and is mocked here.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import type { FirmwareProgress, FirmwareVersion } from '../public-src/api/types.js';
+import type { FirmwareProgress, FirmwareVersion, MachineSystemSettings } from '../public-src/api/types.js';
 import type { TranslationValue } from '../public-src/i18n.js';
 
 // vitest's node environment has no browser globals; stub them through a loose
@@ -16,6 +16,7 @@ g.window ??= globalThis;
 
 interface Fake {
   innerHTML: string; className: string; textContent: string; title: string;
+  value: string; checked: boolean;
   style: Record<string, string>; disabled: boolean; dataset: Record<string, string>;
   handlers: Record<string, () => void>; children: Fake[];
   addEventListener(type: string, fn: () => void): void;
@@ -29,7 +30,8 @@ interface Fake {
 function fake(): Fake {
   const kids: Record<string, Fake> = {};
   const el: Fake = {
-    innerHTML: '', className: '', textContent: '', title: '', style: {}, disabled: false, dataset: {},
+    innerHTML: '', className: '', textContent: '', title: '', value: '', checked: false,
+    style: {}, disabled: false, dataset: {},
     handlers: {}, children: [],
     addEventListener(type, fn) { el.handlers[type] = fn; },
     querySelector(sel) { return (kids[sel] ??= fake()); },
@@ -40,8 +42,19 @@ function fake(): Fake {
 }
 
 const list = fake();
+// The machine form's fields are static in index.html; openMachineForm() reads
+// them by id. Only those ids get a fake, so the theme/backup helpers that
+// look up their own wrappers still see nothing and no-op.
+const FORM_IDS = [
+  'machineFormCard', 'machineFormId', 'machineFormName', 'machineFormType', 'machineFormHost',
+  'machineFormSwitch', 'machineFormWaterSensor', 'machineFormTestResult',
+  'machineReleaseChannelRow', 'machineFormReleaseChannel',
+];
+const formElements: Record<string, Fake> = {};
 g.document = {
-  getElementById: (id: string) => (id === 'machinesList' ? list : undefined),
+  getElementById: (id: string) => (id === 'machinesList'
+    ? list
+    : FORM_IDS.includes(id) ? (formElements[id] ??= fake()) : undefined),
   createElement: () => fake(), querySelectorAll: () => [],
 };
 const toast = vi.fn<(message: string) => void>();
@@ -53,6 +66,7 @@ const apiMocks = vi.hoisted(() => ({
   getFirmwareProgress: vi.fn<(machineId: string | number) => Promise<FirmwareProgress | null>>(),
   triggerFirmwareUpdate: vi.fn<(machineId: string | number, skipBackup?: boolean) => Promise<Response>>(),
   getFirmwareVersion: vi.fn<(machineId: string | number) => Promise<FirmwareVersion | null>>(),
+  getMachineSettings: vi.fn<(machineId: string | number, category: string) => Promise<MachineSystemSettings | null>>(),
 }));
 
 type MachinesApi = typeof import('../public-src/api/machines.js');
@@ -63,6 +77,7 @@ vi.mock('../public-src/api/machines.js', async (importOriginal) => ({
   getFirmwareProgress: apiMocks.getFirmwareProgress,
   triggerFirmwareUpdate: apiMocks.triggerFirmwareUpdate,
   getFirmwareVersion: apiMocks.getFirmwareVersion,
+  getMachineSettings: apiMocks.getMachineSettings,
 }));
 
 const sheetMock = vi.hoisted(() => ({
@@ -81,7 +96,7 @@ vi.mock('../public-src/components/machine-backups.js', async (importOriginal) =>
 const realApi = await vi.importActual<MachinesApi>('../public-src/api/machines.js');
 const { S } = await import('../public-src/state/index.js');
 const { t } = await import('../public-src/i18n.js');
-const { machineDialogActionsHtml, renderMachinesList, triggerMachineFirmwareUpdate, wireMachineDialogActions }
+const { machineDialogActionsHtml, openMachineForm, renderMachinesList, triggerMachineFirmwareUpdate, wireMachineDialogActions }
   = await import('../public-src/components/machines-settings.js');
 
 type MachineFormArg = NonNullable<Parameters<typeof machineDialogActionsHtml>[0]>;
@@ -314,5 +329,26 @@ describe('firmware check during list re-renders (#2284)', () => {
 
     renderMachinesList();
     expect(apiMocks.getFirmwareVersion).toHaveBeenCalledTimes(2);
+  });
+});
+
+// #2422: a fresh install seeds a default Gaggiuino machine (id 1) whose host is
+// still empty. Opening its form asked for GET api/machine/settings?category=system,
+// which the server can only answer with 502 for a machine it cannot reach; the
+// release channel is loaded only once the machine has an address.
+describe('the machine form release channel (#2422)', () => {
+  S.currentLang = 'en';
+
+  it('opening the form of a machine without host asks for no machine settings (#2422)', async () => {
+    apiMocks.getMachineSettings.mockReset();
+    apiMocks.getMachineSettings.mockResolvedValue(null);
+
+    openMachineForm({ id: 1, name: 'Gaggiuino', type: 'gaggiuino', isDefault: true, host: '' }, { inline: true });
+    await new Promise(res => setTimeout(res, 0));
+    expect(apiMocks.getMachineSettings).not.toHaveBeenCalled();
+
+    openMachineForm({ id: 1, name: 'Gaggiuino', type: 'gaggiuino', isDefault: true, host: 'gaggiuino.local' }, { inline: true });
+    await vi.waitFor(() => expect(apiMocks.getMachineSettings).toHaveBeenCalledWith(1, 'system'));
+    expect(apiMocks.getMachineSettings).toHaveBeenCalledTimes(1);
   });
 });
