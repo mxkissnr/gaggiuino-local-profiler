@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { ShotMeta } from '../public-src/state/index.js';
 
 // #2275: hash routes for the main views and the shot, Back closes the open
@@ -260,6 +262,18 @@ describe('routed shot outside the machine filter (#2408)', () => {
     route.resolveHeldRoute();
     expect(showToast).toHaveBeenCalledTimes(1);
     expect(h.hash).toBe('#/shots/99');
+  });
+});
+
+describe('routing wiring (#2408)', () => {
+  const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+
+  it('passes the topbar machine switch to the router', () => {
+    expect(read('../public-src/boot/data.ts')).toContain('startRouting(closeTopOverlay, showRoutedShotMachine)');
+  });
+
+  it('resolves a held shot route once the whole shot list is in', () => {
+    expect(read('../public-src/views/shots/index.ts')).toMatch(/S\.allShotsLoaded = true;[\s\S]*?resolveHeldRoute\(\);/);
   });
 });
 
