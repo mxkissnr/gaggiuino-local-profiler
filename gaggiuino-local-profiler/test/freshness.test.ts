@@ -395,6 +395,44 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
         expect(el.style.display).toBe('none');
     });
 
+    it('keeps the newer badge when an earlier shot answer arrives late, and a hide wins (#2388)', async () => {
+        const library = await import('../public-src/api/library.js');
+        const judged = (state: Judged['state']): Judged => ({
+            state,
+            windows: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 },
+            defaults: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 },
+            source: 'global',
+            level: null,
+        });
+        // First answer held open, second answered at once.
+        let release: (v: Judged | null) => void = () => {};
+        vi.mocked(library.getFreshness)
+            .mockImplementationOnce(() => new Promise<Judged | null>((resolve) => { release = resolve; }))
+            .mockImplementationOnce(() => Promise.resolve(judged('old')))
+            .mockImplementationOnce(() => Promise.resolve(judged('peak')));
+        const el = { className: '', textContent: '', title: '', style: { display: 'none' } } as unknown as HTMLElement;
+
+        const earlier = renderFreshnessBadge(el, { days: 4, atShot: false }, 1);
+        await renderFreshnessBadge(el, { days: 60, atShot: false }, 2);
+        expect(el.className).toBe('badge badge--err');
+        release(judged('peak'));
+        await earlier;
+        expect(el.className).toBe('badge badge--err');
+        expect(el.textContent).toBe(t('freshness_badge', 60));
+
+        // A pending answer must not bring a hidden badge back.
+        let releaseHide: (v: Judged | null) => void = () => {};
+        vi.mocked(library.getFreshness).mockImplementationOnce(
+            () => new Promise<Judged | null>((resolve) => { releaseHide = resolve; }),
+        );
+        const pending = renderFreshnessBadge(el, { days: 9, atShot: false }, 3);
+        hideFreshnessBadge(el);
+        expect(el.style.display).toBe('none');
+        releaseHide(judged('peak'));
+        await pending;
+        expect(el.style.display).toBe('none');
+    });
+
     it('leaves the bag-level badge on calendar age', () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date(2026, 10, 3, 12));
