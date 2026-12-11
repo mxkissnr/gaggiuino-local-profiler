@@ -12,6 +12,7 @@
 import { S }                     from '../state/index.js';
 import { t, tHtml }              from '../i18n.js';
 import { getGrindSuggestion, saveBeanKnownGrind } from '../api/library.js';
+import type { GrindSuggestion } from '../api/library.js';
 import { annotateShot, getDialinNextGrind } from '../api/shots.js';
 import type { DialinNextGrindRequest, DialinSuggestion } from '../api/shots.js';
 import type { ShotAnnotationInput } from '../api/types.js';
@@ -79,6 +80,10 @@ interface DialinSession extends Record<string, unknown> {
   // The profile window snapshotted from the first confirmed round's shot
   // (#1504); undefined until then, null when that shot had none.
   timeBand?: DialinBand | null;
+  // #2409: the start grind and dose the server last filled into the setup
+  // step; a field that still shows them may take the next answer.
+  autoGrind?: string;
+  autoDose?: string;
 }
 
 interface DialinPrefill {
@@ -163,22 +168,41 @@ export function closeDialinWizard(): void {
   wizard.stopPoll();
 }
 
-// #2329: the server's start grind fills the setup step once it answers,
-// unless the user typed one meanwhile or the session moved on.
+// #2409: only the newest request may fill the setup step, so a slow answer
+// for the bean chosen before cannot overwrite the one for the bean chosen now.
+let _startGrindAsk = 0;
+
+// #2329, #2409: the server's start grind and dose fill the setup step when it
+// opens and whenever bean or grinder change there. A value the user typed is
+// never overwritten: only an empty field, or one that still shows the
+// previous answer, takes the new one.
 async function _loadStartGrind(s: DialinSession | null): Promise<void> {
   if (!s) return;
-  let start: string | null;
+  const ask = ++_startGrindAsk;
+  let answer: GrindSuggestion | null;
   try {
-    start = (await getGrindSuggestion({ beanId: s.beanId, bean: s.bean, grinder: s.grinder }))?.startGrind ?? null;
+    answer = await getGrindSuggestion({ beanId: s.beanId, bean: s.bean, grinder: s.grinder });
   } catch {
     return;
   }
-  if (start === null || wizard.session() !== s || s.status !== 'setup' || s.pendingGrind) return;
-  if ((document.getElementById('dwStartGrind') as HTMLInputElement | null)?.value) return;
-  s.startGrind = start;
-  s.pendingGrind = start;
+  if (!answer || ask !== _startGrindAsk || wizard.session() !== s || s.status !== 'setup') return;
+  const doseEl = document.getElementById('dwDose') as HTMLInputElement | null;
+  const grindNow = document.getElementById('dwStartGrind') ? getGrindFieldValue('dwStartGrind') : String(s.pendingGrind ?? '');
+  const doseNow = doseEl ? doseEl.value.trim() : String(s.dose ?? '');
+  const untouched = (now: string, filled: string | undefined): boolean => now === '' || now === filled;
+  if (untouched(grindNow, s.autoGrind)) {
+    const grind = answer.startGrind ?? '';
+    s.startGrind = grind;
+    s.pendingGrind = grind;
+    s.autoGrind = grind;
+    _showStartGrind(s);
+  }
+  if (untouched(doseNow, s.autoDose)) {
+    s.dose = answer.prefill.dose;
+    s.autoDose = answer.prefill.dose;
+    if (doseEl) doseEl.value = answer.prefill.dose;
+  }
   wizard.persist();
-  renderDialinWizard();
 }
 
 // A round's position written for the session's grinder; the number itself
@@ -250,14 +274,7 @@ export function dialinAcceptNext(): void {
   if (!s) return;
 
   if (s.status === 'setup') {
-    const beanEl = document.getElementById('dwBean') as HTMLSelectElement | HTMLInputElement | null;
-    s.bean = beanEl?.value.trim() || '';
-    // #1960: the select's chosen option carries the bean's id, as in the annotation
-    // panel. A saved name no longer in the library, and the text input an empty
-    // library falls back to, have none.
-    const beanIdAttr = beanEl?.tagName === 'SELECT' ? (beanEl as HTMLSelectElement).selectedOptions[0]?.dataset.beanId : undefined;
-    s.beanId = beanIdAttr ? parseInt(beanIdAttr, 10) : null;
-    s.grinder = getGrinderFieldValue('dwGrinder', 'dwGrinderOther');
+    _readSetupChoice(s);
     s.dose        = parseFloat((document.getElementById('dwDose') as HTMLInputElement | null)?.value as string) || null;
     s.targetRatio = parseFloat((document.getElementById('dwRatio') as HTMLInputElement | null)?.value as string) || 2;
     if (grindFieldInvalid('dwStartGrind')) { checkGrindField('dwStartGrind'); return; }
@@ -433,6 +450,27 @@ export function renderDialinWizard(): void {
   if (s.reviewRound) renderGrindField('dwOverrideInput', s.grinder, '');
 }
 
+// #1960: the setup step's bean (with its library id) and grinder, read off the form.
+function _readSetupChoice(s: DialinSession): void {
+  const beanEl = document.getElementById('dwBean') as HTMLSelectElement | HTMLInputElement | null;
+  s.bean = beanEl?.value.trim() || '';
+  // #1960: the select's chosen option carries the bean's id, as in the annotation
+  // panel. A saved name no longer in the library, and the text input an empty
+  // library falls back to, have none.
+  const beanIdAttr = beanEl?.tagName === 'SELECT' ? (beanEl as HTMLSelectElement).selectedOptions[0]?.dataset.beanId : undefined;
+  s.beanId = beanIdAttr ? parseInt(beanIdAttr, 10) : null;
+  s.grinder = getGrinderFieldValue('dwGrinder', 'dwGrinderOther');
+}
+
+// #2409: the session's start grind in the setup field, on the scale of the
+// grinder the form shows.
+function _showStartGrind(s: DialinSession): void {
+  const grinder = getGrinderFieldValue('dwGrinder', 'dwGrinderOther');
+  const scale = scaleForGrinder(S.coffeeLibrary?.grinders, grinder);
+  const text = String(s.pendingGrind ?? '');
+  renderGrindField('dwStartGrind', grinder, scale ? prefillGrind(scale, grindPosition(scale, text)) : text);
+}
+
 // #1960: the setup step's two library fields use the same helpers as the
 // annotation panel. With nothing chosen yet the first grinder is preselected,
 // as this wizard always did.
@@ -448,10 +486,21 @@ function _fillSetupFields(s: DialinSession): void {
   else forgetGrindField('dwStartGrind');
 }
 
+// #2409: a new bean or grinder in the setup step asks the server again.
+// Wired via the document-level [data-action] change delegation.
+export function dialinSetupChoiceChange(): void {
+  const s = wizard.session();
+  if (!s || s.status !== 'setup') return;
+  _readSetupChoice(s);
+  wizard.persist();
+  void _loadStartGrind(s);
+}
+
 // Wired via the document-level [data-action] change delegation.
 export function dialinGrinderChange(): void {
   handleGrinderFieldChange('dwGrinder', 'dwGrinderOther');
   refreshGrindField('dwStartGrind', getGrinderFieldValue('dwGrinder', 'dwGrinderOther'));
+  dialinSetupChoiceChange();
 }
 
 function _renderSetup(s: DialinSession): Html {
@@ -460,12 +509,12 @@ function _renderSetup(s: DialinSession): Html {
   return html`<div class="dw-setup">
     <div class="lib-form-field">
       <label for="dwBean">${tHtml('dialin_wizard_setup_bean')}</label>
-      ${hasBeans ? html`<select id="dwBean"></select>` : html`<input type="text" id="dwBean" value="${esc(s.bean)}">`}
+      ${hasBeans ? html`<select id="dwBean" data-action="dialin-bean-select"></select>` : html`<input type="text" id="dwBean" data-action="dialin-bean-select" value="${esc(s.bean)}">`}
     </div>
     <div class="lib-form-field">
       <label for="dwGrinder">${tHtml('dialin_wizard_setup_grinder')}</label>
       <select id="dwGrinder" data-action="dialin-grinder-select"></select>
-      <input type="text" id="dwGrinderOther" aria-label="${esc(t('dialin_wizard_grinder_other_ph'))}" placeholder="${tHtml('dialin_wizard_grinder_other_ph')}" style="display:none;margin-top:6px">
+      <input type="text" id="dwGrinderOther" data-action="dialin-grinder-select" aria-label="${esc(t('dialin_wizard_grinder_other_ph'))}" placeholder="${tHtml('dialin_wizard_grinder_other_ph')}" style="display:none;margin-top:6px">
     </div>
     <div class="lib-form-field">
       <label for="dwDose">${tHtml('dialin_wizard_setup_dose')}</label>
