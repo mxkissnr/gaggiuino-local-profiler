@@ -263,14 +263,6 @@ async function handle(request: Request, event: FetchEvent): Promise<Response> {
             return sseResponse();
         case 'sse-ticket':
             return jsonResponse({ ticket: 'demo' });
-        case 'freshness':
-            // #2388: banding a roast age is the Go server's rule, and the demo
-            // must not restate it in TypeScript. The age is computed in the
-            // browser from the age-shifted fixtures, so no recorded response
-            // can answer this request either. Say "no judgement" instead: the
-            // shot badge and the degassing tracker stay hidden, exactly as
-            // they would if the real server had failed to answer.
-            return new Response(null, { status: 204 });
         case 'fixture': {
             // Elapsed time since the fixtures were recorded: every wall-clock
             // timestamp in a JSON fixture is moved forward by this much, so a

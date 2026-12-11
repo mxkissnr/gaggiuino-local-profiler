@@ -63,11 +63,6 @@ const OPENAPI_GET_SKIP = new Map([
     ['/api/import/url',              'requires an external product URL (fetches a third-party page)'],
     ['/api/library/scan/{barcode}',  'external barcode lookup; no barcode to expand from'],
     ['/api/orders/mine',             'requires the HA user id of the caller'],
-    // #2388: banding a roast age is the Go server's rule, so the demo worker
-    // must not restate it — it answers this route with "no judgement" and the
-    // shot badge and degassing tracker stay hidden. No recorded body can
-    // answer it either: the age comes from the browser's shifted fixtures.
-    ['/api/library/freshness',       'the demo worker answers "no judgement"; banding an age is the Go rule'],
 ]);
 
 /**
@@ -411,9 +406,6 @@ function attachRecorder(page: Page): Promise<void>[] {
         // #1626: a stream ticket is a one-off secret, and the demo service
         // worker answers this route itself, so there is nothing to record.
         if (pathname === '/api/events/ticket') return;
-        // #2388: the demo worker answers the freshness query itself (see
-        // OPENAPI_GET_SKIP); a recorded body would be dead weight.
-        if (pathname === '/api/library/freshness') return;
         const contentType = (response.headers()['content-type'] || '').toLowerCase();
         if (contentType.includes('text/event-stream')) return;
         const method = response.request().method();

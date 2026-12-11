@@ -126,27 +126,6 @@ describe('sw-core route (#1193)', () => {
     });
 });
 
-describe('sw-core freshness routing (#2388)', () => {
-    const glp = GLPDemo;
-
-    it('routes the freshness query to its own answer', () => {
-        // The age is computed in the browser, so no recorded key could match.
-        expect(glp.route('GET', `${SCOPE}api/library/freshness?bean=7&days=17`, SCOPE, EMPTY_MANIFEST))
-            .toEqual({ kind: 'freshness' });
-        expect(glp.route('HEAD', `${SCOPE}api/library/freshness?bean=7&days=17`, SCOPE, EMPTY_MANIFEST))
-            .toEqual({ kind: 'freshness' });
-    });
-
-    // #2388: banding an age is the Go server's rule. The worker must not keep
-    // a TypeScript copy of it, so it exposes no band or window helper at all —
-    // a re-added one would show up here and in review.
-    it('exposes no freshness rule of its own', () => {
-        const surface = Object.keys(glp);
-        expect(surface).not.toContain('freshnessBand');
-        expect(surface).not.toContain('freshnessJudgement');
-    });
-});
-
 const DAY_MS = 86_400_000;
 
 describe('sw-core shiftTimestamps (#1193)', () => {

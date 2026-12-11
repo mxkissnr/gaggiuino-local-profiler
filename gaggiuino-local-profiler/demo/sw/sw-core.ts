@@ -30,7 +30,6 @@ export type Route =
     | { kind: 'token' }
     | { kind: 'sse' }
     | { kind: 'sse-ticket' }
-    | { kind: 'freshness' }
     | { kind: 'fixture'; entry: FixtureEntry }
     | { kind: 'write' }
     | { kind: 'missing'; key: string };
@@ -330,7 +329,6 @@ export const GLPDemo = (() => {
      *   { kind: 'token' }                 GET api/token
      *   { kind: 'sse' }                   GET api/events
      *   { kind: 'sse-ticket' }            POST api/events/ticket (#1626)
-     *   { kind: 'freshness' }             GET api/library/freshness — no judgement
      *   { kind: 'fixture', entry }        GET with a recorded response
      *   { kind: 'write' }                 any non-GET/HEAD under api/
      *   { kind: 'missing', key }          GET with no recorded response
@@ -352,11 +350,6 @@ export const GLPDemo = (() => {
         // #1626: the stream ticket is not a data write, so it must not land in
         // the discarded-write branch below (and its notice) on every connect.
         if (upper === 'POST' && relative === 'api/events/ticket') return { kind: 'sse-ticket' };
-        // #2388: the request carries a roast age the browser computes from the
-        // age-shifted fixtures, so no recorded key can match it. The band is
-        // the Go server's rule and this worker must not restate it, so the
-        // route answers "no judgement" and the badge and tracker stay hidden.
-        if ((upper === 'GET' || upper === 'HEAD') && relative === 'api/library/freshness') return { kind: 'freshness' };
         if (upper !== 'GET' && upper !== 'HEAD') {
             // Writes under api/ are accepted and discarded a little further
             // down, in demo-sw.ts; anything else is not ours to touch.
