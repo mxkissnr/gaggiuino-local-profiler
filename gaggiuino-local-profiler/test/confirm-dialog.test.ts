@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 type Listener = (event?: unknown) => void;
 
 class FakeEl {
+  id = '';
   className = '';
   textContent = '';
   type = '';
@@ -232,5 +233,15 @@ describe('confirmDialog() (#1962)', () => {
     await expect(pending).resolves.toBe(true);
     expect(overlay().removed).toBe(true);
     expect(keyboard.release).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('confirmDialog() accessible name (#2419)', () => {
+  it('is a modal dialog named by its message', () => {
+    void confirmDialog('Restore finished.', { acknowledgeOnly: true });
+    expect(overlay().attrs.get('role')).toBe('dialog');
+    expect(overlay().attrs.get('aria-modal')).toBe('true');
+    expect(text().id).toBe('confirmDialogMessage');
+    expect(overlay().attrs.get('aria-labelledby')).toBe('confirmDialogMessage');
   });
 });
