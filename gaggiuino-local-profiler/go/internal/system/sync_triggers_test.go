@@ -350,8 +350,8 @@ func TestCheckAndApplyMachinePower_SyncsAfterPowerOn(t *testing.T) {
 }
 
 // TestSyncAfterShotSaved_FiresImmediately covers #1409's trigger: a saved-shot
-// event pulls the default machine right away (no delay), and a poller without
-// a shots repo is a safe no-op.
+// event from the default machine's session pulls the default machine right
+// away (no delay), and a poller without a shots repo is a safe no-op.
 func TestSyncAfterShotSaved_FiresImmediately(t *testing.T) {
 	fake := &fakeAdapter{}
 	p, sqlDB := newTestPoller(t, fake)
@@ -359,17 +359,67 @@ func TestSyncAfterShotSaved_FiresImmediately(t *testing.T) {
 	var c syncCounter
 	p.syncFn = c.fn
 
-	p.SyncAfterShotSaved()
+	p.SyncAfterShotSaved("http://fake-machine.invalid")
 	waitFor(t, 100*time.Millisecond, func() bool { return c.count() == 1 })
 
 	// A poller with no shots repo wired must not panic or sync.
 	p2, _ := newTestPoller(t, fake)
 	var c2 syncCounter
 	p2.syncFn = c2.fn
-	p2.SyncAfterShotSaved()
+	p2.SyncAfterShotSaved("http://fake-machine.invalid")
 	time.Sleep(30 * time.Millisecond)
 	if c2.count() != 0 {
 		t.Fatalf("SyncAfterShotSaved synced %d times without a shots repo, want 0", c2.count())
+	}
+}
+
+// TestSyncAfterShotSaved_SyncsTheSendingMachine covers #2421: with two
+// machines, a saved-shot event from the non-default GaggiMate pulls that
+// machine's history and leaves the default machine alone; the default
+// machine's own event still pulls the default machine and its failure log
+// names the machine; an event from a host no machine has syncs nothing.
+func TestSyncAfterShotSaved_SyncsTheSendingMachine(t *testing.T) {
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(prev) })
+
+	p, sqlDB, defaultID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	p.SetShotsRepo(shots.NewRepository(sqlDB))
+	c := syncCounter{failUntil: 1}
+	p.syncFn = c.fn
+
+	registry := machines.NewRegistry(sqlDB)
+	name, typ, host := "GaggiMate", "gaggimate", "gaggimate.test"
+	if _, err := registry.CreateMachine(machines.MachineInput{Name: &name, Type: &typ, Host: &host}); err != nil {
+		t.Fatalf("CreateMachine: %v", err)
+	}
+	shotCalls := withGaggiMateSyncSeams(t, 1, func(_ context.Context, _ string, nativeID int64) (map[string]any, int, error) {
+		return map[string]any{"id": nativeID, "timestamp": int64(1775000000), "datapoints": []any{}}, http.StatusOK, nil
+	})
+
+	p.SyncAfterShotSaved("http://gaggimate.test")
+	p.waitBackground()
+	if c.count() != 0 {
+		t.Fatalf("the GaggiMate's event synced the default machine %d times, want 0", c.count())
+	}
+	if *shotCalls != 1 {
+		t.Fatalf("the GaggiMate's event fetched %d GaggiMate shots, want 1", *shotCalls)
+	}
+
+	p.SyncAfterShotSaved("http://fake-machine.invalid")
+	p.waitBackground()
+	if c.count() != 1 {
+		t.Fatalf("the default machine's event synced it %d times, want 1", c.count())
+	}
+	if want := p.machineTag(defaultID) + ": shot-saved sync failed"; !strings.Contains(buf.String(), want) {
+		t.Fatalf("log %q lacks %q", buf.String(), want)
+	}
+
+	p.SyncAfterShotSaved("http://unknown.invalid")
+	p.waitBackground()
+	if c.count() != 1 || *shotCalls != 1 {
+		t.Fatalf("an unknown host's event synced (default %d, GaggiMate shots %d), want nothing", c.count(), *shotCalls)
 	}
 }
 

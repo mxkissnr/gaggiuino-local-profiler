@@ -93,9 +93,10 @@ type gaggiMateLiveClient struct {
 	sessions map[string]*gaggiMateLiveSession
 
 	// onShotSaved is fired when the controller reports evt:history-shot-saved
-	// (firmware v1.9.0+, #1409), guarded by mu. It runs on the session's read
-	// loop, so it must not block — see setOnShotSaved.
-	onShotSaved func()
+	// (firmware v1.9.0+, #1409) with the session's baseURL, so the receiver
+	// can tell which machine saved the shot (#2421); guarded by mu. It runs on
+	// the session's read loop, so it must not block — see setOnShotSaved.
+	onShotSaved func(baseURL string)
 }
 
 func newGaggiMateLiveClient() *gaggiMateLiveClient {
@@ -103,10 +104,11 @@ func newGaggiMateLiveClient() *gaggiMateLiveClient {
 }
 
 // setOnShotSaved installs the hook fired when the controller reports
-// evt:history-shot-saved. The hook runs on the session's read loop, so it must
-// not block — it should hand any real work off to a goroutine (see
-// machines.Handlers.SetOnShotSaved and system.Poller.SyncAfterShotSaved).
-func (c *gaggiMateLiveClient) setOnShotSaved(fn func()) {
+// evt:history-shot-saved, passing the reporting session's baseURL. The hook
+// runs on the session's read loop, so it must not block — it should hand any
+// real work off to a goroutine (see machines.Handlers.SetOnShotSaved and
+// system.Poller.SyncAfterShotSaved).
+func (c *gaggiMateLiveClient) setOnShotSaved(fn func(baseURL string)) {
 	c.mu.Lock()
 	c.onShotSaved = fn
 	c.mu.Unlock()
@@ -287,13 +289,14 @@ func (c *gaggiMateLiveClient) connectOnce(ctx context.Context, baseURL string, s
 				s.mu.Unlock()
 			} else if tp == "evt:history-shot-saved" {
 				// Firmware v1.9.0+ announces a new history shot here (#1409). Read
-				// the hook under mu, then call it unlocked; it must not block because
-				// it runs on this read loop. This frame never touches the status cache.
+				// the hook under mu, then call it unlocked with this session's
+				// baseURL (#2421); it must not block because it runs on this read
+				// loop. This frame never touches the status cache.
 				c.mu.Lock()
 				hook := c.onShotSaved
 				c.mu.Unlock()
 				if hook != nil {
-					hook()
+					hook(baseURL)
 				}
 			} else if tp == "res:ota-settings" {
 				// The controller's reply to the version request sent on connect
