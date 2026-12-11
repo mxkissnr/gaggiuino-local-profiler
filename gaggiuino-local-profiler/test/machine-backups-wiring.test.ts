@@ -331,7 +331,8 @@ describe('firmware check during list re-renders (#2284)', () => {
     resolveVersion(null);
     await new Promise(res => setTimeout(res, 0));
 
-    // #2432: a settled check is reused too, not asked again on the next render.
+    // #2432: the two renders above shared one in-flight check. The third one,
+    // after the settle, reuses the settled result, so the count stays (1).
     renderMachinesList();
     expect(apiMocks.getFirmwareVersion).toHaveBeenCalledTimes(1);
   });
@@ -345,7 +346,10 @@ describe('firmware check during list re-renders (#2284)', () => {
 
     const machine = S.machines[0];
     if (!machine) throw new Error('expected a machine');
+    // Keyed by machine and host: rewriting S.machines[0].host has to start a
+    // new check instead of reusing the settled one.
     machine.host = 'changed.local';
+    expect(S.machines[0]?.host).toBe('changed.local');
     renderMachinesList();
     await new Promise(res => setTimeout(res, 0));
     expect(apiMocks.getFirmwareVersion).toHaveBeenCalledTimes(2);

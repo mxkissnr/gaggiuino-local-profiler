@@ -8,7 +8,7 @@ import { installBootStubs } from './helpers/boot-stub-dom.js';
 // both requests over the whole load.
 
 describe('boot requests every shared resource once (#2432)', () => {
-  it('requests the drink menu and the firmware status once', async () => {
+  it('a page load requests the drink menu and the firmware status once (#2432)', async () => {
     const { doc, requested } = installBootStubs({
       bodies: {
         'api/machines': [{ id: 1, name: 'G', type: 'gaggiuino', isDefault: true, host: 'g.local' }],
