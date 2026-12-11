@@ -220,13 +220,16 @@ export function isDesignedMissUrl(url: string): boolean {
 
 /**
  * Whether a console error is the browser reporting a designed miss (see
- * isDesignedMissUrl) instead of a real fault. Chromium's "Failed to load
- * resource" line names no URL (or names the resource), so while a designed
- * miss is in flight — or just settled — that generic 404 line is attributed to
- * it. Every other 404 still fails the run through the response listener.
+ * isDesignedMissUrl) instead of a real fault. Such a line either names the
+ * failed resource or names no URL at all — Chromium leaves the URL off its
+ * generic "Failed to load resource" text for a failed subresource load. A line
+ * that names some other file is never excused; a URL-less one only while a
+ * designed miss is in flight or just settled. Every other 404 still fails the
+ * run through the response listener.
  */
 export function isDesignedMissConsoleError(location: string, text: string, missPending: boolean): boolean {
     if (isDesignedMissUrl(location)) return true;
+    if (location) return false;
     return missPending && text.includes('Failed to load resource') && /\b404\b/.test(text);
 }
 
