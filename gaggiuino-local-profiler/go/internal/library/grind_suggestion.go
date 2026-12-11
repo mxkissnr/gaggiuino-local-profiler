@@ -378,30 +378,41 @@ func startSetting(grinders []Entity, id int64, grinder, value string) *string {
 	return &text
 }
 
-// dialinStartGrind is the wizard's start grind (#310, #1954): with a default
-// grinder the bean's prefill; else the bean's best combo on grinder (or its
-// best combo at all), its known setting for grinder, and last the grinder's
-// most recent shot of any bean whose setting reads on the grinder's scale
-// (#2387: a newer shot without one is skipped), on today's zero point.
+// dialinStartGrind is the wizard's start grind (#310, #1954, #2411) on the
+// session grinder: the requested grinder, else the library's default grinder.
+// For a bean on the default grinder its prefill (only that grinder's history
+// counts); on any other grinder its best combo there, without a default
+// grinder its best combo at all, then its known setting for the grinder.
+// Last, the grinder's most recent shot of any bean whose setting reads on the
+// grinder's scale (#2387: a newer shot without one is skipped), on today's
+// zero point.
 func dialinStartGrind(lib Library, repo *shots.Repository, q beanQuery, s GrindSuggestion, grinder string) (*string, error) {
-	if def := defaultGrinderName(lib.Grinders); def != "" {
-		if q.name == "" {
-			return nil, nil
-		}
-		return startSetting(lib.Grinders, 0, def, s.Prefill.GrindSetting), nil
+	def := defaultGrinderName(lib.Grinders)
+	if grinder == "" {
+		// #2411: a session that names no grinder pulls on the default one.
+		grinder = def
 	}
 	session := grindscale.FindGrinder(lib.Grinders, 0, grinder)
 	if q.name != "" {
-		for _, c := range s.Combos {
-			if grinder != "" && strings.EqualFold(c.Grinder, grinder) {
-				return startSetting(lib.Grinders, 0, c.Grinder, c.GrindSetting), nil
+		if def != "" && strings.EqualFold(grinder, def) {
+			// #1954: the prefill reads only the default grinder's history; without
+			// one the grinder's own last shot below still gives a start (#2411).
+			if start := startSetting(lib.Grinders, 0, def, s.Prefill.GrindSetting); start != nil {
+				return start, nil
 			}
-		}
-		if len(s.Combos) > 0 {
-			return startSetting(lib.Grinders, 0, s.Combos[0].Grinder, s.Combos[0].GrindSetting), nil
-		}
-		if g, gid, v, ok := knownSetting(findBean(lib.Beans, q), session, grinder); ok {
-			return startSetting(lib.Grinders, gid, g, v), nil
+		} else {
+			for _, c := range s.Combos {
+				if grinder != "" && strings.EqualFold(c.Grinder, grinder) {
+					return startSetting(lib.Grinders, 0, c.Grinder, c.GrindSetting), nil
+				}
+			}
+			// #1954: with a default grinder another grinder's combo is on another scale.
+			if def == "" && len(s.Combos) > 0 {
+				return startSetting(lib.Grinders, 0, s.Combos[0].Grinder, s.Combos[0].GrindSetting), nil
+			}
+			if g, gid, v, ok := knownSetting(findBean(lib.Beans, q), session, grinder); ok {
+				return startSetting(lib.Grinders, gid, g, v), nil
+			}
 		}
 	}
 	if grinder == "" {

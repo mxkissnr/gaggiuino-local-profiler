@@ -233,11 +233,17 @@ func TestDialinStartGrind_DefaultGrinderUsesThePrefill(t *testing.T) {
 	if err != nil || got == nil || *got != "24" {
 		t.Fatalf("got %v %v", got, err)
 	}
-	if got, _ := dialinStartGrind(lib(grinders), nil, beanQuery{}, GrindSuggestion{}, "New Grinder"); got != nil {
-		t.Fatalf("a bean-less session has no start grind: %v", *got)
-	}
-	if got, _ := dialinStartGrind(lib(grinders), nil, beanQuery{name: "Bean A"}, GrindSuggestion{}, "New Grinder"); got != nil {
-		t.Fatalf("an empty prefill gives no start grind: %v", *got)
+}
+
+// #2411: with a default grinder a session on another grinder takes the bean's
+// known setting there, never the best combo of another grinder.
+func TestDialinStartGrind_DefaultGrinderLeavesOtherGrindersCombosOut(t *testing.T) {
+	grinders := []Entity{{"name": "Niche", "isDefault": true}, {"name": "Lagom"}}
+	bean := Entity{"id": 7.0, "name": "Bean A", "knownGrindSettings": []any{map[string]any{"grinder": "Lagom", "grindSetting": "9"}}}
+	q := beanQuery{id: 7, hasID: true, name: "Bean A"}
+	s := GrindSuggestion{Combos: []GrindCombo{{Grinder: "Niche", GrindSetting: "18", AvgScore: 90, ShotCount: 3}}}
+	if got, _ := dialinStartGrind(lib(grinders, bean), nil, q, s, "Lagom"); got == nil || *got != "9" {
+		t.Fatalf("start grind = %v, want the known 9 on Lagom", got)
 	}
 }
 
@@ -398,5 +404,78 @@ func TestKnownSetting_ByIDThenByName(t *testing.T) {
 	}
 	if g, id, _, ok := knownSetting(bean, nil, ""); !ok || g != "Lagom" || id != 9 {
 		t.Fatalf("no grinder asked: the first entry: %q %d %v", g, id, ok)
+	}
+}
+
+// grindSuggestionWithDefault seeds library grinders Niche (id 5, the default)
+// and Lagom (id 6), the beans and one shot per annotation (shot i at
+// 1000*i s), and returns a function that answers
+// GET /api/library/grind-suggestion?<query>.
+func grindSuggestionWithDefault(t *testing.T, beans []Entity, anns []string) func(query string) map[string]any {
+	t.Helper()
+	h, repo, sqlDB := newTestHandlers(t)
+	grinders := []Entity{
+		{"id": int64(5), "name": "Niche", "isDefault": true},
+		{"id": int64(6), "name": "Lagom"},
+	}
+	if err := repo.SaveLibrary(lib(grinders, beans...)); err != nil {
+		t.Fatal(err)
+	}
+	for i, ann := range anns {
+		id := int64(i + 1)
+		if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (?, ?, 300, 'P', '{}', 1)`, id, id*1000); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.Exec(`INSERT INTO annotations (shot_id, data) VALUES (?, ?)`, id, ann); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux := newMux(h)
+	return func(query string) map[string]any {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/library/grind-suggestion?"+query, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+		return decodeBody(t, rec.Body.Bytes())
+	}
+}
+
+// #2411: a bean without history on the default grinder starts from that
+// grinder's newest shot whose setting reads, with or without the grinder in
+// the request; the annotation prefill stays empty (#1954).
+func TestGrindSuggestionRoute_NewBeanOnTheDefaultGrinderStartsFromItsLastShot(t *testing.T) {
+	ask := grindSuggestionWithDefault(t, []Entity{{"id": int64(7), "name": "Winterglow"}}, []string{
+		`{"coffee":"Other","grinder":"Niche","grindSetting":"16"}`,
+		`{"coffee":"Other","grinder":"Niche","grindSetting":"17"}`,
+		`{"coffee":"Else","grinder":"Lagom","grindSetting":"5"}`,
+	})
+	for _, query := range []string{"beanId=7&bean=Winterglow&grinder=Niche", "beanId=7&bean=Winterglow", ""} {
+		body := ask(query)
+		if body["startGrind"] != "17" {
+			t.Fatalf("%q: startGrind = %v, want Niche's newest 17", query, body["startGrind"])
+		}
+	}
+	prefill, _ := ask("beanId=7&bean=Winterglow")["prefill"].(map[string]any)
+	if prefill["grinder"] != "Niche" || prefill["grindSetting"] != "" {
+		t.Fatalf("prefill = %v, want the default grinder and no setting", prefill)
+	}
+}
+
+// #2411: with a default grinder, a known setting on the requested second
+// grinder is the start grind, and it does not leak onto the default grinder.
+func TestGrindSuggestionRoute_KnownSettingOnTheRequestedGrinder(t *testing.T) {
+	bean := Entity{"id": int64(7), "name": "Winterglow", "knownGrindSettings": []any{
+		map[string]any{"grinder": "Lagom", "grindSetting": "42"},
+	}}
+	ask := grindSuggestionWithDefault(t, []Entity{bean}, []string{
+		`{"coffee":"Else","grinder":"Lagom","grindSetting":"5"}`,
+	})
+	if got := ask("beanId=7&bean=Winterglow&grinder=Lagom")["startGrind"]; got != "42" {
+		t.Fatalf("startGrind on Lagom = %v, want the known 42", got)
+	}
+	if got := ask("beanId=7&bean=Winterglow&grinder=Niche")["startGrind"]; got != nil {
+		t.Fatalf("startGrind on Niche = %v, want none (no shot on Niche)", got)
 	}
 }
