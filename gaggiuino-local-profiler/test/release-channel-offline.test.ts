@@ -83,11 +83,11 @@ describe('opening the form of a machine without host asks for no machine setting
       return okJson({ releaseChannel: 1 });
     };
 
-    openMachineForm({ id: 1, name: 'Gaggiuino', type: 'gaggiuino', host: '' } as unknown as MachineFormArg, { inline: true });
+    openMachineForm({ id: 1, name: 'Gaggiuino', type: 'gaggiuino', host: '' }, { inline: true });
     await Promise.resolve();
     expect(calls.filter(u => u.startsWith('api/machine/settings'))).toEqual([]);
 
-    openMachineForm({ id: 1, name: 'Gaggiuino', type: 'gaggiuino', host: 'gaggiuino.local' } as unknown as MachineFormArg, { inline: true });
+    openMachineForm({ id: 1, name: 'Gaggiuino', type: 'gaggiuino', host: 'gaggiuino.local' }, { inline: true });
     await vi.waitFor(() => expect(calls).toContain('api/machine/settings?machineId=1&category=system'));
     expect(calls.filter(u => u.startsWith('api/machine/settings'))).toHaveLength(1);
   });
