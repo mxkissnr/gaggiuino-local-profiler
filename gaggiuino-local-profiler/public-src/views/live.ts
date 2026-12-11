@@ -7,9 +7,10 @@ import { t, tHtml } from '../i18n.js';
 import { isApiPortBlocked, isTokenRateLimited } from '../api/transport.js';
 import { getPreheat, getLiveData } from '../api/system.js';
 import { setWatchedMachine } from '../sse.js';
-import { annotateShot } from '../api/shots.js';
+import { annotateShot, getShotAdvice } from '../api/shots.js';
+import type { ShotAdvice } from '../api/shots.js';
 import type { Bean, MachineControlState, ShotAnnotation, ShotMetrics } from '../api/types.js';
-import { mapToXY, formatTimeLabel, chartColors, mapShotDatapoints, formatDate, html, esc, joinHtml } from '../utils.js';
+import { mapToXY, formatTimeLabel, chartColors, mapShotDatapoints, formatDate, html, esc, joinHtml, scoreClass } from '../utils.js';
 import { quickRatingHtml } from '../components/quick-rating.js';
 import type { ShotDatapoints, ShotSeries } from '../utils.js';
 import { getShotCurve, getShotMetrics } from '../shot-curves.js';
@@ -24,7 +25,7 @@ import { renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange,
 import { safeLocalStorage } from '../storage.js';
 import { beanLabel } from '../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../shared/bean-mix.js';
-import { defaultGrinderName } from './shots/grind.js';
+import { defaultGrinderName, tasteTagOf } from './shots/grind.js';
 import { getGrindSuggestion } from '../api/library.js';
 import { checkGrindField, getGrindFieldValue as grindFieldValue, grindSelectId,
          refreshGrindField, renderGrindField, tidyGrindField } from './shots/grind-field.js';
@@ -168,6 +169,35 @@ const LIVE_SHOT_LOOKUPS = 3;
 // so a machine switch cannot point it at another machine's shot.
 let _quickRateShotId: number | null = null;
 
+// #2428: the server's grind verdict for the strip's shot. Asked again when
+// the shot, the language or the shot's taste tag changes (the tag refines
+// the verdict). verdict undefined = not loaded yet for this shot; null =
+// the server has none. While a new answer loads, the last one of the same
+// shot stays on screen.
+let _quickRateVerdict: { key: string; shotId: number; verdict: ShotAdvice['verdict'] | undefined } | null = null;
+
+type LiveVerdictShot = { id: number; score?: unknown; annotation?: unknown };
+
+function _quickRateVerdictKey(shot: LiveVerdictShot): string {
+  return `${shot.id}|${S.currentLang}|${tasteTagOf(shot.annotation as { tasteTag?: unknown } | null | undefined) ?? ''}`;
+}
+
+/** #2428: the shot's score (served on its row) and the server's verdict line, above the stars. */
+function _liveShotVerdictHtml(shot: LiveVerdictShot) {
+  const score = typeof shot.score === 'number' ? shot.score : null;
+  const verdict = _quickRateVerdict?.shotId === shot.id ? _quickRateVerdict.verdict : undefined;
+  const title = verdict === undefined
+    ? html``
+    : html`<h2 class="analytics-verdict-title">${esc(verdict?.text || t('verdict_no_data'))}</h2>`;
+  return html`<div class="analytics-verdict-head live-shot-verdict">
+    <div class="analytics-verdict-text">${title}</div>
+    <div class="analytics-verdict-score">
+      <span class="analytics-verdict-score-num${score !== null ? esc(` ${scoreClass(score)}`) : html``}">${esc(score !== null ? String(score) : '–')}</span>
+      <span class="analytics-verdict-score-lbl">${esc(t('sort_score'))}</span>
+    </div>
+  </div>`;
+}
+
 /** Draws the live quick rating strip from the shot list, or hides it. */
 export function renderLiveQuickRating(): void {
   const host = document.getElementById('liveQuickRating');
@@ -178,7 +208,19 @@ export function renderLiveQuickRating(): void {
     host.style.display = 'none';
     return;
   }
-  host.innerHTML = quickRatingHtml(shot, true);
+  // #2428: fetch the verdict when the shot, language or taste tag changed;
+  // the answer redraws the strip unless a newer question was asked meanwhile.
+  const key = _quickRateVerdictKey(shot);
+  if (_quickRateVerdict?.key !== key) {
+    const keep = _quickRateVerdict?.shotId === shot.id ? _quickRateVerdict.verdict : undefined;
+    _quickRateVerdict = { key, shotId: shot.id, verdict: keep };
+    void getShotAdvice(shot.id, S.currentLang).then(advice => {
+      if (_quickRateVerdict?.key !== key) return;
+      _quickRateVerdict = { key, shotId: shot.id, verdict: advice?.verdict ?? null };
+      renderLiveQuickRating();
+    });
+  }
+  host.innerHTML = html`${_liveShotVerdictHtml(shot)}${quickRatingHtml(shot, true)}`;
   host.style.display = '';
 }
 
@@ -1104,6 +1146,8 @@ function handleLiveTransitions(msg: LiveMessage): void {
         // unless the next brew already started during the sync wait.
         if (!S.liveWasLive) {
           _quickRateShotId = newest.id;
+          // #2428: a newly imported shot always asks for its verdict.
+          _quickRateVerdict = null;
           renderLiveQuickRating();
         }
       })(); }, 4000);
