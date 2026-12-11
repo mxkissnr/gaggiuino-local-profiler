@@ -24,7 +24,7 @@ interface SettingsDialogOptions {
 const reloads = vi.hoisted(() => ({
     mqtt: vi.fn<() => void>(),
     shotDefaults: vi.fn<() => void>(),
-    freshness: vi.fn<() => void>(),
+    freshness: vi.fn<() => void | Promise<void>>(),
     notify: vi.fn<() => Promise<void>>(),
     mcp: vi.fn<() => Promise<void>>(),
 }));
