@@ -1,6 +1,6 @@
 import { S }                    from '../../state/index.js';
-import { mapShotDatapoints, roastAgeDays, frozenPortionAgeDays, resolveBeanForAnnotation as _resolveBeanForAnnotation, freshnessOverrideFrom, normalizeRoastLevel } from '../../utils.js';
-import type { ShotDatapoints, ShotSeries, FreshnessOverride, RoastLevel } from '../../utils.js';
+import { mapShotDatapoints, roastAgeDays, frozenPortionAgeDays, resolveBeanForAnnotation as _resolveBeanForAnnotation } from '../../utils.js';
+import type { ShotDatapoints, ShotSeries } from '../../utils.js';
 import { getScoreHints } from '../../shot-curves.js';
 import type { ScoreHints } from '../../shot-curves.js';
 import { isBeanMix } from '../../shared/bean-mix.js';
@@ -61,25 +61,15 @@ export function resolveBeanForAnnotation(annotation: unknown, beans?: unknown): 
   return _resolveBeanForAnnotation(annotation, list) as BeanRecord | null;
 }
 
-// #1977: which freshness window this shot should be judged by. A mixed shot
-// names several beans, so no single bean's level/override can describe it and
-// it stays on the global window. Otherwise the shot's library bean supplies its
-// roast level and optional "best for use" override.
-export interface BeanFreshnessContext {
-  roastLevel: RoastLevel | null;
-  override: FreshnessOverride | null;
-}
-
-export function beanFreshnessContext(
+// #1977/#2388: which library bean's freshness windows judge this shot (the
+// server resolves its override and roast level). A mixed shot names several
+// beans, so no single bean can describe it: null, the global window, as for a
+// shot whose bean is not in the library.
+export function freshnessBeanId(
   annotation: { beanId?: number | null; coffee?: string | null; beanMix?: readonly BeanMixPartInput[] | null } | null | undefined,
-): BeanFreshnessContext {
-  if (!S.coffeeLibrary || isBeanMix(annotation)) return { roastLevel: null, override: null };
-  const bean = resolveBeanForAnnotation(annotation);
-  if (!bean) return { roastLevel: null, override: null };
-  return {
-    roastLevel: normalizeRoastLevel(bean.roastLevel),
-    override: freshnessOverrideFrom(bean),
-  };
+): number | null {
+  if (!S.coffeeLibrary || isBeanMix(annotation)) return null;
+  return resolveBeanForAnnotation(annotation)?.id ?? null;
 }
 
 export function _roastDateFromLibrary(

@@ -290,7 +290,7 @@ func TestCompareBeansReadsLibraryAndMachine(t *testing.T) {
 		return []library.GrindCombo{{Grinder: "Niche", GrindSetting: "12", AvgScore: 90, ShotCount: 3}}, nil
 	}
 
-	got, err := svc.CompareBeans(1, 2, 2, combos)
+	got, err := svc.CompareBeans(1, 2, 2, combos, nil)
 	if err != nil {
 		t.Fatalf("CompareBeans: %v", err)
 	}
@@ -304,7 +304,7 @@ func TestCompareBeansReadsLibraryAndMachine(t *testing.T) {
 		t.Fatalf("combos calls = %+v, want one per bean with its library name", calls)
 	}
 
-	if _, err := svc.CompareBeans(1, 99, 0, nil); !errors.Is(err, ErrBeanNotFound) {
+	if _, err := svc.CompareBeans(1, 99, 0, nil, nil); !errors.Is(err, ErrBeanNotFound) {
 		t.Fatalf("CompareBeans unknown id: err = %v, want ErrBeanNotFound", err)
 	}
 }
@@ -511,7 +511,7 @@ func TestBeanRatingEqualsTheComparisonRating(t *testing.T) {
 		ratingShot(3, jan2026+3, map[string]any{"beanId": float64(1), "rating": float64(4)}),
 		ratingShot(4, jan2026+4, map[string]any{"beanId": float64(2), "rating": float64(3)}),
 	)
-	comp, err := svc.CompareBeans(1, 2, 0, nil)
+	comp, err := svc.CompareBeans(1, 2, 0, nil, nil)
 	if err != nil {
 		t.Fatalf("CompareBeans: %v", err)
 	}
@@ -576,5 +576,89 @@ func TestBeanRatingRouteRejectsBadParameters(t *testing.T) {
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/analytics/bean-rating?bean=99", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown bean status = %d, want 404", rec.Code)
+	}
+}
+
+func strPtr(v string) *string { return &v }
+
+func TestBetterOf_MarksTheBetterSidePerRow(t *testing.T) {
+	a := CompareSide{AvgScore: intPtr(90), Best: intPtr(95), Rating: nil, FirstGood: intPtr(3), Freshness: strPtr("peak"), PricePerShot: ptrFloat(1.08)}
+	b := CompareSide{AvgScore: intPtr(80), Best: intPtr(95), Rating: ptrFloat(4), FirstGood: intPtr(2), Freshness: strPtr("old"), PricePerShot: ptrFloat(1.5)}
+	got := betterOf(a, b)
+	side := func(p *string) string {
+		if p == nil {
+			return "none"
+		}
+		return *p
+	}
+	if side(got.AvgScore) != "a" || side(got.Best) != "none" || side(got.Rating) != "none" ||
+		side(got.FirstGood) != "b" || side(got.Freshness) != "a" || side(got.PricePerShot) != "a" {
+		t.Fatalf("better = avg %s best %s rating %s firstGood %s freshness %s price %s",
+			side(got.AvgScore), side(got.Best), side(got.Rating), side(got.FirstGood), side(got.Freshness), side(got.PricePerShot))
+	}
+	if r := betterOf(CompareSide{Freshness: strPtr("fading")}, CompareSide{Freshness: strPtr("almost")}); r.Freshness != nil {
+		t.Fatalf("fading vs almost = %v, want no mark", *r.Freshness)
+	}
+}
+
+func TestBeanFacts_ReadsTheServedLibraryBean(t *testing.T) {
+	bean := library.Entity{
+		"id": 1.0, "remainingG": 199.6,
+		"bags":      []any{library.Entity{"id": 1.0, "stock_g": 250.0, "price_eur": 15.0, "remainingG": int64(200), "current": true}},
+		"freshness": &library.Freshness{AgeDays: 10, State: "peak"},
+	}
+	side := CompareSide{Dose: ptrFloat(18)}
+	beanFacts(&side, bean)
+	if side.PricePerShot == nil || *side.PricePerShot != 1.08 || side.GramsLeft == nil || *side.GramsLeft != 200 ||
+		side.RoastAgeDays == nil || *side.RoastAgeDays != 10 || side.Freshness == nil || *side.Freshness != "peak" {
+		t.Fatalf("facts = %+v, want 1.08 per shot, 200 g, 10 days, peak", side)
+	}
+	bare := CompareSide{Dose: ptrFloat(18)}
+	beanFacts(&bare, library.Entity{"id": 2.0})
+	if bare.PricePerShot != nil || bare.GramsLeft != nil || bare.RoastAgeDays != nil || bare.Freshness != nil {
+		t.Fatalf("bare facts = %+v, want all null", bare)
+	}
+}
+
+func TestPricePerShot_UsesTheNextFullBagWithoutACurrentOne(t *testing.T) {
+	bean := library.Entity{"bags": []any{
+		library.Entity{"id": 1.0, "stock_g": 250.0, "price_eur": 99.0, "remainingG": int64(0), "sortOrder": 0.0},
+		library.Entity{"id": 2.0, "stock_g": 250.0, "price_eur": 20.0, "remainingG": int64(250), "sortOrder": 2.0},
+		library.Entity{"id": 3.0, "stock_g": 250.0, "price_eur": 15.0, "remainingG": int64(250), "sortOrder": 1.0},
+	}}
+	if got := pricePerShot(bean, ptrFloat(18)); got == nil || *got != 1.08 {
+		t.Fatalf("price = %v, want 1.08 from the first full bag in queue order", got)
+	}
+	if got := pricePerShot(bean, nil); got != nil {
+		t.Fatalf("price without a dose = %v, want null", *got)
+	}
+	unpriced := library.Entity{"bags": []any{library.Entity{"id": 1.0, "stock_g": 250.0, "remainingG": int64(250), "current": true}}}
+	if got := pricePerShot(unpriced, ptrFloat(18)); got != nil {
+		t.Fatalf("unpriced = %v, want null", *got)
+	}
+}
+
+func TestCompareBeans_ServesTheBeanFactsFromTheDecoratedBeans(t *testing.T) {
+	svc := compareTestService()
+	beans := func(lib library.Library) ([]library.Entity, error) {
+		out := make([]library.Entity, 0, len(lib.Beans))
+		for _, bean := range lib.Beans {
+			d := library.Entity{"remainingG": 120.0, "freshness": &library.Freshness{AgeDays: 30, State: "old"}}
+			for k, v := range bean {
+				d[k] = v
+			}
+			out = append(out, d)
+		}
+		return out, nil
+	}
+	got, err := svc.CompareBeans(1, 2, 0, nil, beans)
+	if err != nil {
+		t.Fatalf("CompareBeans: %v", err)
+	}
+	if got.A.GramsLeft == nil || *got.A.GramsLeft != 120 || got.B.Freshness == nil || *got.B.Freshness != "old" {
+		t.Fatalf("facts a %+v b %+v, want the decorated beans' grams and band", got.A, got.B)
+	}
+	if got.Better.Freshness != nil {
+		t.Fatalf("equal bands marked %v, want no mark", *got.Better.Freshness)
 	}
 }

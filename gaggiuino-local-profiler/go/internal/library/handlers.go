@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/auth"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
@@ -44,6 +45,17 @@ type Handlers struct {
 	// internal/library, so the wiring has to run this direction. A nil hook
 	// (never wired, e.g. in this package's own unit tests) is a no-op.
 	onBeanRestocked func(wasEmpty bool)
+
+	// freshnessPrefs reads the ui prefs behind the served bean freshness
+	// (#2388), set via SetFreshnessPrefs; nil means the built-in windows.
+	freshnessPrefs func() (map[string]any, error)
+}
+
+// SetFreshnessPrefs wires the ui-prefs read the served bean freshness uses
+// (#2388). cmd/server passes the ui-prefs repository's Get; without it (this
+// package's own tests) the built-in windows apply.
+func (h *Handlers) SetFreshnessPrefs(get func() (map[string]any, error)) {
+	h.freshnessPrefs = get
 }
 
 // SetOnGrinderDeleted wires the maintenance domain's cleanup of a deleted
@@ -94,6 +106,7 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/library", h.getLibrary)
 	mux.HandleFunc("GET /api/library/beans-info", h.getBeansInfo)
 	mux.HandleFunc("GET /api/library/grind-suggestion", h.grindSuggestion)
+	mux.HandleFunc("GET /api/library/freshness", h.getFreshness)
 
 	mux.HandleFunc("POST /api/library/bean", h.createBean)
 	mux.HandleFunc("PUT /api/library/bean/{id}", h.updateBean)
@@ -297,11 +310,7 @@ func (h *Handlers) getLibrary(w http.ResponseWriter, r *http.Request) {
 			internalError(w, err)
 			return
 		}
-		beans := make([]Entity, len(lib.Beans))
-		for i, b := range lib.Beans {
-			beans[i] = decorateBeanStatus(b, doseRows, lib.Beans)
-		}
-		lib.Beans = beans
+		lib.Beans = DecorateBeans(lib.Beans, doseRows, FreshnessPrefs(h.freshnessPrefs), time.Now())
 	}
 	writeJSON(w, http.StatusOK, lib)
 }

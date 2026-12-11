@@ -6,7 +6,7 @@ import type { BeanRating } from '../../api/analytics.js';
 import { S } from '../../state/index.js';
 import type { ShotMeta } from '../../state/index.js';
 import { localeFor, countryName } from '../../constants.js';
-import { esc, roastAgeDays, frozenPortionAgeDays, freshnessSourceLabelKey, resolveFreshness, freshnessOverrideFrom, shouldShowFreshBadge, formatDate, isoDateInputToMs, localIsoDate, todayIsoDate, html, joinHtml, safeHttpUrl } from '../../utils.js';
+import { esc, freshnessSourceLabelKey, shouldShowFreshBadge, formatDate, isoDateInputToMs, localIsoDate, todayIsoDate, html, joinHtml, safeHttpUrl } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { generateBeanQR } from '../../glp-qr.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
@@ -34,6 +34,8 @@ interface QrCodeModule {
 
 // The generated Bean.bags item lags the backend: frozenPortion fields are all
 // optional in the schema but always present at runtime — name what is read.
+// ageDays/freshness are the portion's own age and band, served by the library
+// (#2388) for the current bag's portions.
 interface FrozenPortion {
   id: number;
   frozenAt: number;
@@ -41,6 +43,8 @@ interface FrozenPortion {
   portionWeight_g: number;
   remainingCount?: number;
   thawedAt?: number;
+  ageDays?: number;
+  freshness?: string;
 }
 
 // Shot rows are metadata-only (ShotMeta); the bean list reads the annotation's
@@ -105,21 +109,15 @@ function freshBadgeClass(state: string | null): string {
   return (state != null ? FRESH_BADGE[state] : undefined) ?? 'badge';
 }
 
-// The bag's real calendar age badge, shown in the detail sheet's head.
+// The bag's real calendar age badge, shown in the detail sheet's head. The
+// library serves the age, the band and the windows (#2388); the tooltip names
+// the source when it is not the global set (#1977).
 export function beanFreshBadge(b: BeanListRow): Html {
-  const { current } = classifyBeanBags(b);
-  const activeBag = current?.bg || null;
-  const roastAge = roastAgeDays(activeBag?.roastDate || b.roastDate);
-  const remaining = b.remainingG ?? null;
-  // #1977: this bean's roast level and optional "best for use" window decide
-  // the bands; the tooltip names the source when it is not the global set.
-  const override = freshnessOverrideFrom(b);
-  const resolved = resolveFreshness(roastAge, b.roastLevel, override);
-  const sourceKey = freshnessSourceLabelKey(resolved);
+  const fresh = b.freshness;
+  if (!fresh || !shouldShowFreshBadge(b.stock_g, b.remainingG ?? null)) return esc('');
+  const sourceKey = freshnessSourceLabelKey(fresh);
   const sourceLabel = sourceKey ? t(sourceKey) : '';
-  return (roastAge != null && shouldShowFreshBadge(b.stock_g, remaining))
-    ? html` <span class="${esc(freshBadgeClass(resolved.state))}" title="${esc(t('freshness_title', roastAge, resolved.windows.peakFrom, resolved.windows.peakUntil, sourceLabel))}">${esc(t('freshness_badge', roastAge))}</span>`
-    : esc('');
+  return html` <span class="${esc(freshBadgeClass(fresh.state))}" title="${esc(t('freshness_title', fresh.ageDays, fresh.windows.peakFrom, fresh.windows.peakUntil, sourceLabel))}">${esc(t('freshness_badge', fresh.ageDays))}</span>`;
 }
 
 // safeHttpUrl moved to utils.ts (#1626) so every link sink can share it; it
@@ -225,20 +223,18 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
         </div>
       </div>`;
     // #477: each portion's own effective age (frozen time counts at a
-    // twentieth of the normal rate) — separate from the bag's badge above,
-    // which is never discounted by this.
-    const fpAge = frozenPortionAgeDays(activeBag?.roastDate || b.roastDate, fp);
+    // twentieth of the normal rate), served by the library (#2388) — separate
+    // from the bag's badge above, which is never discounted by this.
+    const fpAge = fp.ageDays ?? null;
     const fpTitle = fpAge != null
       ? `${t('bag_frozen_portion_title', fp.portionCount, fp.portionWeight_g)} — ${t('bag_frozen_portion_age', fpAge)}`
       : t('bag_frozen_portion_title', fp.portionCount, fp.portionWeight_g);
     // #856: the portion's own effective age is now also a visible badge
     // (reusing the bag-level fresh-badge color tiers), not just a tooltip —
     // without it, a frozen portion looked like it kept ageing at the bag's rate.
-    // #1977: the colour comes from the same resolved window as the bag badge,
-    // so a light bean's portion and bag can't land in different bands.
-    const fpBand = fpAge != null
-      ? resolveFreshness(fpAge, b.roastLevel, freshnessOverrideFrom(b)).state
-      : null;
+    // #1977/#2388: the served band comes from the same resolved window as the
+    // bag badge, so a light bean's portion and bag can't land in different bands.
+    const fpBand = fpAge != null ? fp.freshness ?? null : null;
     const fpAgeBadge: Html = fpBand
       ? html` <span class="${esc(freshBadgeClass(fpBand))}" title="${esc(t('bag_frozen_portion_age', fpAge))}">${esc(t('freshness_badge', fpAge))}</span>`
       : esc('');

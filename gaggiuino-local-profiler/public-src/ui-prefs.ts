@@ -56,6 +56,8 @@ const _version = new Map<string, number>();
 let _timer: ReturnType<typeof setTimeout> | null = null;
 let _flushing = false;
 let _flushAgain = false;
+// Settles when the PUT in flight (if any) has finished (#2388).
+let _flushDone: Promise<void> = Promise.resolve();
 
 /** Reads a memoised choice. Missing keys resolve to `undefined`. */
 export function getUiPref<T>(key: string): T | undefined {
@@ -130,6 +132,8 @@ async function _flush(): Promise<void> {
   }
   if (!_queue.size) return;
   _flushing = true;
+  let settle: () => void = () => {};
+  _flushDone = new Promise<void>(resolve => { settle = resolve; });
   try {
     const keys = [..._queue];
     const payload: UiPrefs = {};
@@ -180,7 +184,21 @@ async function _flush(): Promise<void> {
       _flushAgain = false;
       _timer = setTimeout(() => { _timer = null; void _flush(); }, FLUSH_DELAY_MS);
     }
+    settle();
   }
+}
+
+/**
+ * Sends every queued key now instead of after the debounce, after waiting for a
+ * PUT already in flight (#2388: the server applies the bean freshness windows,
+ * so the settings card reloads the library only once they arrived). Resolves
+ * true when nothing is left queued.
+ */
+export async function flushUiPrefsNow(): Promise<boolean> {
+  while (_flushing) await _flushDone;
+  if (_timer != null) { clearTimeout(_timer); _timer = null; }
+  await _flush();
+  return _queue.size === 0;
 }
 
 /**

@@ -26,6 +26,7 @@ type BeanComparison struct {
 	B       CompareSide    `json:"b"`
 	Grinder *string        `json:"grinder"`
 	Verdict CompareVerdict `json:"verdict"`
+	Better  CompareBetter  `json:"better"`
 }
 
 type CompareSide struct {
@@ -40,6 +41,12 @@ type CompareSide struct {
 	Yield       *float64      `json:"yield"`
 	AvgTime     *float64      `json:"avgTime"`
 	FirstGood   *int          `json:"firstGood"`
+
+	// The bean's own facts (#2388), from the served library bean.
+	PricePerShot *float64 `json:"pricePerShot"`
+	GramsLeft    *int     `json:"gramsLeft"`
+	RoastAgeDays *int     `json:"roastAgeDays"`
+	Freshness    *string  `json:"freshness"`
 }
 
 type CompareGrind struct {
@@ -57,8 +64,10 @@ type CompareVerdict struct {
 }
 
 // CompareBeans compares library beans a and b on machineID (0 = every
-// machine). combos may be nil: no best grind is served then.
-func (s *Service) CompareBeans(a, b, machineID int64, combos GrindCombosFunc) (BeanComparison, error) {
+// machine). combos may be nil: no best grind is served then. beans may be
+// nil: the stored beans are read undecorated then, so the bean facts that
+// need the decoration (bag status, grams, freshness) stay null.
+func (s *Service) CompareBeans(a, b, machineID int64, combos GrindCombosFunc, beans BeansFunc) (BeanComparison, error) {
 	lib, err := s.readLibrary()
 	if err != nil {
 		return BeanComparison{}, err
@@ -86,7 +95,15 @@ func (s *Service) CompareBeans(a, b, machineID int64, combos GrindCombosFunc) (B
 			return BeanComparison{}, err
 		}
 	}
-	return compareBeans(samples, a, b, combosA, combosB), nil
+	decorated := lib.Beans
+	if beans != nil {
+		if decorated, err = beans(lib); err != nil {
+			return BeanComparison{}, err
+		}
+	}
+	comp := compareBeans(samples, a, b, combosA, combosB)
+	withBeanFacts(&comp, beanByID(decorated, a), beanByID(decorated, b))
+	return comp, nil
 }
 
 // beanNameOf finds a library bean's current name by id.

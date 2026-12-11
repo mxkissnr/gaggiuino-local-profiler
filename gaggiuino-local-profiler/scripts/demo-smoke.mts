@@ -10,7 +10,8 @@
 // error, console error, API request the fixtures do not cover, or HTTP >= 400
 // fails the run, so a broken build never reaches the site. The desktop pass
 // also checks that the shot chart follows its container when the list folds,
-// unfolds and the window width changes (#2097).
+// unfolds and the window width changes (#2097). The one tolerated miss is
+// api/library/freshness, which no fixture can answer (#2388).
 //
 // Run on demand with `npm run demo:smoke`. Requires `npm run build:demo`
 // first and `npx playwright install chromium` once beforehand.
@@ -207,6 +208,31 @@ export function chartSettled(sample: ChartSample): boolean {
     return !sample.sidebarAnimating && chartFitProblem('', sample) === null;
 }
 
+// #2388: the freshness query's `days` is computed in the browser from the
+// age-shifted fixtures, so no recorded response can answer it. The demo worker
+// deliberately gives the route no special treatment (maintainer decision): it
+// misses like any other unrecorded path, and getFreshness() turns that into
+// null, leaving the shot badge and the degassing tracker hidden. That designed
+// miss is the one unrecorded request this run tolerates.
+export function isDesignedMissUrl(url: string): boolean {
+    return /\/api\/library\/freshness(?:\?|$)/.test(url);
+}
+
+/**
+ * Whether a console error is the browser reporting a designed miss (see
+ * isDesignedMissUrl) instead of a real fault. Such a line either names the
+ * failed resource or names no URL at all — Chromium leaves the URL off its
+ * generic "Failed to load resource" text for a failed subresource load. A line
+ * that names some other file is never excused; a URL-less one only while a
+ * designed miss is in flight or just settled. Every other 404 still fails the
+ * run through the response listener.
+ */
+export function isDesignedMissConsoleError(location: string, text: string, missPending: boolean): boolean {
+    if (isDesignedMissUrl(location)) return true;
+    if (location) return false;
+    return missPending && text.includes('Failed to load resource') && /\b404\b/.test(text);
+}
+
 /** Reads both widths and whether the list's width transition still runs. */
 async function readChartSample(page: Page): Promise<ChartSample> {
     return page.evaluate(() => {
@@ -276,14 +302,40 @@ async function runProfile(browser: Browser, baseUrl: string, profile: Profile, p
         try { localStorage.setItem('glp_lang', 'en'); } catch { /* ignore */ }
     });
     const page = await context.newPage();
+    let missesInFlight = 0;
+    let lastMissAt = 0;
     page.on('pageerror', error => problems.push(`[${profile.name}] page error: ${error.message}`));
+    page.on('request', request => {
+        if (!isDesignedMissUrl(request.url())) return;
+        missesInFlight++;
+        lastMissAt = Date.now();
+    });
+    page.on('requestfinished', request => {
+        if (!isDesignedMissUrl(request.url())) return;
+        missesInFlight = Math.max(0, missesInFlight - 1);
+        lastMissAt = Date.now();
+    });
+    page.on('requestfailed', request => {
+        if (!isDesignedMissUrl(request.url())) return;
+        missesInFlight = Math.max(0, missesInFlight - 1);
+        lastMissAt = Date.now();
+    });
     page.on('console', message => {
         const text = message.text();
-        if (message.type() === 'error') problems.push(`[${profile.name}] console error: ${text}`);
-        if (text.includes('[glp-demo] no fixture for')) problems.push(`[${profile.name}] missing fixture: ${text}`);
+        // The console line can trail the request by a moment, so a recently
+        // settled miss still explains a bare 404 line.
+        const missPending = missesInFlight > 0 || Date.now() - lastMissAt < 2000;
+        if (message.type() === 'error' && !isDesignedMissConsoleError(message.location().url, text, missPending)) {
+            problems.push(`[${profile.name}] console error: ${text}`);
+        }
+        if (text.includes('[glp-demo] no fixture for') && !isDesignedMissUrl(text)) {
+            problems.push(`[${profile.name}] missing fixture: ${text}`);
+        }
     });
     page.on('response', response => {
-        if (response.status() >= 400) problems.push(`[${profile.name}] HTTP ${response.status()} ${response.url()}`);
+        if (response.status() >= 400 && !isDesignedMissUrl(response.url())) {
+            problems.push(`[${profile.name}] HTTP ${response.status()} ${response.url()}`);
+        }
     });
 
     try {

@@ -226,3 +226,22 @@ export async function getGrindSuggestion(q: { beanId?: number | null; bean?: str
   if (q.grinder) params.set('grinder', q.grinder);
   return jsonOrNull<GrindSuggestion>(await apiFetch(`api/library/grind-suggestion?${params}`));
 }
+
+// ── Freshness (#2388) ────────────────────────────────────────────────────
+
+export type FreshnessJudgement = components['schemas']['FreshnessJudgement'];
+
+// The freshness windows the server applies to a library bean (else a roast
+// level, else the global set), the built-in set they replace and, with days,
+// that age's band. null when the request fails.
+export async function getFreshness(q: { days?: number | null; bean?: number | null; level?: string | null }): Promise<FreshnessJudgement | null> {
+  const params = new URLSearchParams();
+  if (q.bean != null) params.set('bean', String(q.bean));
+  else if (q.level) params.set('level', q.level);
+  if (q.days != null) params.set('days', String(q.days));
+  try {
+    return await jsonOrNull<FreshnessJudgement>(await apiFetch(`api/library/freshness?${params}`));
+  } catch {
+    return null;
+  }
+}

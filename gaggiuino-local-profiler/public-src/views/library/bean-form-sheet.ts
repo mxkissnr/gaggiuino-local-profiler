@@ -2,7 +2,7 @@ import { S } from '../../state/index.js';
 import { t } from '../../i18n.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
 import { showToast } from '../../components/toast.js';
-import { html, toIsoDateInput, freshnessWindows, parseBestForUseDays } from '../../utils.js';
+import { html, toIsoDateInput, parseBestForUseDays } from '../../utils.js';
 import type { RoastLevel } from '../../utils.js';
 import { CLOSE_ICON_SVG } from '../../icons.js';
 import { attachSheetSwipe, attachSheetScrollState, animateSheetOut, settleSheetOut, startSheetEnter } from '../../components/sheet-swipe.js';
@@ -265,21 +265,25 @@ function _moveAutosaveStatusToBar(): void {
   else head.appendChild(status);
 }
 
+// Guards the hint against a slower answer for an earlier roast level.
+let _bestHintToken = 0;
+
 // #1977: show the roast level's suggestion under the optional "best for use"
 // fields, so the user can see what leaving them empty will do. The suggestion
-// follows the Settings card's per-level window (built-in until customised).
+// follows the Settings card's per-level window (built-in until customised),
+// resolved by the server (#2388); without an answer the plain hint stays.
 function _renderBeanBestHint(): void {
   const hint = document.getElementById('beanFormBestHint');
   if (!hint) return;
+  const token = ++_bestHintToken;
   const level = _field('beanFormRoastLevel').value as RoastLevel | '';
   if (!level) { hint.textContent = t('bean_best_hint'); return; }
-  const w = freshnessWindows(level);
-  hint.textContent = t(
-    'bean_best_hint_level',
-    t(`roast_level_${level.replace(/-/g, '_')}`),
-    w.peakFrom,
-    w.peakUntil,
-  );
+  void libraryApi.getFreshness({ level }).then(judged => {
+    if (token !== _bestHintToken) return;
+    hint.textContent = judged
+      ? t('bean_best_hint_level', t(`roast_level_${level.replace(/-/g, '_')}`), judged.windows.peakFrom, judged.windows.peakUntil)
+      : t('bean_best_hint');
+  });
 }
 
 export function openBeanForm(bean?: BeanRow | null): void {

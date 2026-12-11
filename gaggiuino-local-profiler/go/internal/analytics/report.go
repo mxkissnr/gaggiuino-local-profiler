@@ -244,6 +244,7 @@ func round1(v float64) float64 { return math.Floor(v*10+0.5) / 10 }
 type Handlers struct {
 	service *Service
 	combos  GrindCombosFunc
+	beans   BeansFunc
 }
 
 // NewHandlers returns the Statistics page handlers reading service.
@@ -252,6 +253,13 @@ func NewHandlers(service *Service) *Handlers { return &Handlers{service: service
 // WithGrindCombos sets the best-grind source of the bean comparison.
 func (h *Handlers) WithGrindCombos(f GrindCombosFunc) *Handlers {
 	h.combos = f
+	return h
+}
+
+// WithBeans sets the decorated-bean source of the bean comparison's bean
+// facts (#2388).
+func (h *Handlers) WithBeans(f BeansFunc) *Handlers {
+	h.beans = f
 	return h
 }
 
@@ -381,7 +389,7 @@ func (h *Handlers) getBeanCompare(w http.ResponseWriter, r *http.Request) {
 		httputil.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	comp, err := h.service.CompareBeans(a, b, machineID, h.combos)
+	comp, err := h.service.CompareBeans(a, b, machineID, h.combos, h.beans)
 	if errors.Is(err, ErrBeanNotFound) {
 		httputil.WriteError(w, http.StatusNotFound, "bean not found")
 		return

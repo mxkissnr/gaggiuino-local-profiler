@@ -83,7 +83,7 @@ async function loadSettingsState(): Promise<void> {
   void loadMqttSettings();
   void loadMcpSettingsCard();
   void loadMachineControlSetting();
-  renderBeanFreshnessSettings();
+  void renderBeanFreshnessSettings();
   await loadShotDefaultsSettingsCard();
 }
 
