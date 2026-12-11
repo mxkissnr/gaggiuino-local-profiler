@@ -304,6 +304,17 @@ describe('bean shelf renders the served rows (#2320)', () => {
   });
 });
 
+describe('bean shelf empty text names the period (#2424)', () => {
+  it('names the period when the period has no bean rows', async () => {
+    // The report only carries the period's beans, so an empty shelf means "no
+    // shots with a bean in this period", not "no beans anywhere yet". The
+    // default filter (localStorage empty) is 30 days.
+    const { html } = await renderShelf([], []);
+    expect(html).toContain('No shots with a bean in the last 30 days.');
+    expect(html).not.toContain('No beans entered');
+  });
+});
+
 describe('_sortBeanShelfRows (#1467)', () => {
   it('sorts by shot count and keeps the server order for equal counts', () => {
     const serverOrder = [
