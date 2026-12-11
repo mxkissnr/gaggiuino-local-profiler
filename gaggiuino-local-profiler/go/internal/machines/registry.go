@@ -128,6 +128,23 @@ func (r *Registry) ListMachines() ([]Machine, error) {
 	return out, rows.Err()
 }
 
+// MachineForBaseURL returns the machine whose host normalizes to baseURL, the
+// key of a live session, so a session event can name its machine (#2421).
+// nil, nil when no machine matches. ListMachines is default-first, so a host
+// shared by two machine rows resolves to the default one.
+func (r *Registry) MachineForBaseURL(baseURL string) (*Machine, error) {
+	list, err := r.ListMachines()
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if b, ok := normalizeBaseURL(list[i].Host); ok && b == baseURL {
+			return &list[i], nil
+		}
+	}
+	return nil, nil
+}
+
 // GetMachine returns nil, nil (not an error) when id is not found.
 func (r *Registry) GetMachine(id int64) (*Machine, error) {
 	row := r.db.QueryRow(`SELECT `+selectMachineColumns+` FROM machines WHERE id = ?`, id)
