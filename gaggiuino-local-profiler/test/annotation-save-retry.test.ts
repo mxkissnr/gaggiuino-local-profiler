@@ -21,11 +21,9 @@ vi.mock('../public-src/components/sidebar.js', () => ({
 // The save under test: the module mock lets one call reject (offline) and the
 // retry answer with the stored annotation.
 const annotateShotMock = vi.fn((..._args: unknown[]): Promise<Response> => Promise.reject(new TypeError('Failed to fetch')));
-vi.mock('../public-src/api/shots.js', () => ({
+vi.mock('../public-src/api/shots.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../public-src/api/shots.js')>()),
   annotateShot: (...args: unknown[]) => annotateShotMock(...args) as unknown,
-  getShotDefaults: () => Promise.resolve(null),
-  deleteShotImage: () => Promise.resolve({ ok: true } as Response),
-  shotImageUrl: (id: number) => `api/shots/${id}/image`,
 }));
 
 // Module state (the failed-save record) is shared, so each test starts from a
