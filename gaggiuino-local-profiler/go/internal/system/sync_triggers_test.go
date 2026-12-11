@@ -517,3 +517,39 @@ func TestScheduleSyncAfterBrew_LogsGLPNumberAfterCounterReset(t *testing.T) {
 		t.Fatalf("post-brew log has no \"caught up to new shot #101\":\n%s", out)
 	}
 }
+
+// #2429: a persistent outage keeps the last retry delay, but the logged retry
+// number keeps counting instead of repeating "3/3" forever.
+func TestRunScheduledSync_LogCountsEveryRetry(t *testing.T) {
+	withShortDelays(t)
+	fake := &fakeAdapter{}
+	p, sqlDB := newTestPoller(t, fake)
+	p.SetShotsRepo(shots.NewRepository(sqlDB))
+	var attempts atomic.Int32
+	p.syncFn = func(context.Context) error {
+		attempts.Add(1)
+		return errors.New("machine offline")
+	}
+	buf := captureLog(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { p.runScheduledSync(ctx); close(done) }()
+	waitFor(t, 3*time.Second, func() bool { return attempts.Load() >= 5 })
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("runScheduledSync did not exit after context cancel")
+	}
+
+	out := buf.String()
+	for _, want := range []string{"system: sync retry 1 in ", "system: sync retry 4 in "} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "/3 in") {
+		t.Errorf("log still shows a capped retry counter:\n%s", out)
+	}
+}

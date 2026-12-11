@@ -67,3 +67,28 @@ describe('release-channel select while the machine is offline (#1762)', () => {
     await vi.waitFor(() => expect(select.disabled).toBe(true));
   });
 });
+
+// #2422: a fresh install seeds a default machine (id 1, type gaggiuino) with no
+// host yet. Asking for its system settings can only answer 502, so the form
+// must skip the request until an address is set.
+describe('opening the form of a machine without host asks for no machine settings (#2422)', () => {
+  beforeEach(() => {
+    for (const key of Object.keys(elements)) delete elements[key];
+  });
+
+  it('sends no settings request without a host, and one with it', async () => {
+    const calls: string[] = [];
+    g.fetch = (url: string) => {
+      calls.push(url);
+      return okJson({ releaseChannel: 1 });
+    };
+
+    openMachineForm({ id: 1, name: 'Gaggiuino', type: 'gaggiuino', host: '' }, { inline: true });
+    await Promise.resolve();
+    expect(calls.filter(u => u.startsWith('api/machine/settings'))).toEqual([]);
+
+    openMachineForm({ id: 1, name: 'Gaggiuino', type: 'gaggiuino', host: 'gaggiuino.local' }, { inline: true });
+    await vi.waitFor(() => expect(calls).toContain('api/machine/settings?machineId=1&category=system'));
+    expect(calls.filter(u => u.startsWith('api/machine/settings'))).toHaveLength(1);
+  });
+});

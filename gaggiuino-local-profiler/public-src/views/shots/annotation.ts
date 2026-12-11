@@ -13,7 +13,7 @@ import type { TasteTag } from './grind.js';
 import { loadShotImageBlobUrl, invalidateShotImage } from '../../bean-image.js';
 import { openLightbox } from '../../components/lightbox.js';
 import { CHECK_ICON_SVG, MILK_ICON_SVG } from '../../icons.js';
-import { setQuickRatingError } from '../../components/quick-rating.js';
+import { failedQuickRating, setQuickRatingError } from '../../components/quick-rating.js';
 import { localeFor } from '../../constants.js';
 import type { BeanMixPartInput, BeanMixPartPayload } from '../../shared/bean-mix.js';
 import { getGrindFieldValue, renderGrindField } from './grind-field.js';
@@ -344,6 +344,15 @@ export function flushAutoSave(): void {
   void _performAnnotationSave();
 }
 
+// #2431: the connection is back (SSE reconnect or the browser's online
+// event): try the failed saves again. A success clears their messages
+// through the normal save paths; another failure keeps them.
+export async function retryFailedSaves(): Promise<void> {
+  flushAutoSave();
+  const quick = failedQuickRating();
+  if (quick) await quickRateShot(quick.id, quick.field, quick.value);
+}
+
 // #2226: one tap in the quick rating strip (live view after a shot, newest
 // unrated shot in the shot list) saves one field through the same merge
 // endpoint as the autosave above; the stored star or tag tapped again clears
@@ -376,7 +385,7 @@ export async function quickRateShot(id: number, field: 'rating' | 'tasteTag', va
       if ('rating' in patch) { S.currentRating = Number(ann?.rating) || 0; renderStars(S.currentRating); }
       else _renderTasteTagPills(tasteTagOf(ann) ?? '');
     }
-    setQuickRatingError(id, annotationSaveErrorText(offline));
+    setQuickRatingError(id, annotationSaveErrorText(offline), { id, field, value });
     renderSidebar();
   };
   _saveCount++;

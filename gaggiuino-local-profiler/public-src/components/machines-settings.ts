@@ -430,7 +430,7 @@ export function renderMachinesList(): void {
     row.querySelector('.machine-row-main')?.addEventListener('click', () => openMachineForm(m));
     if (isGaggiuino) {
       row.querySelector<HTMLElement>('.machine-row-firmware-update')?.addEventListener('click', () => toggleMachineFirmwarePanel(row));
-      void loadFirmwareStatus(m.id, row);
+      void loadFirmwareStatus(m.id, row, m.host ?? '');
     }
     // #2351: a re-render keeps the stalled-sync notice the last status poll asked for.
     applySyncStallNotice(row, m.id);
@@ -764,19 +764,23 @@ function stopAllFirmwarePolls(): void {
   _firmwarePolls.clear();
 }
 
-// #2284: renderMachinesList() runs several times during page load; rows of
-// the same machine share the firmware check that is still running.
-const _firmwareFetches = new Map<number, Promise<FirmwareVersion | null>>();
+// #2284/#2432: renderMachinesList() runs several times during page load. Rows
+// of the same machine share one firmware check while it runs and for
+// FIRMWARE_REUSE_MS after it settled; a changed host or `fresh` asks again.
+export const FIRMWARE_REUSE_MS = 60_000;
+const _firmwareFetches = new Map<number, { host: string; request: Promise<FirmwareVersion | null> }>();
 
-async function loadFirmwareStatus(machineId: number, row: HTMLElement): Promise<void> {
-  let request = _firmwareFetches.get(machineId);
-  if (!request) {
-    request = machinesApi.getFirmwareVersion(machineId)
-      .catch(() => null)
-      .finally(() => { _firmwareFetches.delete(machineId); });
-    _firmwareFetches.set(machineId, request);
+async function loadFirmwareStatus(machineId: number, row: HTMLElement, host: string, fresh = false): Promise<void> {
+  let entry = _firmwareFetches.get(machineId);
+  if (!entry || fresh || entry.host !== host) {
+    const created = { host, request: machinesApi.getFirmwareVersion(machineId).catch(() => null) };
+    _firmwareFetches.set(machineId, created);
+    void created.request.then(() => {
+      setTimeout(() => { if (_firmwareFetches.get(machineId) === created) _firmwareFetches.delete(machineId); }, FIRMWARE_REUSE_MS);
+    });
+    entry = created;
   }
-  renderFirmwareRow(machineId, row, await request);
+  renderFirmwareRow(machineId, row, await entry.request);
 }
 
 // Updates the row's firmware status in place: a neutral badge while checking,
@@ -967,7 +971,7 @@ function finishFirmwarePolling(
     }
     // The banner stays gone until the status reload says an update is
     // available again, so it can never offer a second start in between.
-    setTimeout(() => void loadFirmwareStatus(machineId, row), FIRMWARE_STATUS_RELOAD_DELAY_MS);
+    setTimeout(() => void loadFirmwareStatus(machineId, row, ((S.machines || []) as MachineView[]).find(m => m.id === machineId)?.host ?? '', true), FIRMWARE_STATUS_RELOAD_DELAY_MS);
     return;
   }
   setFirmwareUpdateBusy(row, false);
@@ -1128,7 +1132,9 @@ export function openMachineForm(machine?: MachineView | null, opts: { inline?: b
   syncWaterSensorRowVisibility();
   syncGaggiuinoOnlyRowsVisibility();
   _machineSystemSettings = null;
-  if (machine?.id && machine.type === 'gaggiuino') {
+  // #2422: a machine without host (the seeded default of a fresh install)
+  // cannot answer its settings; asking would only log a 502.
+  if (machine?.id && machine.type === 'gaggiuino' && machine.host) {
     void loadReleaseChannel(machine.id);
   }
   if (!opts.inline) {
