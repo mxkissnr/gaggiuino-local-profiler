@@ -1455,11 +1455,11 @@
     </div>
 
     <!-- Guided Dial-In wizard modal (#310) -->
-    <div id="dialinWizardModal" class="guided-maint-overlay" style="display:none">
+    <div id="dialinWizardModal" class="guided-maint-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="dialinWizardTitle">
         <div class="guided-maint-modal dialin-wizard-modal">
             <div class="lib-sheet-bar">
                 <button type="button" class="lib-sheet-close" data-action="dialin-close" data-i18n-aria-label="lib_sheet_close" aria-label="Close"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-                <h3 class="lib-sheet-bar-title" data-i18n="dialin_wizard_title">Geführtes Einwählen</h3>
+                <h3 class="lib-sheet-bar-title" data-i18n="dialin_wizard_title" id="dialinWizardTitle">Geführtes Einwählen</h3>
             </div>
             <div id="dwBody" class="dw-body"></div>
         </div>

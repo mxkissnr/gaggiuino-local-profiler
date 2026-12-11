@@ -18,6 +18,8 @@ import type { DialinNextGrindRequest, DialinSuggestion } from '../api/shots.js';
 import type { ShotAnnotationInput } from '../api/types.js';
 import { esc, html, parseBrewRatio } from '../utils.js';
 import { markFieldInvalid } from '../components/field-error.js';
+import { attachDialogKeyboard } from '../components/dialog-a11y.js';
+import type { DialogKeyboardHandle } from '../components/dialog-a11y.js';
 import type { Html } from '../utils.js';
 import { calcShotScore } from './shots/utils.js';
 import type { ShotLike } from './shots/utils.js';
@@ -104,6 +106,10 @@ const wizard = createWizardSession<DialinSession, DialinShotRow>({
 
 // ── Open / close ────────────────────────────────────────────────────────
 
+// #2418: the open wizard's place on the shared dialog stack (Escape, Back,
+// focus trap); null while it is closed.
+let _keyboard: DialogKeyboardHandle | null = null;
+
 // prefill: { beanName, beanId, grinderName, dose, startGrind, recipeId }
 export function openDialinWizard(prefill: DialinPrefill = {}): void {
   if (!S.dialinSession || S.dialinSession.status !== 'active') {
@@ -146,6 +152,12 @@ export function openDialinWizard(prefill: DialinPrefill = {}): void {
   modal.style.display = 'flex';
   renderDialinWizard();
   wizard.startPoll();
+  // #2418: a modal dialog like the setup wizard (role="dialog" in index.html):
+  // focus moves to the close button, Tab stays inside, Escape and Back close
+  // it like the header X, and closing returns focus to the opener. Attached
+  // after the render, so the opener is still the focused element.
+  _keyboard?.release();
+  _keyboard = attachDialogKeyboard(modal, closeDialinWizard);
 }
 
 // Bean-card entry point (library.ts's start-dialin-from-bean button) —
@@ -162,10 +174,12 @@ export function startDialinFromBean(beanId: number): void {
 }
 
 export function closeDialinWizard(): void {
-  const modal = document.getElementById('dialinWizardModal') as HTMLElement;
-  modal.classList.remove('open');
-  modal.style.display = 'none';
+  const modal = document.getElementById('dialinWizardModal');
+  if (modal) { modal.classList.remove('open'); modal.style.display = 'none'; }
   wizard.stopPoll();
+  // Released after the dialog is hidden, so focus goes back to the opener.
+  _keyboard?.release();
+  _keyboard = null;
 }
 
 // #2409: only the newest request may fill the setup step, so a slow answer
