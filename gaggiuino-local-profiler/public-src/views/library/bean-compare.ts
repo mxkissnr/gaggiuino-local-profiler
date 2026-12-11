@@ -8,7 +8,7 @@
 // shelf with the starting bean's sheet open again.
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
-import { esc, html, joinHtml, normalizeRoastLevel, scoreClass } from '../../utils.js';
+import { esc, freshnessTextKey, html, joinHtml, normalizeRoastLevel, scoreClass } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { openDetailSheet, closeDetailSheet } from '../../components/detail-sheet.js';
 import { miniWheelSvg } from '../../components/flavor-mini-wheel.js';
@@ -36,15 +36,6 @@ const ICON_BACK = `<svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"
 const DASH = '–';
 
 type Side = 'a' | 'b';
-
-// The freshness wording the shot annotation uses for a served band.
-const FRESHNESS_TEXT_KEYS: Record<string, string> = {
-  degassing: 'degas_too_fresh',
-  almost: 'degas_almost',
-  peak: 'degas_optimal',
-  fading: 'degas_aging',
-  old: 'degas_old',
-};
 
 const REASON_KEYS: Record<string, string> = {
   'dialin-same-grinder': 'bean_cmp_reason_dialin_same_grinder',
@@ -223,7 +214,7 @@ function _dialinRows({ a, b, grinder, better }: BeanComparison): Html {
 
 function _beanRows({ a, b, better }: BeanComparison, beanA: BeanListRow, beanB: BeanListRow): Html {
   const age = (s: CompareSide): Html => esc(s.roastAgeDays === null || s.freshness === null
-    ? DASH : t(FRESHNESS_TEXT_KEYS[s.freshness] ?? 'degas_old', s.roastAgeDays));
+    ? DASH : t(freshnessTextKey(s.freshness), s.roastAgeDays));
   const price = (s: CompareSide): Html => esc(_fmt(s.pricePerShot, n => `${n.toFixed(2)} €`));
   const grams = (s: CompareSide): Html => esc(_fmt(s.gramsLeft, n => `${n} g`));
   return joinHtml([

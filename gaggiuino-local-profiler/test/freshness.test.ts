@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { roastAgeDays, shouldShowFreshBadge, frozenPortionAgeDays, toIsoDateInput, todayIsoDate, isoDateInputToMs } from '../public-src/utils.js';
+import { roastAgeDays, shouldShowFreshBadge, frozenPortionAgeDays, toIsoDateInput, todayIsoDate, isoDateInputToMs, freshnessBadgeClass } from '../public-src/utils.js';
 
 // The frozen-shot tests below import the shot annotation panel and the bean
 // card, whose module graph reads localStorage/navigator at load time — stub
@@ -388,11 +388,31 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
         expect(freshness.calls.at(-1)).toEqual({ days: 20, bean: 3 });
         expect(el.className).toBe('badge badge--warn');
         expect(el.textContent).toBe(t('freshness_badge', 20));
-        expect(el.title).toContain('5–14');
-        expect(el.title).toContain(t('freshness_source_custom'));
+        expect(el.title).toBe(`${t('degas_aging', 20)} · ${t('freshness_source_custom')}`);
         expect(el.style.display).toBe('');
         hideFreshnessBadge(el);
         expect(el.style.display).toBe('none');
+    });
+
+    it('colours the shot page badge like the bean card and names the band in the tooltip (#2415)', async () => {
+        const windows = { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 };
+        const want: [NonNullable<Judged['state']>, string, string][] = [
+            ['degassing', 'badge', 'degas_too_fresh'],
+            ['almost', 'badge badge--warn', 'degas_almost'],
+            ['peak', 'badge badge--ok', 'degas_optimal'],
+            ['fading', 'badge badge--warn', 'degas_aging'],
+            ['old', 'badge badge--err', 'degas_old'],
+        ];
+        for (const [state, cls, textKey] of want) {
+            freshness.answer = { state, windows, defaults: windows, source: 'global', level: null };
+            const el = { className: '', textContent: '', title: '', style: { display: 'none' } } as unknown as HTMLElement;
+            await renderFreshnessBadge(el, { days: 0, atShot: true }, 1);
+            expect(el.className, state).toBe(cls);
+            expect(el.className, state).toBe(freshnessBadgeClass(state));
+            expect(el.textContent).toBe(t('bean_age_badge', 0));
+            expect(el.title, state).toBe(t(textKey, 0));
+        }
+        freshness.answer = null;
     });
 
     it('keeps the newer badge when an earlier shot answer arrives late, and a hide wins (#2388)', async () => {

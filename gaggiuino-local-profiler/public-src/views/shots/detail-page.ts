@@ -5,7 +5,7 @@
 // updateView() fills them and calls the builders here.
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
-import { esc, fmt, formatDate, formatDelta, formatTimeLabel, freshnessSourceLabelKey, html, joinHtml, relativeTime, scoreClass } from '../../utils.js';
+import { esc, fmt, formatDate, formatDelta, formatTimeLabel, freshnessBadgeClass, freshnessSourceLabelKey, freshnessTextKey, html, joinHtml, relativeTime, scoreClass } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { localeFor } from '../../constants.js';
 import { LIGHTNING_ICON_SVG } from '../../icons.js';
@@ -414,24 +414,19 @@ let _freshnessToken = 0;
 
 // #1835/#1977/#2388: the server judges the shot's bean age by the same windows
 // as the annotation panel's tracker — per-bean override → roast level →
-// global; degassing/almost/peak all read as "fresh". The tooltip names the
-// source so a "fading" verdict is explainable. The badge stays hidden when the
-// server does not answer.
+// global. #2415: the badge takes the bean card's tone for the band (degassing
+// neutral) and its tooltip names the band and, when not the global set, the
+// source of the window. The badge stays hidden when the server does not answer.
 export async function renderFreshnessBadge(freshEl: HTMLElement, beanAge: ShotBeanAge, beanId: number | null): Promise<void> {
   const token = ++_freshnessToken;
   const judged = await getFreshness({ days: beanAge.days, bean: beanId });
   if (token !== _freshnessToken) return;
   if (!judged) { freshEl.style.display = 'none'; return; }
-  const ageAtShot = beanAge.days;
-  const state = judged.state;
-  const cls = state === 'fading' ? 'badge--warn' : state === 'old' ? 'badge--err' : 'badge--ok';
+  const age = beanAge.days;
   const sourceKey = freshnessSourceLabelKey(judged);
-  const sourceLabel = sourceKey ? t(sourceKey) : '';
-  freshEl.className   = `badge ${cls}`;
-  freshEl.textContent = beanAge.atShot ? t('bean_age_badge', ageAtShot) : t('freshness_badge', ageAtShot);
-  freshEl.title       = beanAge.atShot
-    ? t('bean_age_at_shot', ageAtShot) + (sourceLabel ? ` · ${sourceLabel}` : '')
-    : t('freshness_title', ageAtShot, judged.windows.peakFrom, judged.windows.peakUntil, sourceLabel);
+  freshEl.className   = freshnessBadgeClass(judged.state);
+  freshEl.textContent = beanAge.atShot ? t('bean_age_badge', age) : t('freshness_badge', age);
+  freshEl.title       = t(freshnessTextKey(judged.state), age) + (sourceKey ? ` · ${t(sourceKey)}` : '');
   freshEl.style.display = '';
 }
 

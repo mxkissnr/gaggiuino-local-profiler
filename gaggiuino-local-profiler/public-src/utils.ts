@@ -195,6 +195,36 @@ export function freshnessSourceLabelKey(served: { source: string; level?: string
   return null;
 }
 
+// #2094/#2415: the badge tone of a served freshness band, one map for every
+// badge that shows a band (bean card, frozen portions, shot page). Degassing
+// stays neutral: too fresh is not a fault, and it is not ready either.
+const FRESHNESS_BADGE_CLASS: Record<string, string> = {
+  almost: 'badge badge--warn',
+  peak: 'badge badge--ok',
+  fading: 'badge badge--warn',
+  old: 'badge badge--err',
+};
+
+/** The badge classes for a served freshness band; neutral for degassing or no band. */
+export function freshnessBadgeClass(state: string | null | undefined): string {
+  return (state != null ? FRESHNESS_BADGE_CLASS[state] : undefined) ?? 'badge';
+}
+
+// The wording of a served band ("N days since roast — almost ready"), shared
+// by the bean comparison and the shot page badge's tooltip (#2415).
+const FRESHNESS_TEXT_KEYS: Record<string, string> = {
+  degassing: 'degas_too_fresh',
+  almost: 'degas_almost',
+  peak: 'degas_optimal',
+  fading: 'degas_aging',
+  old: 'degas_old',
+};
+
+/** i18n key (takes the age in days) naming a served freshness band. */
+export function freshnessTextKey(state: string | null | undefined): string {
+  return (state != null ? FRESHNESS_TEXT_KEYS[state] : undefined) ?? 'degas_old';
+}
+
 // ── Frozen portions (freeze/thaw) ────────────────────────────────────────
 // #477: an earlier version discounted the bag's own freshness badge by the
 // total time ANY portion spent frozen — but that badge represents the whole
