@@ -62,8 +62,10 @@ describe('shot-curves cache (#957)', () => {
     expect(curves.getCachedShotData(42)!.pressure.length).toBe(3);
   });
 
-  it('draws a 0 temperature sample as a gap (#2425)', () => {
+  it('draws a 0 temperature sample as a gap (#2425)', async () => {
     curves.primeCurve(43, { timeInShot: [0, 10, 20], temperature: [930, 0, 931], pressure: [90, 90, 90] });
+    await curves.getShotCurve(43); // primed: no fetch, and the resolved entry is readable
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(curves.getCachedShotData(43)!.temp).toEqual([{ x: 0, y: 93 }, { x: 2, y: 93.1 }]);
   });
 
