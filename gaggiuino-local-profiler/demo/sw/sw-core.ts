@@ -449,13 +449,16 @@ export const GLPDemo = (() => {
         // level picks its suggestion, else the recorded global set, else the
         // built-in default. A bean carries the level it was judged by.
         const known = (value: unknown): string | null =>
-            typeof value === 'string' && LEVEL_WINDOWS[value] ? value : null;
+            typeof value === 'string' && value in LEVEL_WINDOWS ? value : null;
         const level = known(bean?.['level']) ?? known(roastLevel);
-        const defaults = level ? LEVEL_WINDOWS[level]! : windowsOf(globalBody['defaults'])
+        const levelWindows = level ? LEVEL_WINDOWS[level] ?? null : null;
+        const defaults = levelWindows ?? windowsOf(globalBody['defaults'])
             ?? windowsOf(globalBody['windows'])
             ?? { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 };
         const windows = windowsOf(bean?.['windows'])
-            ?? (level ? defaults : windowsOf(globalBody['windows']) ?? defaults);
+            ?? levelWindows
+            ?? windowsOf(globalBody['windows'])
+            ?? defaults;
         const source = typeof bean?.['source'] === 'string' ? bean['source'] : level ? 'level' : 'global';
         return {
             state: days == null ? null : freshnessBand(days, windows),
