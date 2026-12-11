@@ -31,7 +31,7 @@ import { editProfile, duplicateProfile, deleteMachineProfile, createProfileFromB
 import { toggleBeanProfilePin } from '../views/library/bean-profiles.js';
 import { openProfileTimeTargetSheet, saveProfileTimeTargetFromSheet, clearProfileTimeTarget } from '../views/library/profile-time-target.js';
 import { openGaggiMateProfileEditor, duplicateGaggiMateProfile, openNewGaggiMateProfile, handleGmEditorAction } from '../views/gaggimate-profile-editor.js';
-import { openDialinWizard, startDialinFromBean, dialinGrinderChange, dialinConfirmShot, dialinAcceptNext,
+import { openDialinWizard, startDialinFromBean, dialinGrinderChange, dialinSetupChoiceChange, dialinConfirmShot, dialinAcceptNext,
          dialinOverride, dialinEnd, dialinSaveKnownGrind, dialinClose } from '../views/dialin-wizard.js';
 import { startProfileDialinFromList, profileDialinClose, profileDialinToggleSymptom, profileDialinAcceptNext,
          profileDialinOverride, profileDialinEnd, profileDialinConfirmShot } from '../views/profile-dialin-wizard.js';
@@ -252,6 +252,9 @@ export function wireDelegation(): void {
     }
     if (el.dataset.action === 'dialin-grinder-select') {
       dialinGrinderChange();
+    }
+    if (el.dataset.action === 'dialin-bean-select') {
+      dialinSetupChoiceChange();
     }
     if (el.dataset.action === 'switch-machine') {
       switchActiveMachine((el as HTMLInputElement).value);
