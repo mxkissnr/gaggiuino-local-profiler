@@ -156,7 +156,7 @@ published, with their SHA-256 checksums and provenance, in the
 
 The server binary is built from the Go standard library and the Go modules below; a module is listed when any of its packages is compiled in.
 
-### Go standard library 1.27.4
+### Go standard library 1.27.5
 
 The Go runtime and standard library compiled into the server.
 
@@ -312,14 +312,14 @@ URI templates for the MCP server library.
 - Source: https://github.com/yosida95/uritemplate
 - Licence: https://pkg.go.dev/github.com/yosida95/uritemplate/v3@v3.0.2?tab=licenses
 
-### golang.org/x/crypto v0.59.0
+### golang.org/x/crypto v0.60.0
 
 Key derivation for encrypted backups.
 
 - Copyright 2009 The Go Authors.
 - Licensed under the BSD 3-Clause License.
 - Source: https://github.com/golang/crypto
-- Licence: https://pkg.go.dev/golang.org/x/crypto@v0.59.0?tab=licenses
+- Licence: https://pkg.go.dev/golang.org/x/crypto@v0.60.0?tab=licenses
 
 ### golang.org/x/image v0.48.0
 
@@ -330,14 +330,14 @@ Image decoding, scaling and text drawing for photos, charts and the shot card; i
 - Source: https://github.com/golang/image
 - Licence: https://pkg.go.dev/golang.org/x/image@v0.48.0?tab=licenses
 
-### golang.org/x/net v0.63.0
+### golang.org/x/net v0.64.0
 
 HTML parsing for the bean-page importer.
 
 - Copyright 2009 The Go Authors.
 - Licensed under the BSD 3-Clause License.
 - Source: https://github.com/golang/net
-- Licence: https://pkg.go.dev/golang.org/x/net@v0.63.0?tab=licenses
+- Licence: https://pkg.go.dev/golang.org/x/net@v0.64.0?tab=licenses
 
 ### golang.org/x/oauth2 v0.35.0
 

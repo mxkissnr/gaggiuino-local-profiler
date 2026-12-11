@@ -7,7 +7,7 @@ go 1.26.0
 // library security fixes govulncheck flags against a bare 1.26.0 — the
 // digest-pinned golang:1.27-alpine Docker builder (Dockerfile) already
 // resolves to a toolchain at or ahead of this directive.
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/PuerkitoBio/goquery v1.14.0
@@ -18,9 +18,9 @@ require (
 	github.com/google/jsonschema-go v0.4.3
 	github.com/kanrichan/resvg-go v0.0.1
 	github.com/modelcontextprotocol/go-sdk v1.8.0
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.48.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/time v0.16.0
 	gopkg.in/yaml.v3 v3.0.1
