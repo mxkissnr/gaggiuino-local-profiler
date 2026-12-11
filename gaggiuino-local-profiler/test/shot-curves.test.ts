@@ -62,6 +62,11 @@ describe('shot-curves cache (#957)', () => {
     expect(curves.getCachedShotData(42)!.pressure.length).toBe(3);
   });
 
+  it('draws a 0 temperature sample as a gap (#2425)', () => {
+    curves.primeCurve(43, { timeInShot: [0, 10, 20], temperature: [930, 0, 931], pressure: [90, 90, 90] });
+    expect(curves.getCachedShotData(43)!.temp).toEqual([{ x: 0, y: 93 }, { x: 2, y: 93.1 }]);
+  });
+
   it('evictCurve drops the entry so the next get refetches', async () => {
     fetchSpy.mockImplementation(url => {
       const id = Number(url.split('/').pop());

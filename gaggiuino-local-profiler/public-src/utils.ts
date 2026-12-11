@@ -474,7 +474,9 @@ export function mapShotDatapoints(datapoints: ShotDatapoints | null | undefined)
     // when a real BLE scale was connected during that shot).
     weightIsReal:   d.bleScaleConnected != null ? d.bleScaleConnected === true : !!(d.shotWeight?.length),
     weightFlow:     mapToXY(t, d.weightFlow),
-    temp:           mapToXY(t, d.temperature),
+    // #2425: a 0 temperature is a missing reading (Go validTemps, #1688); skip
+    // it so the curve does not fall to the axis.
+    temp:           mapToXY(t, d.temperature?.map(v => (v === 0 ? null : v))),
     targetTemp:     mapToXY(t, d.targetTemperature),
   };
 }
