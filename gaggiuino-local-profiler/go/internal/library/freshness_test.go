@@ -5,8 +5,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/uiprefs"
 )
 
 // #2388: the freshness rule moved from the browser (utils.ts resolveFreshness,
@@ -206,6 +209,125 @@ func TestFreshnessRoute_JudgesABeanALevelOrTheGlobalSet(t *testing.T) {
 		if code, _ := get(target); code != http.StatusBadRequest {
 			t.Errorf("%s = %d, want 400", target, code)
 		}
+	}
+}
+
+func TestCheckWindows_NamesTheFirstBrokenField(t *testing.T) {
+	stringDay := map[string]any{"degasUntil": "2", "peakFrom": 5.0, "peakUntil": 14.0, "fadingUntil": 28.0}
+	for name, tc := range map[string]struct {
+		raw  any
+		code string
+	}{
+		"valid":                     {windowsPref(4, 7, 21, 35), ""},
+		"equal peak bounds (#2417)": {windowsPref(5, 30, 30, 40), "peak_until_order"},
+		"peak from not after degas": {windowsPref(5, 5, 14, 28), "peak_from_order"},
+		"fading not after peak":     {windowsPref(2, 5, 14, 14), "fading_until_order"},
+		"zero degas":                {windowsPref(0, 5, 14, 28), "degas_until_range"},
+		"fraction":                  {windowsPref(2, 5.5, 14, 28), "peak_from_range"},
+		"too large":                 {windowsPref(2, 5, 14, 400), "fading_until_range"},
+		"missing":                   {map[string]any{"degasUntil": 2.0, "peakFrom": 5.0}, "peak_until_range"},
+		"string":                    {stringDay, "degas_until_range"},
+		"not an object":             {7.0, "degas_until_range"},
+	} {
+		w, code := checkWindows(tc.raw)
+		if code != tc.code {
+			t.Errorf("%s: code %q, want %q", name, code, tc.code)
+		}
+		if _, ok := validWindows(tc.raw); ok != (tc.code == "") {
+			t.Errorf("%s: validWindows ok = %v, want %v", name, ok, tc.code == "")
+		}
+		if tc.code == "" && w != (FreshnessWindows{DegasUntil: 4, PeakFrom: 7, PeakUntil: 21, FadingUntil: 35}) {
+			t.Errorf("%s: windows = %+v", name, w)
+		}
+	}
+}
+
+func TestFreshnessSaveRoute_StoresACheckedSetOrNamesTheField(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	prefsRepo := uiprefs.NewRepository(sqlDB)
+	prefs := uiprefs.NewHandlers(prefsRepo)
+	h.SetFreshnessPrefs(prefsRepo.Get)
+	h.SetFreshnessSave(prefs.SetPref)
+	if err := prefs.SetPref("theme", "dark"); err != nil {
+		t.Fatalf("seeding a pref: %v", err)
+	}
+	mux := newMux(h)
+	put := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/library/freshness", strings.NewReader(body)))
+		return rec
+	}
+	stored := func() map[string]any {
+		p, err := prefsRepo.Get()
+		if err != nil {
+			t.Fatalf("reading prefs: %v", err)
+		}
+		return p
+	}
+
+	rec := put(`{"level":"medium-light","degasUntil":9,"peakFrom":15,"peakUntil":30,"fadingUntil":50}`)
+	var j FreshnessJudgement
+	if rec.Code != http.StatusOK {
+		t.Fatalf("level save = %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &j); err != nil {
+		t.Fatalf("decoding %q: %v", rec.Body.String(), err)
+	}
+	want := FreshnessWindows{DegasUntil: 9, PeakFrom: 15, PeakUntil: 30, FadingUntil: 50}
+	if j.Windows != want || j.Source != "level" || j.Level == nil || *j.Level != "medium-light" ||
+		j.Defaults != defaultLevelFreshnessWindows["medium-light"] || j.State != nil {
+		t.Fatalf("level save answered %+v, want the saved medium-light set", j)
+	}
+	if got := freshnessWindowsFor(stored(), "medium-light"); got != want {
+		t.Fatalf("stored medium-light set = %+v, want %+v", got, want)
+	}
+
+	if rec := put(`{"degasUntil":2,"peakFrom":5,"peakUntil":14,"fadingUntil":28}`); rec.Code != http.StatusOK {
+		t.Fatalf("global save = %d %s", rec.Code, rec.Body.String())
+	}
+	p := stored()
+	if got := freshnessWindowsFor(p, ""); got != (FreshnessWindows{DegasUntil: 2, PeakFrom: 5, PeakUntil: 14, FadingUntil: 28}) {
+		t.Fatalf("stored global set = %+v", got)
+	}
+	if p["theme"] != "dark" || freshnessWindowsFor(p, "medium-light") != want {
+		t.Fatalf("a save dropped another pref: %v", p)
+	}
+
+	for body, code := range map[string]string{
+		`{"degasUntil":4,"peakFrom":30,"peakUntil":30,"fadingUntil":40}`:   "peak_until_order",
+		`{"degasUntil":0,"peakFrom":7,"peakUntil":21,"fadingUntil":35}`:    "degas_until_range",
+		`{"degasUntil":4,"peakFrom":null,"peakUntil":21,"fadingUntil":35}`: "peak_from_range",
+		`{"level":"dark","degasUntil":4,"peakFrom":7,"peakUntil":21}`:      "fading_until_range",
+	} {
+		rec := put(body)
+		var got struct{ Error, Code string }
+		_ = json.Unmarshal(rec.Body.Bytes(), &got)
+		if rec.Code != http.StatusBadRequest || got.Code != code {
+			t.Errorf("%s = %d %s, want 400 with code %s", body, rec.Code, rec.Body.String(), code)
+		}
+	}
+	for _, body := range []string{
+		`{"level":"burnt","degasUntil":4,"peakFrom":7,"peakUntil":21,"fadingUntil":35}`,
+		`{"level":5,"degasUntil":4,"peakFrom":7,"peakUntil":21,"fadingUntil":35}`,
+		`not json`,
+	} {
+		if rec := put(body); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d, want 400", body, rec.Code)
+		}
+	}
+	if got := freshnessWindowsFor(stored(), ""); got != (FreshnessWindows{DegasUntil: 2, PeakFrom: 5, PeakUntil: 14, FadingUntil: 28}) {
+		t.Fatalf("a rejected save changed the stored global set: %+v", got)
+	}
+	if _, ok := stored()["bean_freshness_dark"]; ok {
+		t.Fatal("a rejected level save stored a set")
+	}
+
+	bare, _, _ := newTestHandlers(t)
+	rec = httptest.NewRecorder()
+	newMux(bare).ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/library/freshness",
+		strings.NewReader(`{"degasUntil":4,"peakFrom":7,"peakUntil":21,"fadingUntil":35}`)))
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("save without a ui prefs store = %d, want 500", rec.Code)
 	}
 }
 

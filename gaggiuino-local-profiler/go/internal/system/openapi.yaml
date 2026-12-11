@@ -2796,6 +2796,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/FreshnessJudgement'
         "400": { description: "Invalid bean, level or days" }
+    put:
+      tags: [Library]
+      summary: "Save the global or a roast level's freshness windows (#2417)"
+      description: >
+        Checks a window set by the rule the stored sets are read with (four
+        whole days from 1 to 365, strictly ascending) and stores it under the
+        ui pref bean_freshness (no level) or bean_freshness_<level>. Answers
+        the scope's windows, built-in set and source, without a band.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [degasUntil, peakFrom, peakUntil, fadingUntil]
+              properties:
+                level:
+                  type: string
+                  nullable: true
+                  enum: [light, medium-light, medium, medium-dark, dark, null]
+                  description: "The roast level whose set is saved; absent or null saves the global set."
+                degasUntil: { type: integer, nullable: true, minimum: 1, maximum: 365 }
+                peakFrom: { type: integer, nullable: true, minimum: 1, maximum: 365 }
+                peakUntil: { type: integer, nullable: true, minimum: 1, maximum: 365 }
+                fadingUntil: { type: integer, nullable: true, minimum: 1, maximum: 365 }
+      responses:
+        "200":
+          description: The saved scope's windows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreshnessJudgement'
+        "400": { description: "{ error, code } for a broken set, code <field>_range (a missing, non-whole or out-of-range day) or <field>_order (a day not after the one before it) with field degas_until, peak_from, peak_until or fading_until, naming the first broken day in band order; a plain { error } for an invalid level or body" }
+        "500": { description: Storing the ui pref failed }
 
   /api/library/grind-suggestion:
     get:
