@@ -370,12 +370,7 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 	// 90 C in one sample interval, so drop exact zeros before scoring. With
 	// fewer than 6 valid samples left, the temperature part is left out (the
 	// same > 5 gate, now applied to the cleaned series).
-	var tVals []float64
-	for _, v := range divAll(ss.temperature, 10) {
-		if v != 0 {
-			tVals = append(tVals, v)
-		}
-	}
+	tVals := validTemps(divAll(ss.temperature, 10))
 	if len(tVals) > 5 {
 		sd := stddev(tVals)
 		var stab float64

@@ -174,6 +174,19 @@ func eyBand(ey float64) string {
 	return "bad"
 }
 
+// validTemps drops the exact-zero samples a failed thermocouple read or a
+// GaggiMate sample without a temperature leaves behind (#1688, #2425): a
+// brew path cannot drop 90 C in one sample, so 0 means "no reading".
+func validTemps(temps []float64) []float64 {
+	out := make([]float64, 0, len(temps))
+	for _, v := range temps {
+		if v != 0 {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // ComputeShotMetrics derives the dose/yield/ratio/EY/duration/phase metrics
 // from shot's own datapoints/annotation/duration — the same raw fields
 // CalcShotScoreDetail (score.go) already reads, so a shot with too little data
@@ -200,7 +213,7 @@ func ComputeShotMetrics(shot Shot) ShotMetrics {
 	if v, ok := avgActive(divAll(floatSlice(d["pumpFlow"]), 10), 0.2); ok {
 		m.AvgFlowMlS, m.HasAvgFlow = v, true
 	}
-	if temps := divAll(floatSlice(d["temperature"]), 10); len(temps) > 0 {
+	if temps := validTemps(divAll(floatSlice(d["temperature"]), 10)); len(temps) > 0 {
 		m.AvgTempC, m.SdTempC, m.HasTemp = avg(temps), stddev(temps), true
 	}
 	if tp := divAll(floatSlice(d["targetPressure"]), 10); len(tp) > 0 {
