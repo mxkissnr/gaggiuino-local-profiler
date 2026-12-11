@@ -3,11 +3,16 @@
 // a bag counts as running low. The global set lives under `bean_freshness`, each
 // roast level's override under `bean_freshness_<level>` — the same keys the Go
 // freshness rule (library freshness.go, #2388) and the Go low-stock check read.
-// This module only edits them; the windows the app applies and the built-in
-// sets come from GET /api/library/freshness.
-import { setUiPref, getUiPref, flushUiPrefsNow } from '../ui-prefs.js';
+// The windows the app applies and the built-in sets come from GET
+// /api/library/freshness; a window set is saved and checked by PUT
+// /api/library/freshness (#2417), which names the first broken day so the card
+// marks that field. Only the low-stock grams are still saved as a ui pref here.
+import { setUiPref, getUiPref } from '../ui-prefs.js';
 import { t, tHtml } from '../i18n.js';
-import { getFreshness } from '../api/library.js';
+import { getFreshness, saveFreshness } from '../api/library.js';
+import type { FreshnessJudgement } from '../api/library.js';
+import { ApiError } from '../api/fetch.js';
+import { clearFieldInvalid, markFieldInvalid } from './field-error.js';
 import { ROAST_LEVELS, html } from '../utils.js';
 import type { RoastLevel } from '../utils.js';
 import { CHECK_ICON_SVG } from '../icons.js';
@@ -15,7 +20,6 @@ import { CHECK_ICON_SVG } from '../icons.js';
 /** Mirror of the Go backend's library.DefaultLowStockThresholdG. */
 export const DEFAULT_LOW_STOCK_G = 100;
 
-const MAX_DAY = 365;
 const MAX_GRAMS = 5000;
 
 export type FreshnessScope = '' | RoastLevel;
@@ -29,15 +33,6 @@ export interface BeanFreshnessInputs {
 }
 
 export type BeanFreshnessForm = Record<keyof BeanFreshnessInputs, string>;
-export type BeanFreshnessFieldErrors = Partial<Record<keyof BeanFreshnessInputs, string>>;
-
-export interface BeanFreshnessParse {
-  /** The validated set, or null when any field/ordering check failed. */
-  values: BeanFreshnessInputs | null;
-  fieldErrors: BeanFreshnessFieldErrors;
-  /** The four windows parse but are not strictly ascending. */
-  orderError: boolean;
-}
 
 /** A usable low-stock threshold, mirroring the Go side's 1..5000 whole grams. */
 function _validGrams(v: unknown): v is number {
@@ -73,36 +68,6 @@ function _wholeNumber(raw: string): number | null {
   return Number.isSafeInteger(n) ? n : null;
 }
 
-/**
- * Validates the five form fields. The windows must be strictly ascending
- * because the server treats equal bounds as an unusable set and falls back to
- * the defaults as a whole — saving an equal-bound set would silently discard
- * the user's input.
- */
-export function parseBeanFreshnessForm(raw: BeanFreshnessForm): BeanFreshnessParse {
-  const fieldErrors: BeanFreshnessFieldErrors = {};
-  const days = (['degasUntil', 'peakFrom', 'peakUntil', 'fadingUntil'] as const).map(field => {
-    const n = _wholeNumber(raw[field]);
-    if (n === null || n < 1 || n > MAX_DAY) fieldErrors[field] = 'bf_err_days';
-    return n;
-  });
-  const grams = _wholeNumber(raw.lowStockG);
-  if (grams === null || grams < 1 || grams > MAX_GRAMS) fieldErrors.lowStockG = 'bf_err_grams';
-
-  const [degasUntil, peakFrom, peakUntil, fadingUntil] = days;
-  if (degasUntil == null || peakFrom == null || peakUntil == null || fadingUntil == null || grams == null) {
-    return { values: null, fieldErrors, orderError: false };
-  }
-  if (!(degasUntil < peakFrom && peakFrom < peakUntil && peakUntil < fadingUntil)) {
-    return { values: null, fieldErrors, orderError: true };
-  }
-  return {
-    values: { degasUntil, peakFrom, peakUntil, fadingUntil, lowStockG: grams },
-    fieldErrors,
-    orderError: false,
-  };
-}
-
 function _inputValue(id: string): string {
   return (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
 }
@@ -112,11 +77,6 @@ function _selectedScope(): FreshnessScope {
   const el = document.getElementById('bfLevel') as HTMLSelectElement | null;
   const value = el?.value ?? '';
   return (ROAST_LEVELS as readonly string[]).includes(value) ? value as RoastLevel : '';
-}
-
-/** The ui-prefs key holding a scope's window set (flat: `bean_freshness_medium_light`). */
-export function freshnessPrefKey(scope: FreshnessScope): string {
-  return scope ? `bean_freshness_${scope.replace(/-/g, '_')}` : 'bean_freshness';
 }
 
 function _readForm(): BeanFreshnessForm {
@@ -150,13 +110,37 @@ function _syncLowStockRow(scope: FreshnessScope): void {
   if (row) row.style.display = scope ? 'none' : '';
 }
 
-function _renderErrors(errors: BeanFreshnessFieldErrors, orderError: boolean): void {
-  const messages = Object.values(errors).filter((key): key is string => Boolean(key)).map(key => t(key));
-  if (orderError) messages.push(t('bf_err_order'));
+const FIELD_IDS = ['bfDegasUntil', 'bfPeakFrom', 'bfPeakUntil', 'bfFadingUntil', 'bfLowStock'] as const;
+
+// The day fields by the field part of the server's codes (#2417).
+const DAY_FIELD_IDS: Record<string, string> = {
+  degas_until: 'bfDegasUntil',
+  peak_from: 'bfPeakFrom',
+  peak_until: 'bfPeakUntil',
+  fading_until: 'bfFadingUntil',
+};
+
+// Shows one message under the card and marks the field it is about; null
+// clears the message and every mark.
+function _showError(messageKey: string | null, fieldId: string | null): void {
+  for (const id of FIELD_IDS) clearFieldInvalid(document.getElementById(id));
   const el = document.getElementById('bfError');
-  if (!el) return;
-  el.textContent = messages.join(' ');
-  el.style.display = messages.length ? '' : 'none';
+  if (el) {
+    el.textContent = messageKey ? t(messageKey) : '';
+    el.style.display = messageKey ? '' : 'none';
+  }
+  if (fieldId) markFieldInvalid(document.getElementById(fieldId));
+}
+
+// The message and field for a refused save: the server's code is
+// `<field>_range` or `<field>_order`; anything else (no answer, a server
+// error) did not save.
+function _saveError(err: unknown): { key: string; fieldId: string | null } {
+  const code = err instanceof ApiError ? err.code : '';
+  const match = /^([a-z_]+)_(range|order)$/.exec(code);
+  const fieldId = match ? DAY_FIELD_IDS[match[1] ?? ''] : undefined;
+  if (!match || !fieldId) return { key: 'autosave_failed', fieldId: null };
+  return { key: match[2] === 'order' ? 'bf_err_order' : 'bf_err_days', fieldId };
 }
 
 // Guards the card against a slower answer for an earlier scope.
@@ -167,7 +151,7 @@ async function _fillFromServer(): Promise<void> {
   const scope = _selectedScope();
   const token = ++_fillToken;
   _syncLowStockRow(scope);
-  _renderErrors({}, false);
+  _showError(null, null);
   const loaded = await loadBeanFreshness(scope);
   if (token !== _fillToken || !loaded) return;
   _fillForm(loaded.current);
@@ -190,19 +174,42 @@ export function refreshBeanFreshnessScope(): void {
 }
 
 export function saveBeanFreshnessSettings(): void {
+  void _save();
+}
+
+async function _save(): Promise<void> {
   const scope = _selectedScope();
-  const parse = parseBeanFreshnessForm(_readForm());
-  _renderErrors(parse.fieldErrors, parse.orderError);
-  if (!parse.values) return;
-  const { degasUntil, peakFrom, peakUntil, fadingUntil, lowStockG } = parse.values;
-  setUiPref(freshnessPrefKey(scope), { degasUntil, peakFrom, peakUntil, fadingUntil });
-  if (!scope) setUiPref('bean_low_stock_g', lowStockG);
-  _fillForm(parse.values);
+  const form = _readForm();
+  // The global low-stock grams stay a ui pref checked here; a level scope
+  // never touches them (#1977).
+  const grams = _wholeNumber(form.lowStockG);
+  if (!scope && !_validGrams(grams)) {
+    _showError('bf_err_grams', 'bfLowStock');
+    return;
+  }
+  const token = ++_fillToken;
+  let judged: FreshnessJudgement;
+  try {
+    // A field that is not a whole number goes as null; the server names it.
+    judged = await saveFreshness({
+      level: scope || null,
+      degasUntil: _wholeNumber(form.degasUntil),
+      peakFrom: _wholeNumber(form.peakFrom),
+      peakUntil: _wholeNumber(form.peakUntil),
+      fadingUntil: _wholeNumber(form.fadingUntil),
+    });
+  } catch (err) {
+    const { key, fieldId } = _saveError(err);
+    _showError(key, fieldId);
+    return;
+  }
+  _showError(null, null);
+  if (!scope && _validGrams(grams)) setUiPref('bean_low_stock_g', grams);
+  if (token === _fillToken) _fillForm({ ...judged.windows, lowStockG: _currentLowStockG() });
   // #2388: the server applies the windows, so the bean cards recolour once the
-  // prefs reached it and the library is reloaded; the shot badge and the
-  // annotation tracker ask the server on their next render. Without the server
-  // the PUT stays queued and the next library load picks the windows up.
-  void flushUiPrefsNow().then(sent => { if (sent) void window.loadLibrary?.(); });
+  // library is reloaded; the shot badge and the annotation tracker ask the
+  // server on their next render.
+  void window.loadLibrary?.();
   const btn = document.getElementById('bfSaveBtn');
   if (btn) {
     btn.innerHTML = html`${CHECK_ICON_SVG} ${tHtml('bf_saved')}`;
@@ -223,5 +230,5 @@ async function _resetToDefaults(): Promise<void> {
   // A level reset restores only that level's four days; the global low-stock
   // grams stay whatever the user set them to.
   _fillForm(scope ? { ...loaded.defaults, lowStockG: _currentLowStockG() } : loaded.defaults);
-  saveBeanFreshnessSettings();
+  await _save();
 }
