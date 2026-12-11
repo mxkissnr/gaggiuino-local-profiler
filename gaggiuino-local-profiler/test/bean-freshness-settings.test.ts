@@ -393,4 +393,11 @@ describe('bean freshness settings card per roast level (#1977)', () => {
     expect(doc.getElementById('bfLowStockRow').style.display).toBe('');
   });
 
+  // #2417: the ui-prefs key (bean_freshness, bean_freshness_<level>) is chosen
+  // in Go now, so the card builds no freshnessPrefKey; slice 1's route test
+  // covers the Go side. This guards against a TS key creeping back in.
+  it('maps a scope to its flat ui-prefs key', async () => {
+    const card = await loadCard() as unknown as Record<string, unknown>;
+    expect('freshnessPrefKey' in card).toBe(false);
+  });
 });
