@@ -12,7 +12,7 @@ import { initLiveSync, handleDataChanged, resyncAll } from '../live-sync.js';
 import { createLiveSyncHandlers } from '../live-sync-handlers.js';
 import { updateStatus } from '../components/status.js';
 import { checkForUpdate } from '../components/update-check.js';
-import { loadData, loadDrinkMenu, loadMilkTypes } from '../views/shots.js';
+import { loadData, loadMilkTypes } from '../views/shots.js';
 import { handleLiveSnapshotEvent, handlePreheatUpdateEvent } from '../views/live.js';
 import { loadLibrary, resetShelfPrefs } from '../views/library.js';
 import { loadMachines, setActiveMachine, resolveActiveMachineId, renderMachinesList, renderMachineSwitcher, switchActiveMachine } from '../components/machines-settings.js';
@@ -181,7 +181,6 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
     // shared preferences, and rendering it before the merge would show a fresh
     // device the defaults instead of the configured set.
     { name: 'settings', requires: ['token'], after: ['ui prefs'], run: loadSettingsState },
-    { name: 'drink menu', requires: ['token'], run: loadDrinkMenu },
     { name: 'milk types', requires: ['token'], run: loadMilkTypes },
     // #700: same class of bug as above — renderAnnotationPanel() also reads
     // S.coffeeLibrary.baskets/puckScreens (via _renderBasketSelect/
