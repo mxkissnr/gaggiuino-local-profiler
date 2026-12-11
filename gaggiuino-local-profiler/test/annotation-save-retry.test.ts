@@ -20,7 +20,10 @@ vi.mock('../public-src/components/sidebar.js', () => ({
 
 // The save under test: the module mock lets one call reject (offline) and the
 // retry answer with the stored annotation.
-const annotateShotMock = vi.fn((..._args: unknown[]): Promise<Response> => Promise.reject(new TypeError('Failed to fetch')));
+const { annotateShotMock } = vi.hoisted(() => ({
+  annotateShotMock: vi.fn((..._args: unknown[]): Promise<Response> =>
+    Promise.reject(new TypeError('Failed to fetch'))),
+}));
 vi.mock('../public-src/api/shots.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../public-src/api/shots.js')>()),
   annotateShot: (...args: unknown[]) => annotateShotMock(...args) as unknown,
@@ -46,42 +49,43 @@ beforeEach(() => {
   annotateShotMock.mockRejectedValue(new TypeError('Failed to fetch'));
 });
 
-describe('failed quick save retry (#2431)', () => {
-  it('a failed quick save is tried again with the same patch (#2431)', async () => {
-    const { S, quickRateShot, retryFailedSaves, failedQuickRating } = await modules();
-    S.shots = [{ id: 7, timestamp: 1700000000, annotation: {} }];
-    S.primaryShotId = 1;
-    annotateShotMock
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ annotation: { rating: 4 } }) } as unknown as Response);
+describe('annotation save retry (#2431)', () => {
+  describe('the failed quick save', () => {
+    it('a failed quick save is tried again with the same patch (#2431)', async () => {
+      const { S, quickRateShot, retryFailedSaves, failedQuickRating } = await modules();
+      S.shots = [{ id: 7, timestamp: 1700000000, annotation: {} }];
+      S.primaryShotId = 1;
+      annotateShotMock
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ annotation: { rating: 4 } }) } as unknown as Response);
 
-    await quickRateShot(7, 'rating', '4');
-    expect(failedQuickRating()).toEqual({ id: 7, field: 'rating', value: '4' });
-    expect(annotateShotMock).toHaveBeenCalledWith(7, { rating: 4 });
+      await quickRateShot(7, 'rating', '4');
+      expect(failedQuickRating()).toEqual({ id: 7, field: 'rating', value: '4' });
+      expect(annotateShotMock).toHaveBeenCalledWith(7, { rating: 4 });
 
-    await retryFailedSaves();
-    expect(annotateShotMock).toHaveBeenCalledTimes(2);
-    expect(annotateShotMock).toHaveBeenLastCalledWith(7, { rating: 4 });
-    expect(failedQuickRating()).toBeNull();
-    expect(S.shots.find(s => s.id === 7)?.annotation).toEqual({ rating: 4 });
+      await retryFailedSaves();
+      expect(annotateShotMock).toHaveBeenCalledTimes(2);
+      expect(annotateShotMock).toHaveBeenLastCalledWith(7, { rating: 4 });
+      expect(failedQuickRating()).toBeNull();
+      expect(S.shots.find(s => s.id === 7)?.annotation).toEqual({ rating: 4 });
+    });
+
+    it('nothing failed means nothing is sent (#2431)', async () => {
+      const { S, retryFailedSaves } = await modules();
+      S.shots = [{ id: 7, timestamp: 1700000000, annotation: {} }];
+      S.primaryShotId = 1;
+
+      await retryFailedSaves();
+      expect(annotateShotMock).not.toHaveBeenCalled();
+    });
   });
 
-  it('nothing failed means nothing is sent (#2431)', async () => {
-    const { S, retryFailedSaves } = await modules();
-    S.shots = [{ id: 7, timestamp: 1700000000, annotation: {} }];
-    S.primaryShotId = 1;
-
-    await retryFailedSaves();
-    expect(annotateShotMock).not.toHaveBeenCalled();
-  });
-});
-
-describe('retry wiring sources (#2431)', () => {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const read = (rel: string): string => readFileSync(join(here, rel), 'utf8');
-
-  it('the page row has a retry action (#2431)', () => {
-    expect(read('../public-src/boot/delegation.ts')).toContain("case 'retry-annotation-save': flushAutoSave(); break;");
-    expect(read('../public-src/boot/data.ts')).toContain('connectEvents(() => {}, reconnected);');
+  describe('the boot wiring', () => {
+    it('the page row has a retry action (#2431)', () => {
+      const here = dirname(fileURLToPath(import.meta.url));
+      const source = (rel: string): string => readFileSync(join(here, rel), 'utf8');
+      expect(source('../public-src/boot/delegation.ts')).toContain("case 'retry-annotation-save': flushAutoSave(); break;");
+      expect(source('../public-src/boot/data.ts')).toContain('connectEvents(() => {}, reconnected);');
+    });
   });
 });
