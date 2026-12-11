@@ -208,3 +208,30 @@ func TestFreshnessRoute_JudgesABeanALevelOrTheGlobalSet(t *testing.T) {
 		}
 	}
 }
+
+func TestFreshnessDayIntegerBounds(t *testing.T) {
+	cases := []struct {
+		name string
+		in   any
+		day  int
+		ok   bool
+	}{
+		{"negative int64", int64(-1), 0, false},
+		{"zero int64", int64(0), 0, true},
+		{"last int64 day", int64(maxFreshnessDay), maxFreshnessDay, true},
+		{"one past int64", int64(maxFreshnessDay + 1), 0, false},
+		{"huge int64", int64(1 << 40), 0, false},
+		{"int past the bound", int(maxFreshnessDay + 1), 0, false},
+		{"fractional float", float64(12.5), 0, false},
+		{"whole float", float64(30), 30, true},
+		{"string", "7", 0, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			day, ok := freshnessDay(tc.in)
+			if day != tc.day || ok != tc.ok {
+				t.Fatalf("freshnessDay(%#v) = %d, %v, want %d, %v", tc.in, day, ok, tc.day, tc.ok)
+			}
+		})
+	}
+}
