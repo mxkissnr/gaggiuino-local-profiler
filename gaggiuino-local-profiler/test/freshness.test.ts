@@ -357,6 +357,28 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
         expect(tracker.style.display).toBe('none');
     });
 
+    it('keeps the newer tracker verdict when an earlier answer arrives late (#2388)', async () => {
+        const library = await import('../public-src/api/library.js');
+        const judged = (state: Judged['state'], fadingUntil: number): Judged => ({
+            state,
+            windows: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil },
+            defaults: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 },
+            source: 'global',
+            level: null,
+        });
+        let release: (v: Judged | null) => void = () => {};
+        vi.mocked(library.getFreshness)
+            .mockImplementationOnce(() => new Promise<Judged | null>((resolve) => { release = resolve; }))
+            .mockImplementationOnce(() => Promise.resolve(judged('old', 35)));
+        const label = fakeDegassingDom();
+        const earlier = updateDegassing(ROAST, 19, 7);
+        await updateDegassing(ROAST, 40, 7);
+        expect(label.textContent).toBe(t('degas_old', 40));
+        release(judged('peak', 35));
+        await earlier;
+        expect(label.textContent).toBe(t('degas_old', 40));
+    });
+
     it('renders the shot page badge from the served judgement (#2388)', async () => {
         const el = { className: '', textContent: '', title: '', style: { display: 'none' } } as unknown as HTMLElement;
         const judged: Judged = { state: 'fading', windows: { degasUntil: 2, peakFrom: 5, peakUntil: 14, fadingUntil: 28 }, defaults: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 }, source: 'custom', level: null };
