@@ -411,6 +411,15 @@ export const GLPDemo = (() => {
         return null;
     }
 
+    /** The built-in suggestion per roast level, as Go's defaults give them. */
+    const LEVEL_WINDOWS: Record<string, FreshnessWindows> = {
+        'light':        { degasUntil: 14, peakFrom: 21, peakUntil: 45, fadingUntil: 70 },
+        'medium-light': { degasUntil: 10, peakFrom: 17, peakUntil: 38, fadingUntil: 58 },
+        'medium':       { degasUntil: 8, peakFrom: 13, peakUntil: 30, fadingUntil: 48 },
+        'medium-dark':  { degasUntil: 6, peakFrom: 10, peakUntil: 24, fadingUntil: 38 },
+        'dark':         { degasUntil: 5, peakFrom: 8, peakUntil: 18, fadingUntil: 30 },
+    };
+
     function windowsOf(value: unknown): FreshnessWindows | null {
         if (!isJsonObject(value)) return null;
         const { degasUntil, peakFrom, peakUntil, fadingUntil } = value;
@@ -432,15 +441,22 @@ export const GLPDemo = (() => {
         global: unknown,
         beanId: number | null,
         days: number | null,
+        roastLevel: string | null = null,
     ): FreshnessJudgement {
         const globalBody = isJsonObject(global) ? global : {};
-        const defaults = windowsOf(globalBody['defaults'])
+        const bean = servedBeanFreshness(library, beanId);
+        // The bean's own served windows win; without a bean the asked roast
+        // level picks its suggestion, else the recorded global set, else the
+        // built-in default. A bean carries the level it was judged by.
+        const known = (value: unknown): string | null =>
+            typeof value === 'string' && LEVEL_WINDOWS[value] ? value : null;
+        const level = known(bean?.['level']) ?? known(roastLevel);
+        const defaults = level ? LEVEL_WINDOWS[level]! : windowsOf(globalBody['defaults'])
             ?? windowsOf(globalBody['windows'])
             ?? { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 };
-        const bean = servedBeanFreshness(library, beanId);
-        const windows = windowsOf(bean?.['windows']) ?? windowsOf(globalBody['windows']) ?? defaults;
-        const source = typeof bean?.['source'] === 'string' ? bean['source'] : 'global';
-        const level = typeof bean?.['level'] === 'string' ? bean['level'] : null;
+        const windows = windowsOf(bean?.['windows'])
+            ?? (level ? defaults : windowsOf(globalBody['windows']) ?? defaults);
+        const source = typeof bean?.['source'] === 'string' ? bean['source'] : level ? 'level' : 'global';
         return {
             state: days == null ? null : freshnessBand(days, windows),
             windows,

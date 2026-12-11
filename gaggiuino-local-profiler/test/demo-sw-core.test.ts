@@ -194,6 +194,20 @@ describe('sw-core freshness routing (#2388)', () => {
             level: null,
         });
     });
+
+    // The bean picker's settings card asks by level rather than by bean.
+    it("judges a level-only query with that level's suggestion", () => {
+        const judged = glp.freshnessJudgement(null, null, null, 20, 'light');
+        expect(judged).toEqual({
+            state: 'almost',
+            windows: { degasUntil: 14, peakFrom: 21, peakUntil: 45, fadingUntil: 70 },
+            defaults: { degasUntil: 14, peakFrom: 21, peakUntil: 45, fadingUntil: 70 },
+            source: 'level',
+            level: 'light',
+        });
+        expect(glp.freshnessJudgement(null, null, null, 20, 'not-a-level').source).toBe('global');
+        expect(glp.freshnessJudgement(null, null, null, 20, 'medium').state).toBe('peak');
+    });
 });
 
 const DAY_MS = 86_400_000;

@@ -269,6 +269,7 @@ async function handle(request: Request, event: FetchEvent): Promise<Response> {
             const url = new URL(request.url);
             const rawDays = url.searchParams.get('days');
             const rawBean = url.searchParams.get('bean');
+            const rawLevel = url.searchParams.get('level');
             const days = rawDays == null || rawDays.trim() === '' ? null : Number(rawDays);
             const bean = rawBean == null || rawBean.trim() === '' ? null : Number(rawBean);
             const library = await fetchFixtureJson(manifest.entries[GLPDemo.fixtureKey('GET', 'api/library')]);
@@ -278,6 +279,7 @@ async function handle(request: Request, event: FetchEvent): Promise<Response> {
                 global,
                 bean != null && Number.isFinite(bean) ? bean : null,
                 days != null && Number.isFinite(days) ? days : null,
+                rawLevel,
             );
             return jsonResponse(judgement);
         }
