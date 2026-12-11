@@ -1,6 +1,7 @@
 package library
 
 import (
+	"errors"
 	"log"
 	"math"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
@@ -189,38 +191,60 @@ func resolveFreshness(days int, bean Entity, prefs map[string]any) Freshness {
 // freshnessWindowsFor is the user's window set for a known roast level, else
 // the level's suggestion; without a level the global set, else the default.
 func freshnessWindowsFor(prefs map[string]any, level string) FreshnessWindows {
-	if level != "" {
-		if w, ok := validWindows(prefs["bean_freshness_"+strings.ReplaceAll(level, "-", "_")]); ok {
-			return w
-		}
-		return defaultLevelFreshnessWindows[level]
-	}
-	if w, ok := validWindows(prefs["bean_freshness"]); ok {
+	if w, ok := validWindows(prefs[freshnessPrefKey(level)]); ok {
 		return w
+	}
+	if level != "" {
+		return defaultLevelFreshnessWindows[level]
 	}
 	return defaultFreshnessWindows
 }
 
-// validWindows reads one stored window set. A missing, partial, non-numeric
-// or non-ascending set is rejected as a whole: a half-applied set would shift
-// bands the user never touched.
-func validWindows(raw any) (FreshnessWindows, bool) {
-	m, ok := raw.(map[string]any)
-	if !ok {
-		return FreshnessWindows{}, false
+// freshnessPrefKey is the ui pref holding a level's window set
+// (`bean_freshness_medium_light`), or the global set's for "".
+func freshnessPrefKey(level string) string {
+	if level == "" {
+		return "bean_freshness"
 	}
+	return "bean_freshness_" + strings.ReplaceAll(level, "-", "_")
+}
+
+// freshnessWindowFields are the window days in band order with the code
+// prefix that names each one's field in the Settings card (#2417).
+var freshnessWindowFields = [4]struct{ key, code string }{
+	{"degasUntil", "degas_until"},
+	{"peakFrom", "peak_from"},
+	{"peakUntil", "peak_until"},
+	{"fadingUntil", "fading_until"},
+}
+
+// checkWindows is the one rule for a window set, used for the stored sets
+// (validWindows) and the Settings save (putFreshness, #2417): four whole days
+// from 1 to maxFreshnessDay, strictly ascending. A broken set gives the code
+// of its first broken day in band order: "<field>_range" for a missing,
+// non-whole or out-of-range day, "<field>_order" for a day not after the one
+// before it.
+func checkWindows(raw any) (FreshnessWindows, string) {
+	m, _ := raw.(map[string]any)
 	var d [4]int
-	for i, key := range []string{"degasUntil", "peakFrom", "peakUntil", "fadingUntil"} {
-		v, ok := freshnessDay(m[key])
-		if !ok {
-			return FreshnessWindows{}, false
+	for i, f := range freshnessWindowFields {
+		v, ok := freshnessDay(m[f.key])
+		if !ok || v < 1 {
+			return FreshnessWindows{}, f.code + "_range"
+		}
+		if i > 0 && v <= d[i-1] {
+			return FreshnessWindows{}, f.code + "_order"
 		}
 		d[i] = v
 	}
-	if d[0] >= d[1] || d[1] >= d[2] || d[2] >= d[3] {
-		return FreshnessWindows{}, false
-	}
-	return FreshnessWindows{DegasUntil: d[0], PeakFrom: d[1], PeakUntil: d[2], FadingUntil: d[3]}, true
+	return FreshnessWindows{DegasUntil: d[0], PeakFrom: d[1], PeakUntil: d[2], FadingUntil: d[3]}, ""
+}
+
+// validWindows reads one stored window set. A broken set is rejected as a
+// whole: a half-applied set would shift bands the user never touched.
+func validWindows(raw any) (FreshnessWindows, bool) {
+	w, code := checkWindows(raw)
+	return w, code == ""
 }
 
 // freshnessDay reads a window or override day: a whole number (JSON numbers
@@ -314,4 +338,50 @@ func (h *Handlers) getFreshness(w http.ResponseWriter, r *http.Request) {
 		bean = Entity{"roastLevel": level}
 	}
 	writeJSON(w, http.StatusOK, judgeFreshness(days, bean, FreshnessPrefs(h.freshnessPrefs)))
+}
+
+// putFreshness serves PUT /api/library/freshness (#2417): the Settings card
+// saves the global window set (no `level`) or a roast level's. The set is
+// checked by the rule the stored sets are read with (checkWindows); a broken
+// set answers 400 with the code of its first broken day so the card marks
+// that field. A valid set is stored under its ui pref and the answer is the
+// scope's judgement (windows, built-in set, source), which the card refills
+// from.
+func (h *Handlers) putFreshness(w http.ResponseWriter, r *http.Request) {
+	body, ok := decodeJSONBody(w, r)
+	if !ok {
+		return
+	}
+	level := ""
+	switch v := body["level"].(type) {
+	case nil:
+	case string:
+		if v != "" && !roastLevels[v] {
+			writeError(w, http.StatusBadRequest, "invalid level")
+			return
+		}
+		level = v
+	default:
+		writeError(w, http.StatusBadRequest, "invalid level")
+		return
+	}
+	windows, code := checkWindows(map[string]any(body))
+	if code != "" {
+		httputil.WriteValidationError(w, &ValidationError{Message: "invalid freshness windows", Code: code})
+		return
+	}
+	if h.freshnessSave == nil {
+		internalError(w, errors.New("no ui prefs store for the freshness windows"))
+		return
+	}
+	if err := h.freshnessSave(freshnessPrefKey(level), map[string]any{
+		"degasUntil":  windows.DegasUntil,
+		"peakFrom":    windows.PeakFrom,
+		"peakUntil":   windows.PeakUntil,
+		"fadingUntil": windows.FadingUntil,
+	}); err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, judgeFreshness(nil, Entity{"roastLevel": level}, FreshnessPrefs(h.freshnessPrefs)))
 }
