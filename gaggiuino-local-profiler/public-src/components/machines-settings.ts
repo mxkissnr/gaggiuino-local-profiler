@@ -1128,7 +1128,9 @@ export function openMachineForm(machine?: MachineView | null, opts: { inline?: b
   syncWaterSensorRowVisibility();
   syncGaggiuinoOnlyRowsVisibility();
   _machineSystemSettings = null;
-  if (machine?.id && machine.type === 'gaggiuino') {
+  // #2422: a machine without host (the seeded default of a fresh install)
+  // cannot answer its settings; asking would only log a 502.
+  if (machine?.id && machine.type === 'gaggiuino' && machine.host) {
     void loadReleaseChannel(machine.id);
   }
   if (!opts.inline) {
