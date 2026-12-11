@@ -10,9 +10,10 @@
 //     `return` on a failed fetch), which is just as unexplained.
 // #2396: tokenRateLimitedHtml() is the same kind of in-view notice for a
 // session whose GET /api/token was refused with 429 (its one retry
-// included), so it also boots without a token.
+// included), so it also boots without a token. #2410: the app-wide banner
+// covers that state too, so every view explains it.
 import { t, tHtml } from '../i18n.js';
-import { isApiPortBlocked } from '../api/transport.js';
+import { isApiPortBlocked, isTokenRateLimited } from '../api/transport.js';
 import { devBannerHeight } from './dev-banner.js';
 import { themeColor, html } from '../utils.js';
 import type { Html } from '../utils.js';
@@ -51,9 +52,14 @@ export function reloadPage(): void {
 // machine-options banners in components/onboarding.ts. Called from the
 // status poll, right after S.apiPortExposed is refreshed, so it appears as
 // soon as /api/status (which stays public precisely for this) answers.
+// #2410: a rate-limited token fetch shows the same banner with the
+// rate-limit text and a Reload button instead of Settings, and without the
+// close button: only a reload ends that state, and an installed app has no
+// browser reload control.
 export function updateApiPortClosedBanner(): void {
   const existing = document.getElementById('glpApiPortClosedBanner');
-  const shouldShow = isApiPortBlocked() && !safeSessionStorage.getItem(DISMISS_KEY);
+  const rateLimited = isTokenRateLimited();
+  const shouldShow = rateLimited || (isApiPortBlocked() && !safeSessionStorage.getItem(DISMISS_KEY));
 
   if (!shouldShow) {
     existing?.remove();
@@ -79,14 +85,14 @@ export function updateApiPortClosedBanner(): void {
 
   const msg = document.createElement('span');
   msg.style.flex = '1';
-  msg.textContent = t('api_port_closed_desc');
+  msg.textContent = t(rateLimited ? 'token_rate_limited_desc' : 'api_port_closed_desc');
 
-  const settingsBtn = document.createElement('button');
-  settingsBtn.type = 'button';
-  settingsBtn.className = 'app-banner-action';
-  settingsBtn.dataset.action = 'goto-settings';
-  settingsBtn.textContent = t('api_port_closed_settings_btn');
-  Object.assign(settingsBtn.style, {
+  const actionBtn = document.createElement('button');
+  actionBtn.type = 'button';
+  actionBtn.className = 'app-banner-action';
+  actionBtn.dataset.action = rateLimited ? 'reload-page' : 'goto-settings';
+  actionBtn.textContent = t(rateLimited ? 'btn_reload' : 'api_port_closed_settings_btn');
+  Object.assign(actionBtn.style, {
     background: themeColor('--gray-900', '#18181b'), color: themeColor('--gray-200', '#e4e4e7'), border: `1px solid ${themeColor('--gray-700', '#52525b')}`,
     cursor: 'pointer',
     fontSize: '.8rem', whiteSpace: 'nowrap',
@@ -103,6 +109,7 @@ export function updateApiPortClosedBanner(): void {
     banner.remove();
   });
 
-  banner.append(msg, settingsBtn, closeBtn);
+  if (rateLimited) banner.append(msg, actionBtn);
+  else banner.append(msg, actionBtn, closeBtn);
   document.body.insertAdjacentElement('afterbegin', banner);
 }
