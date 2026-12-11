@@ -12,7 +12,7 @@ vi.mock('../public-src/api/analytics.js', () => {
   return { getAnalytics: vi.fn((q: { days: number }) => Promise.resolve({
     summary: { shots: 3, avgScore: 80, delta: null, trendWarning: null },
     trend: { long: q.days === 90 || q.days === 0, avg: 80, points: [], days: [] },
-    recipe: recipeStub.value ?? { dose: null, yield: null, ratio: null, time: null, grindMin: null, grindMax: null },
+    recipe: recipeStub.value ?? { dose: null, yield: null, ratio: null, ratioShots: 0, time: null, grindMin: null, grindMax: null },
     beans: beansStub.value,
     dialin: [],
     profiles: [],
@@ -308,7 +308,7 @@ describe('analytics period counters (#1496)', () => {
     els.recipeRows = fakeEl();
     els.recipeCard = fakeEl();
     els.recipeCount = fakeEl();
-    recipeStub.value = { dose: 18, yield: 36, ratio: 2, time: 27, grindMin: 12, grindMax: 15 };
+    recipeStub.value = { dose: 18, yield: 36, ratio: 2, ratioShots: 3, time: 27, grindMin: 12, grindMax: 15 };
 
     setAnalyticsFilter({ days: 30 });
     await loadAnalyticsReport();
