@@ -343,7 +343,9 @@ describe('firmware check during list re-renders (#2284)', () => {
     await new Promise(res => setTimeout(res, 0));
     expect(apiMocks.getFirmwareVersion).toHaveBeenCalledTimes(1);
 
-    S.machines[0].host = 'changed.local';
+    const machine = S.machines[0];
+    if (!machine) throw new Error('expected a machine');
+    machine.host = 'changed.local';
     renderMachinesList();
     await new Promise(res => setTimeout(res, 0));
     expect(apiMocks.getFirmwareVersion).toHaveBeenCalledTimes(2);
