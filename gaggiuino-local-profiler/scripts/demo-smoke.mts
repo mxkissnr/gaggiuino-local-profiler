@@ -301,24 +301,21 @@ async function runProfile(browser: Browser, baseUrl: string, profile: Profile, p
     const page = await context.newPage();
     let missesInFlight = 0;
     let lastMissAt = 0;
-    const noteMiss = (url: string): void => {
-        if (isDesignedMissUrl(url)) lastMissAt = Date.now();
-    };
     page.on('pageerror', error => problems.push(`[${profile.name}] page error: ${error.message}`));
     page.on('request', request => {
         if (!isDesignedMissUrl(request.url())) return;
         missesInFlight++;
-        noteMiss(request.url());
+        lastMissAt = Date.now();
     });
     page.on('requestfinished', request => {
         if (!isDesignedMissUrl(request.url())) return;
         missesInFlight = Math.max(0, missesInFlight - 1);
-        noteMiss(request.url());
+        lastMissAt = Date.now();
     });
     page.on('requestfailed', request => {
         if (!isDesignedMissUrl(request.url())) return;
         missesInFlight = Math.max(0, missesInFlight - 1);
-        noteMiss(request.url());
+        lastMissAt = Date.now();
     });
     page.on('console', message => {
         const text = message.text();
