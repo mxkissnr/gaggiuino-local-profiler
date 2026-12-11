@@ -194,8 +194,11 @@ async function _loadStartGrind(s: DialinSession | null): Promise<void> {
     const grind = answer.startGrind ?? '';
     s.startGrind = grind;
     s.pendingGrind = grind;
-    s.autoGrind = grind;
     _showStartGrind(s);
+    // Remember what the field shows, not the raw answer: on a grinder scale
+    // the shown value is the snapped one, and that is what a later answer
+    // must be allowed to replace.
+    s.autoGrind = getGrindFieldValue('dwStartGrind');
   }
   if (untouched(doseNow, s.autoDose)) {
     s.dose = answer.prefill.dose;
