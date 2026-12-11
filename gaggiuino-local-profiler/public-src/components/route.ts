@@ -21,6 +21,8 @@
 // sets, so this module stays off the view graph (same as mode.ts).
 import { S } from '../state/index.js';
 import { safeSessionStorage } from '../storage.js';
+import { t } from '../i18n.js';
+import { showToast } from './toast.js';
 
 export const ROUTE_MODES: readonly string[] = [
   'shots', 'live', 'analytics', 'dialin', 'library', 'maintenance', 'achievements', 'orders', 'settings',
@@ -54,6 +56,17 @@ let _started = false;
 let _applying = false;
 let _lastHash = '';
 let _closeTopOverlay: () => boolean = () => false;
+let _showMachine: (machineId: number) => void = () => {};
+
+// A routed shot the machine-filtered list does not show (#2408). A shot of
+// another machine opens with its machine selected. A shot the list does not
+// hold at all waits while older pages are still loading, and once the whole
+// list is in and still lacks it (unknown, or in the trash) a short notice
+// says so. Until then, or after the notice, the address keeps naming the
+// routed shot rather than the one on screen, until the user opens another
+// shot or view.
+interface HeldShot { id: number; shown: number | null; waiting: boolean }
+let _held: HeldShot | null = null;
 
 function _hasHistory(): boolean {
   return typeof history !== 'undefined' && typeof location !== 'undefined'
@@ -64,25 +77,63 @@ function _currentHash(): string {
   return routeHash(S.currentMode, S.primaryShotId);
 }
 
+// The address to show: the held shot's while its shot is still the one on
+// screen in Shots, otherwise the current view and shot (and the hold ends).
+function _wantedHash(): string {
+  if (_held && S.currentMode === 'shots' && S.primaryShotId === _held.shown) return routeHash('shots', _held.id);
+  _held = null;
+  return _currentHash();
+}
+
 // The orders view only exists while the orders feature is on.
 function _available(mode: string): boolean {
   return mode !== 'orders' || S.ordersFeature === true;
 }
 
+// Opens a routed shot, selecting its machine first when the filtered list
+// does not show it; otherwise holds the route (see HeldShot).
+function _openShot(id: number): void {
+  if (id === S.primaryShotId) return;
+  const row = S.allShots.find(s => s.id === id);
+  if (row && !S.shots.some(s => s.id === id)) _showMachine(row.machineId ?? 1);
+  if (S.shots.some(s => s.id === id)) {
+    window.selectShot?.(id);
+    return;
+  }
+  const waiting = !row && !S.allShotsLoaded;
+  _held = { id, shown: S.primaryShotId, waiting };
+  if (!row && !waiting) showToast(t('route_shot_missing'));
+}
+
 // Opens the view (and shot) a route names; an unknown or unavailable route
-// opens Shots. A shot the list does not hold keeps the current one.
+// opens Shots.
 function _applyRoute(route: Route | null): void {
   _applying = true;
+  _held = null;
   try {
     const mode = route && _available(route.mode) ? route.mode : 'shots';
     if (mode !== S.currentMode) window.switchMode?.(mode);
     const id = route?.shotId ?? null;
-    if (mode === 'shots' && id !== null && id !== S.primaryShotId && S.shots.some(s => s.id === id)) {
-      window.selectShot?.(id);
-    }
+    if (mode === 'shots' && id !== null) _openShot(id);
   } finally {
     _applying = false;
   }
+}
+
+// The shot list load calls this once every page is in: a route that waited
+// for it opens its shot now or shows the notice.
+export function resolveHeldRoute(): void {
+  if (!_started || !_held?.waiting) return;
+  const { id, shown } = _held;
+  _held = null;
+  if (S.currentMode !== 'shots' || S.primaryShotId !== shown) return;
+  _applying = true;
+  try {
+    _openShot(id);
+  } finally {
+    _applying = false;
+  }
+  syncRoute();
 }
 
 // Writes the current view's route to the address bar: another view pushes an
@@ -90,7 +141,7 @@ function _applyRoute(route: Route | null): void {
 // replaces the current one.
 export function syncRoute(): void {
   if (!_started || _applying) return;
-  const want = _currentHash();
+  const want = _wantedHash();
   _lastHash = want;
   safeSessionStorage.setItem(ROUTE_STORAGE_KEY, want);
   if (location.hash === want) return;
@@ -110,16 +161,19 @@ function _onPopState(): void {
 }
 
 // Boot step, once the shot list and the status (orders feature) are known.
-export function startRouting(closeTopOverlay: () => boolean): void {
+// `showMachine` selects a machine in the topbar (a routed shot of another
+// machine); the boot step passes it in, like the overlay closer.
+export function startRouting(closeTopOverlay: () => boolean, showMachine: (machineId: number) => void = () => {}): void {
   if (_started || !_hasHistory()) return;
   _closeTopOverlay = closeTopOverlay;
+  _showMachine = showMachine;
   const route = parseRoute(location.hash) ?? parseRoute(safeSessionStorage.getItem(ROUTE_STORAGE_KEY) ?? '');
   if (route) _applyRoute(route);
   _started = true;
   window.addEventListener('popstate', _onPopState);
   // The page's own entry takes the address. A shot list that is still loading
   // fills in its shot later through syncRoute (same entry).
-  const want = _currentHash();
+  const want = _wantedHash();
   _lastHash = want;
   safeSessionStorage.setItem(ROUTE_STORAGE_KEY, want);
   if (location.hash !== want) history.replaceState(history.state, '', want);

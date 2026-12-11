@@ -12,6 +12,7 @@ import {
   chartColors, html, joinHtml
 } from '../../utils.js';
 import { renderSidebar, updateSidebarHighlighting } from '../../components/sidebar.js';
+import { resolveHeldRoute } from '../../components/route.js';
 import { apiPortClosedHtml, tokenRateLimitedHtml }            from '../../components/api-port-notice.js';
 import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindLabel, shotBeanAge, freshnessBeanId } from './utils.js';
 import type { ShotLike } from './utils.js';
@@ -424,6 +425,8 @@ export async function loadAllShotMeta(
       // Analytics gates its builders on S.allShotsLoaded — let it re-run now
       // that the full history is in memory.
       window.onAllShotMetaLoaded?.();
+      // #2408: a shot route that waited for the full list decides now.
+      resolveHeldRoute();
     }
   } finally {
     // Release ownership only if this walk still holds it; a newer walk that
