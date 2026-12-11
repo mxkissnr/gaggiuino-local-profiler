@@ -266,14 +266,19 @@ describe('routed shot outside the machine filter (#2408)', () => {
 });
 
 describe('routing wiring (#2408)', () => {
-  const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+  const readSource = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
   it('passes the topbar machine switch to the router', () => {
-    expect(read('../public-src/boot/data.ts')).toContain('startRouting(closeTopOverlay, showRoutedShotMachine)');
+    const boot = readSource('../public-src/boot/data.ts');
+    expect(boot).toContain('startRouting(closeTopOverlay, showRoutedShotMachine)');
+    expect(boot).toContain('switchActiveMachine(String(resolveActiveMachineId(machineId)))');
+    expect(boot).toContain('renderMachineSwitcher()');
   });
 
   it('resolves a held shot route once the whole shot list is in', () => {
-    expect(read('../public-src/views/shots/index.ts')).toMatch(/S\.allShotsLoaded = true;[\s\S]*?resolveHeldRoute\(\);/);
+    const shots = readSource('../public-src/views/shots/index.ts');
+    expect(shots).toContain("import { resolveHeldRoute } from '../../components/route.js';");
+    expect(shots).toMatch(/S\.allShotsLoaded = true;[\s\S]*?resolveHeldRoute\(\);/);
   });
 });
 
