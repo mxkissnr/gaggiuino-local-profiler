@@ -13,7 +13,8 @@ import { createLiveSyncHandlers } from '../live-sync-handlers.js';
 import { updateStatus } from '../components/status.js';
 import { checkForUpdate } from '../components/update-check.js';
 import { loadData, loadMilkTypes } from '../views/shots.js';
-import { handleLiveSnapshotEvent, handlePreheatUpdateEvent } from '../views/live.js';
+import { handleLiveSnapshotEvent, handlePreheatUpdateEvent, renderLiveQuickRating } from '../views/live.js';
+import { retryFailedSaves } from '../views/shots/annotation.js';
 import { loadLibrary, resetShelfPrefs } from '../views/library.js';
 import { loadMachines, setActiveMachine, resolveActiveMachineId, renderMachinesList, renderMachineSwitcher, switchActiveMachine } from '../components/machines-settings.js';
 import { openSetupWizard, shouldOpenSetupWizard } from '../views/setup-wizard.js';
@@ -138,8 +139,14 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
         }));
         // #1539 slice 3: recover refetches that failed or were missed while
         // offline -- a browser online event or an SSE reconnect resyncs every kind.
-        connectEvents(() => {}, resyncAll);
-        window.addEventListener('online', resyncAll);
+        // #2431: a failed annotation save is tried again first, so the
+        // shot refresh resyncAll() starts waits for it (annotationBusy).
+        const reconnected = (): void => {
+          void retryFailedSaves().then(renderLiveQuickRating);
+          resyncAll();
+        };
+        connectEvents(() => {}, reconnected);
+        window.addEventListener('online', reconnected);
       },
     },
     // #390 — loadMachines() calls the token-gated /api/machines; it used to

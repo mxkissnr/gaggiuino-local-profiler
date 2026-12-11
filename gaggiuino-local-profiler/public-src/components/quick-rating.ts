@@ -20,11 +20,18 @@ type QuickRatingAnnotation = { rating?: unknown; tasteTag?: unknown } | null | u
 
 // #2267: the shot whose last quick save failed and the text its strip shows
 // until the next tap. One at a time: a tap anywhere clears it first.
-let _error: { id: number; message: string } | null = null;
+// #2431: also what was tapped, so the save can be tried again.
+export interface QuickRatingRetry { id: number; field: 'rating' | 'tasteTag'; value: string }
+let _error: { id: number; message: string; retry: QuickRatingRetry | null } | null = null;
 
 /** Marks (id) or clears (null) the failed quick save the strip reports. */
-export function setQuickRatingError(id: number | null, message = ''): void {
-  _error = id === null ? null : { id, message };
+export function setQuickRatingError(id: number | null, message = '', retry: QuickRatingRetry | null = null): void {
+  _error = id === null ? null : { id, message, retry };
+}
+
+/** The failed quick save to try again, or null. */
+export function failedQuickRating(): QuickRatingRetry | null {
+  return _error?.retry ?? null;
 }
 
 /** The stored star rating when it is a whole number from 1 to 5, else 0 (unrated). */
