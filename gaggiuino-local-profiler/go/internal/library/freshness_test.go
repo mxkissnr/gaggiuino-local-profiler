@@ -213,7 +213,6 @@ func TestFreshnessRoute_JudgesABeanALevelOrTheGlobalSet(t *testing.T) {
 }
 
 func TestCheckWindows_NamesTheFirstBrokenField(t *testing.T) {
-	stringDay := map[string]any{"degasUntil": "2", "peakFrom": 5.0, "peakUntil": 14.0, "fadingUntil": 28.0}
 	for name, tc := range map[string]struct {
 		raw  any
 		code string
@@ -226,7 +225,7 @@ func TestCheckWindows_NamesTheFirstBrokenField(t *testing.T) {
 		"fraction":                  {windowsPref(2, 5.5, 14, 28), "peak_from_range"},
 		"too large":                 {windowsPref(2, 5, 14, 400), "fading_until_range"},
 		"missing":                   {map[string]any{"degasUntil": 2.0, "peakFrom": 5.0}, "peak_until_range"},
-		"string":                    {stringDay, "degas_until_range"},
+		"string":                    {map[string]any{"degasUntil": "2", "peakFrom": 5.0, "peakUntil": 14.0, "fadingUntil": 28.0}, "degas_until_range"},
 		"not an object":             {7.0, "degas_until_range"},
 	} {
 		w, code := checkWindows(tc.raw)
