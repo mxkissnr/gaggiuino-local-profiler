@@ -81,6 +81,22 @@ func avgActive(vals []float64, threshold float64) (float64, bool) {
 	return vals[len(vals)-1], true
 }
 
+// extractionMinBar is where extraction starts on the pressure curve (#2413):
+// samples below it are pre-infusion and ramp. The score judges the same
+// window.
+const extractionMinBar = 5.0
+
+// extractionPressure is the shot's one average pressure (#2413), shown in
+// the Process rows and in the grind verdict: the mean of the samples at or
+// above 5 bar, or, for a shot that never got there (a lever or blooming
+// profile, a choked grind), the mean of the samples above 1.5 bar.
+func extractionPressure(pressures []float64) (float64, bool) {
+	if v := meanAtLeast(pressures, extractionMinBar); v > 0 {
+		return v, true
+	}
+	return avgActive(pressures, 1.5)
+}
+
 // detectPhases splits (times, pressures) into preinfusion/extraction, found as
 // the first sample at least 1s in where pressure crosses 3.5 bar. endIdx is
 // that sample's index (times[endIdx] == preinfusion) so a caller drawing on an
@@ -173,7 +189,7 @@ func ComputeShotMetrics(shot Shot) ShotMetrics {
 	times := divAll(floatSlice(d["timeInShot"]), 10)
 	pressures := divAll(floatSlice(d["pressure"]), 10)
 
-	if avgP, ok := avgActive(pressures, 1.5); ok {
+	if avgP, ok := extractionPressure(pressures); ok {
 		m.AvgPressureBar = avgP
 		m.HasAvgPressure = true
 	}
