@@ -36,12 +36,15 @@ async function modules(): Promise<{
   quickRateShot: typeof import('../public-src/views/shots/annotation.js').quickRateShot;
   retryFailedSaves: typeof import('../public-src/views/shots/annotation.js').retryFailedSaves;
   failedQuickRating: typeof import('../public-src/components/quick-rating.js').failedQuickRating;
+  quickRatingHtml: typeof import('../public-src/components/quick-rating.js').quickRatingHtml;
+  setQuickRatingError: typeof import('../public-src/components/quick-rating.js').setQuickRatingError;
 }> {
   vi.resetModules();
   const { S } = await import('../public-src/state/index.js');
   const { quickRateShot, retryFailedSaves } = await import('../public-src/views/shots/annotation.js');
-  const { failedQuickRating } = await import('../public-src/components/quick-rating.js');
-  return { S, quickRateShot, retryFailedSaves, failedQuickRating };
+  const { failedQuickRating, quickRatingHtml, setQuickRatingError } =
+    await import('../public-src/components/quick-rating.js');
+  return { S, quickRateShot, retryFailedSaves, failedQuickRating, quickRatingHtml, setQuickRatingError };
 }
 
 beforeEach(() => {
@@ -77,6 +80,23 @@ describe('annotation save retry (#2431)', () => {
 
       await retryFailedSaves();
       expect(annotateShotMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the quick rating strip', () => {
+    it('the strip offers the failed tap again (#2431)', async () => {
+      const { S, quickRatingHtml, setQuickRatingError } = await modules();
+      S.currentLang = 'en';
+      const shot = { id: 7, timestamp: 0 };
+
+      setQuickRatingError(7, 'x', { id: 7, field: 'tasteTag', value: 'sour' });
+      const failed = String(quickRatingHtml(shot, false));
+      expect(failed).toContain('data-action="quick-taste"');
+      expect(failed).toContain('data-val="sour"');
+      expect(failed).toContain('Retry');
+
+      setQuickRatingError(null);
+      expect(String(quickRatingHtml(shot, false))).not.toContain('Retry');
     });
   });
 

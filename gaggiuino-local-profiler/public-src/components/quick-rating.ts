@@ -65,7 +65,12 @@ export function quickRatingHtml(shot: QuickRatingShot, withDismiss: boolean): Ht
   const dismiss = withDismiss
     ? html`<button type="button" class="btn btn--quiet quick-rating-dismiss" data-action="quick-rate-dismiss">${esc(rating ? t('quick_rating_done') : t('quick_rating_later'))}</button>`
     : html``;
-  const error = _error?.id === shot.id ? html`<div class="bf-error" role="alert">${esc(_error.message)}</div>` : html``;
+  // #2431: a failed save offers to send the same tap again.
+  const retry = _error?.id === shot.id ? _error.retry : null;
+  const retryBtn = retry
+    ? html`<button type="button" class="btn btn--quiet" data-action="${retry.field === 'rating' ? 'quick-rate' : 'quick-taste'}" data-id="${id}" data-val="${esc(retry.value)}">${esc(t('ann_save_retry'))}</button>`
+    : html``;
+  const error = _error?.id === shot.id ? html`<div class="bf-error" role="alert">${esc(_error.message)}</div>${retryBtn}` : html``;
   return html`<div class="quick-rating" role="group" aria-label="${esc(t('quick_rating_title'))}" data-shot-id="${id}">
     <div class="quick-rating-head">
       <span class="settings-row-title">${esc(t('quick_rating_title'))}</span>
