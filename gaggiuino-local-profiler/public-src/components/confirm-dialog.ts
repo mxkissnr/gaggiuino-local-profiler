@@ -34,6 +34,11 @@ export function confirmDialog(message: string, opts: ConfirmDialogOptions = {}):
     text.className = 'settings-card-desc';
     text.style.whiteSpace = 'pre-line';
     text.textContent = message;
+    // #2419: the dialog has no title, so its message names it: a screen reader
+    // announces what is asked (e.g. the restore result), not a bare "dialog".
+    // One dialog at a time (#2026), so the fixed id is unique.
+    text.id = 'confirmDialogMessage';
+    overlay.setAttribute('aria-labelledby', text.id);
 
     const actions = document.createElement('div');
     actions.className = 'lib-form-actions';

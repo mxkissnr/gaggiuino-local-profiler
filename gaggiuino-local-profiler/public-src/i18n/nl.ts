@@ -147,7 +147,7 @@ const nl: Partial<Translations> = {
     chart_time:(s)=>`Tijd: ${s}`,
     delta_vs_shot:(n)=>`vs. Shot ${n}`, chart_prev_suffix:(n)=>` (Shot ${n})`,
     route_shot_missing:'De gelinkte shot is niet gevonden. Misschien is hij verwijderd.',
-    shot_compare_pick:'Vergelijken met een andere shot', shot_compare_end:'Vergelijking beëindigen', shot_compare_none:'Er is nog geen andere shot om mee te vergelijken.', shot_notes_all:'Alle notities', shot_section_process:'Proces', shot_similar_title:(n)=>`Vergelijkbare shots · ${n}`, shot_verdict_vs_bean:(n)=>`t.o.v. Shot ${n}, de laatste met dit profiel en deze boon`, shot_verdict_vs_profile:(n)=>`t.o.v. Shot ${n}, de laatste met dit profiel`,
+    shot_compare_pick:'Vergelijken met een andere shot', shot_compare_with:(n)=>`Vergelijken met shot ${n}`, shot_compare_end:'Vergelijking beëindigen', shot_compare_none:'Er is nog geen andere shot om mee te vergelijken.', shot_notes_all:'Alle notities', shot_section_process:'Proces', shot_similar_title:(n)=>`Vergelijkbare shots · ${n}`, shot_verdict_vs_bean:(n)=>`t.o.v. Shot ${n}, de laatste met dit profiel en deze boon`, shot_verdict_vs_profile:(n)=>`t.o.v. Shot ${n}, de laatste met dit profiel`,
     orders_just_now:'zojuist',
     live_idle_text:'Zodra een shot start, verschijnen hier de realtime gegevens.',
     live_time_unit:'min:sec', live_time_label:'Tijd',

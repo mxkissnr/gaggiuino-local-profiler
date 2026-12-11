@@ -34,6 +34,8 @@ interface SidebarShot extends ShotMeta {
   dateUnknown?: boolean;
   // #2272: set by GET /api/shots for a shot under 8 s (it has no score).
   aborted?: boolean;
+  // The machine's own shot number; the list id is a global one (#2315).
+  nativeId?: number | null;
   annotation?: ShotAnnotation | null;
 }
 
@@ -257,6 +259,9 @@ function _buildShotWrapper(shot: SidebarShot): HTMLElement {
     btnCmp.dataset.shotId = String(shot.id);
     btnCmp.innerHTML = html`⇄`;
     btnCmp.title = t('btn_compare_tooltip');
+    // #2420: the glyph alone gave every row the same name; the label names the
+    // shot by the number its detail page shows.
+    btnCmp.ariaLabel = t('shot_compare_with', shot.nativeId ?? shot.id);
     btnCmp.onclick = e => { e.stopPropagation(); toggleCompare(shot.id); };
 
     const btnDel = document.createElement('button');

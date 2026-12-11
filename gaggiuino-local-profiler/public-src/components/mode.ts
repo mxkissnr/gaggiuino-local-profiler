@@ -4,6 +4,7 @@ import { applyBottomNavActiveState } from './bottom-nav.js';
 import { layoutTopbarNav } from './topbar-nav-overflow.js';
 import { shotsRenderedLang } from '../views/shots/index.js';
 import { syncRoute } from './route.js';
+import { closeDialinWizard } from '../views/dialin-wizard.js';
 
 export function goToShot(id: number): void {
   switchMode('shots');
@@ -26,6 +27,10 @@ export function switchMode(mode: string): void {
   // mode -> library import stays off the module graph and its cycles).
   window.closeBeanSheet?.();
   window.closeFlavorWheel?.();
+  // #2418: the guided dial-in wizard is a full-screen dialog outside every
+  // view, so it must not stay on top of the new one. Closing keeps its
+  // session; the Dial-In start button reopens it where it was.
+  closeDialinWizard();
   // #430: flush any pending debounced annotation save before leaving Shots —
   // the annotation panel (and its auto-save) only exists there, so this is
   // the mode-switch equivalent of the blur/visibilitychange flushes wired in

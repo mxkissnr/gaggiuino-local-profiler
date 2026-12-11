@@ -19,7 +19,6 @@ vi.mock('../public-src/components/flavor-wheel.js', () => ({ closeFlavorWheel: (
 vi.mock('../public-src/components/sidebar.js', () => ({ closeShotDrawer: () => { h.calls.push('drawer'); } }));
 vi.mock('../public-src/components/bottom-nav.js', () => ({ closeMoreSheet: () => { h.calls.push('more-sheet'); } }));
 vi.mock('../public-src/components/sheet-swipe.js', () => ({ isPhoneSheetWidth: () => h.phone }));
-vi.mock('../public-src/views/dialin-wizard.js', () => ({ closeDialinWizard: () => { h.calls.push('dialin-wizard'); } }));
 vi.mock('../public-src/views/profile-dialin-wizard.js', () => ({ closeProfileDialinWizard: () => { h.calls.push('profile-dialin-wizard'); } }));
 vi.mock('../public-src/views/maintenance.js', () => ({ closeGuidedMaint: () => { h.calls.push('guided-maint'); } }));
 vi.mock('../public-src/views/library/bean-form-sheet.js', () => ({
@@ -84,10 +83,12 @@ describe('closeTopOverlay (#2275)', () => {
     expect(h.calls).toEqual(['bean-form']);
   });
 
-  it('closes the open dial-in wizard', () => {
+  // #2418: the dial-in wizard sits on the shared dialog stack, so Back
+  // reaches it through closeTopDialog, not through a layer of its own.
+  it('leaves the dial-in wizard to the shared dialog stack', () => {
     el('dialinWizardModal').style.display = 'flex';
-    expect(closeTopOverlay()).toBe(true);
-    expect(h.calls).toEqual(['dialin-wizard']);
+    expect(closeTopOverlay()).toBe(false);
+    expect(h.calls).toEqual([]);
   });
 
   it('closes the shot drawer', () => {

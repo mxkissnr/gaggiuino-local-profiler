@@ -76,3 +76,21 @@ describe('switching tabs closes the bean sheet and the flavour wheel (#1543)', (
     expect(closeFlavorWheel).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('switching tabs closes the guided dial-in wizard (#2418)', () => {
+  beforeEach(() => {
+    S.currentMode = 'dialin';
+  });
+
+  it('hides an open dial-in wizard before showing the new view', () => {
+    const { nodes } = setup();
+    const wizard = new FakeEl();
+    wizard.style.display = 'flex';
+    wizard.classes.add('open');
+    nodes.dialinWizardModal = wizard;
+    switchMode('live');
+    expect(wizard.style.display).toBe('none');
+    expect(wizard.classes.has('open')).toBe(false);
+    expect(S.currentMode).toBe('live');
+  });
+});
