@@ -205,7 +205,7 @@ interface Ctx {
   dom: Dom;
   server: ServerState;
   settle: (spanMs?: number) => Promise<void>;
-  boot: (shots?: number) => Promise<void>;
+  boot: (shots?: number, machines?: StateModule['S']['machines']) => Promise<void>;
 }
 
 const newestVersion = (): string => getWhatsNewEntries()[0]!.version;
