@@ -32,7 +32,7 @@ g.window       ??= { calcShotScore: () => null, getShotData: () => ({}) };
 const { S } = await import('../public-src/state/index.js');
 const { t } = await import('../public-src/i18n.js');
 const { calcBeanAgeAtShot, shotBeanAge, beanAgeForSave } = await import('../public-src/views/shots/utils.js');
-const { _frozenShotAge, _renderFrozenPortionPills, updateDegassing } = await import('../public-src/views/shots/annotation.js');
+const { _shotTrackerAge, _renderFrozenPortionPills, updateDegassing } = await import('../public-src/views/shots/annotation.js');
 const { beanFreshBadge } = await import('../public-src/views/library/bean-card.js');
 const { renderFreshnessBadge, hideFreshnessBadge } = await import('../public-src/views/shots/detail-page.js');
 
@@ -276,11 +276,11 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
         vi.useRealTimers();
     });
 
-    it('_frozenShotAge returns the portion age, and nothing for plain or mixed shots', () => {
-        S.coffeeLibrary = beanLibrary();
-        expect(_frozenShotAge({ beanId: 1, coffee: 'Test Bean', frozenPortionId: 100 }, SHOT_SEC)).toBe(19);
-        expect(_frozenShotAge({ beanId: 1, coffee: 'Test Bean' }, SHOT_SEC)).toBeUndefined();
-        expect(_frozenShotAge({
+    it('_shotTrackerAge gives the age at the shot that the badge shows, for frozen, plain and mixed shots (#2416)', () => {
+        S.coffeeLibrary = beanLibrary([{ id: 2, name: 'Other Bean', roastDate: ROAST }]);
+        const frozen = { beanId: 1, coffee: 'Test Bean', frozenPortionId: 100 };
+        const plain = { beanId: 1, coffee: 'Test Bean' };
+        const mixed = {
             beanId: 1,
             coffee: 'Test Bean',
             frozenPortionId: 100,
@@ -288,7 +288,14 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
                 { beanId: 1, coffee: 'Test Bean', grams: 10 },
                 { beanId: 2, coffee: 'Other Bean', grams: 8 },
             ],
-        }, SHOT_SEC)).toBeUndefined();
+        };
+        expect(_shotTrackerAge(frozen, SHOT_SEC)).toBe(19);
+        expect(_shotTrackerAge(plain, SHOT_SEC)).toBe(117);
+        expect(_shotTrackerAge(mixed, SHOT_SEC)).toBe(117);
+        for (const ann of [frozen, plain, mixed]) {
+            expect(_shotTrackerAge(ann, SHOT_SEC)).toBe(shotBeanAge(ann, SHOT_SEC)?.days);
+        }
+        expect(_shotTrackerAge({ coffee: 'Gone Bean' }, SHOT_SEC)).toBeNull();
     });
 
     it('keeps the last-portion choice in the hidden field when no active portions are left', () => {
@@ -325,22 +332,34 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
 
     it('shows the passed effective age in the degassing tracker', async () => {
         const label = fakeDegassingDom();
-        await updateDegassing(ROAST, 19);
+        await updateDegassing(19);
         expect(label.textContent).toContain('19');
     });
 
-    it('keeps reading the roast date relative to now without an effective age', async () => {
+    it('shows the age at the shot on a stored shot, not the age today (#2416)', async () => {
         vi.useFakeTimers();
-        vi.setSystemTime(new Date(2026, 10, 3, 12));
+        vi.setSystemTime(new Date(2026, 11, 11, 12));
+        S.coffeeLibrary = beanLibrary();
+        const ann = { beanId: 1, coffee: 'Test Bean' };
         const label = fakeDegassingDom();
-        await updateDegassing(ROAST, null);
-        expect(label.textContent).toContain('117');
+        await updateDegassing(_shotTrackerAge(ann, SHOT_SEC), 1);
+        expect(label.textContent).toBe(t('degas_old', 117));
+        expect(shotBeanAge(ann, SHOT_SEC)).toEqual({ days: 117, atShot: true });
+    });
+
+    it('hides the tracker when the shot has no age at the shot (#2416)', async () => {
+        const tracker = { style: { display: 'block' } };
+        g.document = {
+            getElementById: (id: string) => ({ degassingTracker: tracker, degassingFill: { style: {} }, degassingLabel: { style: {}, textContent: '' } } as Record<string, unknown>)[id],
+        };
+        await updateDegassing(null, 1);
+        expect(tracker.style.display).toBe('none');
     });
 
     it('asks the server for the band of the bean and colours the tracker by it (#2388)', async () => {
         freshness.calls.length = 0;
         const label = fakeDegassingDom();
-        await updateDegassing(ROAST, 19, 7);
+        await updateDegassing(19, 7);
         expect(freshness.calls.at(-1)).toEqual({ days: 19, bean: 7 });
         expect(label.textContent).toBe(t('degas_optimal', 19));
         freshness.answer = null;
@@ -353,7 +372,7 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
         };
         const library = await import('../public-src/api/library.js');
         vi.mocked(library.getFreshness).mockResolvedValueOnce(null);
-        await updateDegassing(ROAST, 19, 7);
+        await updateDegassing(19, 7);
         expect(tracker.style.display).toBe('none');
     });
 
@@ -371,8 +390,8 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
             .mockImplementationOnce(() => new Promise<Judged | null>((resolve) => { release = resolve; }))
             .mockImplementationOnce(() => Promise.resolve(judged('old', 35)));
         const label = fakeDegassingDom();
-        const earlier = updateDegassing(ROAST, 19, 7);
-        await updateDegassing(ROAST, 40, 7);
+        const earlier = updateDegassing(19, 7);
+        await updateDegassing(40, 7);
         expect(label.textContent).toBe(t('degas_old', 40));
         release(judged('peak', 35));
         await earlier;
