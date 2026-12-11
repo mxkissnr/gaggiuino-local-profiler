@@ -129,7 +129,7 @@ describe('sw-core route (#1193)', () => {
 describe('sw-core freshness routing (#2388)', () => {
     const glp = GLPDemo;
 
-    it('routes the freshness query to its own dynamic answer', () => {
+    it('routes the freshness query to its own answer', () => {
         // The age is computed in the browser, so no recorded key could match.
         expect(glp.route('GET', `${SCOPE}api/library/freshness?bean=7&days=17`, SCOPE, EMPTY_MANIFEST))
             .toEqual({ kind: 'freshness' });
@@ -137,76 +137,13 @@ describe('sw-core freshness routing (#2388)', () => {
             .toEqual({ kind: 'freshness' });
     });
 
-    it('bands an age exactly as the Go rule does', () => {
-        const w = { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 };
-        expect(glp.freshnessBand(0, w)).toBe('degassing');
-        expect(glp.freshnessBand(3, w)).toBe('degassing');
-        expect(glp.freshnessBand(4, w)).toBe('almost');
-        expect(glp.freshnessBand(6, w)).toBe('almost');
-        expect(glp.freshnessBand(7, w)).toBe('peak');
-        expect(glp.freshnessBand(21, w)).toBe('peak');
-        expect(glp.freshnessBand(22, w)).toBe('fading');
-        expect(glp.freshnessBand(35, w)).toBe('fading');
-        expect(glp.freshnessBand(36, w)).toBe('old');
-    });
-
-    it("judges a bean's age with the windows the library served for it", () => {
-        const custom = { degasUntil: 2, peakFrom: 5, peakUntil: 14, fadingUntil: 28 };
-        const library = {
-            beans: [
-                { id: 7, freshness: { ageDays: 20, state: 'fading', windows: custom, source: 'custom', level: null } },
-            ],
-        };
-        const global = {
-            windows: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 },
-            defaults: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 },
-            source: 'global',
-            level: null,
-        };
-        expect(glp.freshnessJudgement(library, global, 7, 20)).toEqual({
-            state: 'fading',
-            windows: custom,
-            defaults: global.defaults,
-            source: 'custom',
-            level: null,
-        });
-    });
-
-    it('falls back to the global set for an unknown bean and without days', () => {
-        const global = {
-            windows: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 },
-            defaults: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 },
-            source: 'global',
-            level: null,
-        };
-        const judged = glp.freshnessJudgement({ beans: [] }, global, 99, 9);
-        expect(judged.windows).toEqual(global.windows);
-        expect(judged.state).toBe('peak');
-        expect(glp.freshnessJudgement(null, global, null, null).state).toBeNull();
-    });
-
-    it('uses the built-in global set when the fixtures are absent', () => {
-        expect(glp.freshnessJudgement(null, null, null, 36)).toEqual({
-            state: 'old',
-            windows: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 },
-            defaults: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 },
-            source: 'global',
-            level: null,
-        });
-    });
-
-    // The bean picker's settings card asks by level rather than by bean.
-    it("judges a level-only query with that level's suggestion", () => {
-        const judged = glp.freshnessJudgement(null, null, null, 20, 'light');
-        expect(judged).toEqual({
-            state: 'almost',
-            windows: { degasUntil: 14, peakFrom: 21, peakUntil: 45, fadingUntil: 70 },
-            defaults: { degasUntil: 14, peakFrom: 21, peakUntil: 45, fadingUntil: 70 },
-            source: 'level',
-            level: 'light',
-        });
-        expect(glp.freshnessJudgement(null, null, null, 20, 'not-a-level').source).toBe('global');
-        expect(glp.freshnessJudgement(null, null, null, 20, 'medium').state).toBe('peak');
+    // #2388: banding an age is the Go server's rule. The worker must not keep
+    // a TypeScript copy of it, so it exposes no band or window helper at all —
+    // a re-added one would show up here and in review.
+    it('exposes no freshness rule of its own', () => {
+        const surface = Object.keys(glp);
+        expect(surface).not.toContain('freshnessBand');
+        expect(surface).not.toContain('freshnessJudgement');
     });
 });
 
