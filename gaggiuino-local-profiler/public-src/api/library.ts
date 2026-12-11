@@ -1,5 +1,5 @@
 import { apiFetch, apiFetchJson, jsonBody, jsonOrNull, pathSeg } from './fetch.js';
-import type { components } from './schema.gen.js';
+import type { components, paths } from './schema.gen.js';
 import type {
   AdjustFrozenPortionInput, BagUpdateInput, Basket, Bean, CoffeeLibrary, FreezePortionsInput,
   Grinder, Milk, NewBagInput, PuckScreen, Recipe, ReorderBagsInput, ThawPortionInput,
@@ -244,4 +244,14 @@ export async function getFreshness(q: { days?: number | null; bean?: number | nu
   } catch {
     return null;
   }
+}
+
+export type FreshnessSave = paths['/api/library/freshness']['put']['requestBody']['content']['application/json'];
+
+// PUT /api/library/freshness (#2417): stores the global or a roast level's
+// window set and answers that scope's windows. The server checks the set by
+// its one rule; a refused set throws an ApiError whose code names the first
+// broken day (`peak_until_order`, `degas_until_range`, ...).
+export async function saveFreshness(body: FreshnessSave): Promise<FreshnessJudgement> {
+  return apiFetchJson<FreshnessJudgement>('api/library/freshness', jsonBody(body, 'PUT'));
 }
