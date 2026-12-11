@@ -1,1 +1,0 @@
-- **A rating or taste tag that failed to save while the connection was down is sent again when the app reconnects, instead of waiting for the next tap.** Part of #2431
