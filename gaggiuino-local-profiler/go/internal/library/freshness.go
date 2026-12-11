@@ -226,21 +226,24 @@ func validWindows(raw any) (FreshnessWindows, bool) {
 // freshnessDay reads a window or override day: a whole number (JSON numbers
 // arrive as float64) from 0 to maxFreshnessDay.
 func freshnessDay(v any) (int, bool) {
-	var f float64
 	switch n := v.(type) {
 	case float64:
-		f = n
+		if n != math.Trunc(n) || n < 0 || n > maxFreshnessDay {
+			return 0, false
+		}
+		return int(n), true
 	case int:
-		f = float64(n)
+		if n < 0 || n > maxFreshnessDay {
+			return 0, false
+		}
+		return n, true
 	case int64:
-		f = float64(n)
-	default:
-		return 0, false
+		if n < 0 || n > maxFreshnessDay {
+			return 0, false
+		}
+		return int(n), true
 	}
-	if f != math.Trunc(f) || f < 0 || f > maxFreshnessDay {
-		return 0, false
-	}
-	return int(f), true
+	return 0, false
 }
 
 // freshnessBand is the band a roast age falls in.
