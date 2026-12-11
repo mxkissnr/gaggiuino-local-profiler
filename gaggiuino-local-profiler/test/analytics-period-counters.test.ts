@@ -314,8 +314,20 @@ describe('analytics period counters (#1496)', () => {
     await loadAnalyticsReport();
     buildRecipeSummary();
     expect(els.recipeCard.style.display).toBe('');
-    expect(els.recipeRows.innerHTML).toContain('18.0 g → 36.0 g · 1:2.0');
+    expect(els.recipeRows.innerHTML).toContain('18.0 g → 36.0 g · 1:2.0 (3 shots)');
     expect(els.recipeRows.innerHTML).toContain('27 s');
     expect(els.recipeRows.innerHTML).toContain('12–15');
+  });
+
+  it('names how many shots the recipe ratio averages over (#2414)', async () => {
+    els.recipeRows = fakeEl();
+    els.recipeCard = fakeEl();
+    els.recipeCount = fakeEl();
+    recipeStub.value = { dose: 18.6, yield: 44.8, ratio: 5.2, ratioShots: 1, time: null, grindMin: null, grindMax: null };
+
+    setAnalyticsFilter({ days: 30 });
+    await loadAnalyticsReport();
+    buildRecipeSummary();
+    expect(els.recipeRows.innerHTML).toContain('18.6 g → 44.8 g · 1:5.2 (1 shot)');
   });
 });
