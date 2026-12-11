@@ -187,12 +187,19 @@ describe('routed shot outside the machine filter (#2408)', () => {
     S.allShotsLoaded = loaded;
   }
 
+  // The topbar switch the boot step injects; the real one re-filters S.shots
+  // through applyActiveMachineChange() as well.
+  function machineSwitch(S: { allShots: ShotMeta[]; shots: ShotMeta[] }) {
+    return vi.fn((id: number) => { S.shots = S.allShots.filter(s => (s.machineId ?? 1) === id); });
+  }
+
   it('opens a shot of another machine with that machine selected', async () => {
     const { h, S, route, selectShot, showToast } = await boot('#/shots/7');
     twoMachines(S, true);
-    const showMachine = vi.fn((id: number) => { S.shots = S.allShots.filter(s => (s.machineId ?? 1) === id); });
+    const showMachine = machineSwitch(S);
     route.startRouting(() => false, showMachine);
     expect(showMachine).toHaveBeenCalledWith(2);
+    expect(S.shots.map(s => s.id)).toEqual([7]);
     expect(selectShot).toHaveBeenCalledWith(7);
     expect(S.primaryShotId).toBe(7);
     expect(h.entries).toEqual([{ state: null, hash: '#/shots/7' }]);
@@ -222,15 +229,18 @@ describe('routed shot outside the machine filter (#2408)', () => {
     S.primaryShotId = 42;
     route.syncRoute();
     expect(h.entries).toEqual([{ state: null, hash: '#/shots/42' }]);
+    expect((g.sessionStorage as Storage).getItem('glp_route')).toBe('#/shots/42');
   });
 
   it('waits for the rest of the shot list before it decides', async () => {
     const { h, S, route, selectShot, showToast } = await boot('#/shots/7');
     twoMachines(S, false, false);
-    const showMachine = vi.fn((id: number) => { S.shots = S.allShots.filter(s => (s.machineId ?? 1) === id); });
+    const showMachine = machineSwitch(S);
     route.startRouting(() => false, showMachine);
     expect(selectShot).not.toHaveBeenCalled();
     expect(showToast).not.toHaveBeenCalled();
+    expect(h.hash).toBe('#/shots/7');
+    route.syncRoute();
     expect(h.hash).toBe('#/shots/7');
     twoMachines(S, true);
     route.resolveHeldRoute();
