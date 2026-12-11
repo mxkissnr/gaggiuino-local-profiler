@@ -428,7 +428,7 @@ const es: Partial<Translations> = {
     bf_level_hint:'Los días de abajo se aplican al grupo seleccionado. Los cafés sin nivel de tueste y sin ventana "mejor" usan "Todos los cafés".',
     bf_degas_until:'Desgasificación hasta (días)', bf_peak_from:'Óptimo desde (días)', bf_peak_until:'Óptimo hasta (días)', bf_fading_until:'En declive hasta (días)', bf_low_stock:'Avisar por debajo de (g)',
     bf_save:'Guardar', bf_saved:'Guardado', bf_reset:'Restablecer valores predeterminados',
-    bf_err_days:'Introduce días enteros de 1 a 365.', bf_err_grams:'Introduce gramos enteros de 1 a 5000.', bf_err_order:'Los límites deben ser ascendentes: desgasificación < óptimo desde <= óptimo hasta < declive.',
+    bf_err_days:'Introduce días enteros de 1 a 365.', bf_err_grams:'Introduce gramos enteros de 1 a 5000.', bf_err_order:'Los límites deben ser ascendentes: desgasificación < óptimo desde < óptimo hasta < declive.',
     settings_machines:'Máquinas', settings_machines_add:'Añadir máquina',
     settings_machine_name:'Nombre', settings_machine_type:'Tipo', settings_machine_host:'Host', settings_machine_switch:'Entidad switch de HA (opcional)', settings_machine_water_sensor:'Sensor de nivel de agua instalado (ALBA)',
     settings_machine_theme:'Color', settings_machine_theme_gradient:'Degradado', settings_machine_theme_none:'Ninguno', settings_machine_theme_custom:'Personalizado',

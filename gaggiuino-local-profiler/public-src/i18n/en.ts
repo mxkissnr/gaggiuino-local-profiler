@@ -428,7 +428,7 @@ const en: Translations = {
     bf_level_hint:'The days below apply to the selected group. Beans with no roast level and no "best for use" window use "All beans".',
     bf_degas_until:'Degassing until (days)', bf_peak_from:'Peak from (days)', bf_peak_until:'Peak until (days)', bf_fading_until:'Fading until (days)', bf_low_stock:'Warn below (g)',
     bf_save:'Save', bf_saved:'Saved', bf_reset:'Reset to defaults',
-    bf_err_days:'Enter whole days from 1 to 365.', bf_err_grams:'Enter whole grams from 1 to 5000.', bf_err_order:'The bounds must ascend: degassing < peak from <= peak until < fading.',
+    bf_err_days:'Enter whole days from 1 to 365.', bf_err_grams:'Enter whole grams from 1 to 5000.', bf_err_order:'The bounds must ascend: degassing < peak from < peak until < fading.',
     settings_machines:'Machines', settings_machines_add:'Add machine',
     settings_machine_name:'Name', settings_machine_type:'Type', settings_machine_host:'Host', settings_machine_switch:'HA switch entity (optional)', settings_machine_water_sensor:'Water level sensor installed (ALBA)',
     settings_machine_theme:'Color', settings_machine_theme_gradient:'Gradient', settings_machine_theme_none:'None', settings_machine_theme_custom:'Custom',
