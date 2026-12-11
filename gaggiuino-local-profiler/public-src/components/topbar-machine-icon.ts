@@ -17,6 +17,7 @@
 // from temperature.
 import { S } from '../state/index.js';
 import { t } from '../i18n.js';
+import { isTokenRateLimited } from '../api/transport.js';
 import { esc, html, joinHtml } from '../utils.js';
 import { machineIconAnimatedSvg, setMachineIconMode, resolveMachineIconState,
          MACHINE_ICON_LIVE_CLASS } from '../machine-icon.js';
@@ -173,12 +174,15 @@ export function settingsVerdictTitle(
 function _renderSettingsVerdict(): void {
   const title = document.getElementById('settingsVerdictTitle');
   if (!title) return;
-  title.textContent = settingsVerdictTitle(iconMachine(), _lastMode);
+  // #2410: a rate-limited token fetch left the machine list unloaded, so
+  // "No machine set up yet" and a count of 0 would be wrong: name the cause.
+  const noToken = isTokenRateLimited();
+  title.textContent = noToken ? t('token_rate_limited_title') : settingsVerdictTitle(iconMachine(), _lastMode);
   const count = (S.machines || []).length;
   const num = document.getElementById('settingsMachineCount');
-  if (num) num.textContent = String(count);
+  if (num) num.textContent = noToken ? '–' : String(count);
   const lbl = document.getElementById('settingsMachineCountLbl');
-  if (lbl) lbl.textContent = t('settings_verdict_machines', count);
+  if (lbl) lbl.textContent = noToken ? '' : t('settings_verdict_machines', count);
 }
 
 // Easter egg (#837): 7 clicks within 3s triggers a short, reversible
