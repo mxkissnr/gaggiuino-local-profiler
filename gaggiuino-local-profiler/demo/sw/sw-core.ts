@@ -30,9 +30,27 @@ export type Route =
     | { kind: 'token' }
     | { kind: 'sse' }
     | { kind: 'sse-ticket' }
+    | { kind: 'freshness' }
     | { kind: 'fixture'; entry: FixtureEntry }
     | { kind: 'write' }
     | { kind: 'missing'; key: string };
+
+/** Freshness band bounds in days since roast; mirrors Go's FreshnessWindows. */
+export interface FreshnessWindows {
+    degasUntil: number;
+    peakFrom: number;
+    peakUntil: number;
+    fadingUntil: number;
+}
+
+/** One served freshness judgement; mirrors Go's FreshnessJudgement (#2388). */
+export interface FreshnessJudgement {
+    state: string | null;
+    windows: FreshnessWindows;
+    defaults: FreshnessWindows;
+    source: string;
+    level: string | null;
+}
 
 /** One live-snapshot payload pushed over api/events during a shot replay. */
 export interface LiveFrame {
@@ -350,6 +368,10 @@ export const GLPDemo = (() => {
         // #1626: the stream ticket is not a data write, so it must not land in
         // the discarded-write branch below (and its notice) on every connect.
         if (upper === 'POST' && relative === 'api/events/ticket') return { kind: 'sse-ticket' };
+        // #2388: the request carries a roast age the browser computes from the
+        // age-shifted fixtures, so no recorded key can match it. The worker
+        // bands that age with the windows the server recorded.
+        if ((upper === 'GET' || upper === 'HEAD') && relative === 'api/library/freshness') return { kind: 'freshness' };
         if (upper !== 'GET' && upper !== 'HEAD') {
             // Writes under api/ are accepted and discarded a little further
             // down, in demo-sw.ts; anything else is not ours to touch.
@@ -363,5 +385,70 @@ export const GLPDemo = (() => {
         return entry ? { kind: 'fixture', entry } : { kind: 'missing', key };
     }
 
-    return { fixtureKey, route, shiftTimestamps, patchMachineOnline, liveFrame, idleFrame, shotsListKey };
+    /**
+     * The band of `days` against `w` — the server's freshnessBand() (#2388).
+     * Kept in step with go/internal/library/freshness.go; the demo has no
+     * backend, so it is the one place the browser-side demo re-derives a band.
+     */
+    function freshnessBand(days: number, w: FreshnessWindows): string {
+        if (days < w.degasUntil) return 'degassing';
+        if (days < w.peakFrom) return 'almost';
+        if (days <= w.peakUntil) return 'peak';
+        if (days <= w.fadingUntil) return 'fading';
+        return 'old';
+    }
+
+    /** The `freshness` object GET /api/library served for `beanId`, or null. */
+    function servedBeanFreshness(library: unknown, beanId: number | null): Record<string, unknown> | null {
+        if (beanId == null || !isJsonObject(library)) return null;
+        const beans = library['beans'];
+        if (!Array.isArray(beans)) return null;
+        for (const raw of beans) {
+            if (!isJsonObject(raw) || raw['id'] !== beanId) continue;
+            const freshness = raw['freshness'];
+            return isJsonObject(freshness) ? freshness : null;
+        }
+        return null;
+    }
+
+    function windowsOf(value: unknown): FreshnessWindows | null {
+        if (!isJsonObject(value)) return null;
+        const { degasUntil, peakFrom, peakUntil, fadingUntil } = value;
+        if (typeof degasUntil !== 'number' || typeof peakFrom !== 'number'
+            || typeof peakUntil !== 'number' || typeof fadingUntil !== 'number') return null;
+        return { degasUntil, peakFrom, peakUntil, fadingUntil };
+    }
+
+    /**
+     * Answers GET /api/library/freshness from the recorded library snapshot:
+     * a bean's own served windows (else the global set the no-argument
+     * freshness fixture holds), banded against the age the browser asked
+     * about. `library` and `global` are the recorded GET /api/library and
+     * GET /api/library/freshness bodies; both may be null on a partial
+     * download, in which case the built-in global set applies.
+     */
+    function freshnessJudgement(
+        library: unknown,
+        global: unknown,
+        beanId: number | null,
+        days: number | null,
+    ): FreshnessJudgement {
+        const globalBody = isJsonObject(global) ? global : {};
+        const defaults = windowsOf(globalBody['defaults'])
+            ?? windowsOf(globalBody['windows'])
+            ?? { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 };
+        const bean = servedBeanFreshness(library, beanId);
+        const windows = windowsOf(bean?.['windows']) ?? windowsOf(globalBody['windows']) ?? defaults;
+        const source = typeof bean?.['source'] === 'string' ? bean['source'] : 'global';
+        const level = typeof bean?.['level'] === 'string' ? bean['level'] : null;
+        return {
+            state: days == null ? null : freshnessBand(days, windows),
+            windows,
+            defaults,
+            source,
+            level,
+        };
+    }
+
+    return { fixtureKey, route, shiftTimestamps, patchMachineOnline, liveFrame, idleFrame, shotsListKey, freshnessBand, freshnessJudgement };
 })();

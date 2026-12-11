@@ -263,6 +263,24 @@ async function handle(request: Request, event: FetchEvent): Promise<Response> {
             return sseResponse();
         case 'sse-ticket':
             return jsonResponse({ ticket: 'demo' });
+        case 'freshness': {
+            // #2388: the age comes from the browser, so the key cannot be a
+            // recorded one; band it with the windows the server recorded.
+            const url = new URL(request.url);
+            const rawDays = url.searchParams.get('days');
+            const rawBean = url.searchParams.get('bean');
+            const days = rawDays == null || rawDays.trim() === '' ? null : Number(rawDays);
+            const bean = rawBean == null || rawBean.trim() === '' ? null : Number(rawBean);
+            const library = await fetchFixtureJson(manifest.entries[GLPDemo.fixtureKey('GET', 'api/library')]);
+            const global = await fetchFixtureJson(manifest.entries[GLPDemo.fixtureKey('GET', 'api/library/freshness')]);
+            const judgement = GLPDemo.freshnessJudgement(
+                library,
+                global,
+                bean != null && Number.isFinite(bean) ? bean : null,
+                days != null && Number.isFinite(days) ? days : null,
+            );
+            return jsonResponse(judgement);
+        }
         case 'fixture': {
             // Elapsed time since the fixtures were recorded: every wall-clock
             // timestamp in a JSON fixture is moved forward by this much, so a
