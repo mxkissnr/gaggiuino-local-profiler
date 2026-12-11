@@ -112,7 +112,7 @@ async function _loadGmPhases(shotA: ShotRow, token: number): Promise<GmPhaseRang
     // at boot; reuse it instead of asking the machine for the same list again.
     let profiles: { name?: string | null; id?: number }[];
     if (S.activeMachineId === mid && S.machineProfiles.length) {
-      profiles = S.machineProfiles.map(p => ({ name: p.name, id: p.id as number | undefined }));
+      profiles = S.machineProfiles.map(p => (typeof p.id === 'number' ? { name: p.name, id: p.id } : { name: p.name }));
     } else {
       const r1 = (await _fetchWithRetry(signal => fetchMachineProfilesResponse(mid, signal), AbortSignal.timeout(6000)))!;
       ({ optionsRaw: profiles = [] } = (r1.ok && token === _updateViewToken ? await r1.json() : {}) as { optionsRaw?: { name?: string | null; id?: number }[] });

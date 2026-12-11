@@ -971,7 +971,7 @@ function finishFirmwarePolling(
     }
     // The banner stays gone until the status reload says an update is
     // available again, so it can never offer a second start in between.
-    setTimeout(() => void loadFirmwareStatus(machineId, row, (S.machines.find(m => m.id === machineId) as MachineView | undefined)?.host ?? '', true), FIRMWARE_STATUS_RELOAD_DELAY_MS);
+    setTimeout(() => void loadFirmwareStatus(machineId, row, ((S.machines || []) as MachineView[]).find(m => m.id === machineId)?.host ?? '', true), FIRMWARE_STATUS_RELOAD_DELAY_MS);
     return;
   }
   setFirmwareUpdateBusy(row, false);
