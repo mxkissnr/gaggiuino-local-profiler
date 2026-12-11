@@ -302,6 +302,8 @@ describe('the shipped docs, styles and changelog (#1878)', () => {
 describe('firmware check during list re-renders (#2284)', () => {
   S.currentLang = 'en';
 
+  let hostSeq = 0;
+
   beforeEach(async () => {
     list.children.length = 0;
     list.innerHTML = '';
@@ -309,7 +311,9 @@ describe('firmware check during list re-renders (#2284)', () => {
     // Let a check left running by a previous test settle so it is not shared
     // into this one.
     await new Promise(res => setTimeout(res, 0));
-    S.machines = [{ id: 1, name: 'Gaggia', type: 'gaggiuino', isDefault: true }];
+    // #2432: a settled check is reused for a minute, keyed by machine and
+    // host. A per-test host keeps a check from an earlier test out.
+    S.machines = [{ id: 1, name: 'Gaggia', type: 'gaggiuino', isDefault: true, host: `fw${++hostSeq}.local` }];
     S.allShots = [];
   });
 
@@ -327,7 +331,21 @@ describe('firmware check during list re-renders (#2284)', () => {
     resolveVersion(null);
     await new Promise(res => setTimeout(res, 0));
 
+    // #2432: a settled check is reused too, not asked again on the next render.
     renderMachinesList();
+    expect(apiMocks.getFirmwareVersion).toHaveBeenCalledTimes(1);
+  });
+
+  it('a settled firmware check is asked again when the host changes (#2432)', async () => {
+    apiMocks.getFirmwareVersion.mockResolvedValue(null);
+
+    renderMachinesList();
+    await new Promise(res => setTimeout(res, 0));
+    expect(apiMocks.getFirmwareVersion).toHaveBeenCalledTimes(1);
+
+    S.machines[0].host = 'changed.local';
+    renderMachinesList();
+    await new Promise(res => setTimeout(res, 0));
     expect(apiMocks.getFirmwareVersion).toHaveBeenCalledTimes(2);
   });
 });
