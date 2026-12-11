@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { join, resolve } from 'node:path';
-import { contentTypeFor, resolveRequestPath, chartFitProblem, chartSettled } from '../scripts/demo-smoke.mts';
+import { contentTypeFor, resolveRequestPath, chartFitProblem, chartSettled, isDesignedMissUrl, isDesignedMissConsoleError } from '../scripts/demo-smoke.mts';
 
 // Part of #1193 (S4): the pure helpers behind scripts/demo-smoke.mts. The
 // smoke test itself serves demo-dist/ and drives Chromium, so only the two
@@ -114,5 +114,43 @@ describe('demo-smoke chartSettled (#2175)', () => {
 
     it('is not settled while the chart is wider than its container', () => {
         expect(chartSettled({ container: 614, canvas: 616, sidebarAnimating: false })).toBe(false);
+    });
+});
+
+// #2388: the demo answers no fixture for the freshness query on purpose, so
+// the smoke run has to let that one miss through — and nothing else.
+describe('demo-smoke designed freshness miss (#2388)', () => {
+    const url = 'http://127.0.0.1:42041/gaggiuino-local-profiler/api/library/freshness?bean=7&days=17';
+
+    it('recognises the freshness query with and without a query string', () => {
+        expect(isDesignedMissUrl(url)).toBe(true);
+        expect(isDesignedMissUrl('http://127.0.0.1:1/gaggiuino-local-profiler/api/library/freshness')).toBe(true);
+    });
+
+    it('leaves every other request alone', () => {
+        expect(isDesignedMissUrl('http://127.0.0.1:1/gaggiuino-local-profiler/api/library?lang=en')).toBe(false);
+        expect(isDesignedMissUrl('http://127.0.0.1:1/gaggiuino-local-profiler/api/library/freshness-report')).toBe(false);
+    });
+
+    it('blames the console 404 on the miss that just happened', () => {
+        const line = 'Failed to load resource: the server responded with a status of 404 ()';
+        expect(isDesignedMissConsoleError('', line, true)).toBe(true);
+        expect(isDesignedMissConsoleError(url, line, false)).toBe(true);
+    });
+
+    it('still reports a 404 nothing explains', () => {
+        const line = 'Failed to load resource: the server responded with a status of 404 ()';
+        expect(isDesignedMissConsoleError('', line, false)).toBe(false);
+        expect(isDesignedMissConsoleError('http://127.0.0.1:1/app.js', line, true)).toBe(false);
+    });
+
+    it('lets the worker\'s own warning about the freshness miss through', () => {
+        expect(isDesignedMissUrl('[glp-demo] no fixture for GET /api/library/freshness?bean=7&days=17')).toBe(true);
+        expect(isDesignedMissUrl('[glp-demo] no fixture for GET /api/shots/9')).toBe(false);
+    });
+
+    it('does not excuse anything but a 404 load failure', () => {
+        expect(isDesignedMissConsoleError('', 'Uncaught TypeError: x is undefined', true)).toBe(false);
+        expect(isDesignedMissConsoleError('', 'Failed to load resource: the server responded with a status of 500 ()', true)).toBe(false);
     });
 });
