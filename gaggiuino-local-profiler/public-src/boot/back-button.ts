@@ -3,16 +3,15 @@
 // so the router keeps the view. Each layer closes the way its own close
 // button or Escape does, so a bean form with unsaved edits still asks first.
 // Topmost first: the shared dialog stack (detail sheets, confirm dialog, crop
-// editor, camera, backup, setup wizard, profile editors), the full-screen
-// modals, the bean form over the bean sheet, the phone's More sheet and shot
-// drawer, and last a settings sub-page on a phone.
+// editor, camera, backup, setup wizard, dial-in wizard, profile editors), the
+// full-screen modals, the bean form over the bean sheet, the phone's More
+// sheet and shot drawer, and last a settings sub-page on a phone.
 import { S } from '../state/index.js';
 import { closeTopDialog } from '../components/dialog-a11y.js';
 import { closeFlavorWheel } from '../components/flavor-wheel.js';
 import { closeShotDrawer } from '../components/sidebar.js';
 import { closeMoreSheet } from '../components/bottom-nav.js';
 import { isPhoneSheetWidth } from '../components/sheet-swipe.js';
-import { closeDialinWizard } from '../views/dialin-wizard.js';
 import { closeProfileDialinWizard } from '../views/profile-dialin-wizard.js';
 import { closeGuidedMaint } from '../views/maintenance.js';
 import { beanFormOpen, requestCloseBeanForm } from '../views/library/bean-form-sheet.js';
@@ -35,7 +34,6 @@ function _phoneSettingsPageOpen(): boolean {
 
 const LAYERS: ReadonlyArray<readonly [isOpen: () => boolean, close: () => void]> = [
   [() => _shown('flavorWheelModal'), closeFlavorWheel],
-  [() => _shown('dialinWizardModal'), closeDialinWizard],
   [() => _shown('profileDialinWizardModal'), closeProfileDialinWizard],
   [() => _shown('guidedMaintModal'), closeGuidedMaint],
   [beanFormOpen, () => { requestCloseBeanForm(); }],
