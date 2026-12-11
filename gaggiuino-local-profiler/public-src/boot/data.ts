@@ -15,7 +15,7 @@ import { checkForUpdate } from '../components/update-check.js';
 import { loadData, loadDrinkMenu, loadMilkTypes } from '../views/shots.js';
 import { handleLiveSnapshotEvent, handlePreheatUpdateEvent } from '../views/live.js';
 import { loadLibrary, resetShelfPrefs } from '../views/library.js';
-import { loadMachines, setActiveMachine, resolveActiveMachineId, renderMachinesList } from '../components/machines-settings.js';
+import { loadMachines, setActiveMachine, resolveActiveMachineId, renderMachinesList, renderMachineSwitcher, switchActiveMachine } from '../components/machines-settings.js';
 import { openSetupWizard, shouldOpenSetupWizard } from '../views/setup-wizard.js';
 import { handleTopbarLiveSnapshotEvent, handleTopbarPreheatUpdateEvent } from '../components/topbar-machine-icon.js';
 import { loadMqttSettings, renderMqttSettingsCard } from '../components/mqtt-settings.js';
@@ -52,6 +52,14 @@ function applyServerUiPrefs(includeMachine = true, keepShelfQuery = false): void
   if (activeId === undefined) return;
   const resolved = resolveActiveMachineId(activeId);
   if (resolved !== S.activeMachineId) setActiveMachine(resolved);
+}
+
+// #2408: a routed shot of another machine opens with that machine selected in
+// the topbar (every machine when it is no longer registered), the same way a
+// switch by hand does; the switcher shows the new choice.
+function showRoutedShotMachine(machineId: number): void {
+  switchActiveMachine(String(resolveActiveMachineId(machineId)));
+  renderMachineSwitcher();
 }
 
 // #1539: a maintenance refetch must not tear down an editor the user has open.
@@ -232,6 +240,6 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
     // #2275: hash routes and the Back button. After the shot list (a route can
     // name a shot) and the status (the orders view only exists with orders on);
     // ordering only, so a failed load still gets routing.
-    { name: 'routing', after: ['shots', 'status'], run: () => { startRouting(closeTopOverlay); } },
+    { name: 'routing', after: ['shots', 'status'], run: () => { startRouting(closeTopOverlay, showRoutedShotMachine); } },
   ]);
 }
