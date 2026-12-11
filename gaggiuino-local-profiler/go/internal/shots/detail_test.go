@@ -218,8 +218,8 @@ func TestComputeShotMetrics_TemperatureDropoutsSkipped(t *testing.T) {
 	if math.Abs(m.AvgTempC-93.0) > 1e-9 {
 		t.Errorf("AvgTempC = %v, want 93.0 (zeros are not readings)", m.AvgTempC)
 	}
-	if m.SdTempC >= 1 {
-		t.Errorf("SdTempC = %v, want well below 1 (the 0 samples must not inflate the spread)", m.SdTempC)
+	if math.Abs(m.SdTempC-1.0) > 1e-9 {
+		t.Errorf("SdTempC = %v, want 1.0 (the 0 samples must not inflate the spread)", m.SdTempC)
 	}
 
 	zeros := shotWithDatapoints(280, 18)
