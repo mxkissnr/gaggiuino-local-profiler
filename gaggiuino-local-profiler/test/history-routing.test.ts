@@ -56,6 +56,9 @@ async function boot(hash = '', state: unknown = null) {
   const h = new FakeHistory({ state, hash });
   g.history = h;
   g.location = { get hash(): string { return h.hash; } };
+  // The real toast needs a document; the route's notice is checked by call.
+  const showToast = vi.fn();
+  vi.doMock('../public-src/components/toast.js', () => ({ showToast }));
   const { S } = await import('../public-src/state/index.js');
   const route = await import('../public-src/components/route.js');
   S.currentMode = 'shots';
@@ -69,7 +72,7 @@ async function boot(hash = '', state: unknown = null) {
     switchMode,
     selectShot,
   };
-  return { h, S, route, switchMode, selectShot };
+  return { h, S, route, switchMode, selectShot, showToast };
 }
 
 describe('route parsing (#2275)', () => {
@@ -168,6 +171,85 @@ describe('routing start and address sync (#2275)', () => {
     route.syncRoute();
     expect(h.entries.map(e => e.hash)).toEqual(['#/shots/41', '#/analytics', '#/shots/42']);
     expect((g.sessionStorage as Storage).getItem('glp_route')).toBe('#/shots/42');
+  });
+});
+
+describe('routed shot outside the machine filter (#2408)', () => {
+  // Machine 1 is selected and shows shots 41 and 42; shot 7 belongs to
+  // machine 2. The stand-in for the topbar switch re-filters like the real
+  // one (applyActiveMachineChange).
+  function twoMachines(S: { allShots: ShotMeta[]; allShotsLoaded: boolean }, loaded: boolean, withShot7 = true): void {
+    S.allShots = [
+      ...(withShot7 ? [{ id: 7, machineId: 2 }] : []),
+      { id: 41, machineId: 1 },
+      { id: 42, machineId: 1 },
+    ] as unknown as ShotMeta[];
+    S.allShotsLoaded = loaded;
+  }
+
+  it('opens a shot of another machine with that machine selected', async () => {
+    const { h, S, route, selectShot, showToast } = await boot('#/shots/7');
+    twoMachines(S, true);
+    const showMachine = vi.fn((id: number) => { S.shots = S.allShots.filter(s => (s.machineId ?? 1) === id); });
+    route.startRouting(() => false, showMachine);
+    expect(showMachine).toHaveBeenCalledWith(2);
+    expect(selectShot).toHaveBeenCalledWith(7);
+    expect(S.primaryShotId).toBe(7);
+    expect(h.entries).toEqual([{ state: null, hash: '#/shots/7' }]);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('shows a notice for an unknown shot and keeps its address', async () => {
+    const { h, S, route, selectShot, showToast } = await boot('#/shots/99');
+    twoMachines(S, true);
+    const { t } = await import('../public-src/i18n.js');
+    route.startRouting(() => false);
+    expect(selectShot).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(showToast).toHaveBeenCalledWith(t('route_shot_missing'));
+    expect(S.primaryShotId).toBe(41);
+    expect(h.entries).toEqual([{ state: null, hash: '#/shots/99' }]);
+    expect((g.sessionStorage as Storage).getItem('glp_route')).toBe('#/shots/99');
+    // A later sidebar render must not rewrite it to the shot on screen.
+    route.syncRoute();
+    expect(h.hash).toBe('#/shots/99');
+  });
+
+  it('releases the address once another shot is opened', async () => {
+    const { h, S, route } = await boot('#/shots/99');
+    twoMachines(S, true);
+    route.startRouting(() => false);
+    S.primaryShotId = 42;
+    route.syncRoute();
+    expect(h.entries).toEqual([{ state: null, hash: '#/shots/42' }]);
+  });
+
+  it('waits for the rest of the shot list before it decides', async () => {
+    const { h, S, route, selectShot, showToast } = await boot('#/shots/7');
+    twoMachines(S, false, false);
+    const showMachine = vi.fn((id: number) => { S.shots = S.allShots.filter(s => (s.machineId ?? 1) === id); });
+    route.startRouting(() => false, showMachine);
+    expect(selectShot).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
+    expect(h.hash).toBe('#/shots/7');
+    twoMachines(S, true);
+    route.resolveHeldRoute();
+    expect(showMachine).toHaveBeenCalledWith(2);
+    expect(selectShot).toHaveBeenCalledWith(7);
+    expect(h.entries).toEqual([{ state: null, hash: '#/shots/7' }]);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('shows the notice once when the full shot list lacks the shot', async () => {
+    const { h, S, route, showToast } = await boot('#/shots/99');
+    twoMachines(S, false);
+    route.startRouting(() => false);
+    expect(showToast).not.toHaveBeenCalled();
+    S.allShotsLoaded = true;
+    route.resolveHeldRoute();
+    route.resolveHeldRoute();
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(h.hash).toBe('#/shots/99');
   });
 });
 
