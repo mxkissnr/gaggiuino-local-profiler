@@ -6,7 +6,7 @@ import type { BeanRating } from '../../api/analytics.js';
 import { S } from '../../state/index.js';
 import type { ShotMeta } from '../../state/index.js';
 import { localeFor, countryName } from '../../constants.js';
-import { esc, freshnessSourceLabelKey, shouldShowFreshBadge, formatDate, isoDateInputToMs, localIsoDate, todayIsoDate, html, joinHtml, safeHttpUrl } from '../../utils.js';
+import { esc, freshnessBadgeClass, freshnessSourceLabelKey, shouldShowFreshBadge, formatDate, isoDateInputToMs, localIsoDate, todayIsoDate, html, joinHtml, safeHttpUrl } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { generateBeanQR } from '../../glp-qr.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
@@ -103,12 +103,6 @@ function lastUsedGrindForBean(bean: BeanListRow, shots: BeanShotRow[]): { grinde
     : null;
 }
 
-// #2094: the freshness band as a status badge; degassing stays neutral.
-const FRESH_BADGE: Record<string, string> = { almost: 'badge badge--warn', peak: 'badge badge--ok', fading: 'badge badge--warn', old: 'badge badge--err' };
-function freshBadgeClass(state: string | null): string {
-  return (state != null ? FRESH_BADGE[state] : undefined) ?? 'badge';
-}
-
 // The bag's real calendar age badge, shown in the detail sheet's head. The
 // library serves the age, the band and the windows (#2388); the tooltip names
 // the source when it is not the global set (#1977).
@@ -117,7 +111,7 @@ export function beanFreshBadge(b: BeanListRow): Html {
   if (!fresh || !shouldShowFreshBadge(b.stock_g, b.remainingG ?? null)) return esc('');
   const sourceKey = freshnessSourceLabelKey(fresh);
   const sourceLabel = sourceKey ? t(sourceKey) : '';
-  return html` <span class="${esc(freshBadgeClass(fresh.state))}" title="${esc(t('freshness_title', fresh.ageDays, fresh.windows.peakFrom, fresh.windows.peakUntil, sourceLabel))}">${esc(t('freshness_badge', fresh.ageDays))}</span>`;
+  return html` <span class="${esc(freshnessBadgeClass(fresh.state))}" title="${esc(t('freshness_title', fresh.ageDays, fresh.windows.peakFrom, fresh.windows.peakUntil, sourceLabel))}">${esc(t('freshness_badge', fresh.ageDays))}</span>`;
 }
 
 // safeHttpUrl moved to utils.ts (#1626) so every link sink can share it; it
@@ -236,7 +230,7 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
     // bag badge, so a light bean's portion and bag can't land in different bands.
     const fpBand = fpAge != null ? fp.freshness ?? null : null;
     const fpAgeBadge: Html = fpBand
-      ? html` <span class="${esc(freshBadgeClass(fpBand))}" title="${esc(t('bag_frozen_portion_age', fpAge))}">${esc(t('freshness_badge', fpAge))}</span>`
+      ? html` <span class="${esc(freshnessBadgeClass(fpBand))}" title="${esc(t('bag_frozen_portion_age', fpAge))}">${esc(t('freshness_badge', fpAge))}</span>`
       : esc('');
     if (fp.thawedAt) {
       const thawedStr = formatDate(fp.thawedAt, locale);
