@@ -123,7 +123,7 @@ func timeGrindAdvice(shot Shot, target *TimeTarget, lang string) *GrindAdvice {
 		return &GrindAdvice{Type: "none", Icon: "none", Text: cardTextf(lang, "grind_phase_time", s)}
 	}
 	text := cardText(lang, "grind_ok") + " – " + s + " s"
-	if avgP := meanAtLeast(pressures, 5); avgP > 0 {
+	if avgP, ok := extractionPressure(pressures); ok && avgP > 0 {
 		text += ", " + fixed1(avgP) + " bar Ø"
 	}
 	return &GrindAdvice{Type: "ok", Icon: "ok", Text: text}

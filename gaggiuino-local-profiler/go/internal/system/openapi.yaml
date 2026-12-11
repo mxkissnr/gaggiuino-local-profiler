@@ -265,7 +265,7 @@ components:
         extractionS:       { type: number, nullable: true, description: Seconds from the end of preinfusion to the end of the shot }
         eyBand:            { type: string, nullable: true, enum: [great, ok, bad], description: "Extraction yield rating: 18-22 % great, 16-24 % ok, else bad; null without an extraction yield" }
         channeling:        { type: boolean, description: "Whether the pressure dropped by more than 1.5 bar within 3 s while above 5 bar" }
-        avgPressureBar:    { type: number, nullable: true, description: Mean pressure of the samples above 1.5 bar }
+        avgPressureBar:    { type: number, nullable: true, description: "Mean pressure of the samples from 5 bar (the extraction; the grind verdict uses the same value), or of the samples above 1.5 bar when the shot never reaches 5 bar" }
         avgFlowMlS:        { type: number, nullable: true, description: Mean pump flow of the samples above 0.2 ml/s }
         avgTempC:          { type: number, nullable: true, description: Mean temperature }
         sdTempC:           { type: number, nullable: true, description: Standard deviation of the temperature }

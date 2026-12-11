@@ -9434,7 +9434,7 @@ export interface components {
             eyBand: "great" | "ok" | "bad" | null;
             /** @description Whether the pressure dropped by more than 1.5 bar within 3 s while above 5 bar */
             channeling: boolean;
-            /** @description Mean pressure of the samples above 1.5 bar */
+            /** @description Mean pressure of the samples from 5 bar (the extraction; the grind verdict uses the same value), or of the samples above 1.5 bar when the shot never reaches 5 bar */
             avgPressureBar: number | null;
             /** @description Mean pump flow of the samples above 0.2 ml/s */
             avgFlowMlS: number | null;
