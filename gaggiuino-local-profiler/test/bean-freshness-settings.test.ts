@@ -108,8 +108,7 @@ describe('bean freshness settings card (#1835)', () => {
     store.set('glp_ui_prefs', JSON.stringify({ bean_low_stock_g: 250 }));
     server.served[''] = { degasUntil: 2, peakFrom: 5, peakUntil: 14, fadingUntil: 28 };
     const card = await loadCard();
-    card.renderBeanFreshnessSettings();
-    await settle();
+    await card.renderBeanFreshnessSettings();
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
     expect(server.levels).toEqual([null]);
     expect(shownValues(doc)).toEqual(['2', '5', '14', '28', '250']);
@@ -121,8 +120,7 @@ describe('bean freshness settings card (#1835)', () => {
 
   it('falls back to the defaults when nothing is stored', async () => {
     const card = await loadCard();
-    card.renderBeanFreshnessSettings();
-    await settle();
+    await card.renderBeanFreshnessSettings();
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
     expect(shownValues(doc)).toEqual(['4', '7', '21', '35', '100']);
   });
@@ -131,8 +129,7 @@ describe('bean freshness settings card (#1835)', () => {
     server.down = true;
     const card = await loadCard();
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
-    card.renderBeanFreshnessSettings();
-    await settle();
+    await card.renderBeanFreshnessSettings();
     expect(shownValues(doc)).toEqual(['', '', '', '', '']);
     expect(await card.loadBeanFreshness()).toBeNull();
   });
