@@ -428,7 +428,7 @@ const it: Partial<Translations> = {
     bf_level_hint:'I giorni sotto valgono per il gruppo selezionato. I caffè senza grado di tostatura e senza finestra "ideale" usano "Tutti i caffè".',
     bf_degas_until:'Degasaggio fino a (giorni)', bf_peak_from:'Ottimale da (giorni)', bf_peak_until:'Ottimale fino a (giorni)', bf_fading_until:'In declino fino a (giorni)', bf_low_stock:'Avvisa sotto (g)',
     bf_save:'Salva', bf_saved:'Salvato', bf_reset:'Ripristina i valori predefiniti',
-    bf_err_days:'Inserisci giorni interi da 1 a 365.', bf_err_grams:'Inserisci grammi interi da 1 a 5000.', bf_err_order:'I limiti devono essere crescenti: degasaggio < ottimale da <= ottimale fino a < declino.',
+    bf_err_days:'Inserisci giorni interi da 1 a 365.', bf_err_grams:'Inserisci grammi interi da 1 a 5000.', bf_err_order:'I limiti devono essere crescenti: degasaggio < ottimale da < ottimale fino a < declino.',
     settings_machines:'Macchine', settings_machines_add:'Aggiungi macchina',
     settings_machine_name:'Nome', settings_machine_type:'Tipo', settings_machine_host:'Host', settings_machine_switch:'Entità switch HA (opzionale)', settings_machine_water_sensor:'Sensore livello acqua installato (ALBA)',
     settings_machine_theme:'Colore', settings_machine_theme_gradient:'Sfumatura', settings_machine_theme_none:'Nessuno', settings_machine_theme_custom:'Personalizzato',

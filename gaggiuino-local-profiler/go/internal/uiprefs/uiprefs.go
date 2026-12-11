@@ -215,10 +215,45 @@ func (h *Handlers) put(w http.ResponseWriter, r *http.Request) {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	stored, err := h.repo.Get()
+	cleaned, issues, err := h.mergeLocked(body)
 	if err != nil {
 		httputil.InternalError(w, "uiprefs", err)
 		return
+	}
+	if len(issues) > 0 {
+		httputil.WriteJSON(w, http.StatusBadRequest, map[string]any{"error": "Validation failed", "issues": issues})
+		return
+	}
+	httputil.WriteJSON(w, http.StatusOK, cleaned)
+}
+
+// SetPref stores one key the way PUT /api/ui-prefs would, under the same lock,
+// so a concurrent PUT cannot drop it (#2417: the library's freshness save
+// writes its window set through it). A value Sanitize rejects is an error.
+func (h *Handlers) SetPref(key string, value any) error {
+	patch := map[string]any{key: value}
+	if _, issues := Sanitize(patch); len(issues) > 0 {
+		return fmt.Errorf("uiprefs: setting %q: %s", key, issues[0])
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	_, issues, err := h.mergeLocked(patch)
+	if err != nil {
+		return err
+	}
+	if len(issues) > 0 {
+		return fmt.Errorf("uiprefs: setting %q: %s", key, issues[0])
+	}
+	return nil
+}
+
+// mergeLocked merges body into the stored object and saves the result; the
+// caller holds h.mu. Issues come back without saving when the merged object
+// fails Sanitize as a whole.
+func (h *Handlers) mergeLocked(body map[string]any) (map[string]any, []string, error) {
+	stored, err := h.repo.Get()
+	if err != nil {
+		return nil, nil, err
 	}
 	merged := make(map[string]any, len(stored)+len(body))
 	for k, v := range stored {
@@ -250,14 +285,12 @@ func (h *Handlers) put(w http.ResponseWriter, r *http.Request) {
 	}
 	cleaned, issues := Sanitize(merged)
 	if len(issues) > 0 {
-		httputil.WriteJSON(w, http.StatusBadRequest, map[string]any{"error": "Validation failed", "issues": issues})
-		return
+		return nil, issues, nil
 	}
 	if err := h.repo.Save(cleaned); err != nil {
-		httputil.InternalError(w, "uiprefs", err)
-		return
+		return nil, nil, err
 	}
-	httputil.WriteJSON(w, http.StatusOK, cleaned)
+	return cleaned, nil, nil
 }
 
 // decodeJSONBody mirrors the other domain packages: an empty body decodes to

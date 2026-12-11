@@ -1562,7 +1562,58 @@ export interface paths {
                 };
             };
         };
-        put?: never;
+        /**
+         * Save the global or a roast level's freshness windows (#2417)
+         * @description Checks a window set by the rule the stored sets are read with (four whole days from 1 to 365, strictly ascending) and stores it under the ui pref bean_freshness (no level) or bean_freshness_<level>. Answers the scope's windows, built-in set and source, without a band.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @description The roast level whose set is saved; absent or null saves the global set.
+                         * @enum {string|null}
+                         */
+                        level?: "light" | "medium-light" | "medium" | "medium-dark" | "dark" | null;
+                        degasUntil: number | null;
+                        peakFrom: number | null;
+                        peakUntil: number | null;
+                        fadingUntil: number | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description The saved scope's windows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FreshnessJudgement"];
+                    };
+                };
+                /** @description { error, code } for a broken set, code <field>_range (a missing, non-whole or out-of-range day) or <field>_order (a day not after the one before it) with field degas_until, peak_from, peak_until or fading_until, naming the first broken day in band order; a plain { error } for an invalid level or body */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Storing the ui pref failed */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;

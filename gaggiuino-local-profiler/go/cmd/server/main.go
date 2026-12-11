@@ -351,8 +351,12 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// #1835: shared by the ui-prefs routes, the low-stock threshold read and
 	// (#2388) the served bean freshness windows.
 	uiprefsRepo := uiprefs.NewRepository(sqlDB)
+	// #2417: the Settings freshness save writes through the ui-prefs handlers,
+	// so it shares the lock of PUT /api/ui-prefs (routes registered below).
+	uiprefsHandlers := uiprefs.NewHandlers(uiprefsRepo)
 	libraryHandlers := library.NewHandlers(libRepo, shotsRepo)
 	libraryHandlers.SetFreshnessPrefs(uiprefsRepo.Get)
+	libraryHandlers.SetFreshnessSave(uiprefsHandlers.SetPref)
 	libraryHandlers.RegisterRoutes(mux)
 
 	// Statistics page figures, computed in Go (#2320).
@@ -669,7 +673,6 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 
 	// #1375: per-install UI choices (view/filter/sort) that follow the user
 	// across devices, kept in the kv table under 'ui_prefs'.
-	uiprefsHandlers := uiprefs.NewHandlers(uiprefsRepo)
 	uiprefsHandlers.RegisterRoutes(mux)
 
 	// Prime a newly-connected client with the current preheat/live snapshot

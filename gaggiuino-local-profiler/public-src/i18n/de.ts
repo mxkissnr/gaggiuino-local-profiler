@@ -428,7 +428,7 @@ const de: Partial<Translations> = {
     bf_level_hint:'Die Tage darunter gelten für die gewählte Gruppe. Bohnen ohne Röstgrad und ohne eigene „optimal bis"-Angabe nutzen „Alle Bohnen".',
     bf_degas_until:'Degasen bis (Tage)', bf_peak_from:'Optimal ab (Tage)', bf_peak_until:'Optimal bis (Tage)', bf_fading_until:'Abbauend bis (Tage)', bf_low_stock:'Warnung unter (g)',
     bf_save:'Speichern', bf_saved:'Gespeichert', bf_reset:'Auf Standard zurücksetzen',
-    bf_err_days:'Bitte ganze Tage von 1 bis 365 eingeben.', bf_err_grams:'Bitte ganze Gramm von 1 bis 5000 eingeben.', bf_err_order:'Die Grenzen müssen aufsteigend sein: Degasen < Optimal ab <= Optimal bis < Abbauend.',
+    bf_err_days:'Bitte ganze Tage von 1 bis 365 eingeben.', bf_err_grams:'Bitte ganze Gramm von 1 bis 5000 eingeben.', bf_err_order:'Die Grenzen müssen aufsteigend sein: Degasen < Optimal ab < Optimal bis < Abbauend.',
     settings_machines:'Maschinen', settings_machines_add:'Maschine hinzufügen',
     settings_machine_name:'Name', settings_machine_type:'Typ', settings_machine_host:'Host', settings_machine_switch:'HA Switch-Entität (optional)', settings_machine_water_sensor:'Wasserstandssensor verbaut (ALBA)',
     settings_machine_theme:'Farbe', settings_machine_theme_gradient:'Verlauf', settings_machine_theme_none:'Keine', settings_machine_theme_custom:'Eigene',

@@ -428,7 +428,7 @@ const fr: Partial<Translations> = {
     bf_level_hint:'Les jours ci-dessous s\'appliquent au groupe sélectionné. Les cafés sans niveau de torréfaction ni fenêtre « idéal » utilisent « Tous les cafés ».',
     bf_degas_until:'Dégazage jusqu\'à (jours)', bf_peak_from:'Optimal à partir de (jours)', bf_peak_until:'Optimal jusqu\'à (jours)', bf_fading_until:'Déclin jusqu\'à (jours)', bf_low_stock:'Alerter en dessous de (g)',
     bf_save:'Enregistrer', bf_saved:'Enregistré', bf_reset:'Rétablir les valeurs par défaut',
-    bf_err_days:'Saisissez des jours entiers de 1 à 365.', bf_err_grams:'Saisissez des grammes entiers de 1 à 5000.', bf_err_order:'Les limites doivent être croissantes : dégazage < optimal dès <= optimal jusqu\'à < déclin.',
+    bf_err_days:'Saisissez des jours entiers de 1 à 365.', bf_err_grams:'Saisissez des grammes entiers de 1 à 5000.', bf_err_order:'Les limites doivent être croissantes : dégazage < optimal dès < optimal jusqu\'à < déclin.',
     settings_machines:'Machines', settings_machines_add:'Ajouter une machine',
     settings_machine_name:'Nom', settings_machine_type:'Type', settings_machine_host:'Hôte', settings_machine_switch:'Entité switch HA (optionnel)', settings_machine_water_sensor:'Capteur de niveau d\'eau installé (ALBA)',
     settings_machine_theme:'Couleur', settings_machine_theme_gradient:'Dégradé', settings_machine_theme_none:'Aucune', settings_machine_theme_custom:'Personnalisée',
