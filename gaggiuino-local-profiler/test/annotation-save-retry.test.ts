@@ -94,6 +94,7 @@ describe('annotation save retry (#2431)', () => {
       expect(failed).toContain('data-action="quick-taste"');
       expect(failed).toContain('data-val="sour"');
       expect(failed).toContain('Retry');
+      expect(failed).toContain('<button type="button" class="btn btn--quiet" data-action="quick-taste" data-id="7" data-val="sour">Retry</button>');
 
       setQuickRatingError(null);
       expect(String(quickRatingHtml(shot, false))).not.toContain('Retry');
