@@ -120,6 +120,7 @@ describe('loadData failed load (#2464)', () => {
       querySelectorAll: () => [],
     };
     return {
+      byId: (selector: string) => elements[selector.replace(/^#/, '')],
       shots: elements.shots as FakeShotsElement,
       chartArea: elements['chart-area'] as FakeShotsElement,
       emptyState: elements['empty-state'] as FakeShotsElement,
@@ -157,21 +158,22 @@ describe('loadData failed load (#2464)', () => {
     expect(dom.host.hidden).toBe(false);
     expect(dom.host.innerHTML).toContain('Connection error');
     expect(dom.host.innerHTML).toContain('data-action="reload-data"');
-    expect(dom.chartArea.style?.display).toBe('none');
+    expect((dom.byId('#chart-area') as FakeShotsElement).style?.display).toBe('none');
   });
 
   it('hides the error state again after a successful reload', async () => {
     const dom = errorDocument();
+    const host = dom.byId('#shotsLoadError') as FakeErrorHost;
     fetchSpy.mockResolvedValueOnce({ ok: false, status: 500 } as unknown as Response);
     await loadData();
-    expect(dom.host.hidden).toBe(false);
+    expect(host.hidden).toBe(false);
 
     fetchSpy.mockImplementation((url: string) => (url.includes('trash=1')
       ? Promise.resolve({ ok: false } as unknown as Response)
       : Promise.resolve(shotsResponse([shotA]))));
     await loadData();
 
-    expect(dom.host.hidden).toBe(true);
+    expect(host.hidden).toBe(true);
   });
 
   it('keeps a quiet reload from replacing the painted page with the error state', async () => {
@@ -180,8 +182,8 @@ describe('loadData failed load (#2464)', () => {
 
     await loadData({ quiet: true });
 
-    expect(dom.host.hidden).toBe(true);
-    expect(dom.chartArea.style?.display).toBe('flex');
+    expect((dom.byId('#shotsLoadError') as FakeErrorHost).hidden).toBe(true);
+    expect((dom.byId('#chart-area') as FakeShotsElement).style?.display).toBe('flex');
   });
 
   it('starts the shot header without template placeholder text', () => {
