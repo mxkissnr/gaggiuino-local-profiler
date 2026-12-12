@@ -183,9 +183,15 @@ func TestPatchAnnotation_NamedBeanOutsideLibraryKeepsAge(t *testing.T) {
 	}
 }
 
+// beanLinkedAnnotation is the stored annotation the bean-link tests start
+// from: a named coffee, its linked bean and the age derived for it.
+func beanLinkedAnnotation() map[string]any {
+	return map[string]any{"coffee": "Kenya", "beanId": float64(3), "beanAgeDays": float64(9)}
+}
+
 func TestPatchAnnotation_ClearedCoffeeAloneDropsBeanIDAndAge(t *testing.T) {
 	_, repo, sqlDB := newTestHandlers(t)
-	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, map[string]any{"coffee": "Kenya", "beanId": float64(3), "beanAgeDays": float64(9)})
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, beanLinkedAnnotation())
 	fixedBeanAgeSource(t, 0, false, nil)
 	svc := NewService(repo)
 
@@ -205,7 +211,7 @@ func TestPatchAnnotation_ClearedCoffeeAloneDropsBeanIDAndAge(t *testing.T) {
 
 func TestPatchAnnotation_RenamedCoffeeAloneDropsBeanIDAndOldAge(t *testing.T) {
 	_, repo, sqlDB := newTestHandlers(t)
-	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, map[string]any{"coffee": "Kenya", "beanId": float64(3), "beanAgeDays": float64(9)})
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, beanLinkedAnnotation())
 	fixedBeanAgeSource(t, 0, false, nil)
 	svc := NewService(repo)
 
@@ -228,7 +234,7 @@ func TestPatchAnnotation_RenamedCoffeeAloneDropsBeanIDAndOldAge(t *testing.T) {
 
 func TestPatchAnnotation_RenamedCoffeeAloneTakesTheNewBeanAge(t *testing.T) {
 	_, repo, sqlDB := newTestHandlers(t)
-	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, map[string]any{"coffee": "Kenya", "beanId": float64(3), "beanAgeDays": float64(9)})
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, beanLinkedAnnotation())
 	fixedBeanAgeSource(t, 4, true, nil)
 	svc := NewService(repo)
 
@@ -251,7 +257,7 @@ func TestPatchAnnotation_RenamedCoffeeAloneTakesTheNewBeanAge(t *testing.T) {
 
 func TestPatchAnnotation_SameCoffeeNameKeepsBeanID(t *testing.T) {
 	_, repo, sqlDB := newTestHandlers(t)
-	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, map[string]any{"coffee": "Kenya", "beanId": float64(3), "beanAgeDays": float64(9)})
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, beanLinkedAnnotation())
 	fixedBeanAgeSource(t, 0, false, nil)
 	svc := NewService(repo)
 
@@ -269,7 +275,7 @@ func TestPatchAnnotation_SameCoffeeNameKeepsBeanID(t *testing.T) {
 
 func TestPatchAnnotation_ChangedCoffeeWithBeanIDKeepsSentBeanID(t *testing.T) {
 	_, repo, sqlDB := newTestHandlers(t)
-	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, map[string]any{"coffee": "Kenya", "beanId": float64(3), "beanAgeDays": float64(9)})
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, beanLinkedAnnotation())
 	fixedBeanAgeSource(t, 0, false, nil)
 	svc := NewService(repo)
 
@@ -312,7 +318,7 @@ func TestPatchAnnotation_RenamedCoffeeKeepsBeanMix(t *testing.T) {
 
 func TestPatchAnnotation_OtherPatchKeepsBeanID(t *testing.T) {
 	_, repo, sqlDB := newTestHandlers(t)
-	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, map[string]any{"coffee": "Kenya", "beanId": float64(3), "beanAgeDays": float64(9)})
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, beanLinkedAnnotation())
 	fixedBeanAgeSource(t, 0, false, nil)
 	svc := NewService(repo)
 
