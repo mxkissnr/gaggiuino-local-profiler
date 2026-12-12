@@ -119,6 +119,7 @@ const en: Translations = {
     ann_puckscreen:'Puck Screen', ann_puckscreen_none:'— no puck screen —',
     autosave_pending:'Saving…', autosave_saved:'Saved', autosave_failed:'Not saved',
     ann_save_offline:'Not saved – no connection',
+    ann_save_retry:'Retry',
     live_connecting:'Connecting …', live_brewing:'Brewing …',
     machine_unreachable_title:'Machine unreachable',
     power_btn_on_title:'Machine ON – click to switch off',

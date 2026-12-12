@@ -117,13 +117,10 @@ async function _syncDefaultGrinderFlag(value: string): Promise<boolean> {
   return true;
 }
 
-// #526-style race: loadDrinkMenu() is also fired unawaited from the boot
-// data chain (boot/data.ts) (for the annotation panel's drink pills) — awaiting it again
-// here is a cheap no-op once it's already resolved, and guarantees this
-// card's drink-type options aren't rendered off the still-empty S.drinkMenu
-// default when this runs first. The coffeeLibrary half of the same race
-// (beans/baskets/puckScreens) is covered by the re-render loadLibrary()
-// itself does — see views/library.ts.
+// #2432: this card is the boot's only drink menu load (boot/data.ts runs it in
+// the settings task, before the library and the shot list). The
+// coffeeLibrary half of the old race (beans/baskets/puckScreens) is covered
+// by the re-render loadLibrary() itself does — see views/library.ts.
 export async function loadShotDefaultsSettingsCard(): Promise<void> {
   await Promise.all([loadShotDefaults(), loadDrinkMenu()]);
   renderShotDefaultsSettingsCard();

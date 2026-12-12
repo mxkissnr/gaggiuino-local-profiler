@@ -89,6 +89,8 @@ const newestVersion = (): string => getWhatsNewEntries()[0]!.version;
 
 function withShots(S: StateModule['S'], count = 1): void {
   S.allShots = Array.from({ length: count }, (_, i) => ({ id: i + 1, timestamp: 0 }));
+  // #2423: popups wait until a machine has an address.
+  S.machines = [{ id: 1, name: 'G', type: 'gaggiuino', host: 'g.local' }];
 }
 
 // Lets the queue's zero-delay first tick and the nested refresh promise settle.

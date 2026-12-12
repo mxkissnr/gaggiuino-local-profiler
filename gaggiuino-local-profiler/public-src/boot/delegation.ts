@@ -40,7 +40,7 @@ import { closeSetupWizard, setupWizardGetStarted, setupWizardSkipToDemo, setupWi
 import { closeEasterEggPanel } from '../components/topbar-machine-icon.js';
 import { toggleFlush, confirmBrewFromDialog, cancelBrewFromDialog } from '../components/machine-control.js';
 import { openRefPicker, chooseReferenceShot, openLiveSetupSheet, renderLiveQuickRating, dismissLiveQuickRating } from '../views/live.js';
-import { quickRateShot } from '../views/shots/annotation.js';
+import { flushAutoSave, quickRateShot } from '../views/shots/annotation.js';
 import { isActiveMachineGaggiMate } from './library.js';
 import { openSettingsPage } from './settings-page.js';
 import { reloadPage } from '../components/api-port-notice.js';
@@ -161,6 +161,7 @@ export function wireDelegation(): void {
       case 'quick-rate':         void quickRateShot(numId(), 'rating', el.dataset.val ?? '').then(renderLiveQuickRating); break;
       case 'quick-taste':        void quickRateShot(numId(), 'tasteTag', el.dataset.val ?? '').then(renderLiveQuickRating); break;
       case 'quick-rate-dismiss': dismissLiveQuickRating(); break;
+      case 'retry-annotation-save': flushAutoSave(); break;
       case 'reload-data':        void loadData(); break;
       // #2396: the "Too many requests" notice (components/api-port-notice.ts).
       case 'reload-page':        reloadPage(); break;

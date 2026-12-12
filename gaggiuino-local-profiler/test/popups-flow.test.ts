@@ -205,7 +205,7 @@ interface Ctx {
   dom: Dom;
   server: ServerState;
   settle: (spanMs?: number) => Promise<void>;
-  boot: (shots?: number) => Promise<void>;
+  boot: (shots?: number, machines?: StateModule['S']['machines']) => Promise<void>;
 }
 
 const newestVersion = (): string => getWhatsNewEntries()[0]!.version;
@@ -242,9 +242,11 @@ async function harness(setup: Setup = {}): Promise<Ctx> {
       await Promise.resolve();
     }
   };
-  const boot = async (shots = 1): Promise<void> => {
+  const boot = async (shots = 1, machines?: StateModule['S']['machines']): Promise<void> => {
     await prefs.loadUiPrefsFromServer();
     S.allShots = Array.from({ length: shots }, (_, i) => ({ id: i + 1, timestamp: 0 }));
+    // #2423: popups wait until a machine has an address.
+    S.machines = machines ?? [{ id: 1, name: 'G', type: 'gaggiuino', host: 'g.local' }];
     popups.startPopups(() => {});
     await settle();
   };
@@ -627,6 +629,28 @@ describe('when a popup may not open yet', () => {
     await ctx.settle();
 
     expect(ctx.dom.host.innerHTML).toContain(`v${newestVersion()}`);
+  });
+});
+
+// #2423: until a machine has an address the app is still onboarding, and a
+// popup over the empty state would be in the way.
+describe('a fresh install without a machine (#2423)', () => {
+  it('a new achievement waits while no machine has an address (#2423)', async () => {
+    const ctx = await harness({
+      prefs: { 'popups.achievements_seen': 0 },
+      badges: [unlockedBadge('badge_a', 'First badge', 100)],
+    });
+    hideWhatsNew(ctx);
+    await ctx.boot(1, [{ id: 1, host: '' }]);
+
+    expect(ctx.dom.host.innerHTML).toBe('');
+    expect(seen(ctx, ctx.prefs.SEEN_ACHIEVEMENTS_PREF)).toBe(0);
+
+    ctx.S.machines = [{ id: 1, name: 'G', type: 'gaggiuino', host: 'g.local' }];
+    await vi.advanceTimersByTimeAsync(2000);
+    await ctx.settle();
+
+    expect(ctx.dom.host.innerHTML).toContain('First badge');
   });
 });
 

@@ -270,7 +270,8 @@ func (p *Poller) maybeCatchUpAfterRecovery(prevReachable *bool) {
 
 // runScheduledSync is a context-driven loop: sync every regularSyncInterval()
 // (retry == 0); after a failure, retry on the syncRetryDelays sequence
-// (30s / 60s / 120s), capping at the last delay for a persistent outage. A
+// (30s / 60s / 120s), capping at the last delay for a persistent outage
+// while the logged retry number keeps counting (#2429). A
 // success resets to the regular cadence. The first pass runs immediately on
 // start rather than after one interval (#1153). Started from Start(); exits on
 // context cancel.
@@ -285,9 +286,11 @@ func (p *Poller) runScheduledSync(ctx context.Context) {
 	for {
 		if !immediate {
 			var delay time.Duration
-			if retry >= 1 && retry <= len(syncRetryDelays) {
-				delay = syncRetryDelays[retry-1]
-				log.Printf("system: sync retry %d/%d in %s", retry, len(syncRetryDelays), delay)
+			if retry >= 1 && len(syncRetryDelays) > 0 {
+				// #2429: retry counts every failed run in a row; the delay
+				// stays at the last step once the sequence is used up.
+				delay = syncRetryDelays[min(retry, len(syncRetryDelays))-1]
+				log.Printf("system: sync retry %d in %s", retry, delay)
 			} else {
 				delay = p.regularSyncInterval()
 			}
@@ -308,9 +311,7 @@ func (p *Poller) runScheduledSync(ctx context.Context) {
 		}
 		if err != nil {
 			log.Printf("system: scheduled sync failed: %v", err)
-			if retry++; retry > len(syncRetryDelays) {
-				retry = len(syncRetryDelays)
-			}
+			retry++
 			continue
 		}
 		retry = 0
