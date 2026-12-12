@@ -16,7 +16,11 @@ type RenderBagCard = (typeof import('../public-src/views/library/bags.js'))['ren
 type BagEntry = Parameters<RenderBagCard>[1];
 type BeanRow = Parameters<RenderBagCard>[0];
 type ShotBeanAge = (typeof import('../public-src/views/shots/utils.js'))['shotBeanAge'];
-type LibraryState = { coffeeLibrary: { beans: Bean[]; recipes: unknown[]; grinders: unknown[] } | null; _bagFullEditId: number | null; currentLang: string };
+interface LibraryState {
+  coffeeLibrary: { beans: Bean[]; recipes: unknown[]; grinders: unknown[] } | null;
+  _bagFullEditId: number | null;
+  currentLang: string;
+}
 
 let renderBagCard: RenderBagCard;
 let shotBeanAge: ShotBeanAge;
@@ -136,14 +140,13 @@ describe('bean age translations (#1788)', () => {
 
 describe('bag roast date display (#2426)', () => {
   it('shows the bag roast date in the UI language', () => {
-    const state = S as unknown as { currentLang: string };
-    const before = state.currentLang;
-    state.currentLang = 'de';
+    const before = S.currentLang;
+    S.currentLang = 'de';
     try {
       const expected = formatDate(new Date(2024, 4, 1).getTime(), localeFor('de'));
       expect(bagCard(0)).toContain(`class="lib-bag-date">${expected}<`);
     } finally {
-      state.currentLang = before;
+      S.currentLang = before;
     }
   });
 
