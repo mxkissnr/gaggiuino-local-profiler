@@ -39,7 +39,25 @@ export function showDevBuildBanner(devBuild?: string | null): void {
   // pushing it off-screen -- the fixed banner would otherwise sit on top of
   // (not above) the topbar/sidebar, hiding the nav entirely rather than
   // just visually overlapping a corner of it.
-  document.body.style.paddingTop = `${banner.offsetHeight}px`;
+  reserveTopBannerSpace();
+}
+
+// Other fixed banners (update-available, machine-unreachable) stack off of
+// each other's offsetHeight -- this is the topmost one, so callers computing
+// their own `top` offset should add this alongside glpUpdateBanner's height.
+export function devBannerHeight(): number {
+  return document.getElementById('glpDevBanner')?.offsetHeight || 0;
+}
+
+// The banners that push the app down instead of covering it: this dev banner
+// and the API-port / token rate-limit banner (#2456), whose only way out may
+// be its Reload button, so it must never hide the topbar. Called whenever one
+// of them appears or goes.
+export function reserveTopBannerSpace(): void {
+  const h = devBannerHeight() + (document.getElementById('glpApiPortClosedBanner')?.offsetHeight || 0);
+  // No banner: drop the inline values so the stylesheet applies unchanged.
+  const px = h ? `${h}px` : '';
+  document.body.style.paddingTop = px;
   // #861: on mobile, #main and #sidebar switch to `position: fixed; inset:
   // 0` (style.css, full-screen views below the 640px breakpoint), which
   // positions them against the viewport rather than body's content box --
@@ -50,20 +68,14 @@ export function showDevBuildBanner(devBuild?: string | null): void {
   // an explicit `position` (default `static`), so this is a harmless no-op
   // there.
   const mainEl = document.getElementById('main');
-  if (mainEl) mainEl.style.top = `${banner.offsetHeight}px`;
+  if (mainEl) mainEl.style.top = px;
   const sidebarEl = document.getElementById('sidebar');
-  if (sidebarEl) sidebarEl.style.top = `${banner.offsetHeight}px`;
+  if (sidebarEl) sidebarEl.style.top = px;
   // #1372: expose the banner height as a CSS variable so fixed overlays that
   // sit against the viewport (sheet backdrops, the desktop bean sheet, the
   // guided-maintenance overlay, the flavour wheel) can start below the banner
   // instead of hiding under it. Unset on real installs, where the fallback 0px
   // keeps every rule exactly as before.
-  document.documentElement.style.setProperty('--dev-banner-h', `${banner.offsetHeight}px`);
-}
-
-// Other fixed banners (update-available, machine-unreachable) stack off of
-// each other's offsetHeight -- this is the topmost one, so callers computing
-// their own `top` offset should add this alongside glpUpdateBanner's height.
-export function devBannerHeight(): number {
-  return document.getElementById('glpDevBanner')?.offsetHeight || 0;
+  if (px) document.documentElement.style.setProperty('--dev-banner-h', px);
+  else document.documentElement.style.removeProperty('--dev-banner-h');
 }

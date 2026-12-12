@@ -18,6 +18,7 @@ import { clearFieldInvalid, markFieldInvalid } from './field-error.js';
 import { ROAST_LEVELS, html } from '../utils.js';
 import type { RoastLevel } from '../utils.js';
 import { CHECK_ICON_SVG } from '../icons.js';
+import { requestCloseDetailSheet } from './detail-sheet.js';
 
 /** Mirror of the Go backend's library.DefaultLowStockThresholdG. */
 export const DEFAULT_LOW_STOCK_G = 100;
@@ -145,6 +146,31 @@ function _saveError(err: unknown): { key: string; fieldId: string | null } {
   return { key: match[2] === 'order' ? 'bf_err_order' : 'bf_err_days', fieldId };
 }
 
+// #2448: the instant hint before a save. Go stays the binding check (#2417)
+// with the same rules: whole days 1-365, strictly ascending. Returns the first
+// broken field, or null when the server may be asked.
+export function freshnessFormError(form: BeanFreshnessForm): { key: string; fieldId: string } | null {
+  const days: Array<[string, string]> = [
+    [form.degasUntil, 'bfDegasUntil'], [form.peakFrom, 'bfPeakFrom'],
+    [form.peakUntil, 'bfPeakUntil'], [form.fadingUntil, 'bfFadingUntil'],
+  ];
+  let prev = 0;
+  for (const [raw, fieldId] of days) {
+    const n = _wholeNumber(raw);
+    if (n === null || n < 1 || n > 365) return { key: 'bf_err_days', fieldId };
+    if (n <= prev) return { key: 'bf_err_order', fieldId };
+    prev = n;
+  }
+  return null;
+}
+
+// #2455: a save or reset from the settings dialog closes it, which refills the
+// card and the row summary from the stored set (the dialog's onClose) and so
+// confirms the change. Outside a dialog the card stays as it is.
+function _closeDialog(): void {
+  if (document.getElementById('beanFreshnessCard')?.closest?.('.lib-sheet')) requestCloseDetailSheet();
+}
+
 // Guards the card against a slower answer for an earlier scope.
 let _fillToken = 0;
 
@@ -189,6 +215,11 @@ async function _save(): Promise<void> {
     _showError('bf_err_grams', 'bfLowStock');
     return;
   }
+  const invalid = freshnessFormError(form);
+  if (invalid) {
+    _showError(invalid.key, invalid.fieldId);
+    return;
+  }
   const token = ++_fillToken;
   let judged: FreshnessJudgement;
   try {
@@ -217,6 +248,7 @@ async function _save(): Promise<void> {
     btn.innerHTML = html`${CHECK_ICON_SVG} ${tHtml('bf_saved')}`;
     setTimeout(() => { btn.textContent = t('bf_save'); }, 2000);
   }
+  _closeDialog();
 }
 
 /** Removes the stored windows for the selected scope so the built-in set applies again. */
@@ -242,4 +274,5 @@ async function _resetToDefaults(): Promise<void> {
   if (!scope) setUiPref('bean_low_stock_g', null);
   if (token === _fillToken) _fillForm({ ...judged.windows, lowStockG: _currentLowStockG() });
   void window.loadLibrary?.();
+  _closeDialog();
 }

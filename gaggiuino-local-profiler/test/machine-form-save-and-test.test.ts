@@ -159,10 +159,28 @@ describe('testMachineForm (#729/#733)', () => {
     expect(fakeElement('machineFormCard').style.display).toBe(''); // still open
   });
 
-  // #2279: an empty host used to stop here without a word; Go now decides
-  // and the form shows its answer at the host field.
-  it('sends an empty host to the server and shows its host_required answer at the host field', async () => {
+  // #2448: an empty host is refused by Go (#2279), so the form marks the host
+  // field at once and sends nothing.
+  it('marks an empty host at the field without a request (#2448)', async () => {
     setFormFields({ id: '', host: '' });
+    const calls: FetchCall[] = [];
+    g.fetch = (url: string, opts?: RequestInit) => {
+      calls.push({ url: String(url), method: opts?.method });
+      return errorJson(400, { error: 'host is required', code: 'host_required' });
+    };
+
+    await testMachineForm();
+
+    expect(calls).toEqual([]);
+    expect(fakeElement('machineFormHost').attrs['aria-invalid']).toBe('true');
+    expect(fakeElement('machineFormHostError').textContent).toBe('Enter the host name or IP address of the machine.');
+    expect(fakeElement('machineFormCard').style.display).toBe(''); // still open
+  });
+
+  // #2279: Go stays the binding check; its host_required answer is shown at
+  // the host field.
+  it('shows the server host_required answer at the host field', async () => {
+    setFormFields({ id: '', host: '192.0.2.1' });
     const calls: FetchCall[] = [];
     g.fetch = (url: string, opts?: RequestInit) => {
       calls.push({ url: String(url), method: opts?.method });

@@ -367,12 +367,14 @@ export function switchActiveMachine(rawValue: string): void {
 // machines first finish loading.
 export function applyActiveMachineChange(): void {
   S.shots = filterShotsByMachine(S.allShots || [], S.activeMachineId);
-  if (window.renderSidebar) window.renderSidebar();
   if (S.shots.length && !S.shots.some(s => s.id === S.primaryShotId)) {
     const last = S.shots.at(-1);
     if (last) S.primaryShotId = last.id;
     S.compareShotId = null;
   }
+  // #2451: the sidebar render ends in syncRoute, so it runs once the shown
+  // shot is chosen; before, the address kept the previous machine's shot.
+  if (window.renderSidebar) window.renderSidebar();
   if (window.updateView) window.updateView();
   if (S.currentMode === 'analytics' && window.initAnalytics) window.initAnalytics();
   // #1759: the Live reference-shot dropdown is built from S.shots, so a
@@ -1218,6 +1220,14 @@ async function _saveMachine(): Promise<string | number | null> {
     hasWaterSensor: type === 'gaggimate' ? ((document.getElementById('machineFormWaterSensor') as HTMLInputElement | null)?.checked || false) : false,
   };
   const resultEl = document.getElementById('machineFormTestResult');
+  // #2448: a blank name or host is refused by Go anyway (#2279), so the form
+  // marks the field at once instead of sending a request known to fail.
+  const missing = !payload.name ? MACHINE_FIELD_ERRORS.name_required : !payload.host ? MACHINE_FIELD_ERRORS.host_required : undefined;
+  if (missing) {
+    if (resultEl) resultEl.textContent = '';
+    markFieldInvalid(document.getElementById(missing.field), t(missing.key));
+    return null;
+  }
   const r = await machinesApi.saveMachine(id || null, payload);
   if (r.ok) {
     const data = await r.json().catch(() => ({})) as { error?: string; id?: number; reachable?: boolean };
