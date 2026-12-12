@@ -5,7 +5,7 @@ import { openDetailSheet } from '../../components/detail-sheet.js';
 import { shelfBagImage } from '../library/shelf.js';
 import type { ShelfBagImageBean } from '../library/shelf.js';
 import { loadBeanImageBlobUrl } from '../../bean-image.js';
-import { _analyticsReport, _beans, _counterText } from './shared.js';
+import { _analyticsReport, _beans, _counterText, _pageFilter } from './shared.js';
 import type { SharedBean } from './shared.js';
 import type { AnalyticsReport } from '../../api/analytics.js';
 
@@ -107,7 +107,11 @@ export function buildBeanShelf(): void {
   const countEl = document.getElementById('beanShelfCount');
   if (countEl) countEl.textContent = rows.length ? _counterText(t('analytics_counter_beans', rows.length)) : '';
   if (!rows.length) {
-    el.innerHTML = html`<p class="empty-note">${tHtml('analytics_no_beans')}</p>`;
+    // #2424: rows are the period's beans only, so name the period; all time keeps the plain line.
+    const days = _pageFilter.days;
+    el.innerHTML = days === 0
+      ? html`<p class="empty-note">${tHtml('analytics_no_beans')}</p>`
+      : html`<p class="empty-note">${esc(t('analytics_no_beans_in', t('analytics_period_days', days)))}</p>`;
     return;
   }
 

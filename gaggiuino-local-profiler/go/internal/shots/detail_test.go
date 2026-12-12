@@ -1,6 +1,9 @@
 package shots
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestAvgActive(t *testing.T) {
 	if _, ok := avgActive(nil, 1.5); ok {
@@ -201,6 +204,35 @@ func TestComputeShotMetrics_ProcessFigures(t *testing.T) {
 	if bare.HasAvgFlow || bare.HasTemp || bare.HasTargetPressure || bare.HasTargetFlow || bare.HasTargetTemp {
 		t.Errorf("a shot without these series has no Process figures, got %+v", bare)
 	}
+}
+
+func TestComputeShotMetrics_TemperatureDropoutsSkipped(t *testing.T) {
+	t.Run("zero samples are not readings", func(t *testing.T) {
+		shot := shotWithDatapoints(280, 18)
+		d := shot["datapoints"].(map[string]any)
+		d["temperature"] = []any{float64(920), float64(0), float64(940), float64(920), float64(0), float64(940), float64(920), float64(940)}
+
+		m := ComputeShotMetrics(shot)
+		if !m.HasTemp {
+			t.Fatal("HasTemp = false, want true (six valid samples)")
+		}
+		if math.Abs(m.AvgTempC-93.0) > 1e-9 {
+			t.Errorf("AvgTempC = %v, want 93.0 (zeros are not readings)", m.AvgTempC)
+		}
+		// Three 92s and three 94s give a population stddev of exactly 1.0;
+		// counting the two zeros instead would make it ~40.3.
+		if math.Abs(m.SdTempC-1.0) > 1e-9 {
+			t.Errorf("SdTempC = %v, want 1.0 (the 0 samples must not inflate the spread)", m.SdTempC)
+		}
+	})
+
+	t.Run("an all-zero series has no temperature", func(t *testing.T) {
+		shot := shotWithDatapoints(280, 18)
+		shot["datapoints"].(map[string]any)["temperature"] = []any{float64(0), float64(0), float64(0)}
+		if got := ComputeShotMetrics(shot); got.HasTemp {
+			t.Errorf("HasTemp = true for an all-zero temperature series, want false (%+v)", got)
+		}
+	})
 }
 
 func TestEYBand(t *testing.T) {

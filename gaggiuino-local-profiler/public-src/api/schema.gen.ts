@@ -1615,7 +1615,47 @@ export interface paths {
             };
         };
         post?: never;
-        delete?: never;
+        /**
+         * Reset the global or a roast level's freshness windows (#2427)
+         * @description Removes the stored window set (ui pref bean_freshness, or bean_freshness_<level> with level) so the built-in set applies again. Answers the scope's windows, built-in set and source, without a band.
+         */
+        delete: {
+            parameters: {
+                query?: {
+                    /** @description The roast level whose set is removed; absent removes the global set. */
+                    level?: "light" | "medium-light" | "medium" | "medium-dark" | "dark";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The scope's windows after the reset */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FreshnessJudgement"];
+                    };
+                };
+                /** @description Invalid level */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Removing the ui pref failed */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;

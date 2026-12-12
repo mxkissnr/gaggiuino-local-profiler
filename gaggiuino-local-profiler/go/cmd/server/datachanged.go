@@ -54,8 +54,9 @@ func buildDataRoutes() map[string]sse.Route {
 	// maintenance.DeleteGrinderTask, wired in main.go).
 	add("POST /api/library/bean", routeLibrary)
 	add("PUT /api/library/bean/{id}", routeLibrary)
-	// #2417: the freshness save stores a ui pref and recolours every bean.
+	// #2417: the freshness save and reset store a ui pref and recolour every bean.
 	add("PUT /api/library/freshness", sse.Route{Kinds: []string{"library", "ui-prefs"}})
+	add("DELETE /api/library/freshness", sse.Route{Kinds: []string{"library", "ui-prefs"}})
 	add("POST /api/library/bean/{id}/new-bag", routeLibrary)
 	add("POST /api/library/bean/{id}/reorder-bags", routeLibrary)
 	add("POST /api/library/bean/{id}/freeze-portions", routeLibrary)

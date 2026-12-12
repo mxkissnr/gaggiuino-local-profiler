@@ -6,10 +6,12 @@
 // The windows the app applies and the built-in sets come from GET
 // /api/library/freshness; a window set is saved and checked by PUT
 // /api/library/freshness (#2417), which names the first broken day so the card
-// marks that field. Only the low-stock grams are still saved as a ui pref here.
+// marks that field, and the reset removes it again through DELETE
+// /api/library/freshness (#2427). Only the low-stock grams are still saved as
+// a ui pref here.
 import { setUiPref, getUiPref } from '../ui-prefs.js';
 import { t, tHtml } from '../i18n.js';
-import { getFreshness, saveFreshness } from '../api/library.js';
+import { getFreshness, resetFreshness, saveFreshness } from '../api/library.js';
 import type { FreshnessJudgement } from '../api/library.js';
 import { ApiError } from '../api/fetch.js';
 import { clearFieldInvalid, markFieldInvalid } from './field-error.js';
@@ -217,7 +219,7 @@ async function _save(): Promise<void> {
   }
 }
 
-/** Restores the built-in windows for the selected scope and saves right away. */
+/** Removes the stored windows for the selected scope so the built-in set applies again. */
 export function resetBeanFreshnessSettings(): void {
   void _resetToDefaults();
 }
@@ -225,10 +227,19 @@ export function resetBeanFreshnessSettings(): void {
 async function _resetToDefaults(): Promise<void> {
   const scope = _selectedScope();
   const token = ++_fillToken;
-  const loaded = await loadBeanFreshness(scope);
-  if (token !== _fillToken || !loaded) return;
-  // A level reset restores only that level's four days; the global low-stock
-  // grams stay whatever the user set them to.
-  _fillForm(scope ? { ...loaded.defaults, lowStockG: _currentLowStockG() } : loaded.defaults);
-  await _save();
+  let judged: FreshnessJudgement;
+  try {
+    judged = await resetFreshness(scope || null);
+  } catch (err) {
+    const { key, fieldId } = _saveError(err);
+    _showError(key, fieldId);
+    return;
+  }
+  _showError(null, null);
+  // #2427: a reset removes the stored set instead of saving the built-in
+  // numbers; the global reset also drops the user's low-stock grams. A
+  // level reset never touches the grams.
+  if (!scope) setUiPref('bean_low_stock_g', null);
+  if (token === _fillToken) _fillForm({ ...judged.windows, lowStockG: _currentLowStockG() });
+  void window.loadLibrary?.();
 }

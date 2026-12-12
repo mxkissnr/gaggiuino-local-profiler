@@ -313,7 +313,7 @@ const nl: Partial<Translations> = {
     analytics_cal_less:'minder', analytics_cal_more:'meer', analytics_cal_perfect_dot:'een shot met 100',
     analytics_cal_earlier:'Eerdere weken', analytics_cal_later:'Latere weken',
     analytics_no_trend:'Niet genoeg gescoorde shots voor trend.',
-    analytics_no_beans:'Nog geen bonen ingevoerd in annotaties.',
+    analytics_no_beans:'Nog geen bonen ingevoerd in annotaties.', analytics_no_beans_in:(period)=>`Geen shots met bonen in ${period}.`,
     analytics_no_profiles:'Geen profieldata beschikbaar.',
     analytics_no_grinders:'Nog geen molen in annotaties.',
     analytics_no_baskets:'Nog geen korf in annotaties.', analytics_no_puckscreens:'Nog geen puck screen in annotaties.',

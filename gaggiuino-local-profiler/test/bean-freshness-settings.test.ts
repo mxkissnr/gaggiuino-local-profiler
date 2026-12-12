@@ -39,9 +39,10 @@ interface FakeServer {
   down: boolean;
   levels: (string | null | undefined)[];
   saves: Record<string, unknown>[];
+  resets: (string | null)[];
   refuse: string;
 }
-const server = vi.hoisted((): FakeServer => ({ served: {}, down: false, levels: [], saves: [], refuse: '' }));
+const server = vi.hoisted((): FakeServer => ({ served: {}, down: false, levels: [], saves: [], resets: [], refuse: '' }));
 vi.mock('../public-src/api/library.js', () => ({
   saveFreshness: async (body: Record<string, unknown>) => {
     server.saves.push(body);
@@ -67,6 +68,17 @@ vi.mock('../public-src/api/library.js', () => ({
     return Promise.resolve({
       state: null, windows: server.served[level] ?? defaults, defaults,
       source: level ? 'level' : 'global', level: level || null,
+    });
+  },
+  resetFreshness: (level: string | null) => {
+    server.resets.push(level);
+    if (server.down) return Promise.reject(new Error('HTTP 503'));
+    const l = level ?? '';
+    delete server.served[l];
+    const defaults = l ? LEVEL_DEFAULTS[l]! : GLOBAL_DEFAULTS;
+    return Promise.resolve({
+      state: null, windows: defaults, defaults,
+      source: l ? 'level' : 'global', level: l || null,
     });
   },
 }));
@@ -124,6 +136,7 @@ beforeEach(() => {
   server.down = false;
   server.levels = [];
   server.saves = [];
+  server.resets = [];
   server.refuse = '';
   // state/index.ts resolves S.currentLang from here at module load; pin it so
   // the error-message assertion below does not depend on the host locale.
@@ -241,9 +254,27 @@ describe('bean freshness settings card (#1835)', () => {
     await settle();
 
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    expect(server.resets).toEqual([null]);
+    expect(server.saves).toEqual([]);
     expect(shownValues(doc)).toEqual(['4', '7', '21', '35', '100']);
-    expect(server.saves.at(-1)).toEqual({ level: null, degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 });
-    expect(cachedPrefs().bean_low_stock_g).toBe(100);
+    expect(cachedPrefs().bean_low_stock_g ?? null).toBeNull();
+  });
+
+  it('shows an error and keeps the fields when the reset fails (#2427)', async () => {
+    server.served[''] = { degasUntil: 2, peakFrom: 5, peakUntil: 14, fadingUntil: 28 };
+    const card = await loadCard();
+    const { t } = await import('../public-src/i18n.js');
+    const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    await card.renderBeanFreshnessSettings();
+    server.down = true;
+    card.resetBeanFreshnessSettings();
+    await settle();
+
+    expect(server.resets).toEqual([null]);
+    expect(doc.getElementById('bfError').textContent).toBe(t('autosave_failed'));
+    expect(doc.getElementById('bfError').style.display).toBe('');
+    expect(shownValues(doc)).toEqual(['2', '5', '14', '28', '100']);
+    expect(server.served).toEqual({ '': { degasUntil: 2, peakFrom: 5, peakUntil: 14, fadingUntil: 28 } });
   });
 
   it('reloads the library once the saved windows reached the server (#2388)', async () => {
@@ -363,7 +394,9 @@ describe('bean freshness settings card per roast level (#1977)', () => {
     card.resetBeanFreshnessSettings();
     await settle();
 
-    expect(server.saves.at(-1)).toEqual({ level: 'medium', degasUntil: 8, peakFrom: 13, peakUntil: 30, fadingUntil: 48 });
+    expect(server.resets.at(-1)).toBe('medium');
+    expect(server.served.medium).toBeUndefined();
+    expect(server.saves).toEqual([]);
   });
 
   it('keeps the global low-stock grams out of a level scope', async () => {
@@ -382,10 +415,10 @@ describe('bean freshness settings card per roast level (#1977)', () => {
     await settle();
     expect(cachedPrefs().bean_low_stock_g).toBe(250);
 
-    // A level reset restores the level's four days without touching the grams.
+    // A level reset removes the level's stored set without touching the grams.
     card.resetBeanFreshnessSettings();
     await settle();
-    expect(server.saves.at(-1)).toEqual({ level: 'dark', degasUntil: 5, peakFrom: 8, peakUntil: 18, fadingUntil: 30 });
+    expect(server.resets.at(-1)).toBe('dark');
     expect(cachedPrefs().bean_low_stock_g).toBe(250);
 
     doc.getElementById('bfLevel').value = '';

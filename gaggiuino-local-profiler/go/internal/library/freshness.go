@@ -385,3 +385,25 @@ func (h *Handlers) putFreshness(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, judgeFreshness(nil, Entity{"roastLevel": level}, FreshnessPrefs(h.freshnessPrefs)))
 }
+
+// deleteFreshness serves DELETE /api/library/freshness (#2427): the
+// Settings reset removes the stored window set of a roast level (`level`)
+// or the global set (no level), so the built-in set applies again and a
+// later change of the defaults reaches this user. Answers the scope's
+// judgement like the save.
+func (h *Handlers) deleteFreshness(w http.ResponseWriter, r *http.Request) {
+	level := r.URL.Query().Get("level")
+	if level != "" && !roastLevels[level] {
+		writeError(w, http.StatusBadRequest, "invalid level")
+		return
+	}
+	if h.freshnessSave == nil {
+		internalError(w, errors.New("no ui prefs store for the freshness windows"))
+		return
+	}
+	if err := h.freshnessSave(freshnessPrefKey(level), nil); err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, judgeFreshness(nil, Entity{"roastLevel": level}, FreshnessPrefs(h.freshnessPrefs)))
+}

@@ -62,6 +62,27 @@ describe('shot-curves cache (#957)', () => {
     expect(curves.getCachedShotData(42)!.pressure.length).toBe(3);
   });
 
+  it('draws a 0 temperature sample as a gap (#2425)', async () => {
+    const datapoints = { timeInShot: [0, 10, 20], temperature: [930, 0, 931], targetTemperature: [930, 0, 930], pressure: [90, 90, 90] };
+    curves.primeCurve(43, datapoints);
+    await curves.getShotCurve(43); // primed: no fetch, and the resolved entry is readable
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const series = curves.getCachedShotData(43)!;
+    // The 0 sample is dropped, so the curve does not dive to the axis.
+    expect(series.temp).toEqual([{ x: 0, y: 93 }, { x: 2, y: 93.1 }]);
+    // Presentation only: the raw series still carries the missing reading, and
+    // the target curve keeps its zeros (a 0 target is not a dropout).
+    expect(curves.getRawCurve(43)!.temperature).toEqual([930, 0, 931]);
+    expect(series.targetTemp).toEqual([{ x: 0, y: 93 }, { x: 1, y: 0 }, { x: 2, y: 93 }]);
+  });
+
+  it('draws an all-zero temperature series as an empty curve (#2425)', async () => {
+    curves.primeCurve(44, { timeInShot: [0, 10, 20], temperature: [0, 0, 0], pressure: [90, 90, 90] });
+    await curves.getShotCurve(44);
+    expect(curves.getCachedShotData(44)!.temp).toEqual([]);
+  });
+
   it('evictCurve drops the entry so the next get refetches', async () => {
     fetchSpy.mockImplementation(url => {
       const id = Number(url.split('/').pop());

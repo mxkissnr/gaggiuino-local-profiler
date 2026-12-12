@@ -93,6 +93,8 @@ export function renderTopbarMachineIcon(): void {
     for (const { el, base } of hosts) {
       el.className = `${base} ${MACHINE_ICON_LIVE_CLASS}`;
       el.innerHTML = machineIconAnimatedSvg(machine?.theme, machine?.type);
+      // #2433: the animated readout is decoration; the button's aria-label names it.
+      el.firstElementChild?.setAttribute('aria-hidden', 'true');
     }
     _iconFor = id;
     if (S.sseActive && iconShowsDefaultMachine()) _applyState(_lastSnapshot);
@@ -312,6 +314,8 @@ function renderPanelIcon(): void {
     // viewport).
     el.className = `easter-egg-panel-icon ${MACHINE_ICON_LIVE_CLASS}`;
     el.innerHTML = machineIconAnimatedSvg(machine?.theme, machine?.type);
+    // #2433: the animated readout is decoration; the button's aria-label names it.
+    el.firstElementChild?.setAttribute('aria-hidden', 'true');
     _panelIconFor = id;
     _panelRainbow?.stop();
     _panelRainbow = animateGradientRainbow(el);

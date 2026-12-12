@@ -5,7 +5,8 @@ import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
 import { showToast } from '../../components/toast.js';
 import * as libraryApi from '../../api/library.js';
-import { esc, todayIsoDate, html, joinHtml } from '../../utils.js';
+import { esc, todayIsoDate, html, joinHtml, formatDate, parseRoastDate } from '../../utils.js';
+import { localeFor } from '../../constants.js';
 import { ICON_TRASH } from '../../icons.js';
 import type { Html } from '../../utils.js';
 import type { Bean } from '../../api/types.js';
@@ -120,6 +121,13 @@ const _expandedBagCards = new Set<number | undefined>();
 // DOM-only classList/dataset state anymore.
 export const _expandedPastSections = new Set<number>();
 
+// #2426: the bag's roast date in the UI language; an unreadable legacy
+// value is shown as stored.
+function _bagDateText(roastDate: string): string {
+  const d = parseRoastDate(roastDate);
+  return d ? formatDate(d.getTime(), localeFor(S.currentLang)) : roastDate;
+}
+
 // Renders one bag card. `state` is 'current' | 'upcoming' | 'past' — only
 // current/upcoming get the stock-adjust controls (past is already empty by
 // definition); delete is only offered on upcoming/past (never current —
@@ -199,7 +207,7 @@ export function renderBagCard(b: BeanRow, entry: BagEntry, state: BagState, bean
   return html`<div class="lib-bag-card${esc(state === 'current' ? ' active' : '')}${esc(expanded ? ' expanded' : '')}" data-bag-card data-bag-id="${esc(bg.id)}">
     <div class="lib-bag-card-header" role="button" tabindex="0" aria-expanded="${esc(expanded ? 'true' : 'false')}" data-action="toggle-bag-card" data-bag-id="${esc(bg.id)}">
       ${dragHandle}
-      <span class="lib-bag-date">${bg.roastDate ? esc(bg.roastDate) : tHtml('lib_bag_no_roast_date')}</span>
+      <span class="lib-bag-date">${bg.roastDate ? esc(_bagDateText(bg.roastDate)) : tHtml('lib_bag_no_roast_date')}</span>
       ${stateBadge}
       ${pct != null ? html`<span class="lib-bag-pct">${esc(pct)}%</span>` : esc('')}
       <span class="lib-bag-chevron">${esc(expanded ? '▾' : '▸')}</span>

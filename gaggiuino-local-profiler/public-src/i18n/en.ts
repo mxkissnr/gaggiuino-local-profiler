@@ -313,7 +313,7 @@ const en: Translations = {
     analytics_cal_less:'less', analytics_cal_more:'more', analytics_cal_perfect_dot:'a shot scoring 100',
     analytics_cal_earlier:'Earlier weeks', analytics_cal_later:'Later weeks',
     analytics_no_trend:'Not enough scored shots for trend.',
-    analytics_no_beans:'No beans entered in annotations yet.',
+    analytics_no_beans:'No beans entered in annotations yet.', analytics_no_beans_in:(period)=>`No shots with a bean in ${period}.`,
     analytics_no_profiles:'No profile data available.',
     analytics_no_grinders:'No grinder in annotations yet.',
     analytics_no_baskets:'No basket in annotations yet.', analytics_no_puckscreens:'No puck screen in annotations yet.',
