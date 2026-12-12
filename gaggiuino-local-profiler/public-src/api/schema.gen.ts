@@ -1614,6 +1614,7 @@ export interface paths {
                 };
             };
         };
+        post?: never;
         /**
          * Reset the global or a roast level's freshness windows (#2427)
          * @description Removes the stored window set (ui pref bean_freshness, or bean_freshness_<level> with level) so the built-in set applies again. Answers the scope's windows, built-in set and source, without a band.
@@ -1655,7 +1656,6 @@ export interface paths {
                 };
             };
         };
-        post?: never;
         options?: never;
         head?: never;
         patch?: never;
