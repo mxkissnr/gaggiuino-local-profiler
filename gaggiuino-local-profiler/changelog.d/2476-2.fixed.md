@@ -1,1 +1,0 @@
-- **The shot list connection error now says what failed and the way out: check the network, then reload.** Closes #2476
