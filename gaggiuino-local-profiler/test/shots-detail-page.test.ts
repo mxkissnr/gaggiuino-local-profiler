@@ -735,7 +735,7 @@ describe('shot title on a phone (#2430)', () => {
       if (rule.selector.trim() !== '.shot-bar .settings-bar-title') return;
       ruleFound = true;
       const decls: string[] = [];
-      rule.walkDecls(decl => decls.push(`${decl.prop}: ${decl.value}`));
+      rule.walkDecls(decl => { decls.push(`${decl.prop}: ${decl.value}`); });
       expect(decls).toContain('white-space: normal');
     });
     expect(ruleFound).toBe(true);
