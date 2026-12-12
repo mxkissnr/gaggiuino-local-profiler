@@ -241,6 +241,102 @@ func TestCheckWindows_NamesTheFirstBrokenField(t *testing.T) {
 	}
 }
 
+// #2427: the Settings reset deletes the stored set instead of saving the
+// built-in numbers, so a later change of the defaults reaches this user.
+func TestFreshnessResetRoute_RemovesTheStoredSet(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	prefsRepo := uiprefs.NewRepository(sqlDB)
+	prefs := uiprefs.NewHandlers(prefsRepo)
+	h.SetFreshnessPrefs(prefsRepo.Get)
+	h.SetFreshnessSave(prefs.SetPref)
+	if err := prefs.SetPref("theme", "dark"); err != nil {
+		t.Fatalf("seeding a pref: %v", err)
+	}
+	mux := newMux(h)
+	put := func(body string) {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/library/freshness", strings.NewReader(body)))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("save %s = %d %s", body, rec.Code, rec.Body.String())
+		}
+	}
+	stored := func() map[string]any {
+		p, err := prefsRepo.Get()
+		if err != nil {
+			t.Fatalf("reading prefs: %v", err)
+		}
+		return p
+	}
+	reset := func(target string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, target, nil))
+		return rec
+	}
+	judge := func(rec *httptest.ResponseRecorder) FreshnessJudgement {
+		var j FreshnessJudgement
+		if err := json.Unmarshal(rec.Body.Bytes(), &j); err != nil {
+			t.Fatalf("decoding %q: %v", rec.Body.String(), err)
+		}
+		return j
+	}
+
+	if p := stored(); p["theme"] != "dark" || len(p) != 1 {
+		t.Fatalf("the reset setup seeded %v, want only the theme", p)
+	}
+	put(`{"level":"medium","degasUntil":6,"peakFrom":10,"peakUntil":24,"fadingUntil":40}`)
+	put(`{"degasUntil":3,"peakFrom":6,"peakUntil":18,"fadingUntil":30}`)
+	if got := freshnessWindowsFor(stored(), "medium"); got != (FreshnessWindows{DegasUntil: 6, PeakFrom: 10, PeakUntil: 24, FadingUntil: 40}) {
+		t.Fatalf("stored medium set = %+v", got)
+	}
+
+	rec := reset("/api/library/freshness?level=medium")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("level reset = %d %s", rec.Code, rec.Body.String())
+	}
+	j := judge(rec)
+	want := defaultLevelFreshnessWindows["medium"]
+	if j.Windows != want || j.Defaults != want || j.Source != "level" || j.Level == nil || *j.Level != "medium" || j.State != nil {
+		t.Fatalf("level reset answered %+v, want the medium built-in set", j)
+	}
+	p := stored()
+	if _, ok := p["bean_freshness_medium"]; ok {
+		t.Fatalf("a level reset kept the stored set: %v", p)
+	}
+	if _, ok := p["bean_freshness"]; !ok || p["theme"] != "dark" {
+		t.Fatalf("a level reset dropped another pref: %v", p)
+	}
+
+	rec = reset("/api/library/freshness")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("global reset = %d %s", rec.Code, rec.Body.String())
+	}
+	j = judge(rec)
+	if j.Windows != defaultFreshnessWindows || j.Defaults != defaultFreshnessWindows || j.Source != "global" || j.Level != nil {
+		t.Fatalf("global reset answered %+v, want the built-in global set", j)
+	}
+	if p := stored(); len(p) != 1 || p["theme"] != "dark" {
+		t.Fatalf("a global reset kept another pref: %v", p)
+	}
+
+	if rec := reset("/api/library/freshness?level=burnt"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid level reset = %d, want 400", rec.Code)
+	}
+	rec = reset("/api/library/freshness?level=medium")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("second level reset = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	if again := judge(rec); again.Windows != want || again.Defaults != want || again.Source != "level" {
+		t.Fatalf("second level reset answered %+v, want the medium built-in set", again)
+	}
+
+	bare, _, _ := newTestHandlers(t)
+	rec = httptest.NewRecorder()
+	newMux(bare).ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/library/freshness", nil))
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("reset without a ui prefs store = %d, want 500", rec.Code)
+	}
+}
+
 func TestFreshnessSaveRoute_StoresACheckedSetOrNamesTheField(t *testing.T) {
 	h, _, sqlDB := newTestHandlers(t)
 	prefsRepo := uiprefs.NewRepository(sqlDB)
@@ -327,95 +423,6 @@ func TestFreshnessSaveRoute_StoresACheckedSetOrNamesTheField(t *testing.T) {
 		strings.NewReader(`{"degasUntil":4,"peakFrom":7,"peakUntil":21,"fadingUntil":35}`)))
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("save without a ui prefs store = %d, want 500", rec.Code)
-	}
-}
-
-// #2427: the Settings reset deletes the stored set instead of saving the
-// built-in numbers, so a later change of the defaults reaches this user.
-func TestFreshnessResetRoute_RemovesTheStoredSet(t *testing.T) {
-	h, _, sqlDB := newTestHandlers(t)
-	prefsRepo := uiprefs.NewRepository(sqlDB)
-	prefs := uiprefs.NewHandlers(prefsRepo)
-	h.SetFreshnessPrefs(prefsRepo.Get)
-	h.SetFreshnessSave(prefs.SetPref)
-	if err := prefs.SetPref("theme", "dark"); err != nil {
-		t.Fatalf("seeding a pref: %v", err)
-	}
-	mux := newMux(h)
-	put := func(body string) {
-		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/library/freshness", strings.NewReader(body)))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("save %s = %d %s", body, rec.Code, rec.Body.String())
-		}
-	}
-	stored := func() map[string]any {
-		p, err := prefsRepo.Get()
-		if err != nil {
-			t.Fatalf("reading prefs: %v", err)
-		}
-		return p
-	}
-	reset := func(target string) *httptest.ResponseRecorder {
-		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, target, nil))
-		return rec
-	}
-	judge := func(rec *httptest.ResponseRecorder) FreshnessJudgement {
-		var j FreshnessJudgement
-		if err := json.Unmarshal(rec.Body.Bytes(), &j); err != nil {
-			t.Fatalf("decoding %q: %v", rec.Body.String(), err)
-		}
-		return j
-	}
-
-	put(`{"level":"medium","degasUntil":6,"peakFrom":10,"peakUntil":24,"fadingUntil":40}`)
-	put(`{"degasUntil":3,"peakFrom":6,"peakUntil":18,"fadingUntil":30}`)
-	if got := freshnessWindowsFor(stored(), "medium"); got != (FreshnessWindows{DegasUntil: 6, PeakFrom: 10, PeakUntil: 24, FadingUntil: 40}) {
-		t.Fatalf("stored medium set = %+v", got)
-	}
-
-	rec := reset("/api/library/freshness?level=medium")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("level reset = %d %s", rec.Code, rec.Body.String())
-	}
-	j := judge(rec)
-	want := defaultLevelFreshnessWindows["medium"]
-	if j.Windows != want || j.Defaults != want || j.Source != "level" || j.Level == nil || *j.Level != "medium" || j.State != nil {
-		t.Fatalf("level reset answered %+v, want the medium built-in set", j)
-	}
-	p := stored()
-	if _, ok := p["bean_freshness_medium"]; ok {
-		t.Fatalf("a level reset kept the stored set: %v", p)
-	}
-	if _, ok := p["bean_freshness"]; !ok || p["theme"] != "dark" {
-		t.Fatalf("a level reset dropped another pref: %v", p)
-	}
-
-	rec = reset("/api/library/freshness")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("global reset = %d %s", rec.Code, rec.Body.String())
-	}
-	j = judge(rec)
-	if j.Windows != defaultFreshnessWindows || j.Defaults != defaultFreshnessWindows || j.Source != "global" || j.Level != nil {
-		t.Fatalf("global reset answered %+v, want the built-in global set", j)
-	}
-	if p := stored(); len(p) != 1 || p["theme"] != "dark" {
-		t.Fatalf("a global reset kept another pref: %v", p)
-	}
-
-	if rec := reset("/api/library/freshness?level=burnt"); rec.Code != http.StatusBadRequest {
-		t.Fatalf("invalid level reset = %d, want 400", rec.Code)
-	}
-	if rec := reset("/api/library/freshness?level=medium"); rec.Code != http.StatusOK {
-		t.Fatalf("second level reset = %d %s, want 200", rec.Code, rec.Body.String())
-	}
-
-	bare, _, _ := newTestHandlers(t)
-	rec = httptest.NewRecorder()
-	newMux(bare).ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/library/freshness", nil))
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("reset without a ui prefs store = %d, want 500", rec.Code)
 	}
 }
 
