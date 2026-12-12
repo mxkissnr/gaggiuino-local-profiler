@@ -245,11 +245,32 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 				ann["beanAgeDays"] = float64(days)
 			}
 		}
+		if patchClearsBean(patch, ann) {
+			delete(ann, "beanAgeDays")
+		}
 		if haveGrinders {
 			applyGrinderID(ann, prevGrinder, prevGrinderID, grinders)
 		}
 		return nil
 	}, after)
+}
+
+// patchClearsBean reports whether the patch touched the bean and the merged
+// annotation names none any more (no coffee, beanId or beanMix). The stored
+// age then describes no bean and goes (#2452); a bean that is still named but
+// left the library keeps its stored age (#1788). A patch that leaves the bean
+// keys alone never drops an age.
+func patchClearsBean(patch, ann map[string]any) bool {
+	touched := false
+	for _, k := range []string{"coffee", "beanId", "beanMix"} {
+		if _, ok := patch[k]; ok {
+			touched = true
+		}
+		if v, ok := ann[k]; ok && v != nil && v != "" {
+			return false
+		}
+	}
+	return touched
 }
 
 // SetImage sets the shot's image extension and returns the updated shot.

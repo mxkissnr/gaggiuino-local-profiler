@@ -60,12 +60,9 @@ func badges() []badge {
 	return []badge{
 		// ── basics ────────────────────────────────────────────────────
 		{ID: "first_connect", Card: "basics", Stamp: "link", Check: func(c *Context) bool {
-			for _, m := range c.Machines {
-				if m.Host != "" {
-					return true
-				}
-			}
-			return false
+			// #2454: a saved host is not a connection; the machine must
+			// have answered.
+			return len(c.Reached) > 0
 		}},
 		{ID: "first_bean", Card: "basics", Stamp: "bean", Check: func(c *Context) bool { return len(c.Beans) > 0 }},
 		{ID: "first_shot", Card: "basics", Stamp: "cup", Check: func(c *Context) bool { return len(c.Shots) > 0 }},

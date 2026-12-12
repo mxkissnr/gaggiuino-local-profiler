@@ -769,6 +769,11 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// the documented "no event bus" design (evaluate-before-read instead).
 	achievementsRepo := achievements.NewRepository(sqlDB)
 	achievementsSvc := achievements.NewService(achievementsRepo, achievements.Deps{
+		// #2454: "Connected" needs an answer from the machine, not a saved host.
+		ReachedFn: func(id int64) bool {
+			st := poller.MachineStatus(id)
+			return st.Reachable != nil && *st.Reachable
+		},
 		Shots:       shotsRepo,
 		Library:     libRepo,
 		Orders:      ordersRepo,
