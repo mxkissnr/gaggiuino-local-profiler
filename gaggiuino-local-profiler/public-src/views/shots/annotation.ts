@@ -1008,10 +1008,14 @@ export function renderAnnotationPanel(shot: AnnotationShot): void {
 export async function quickClone(): Promise<void> {
   const primaryId = S.primaryShotId;
   if (!primaryId) return;
-  const prev = _shots().filter(s => s.id < primaryId).sort((a, b) => b.id - a.id)[0];
+  const currentShot = _shots().find(s => s.id === primaryId);
+  // Only the same machine's earlier shot: global ids put every machine-2 shot
+  // above all machine-1 shots, so an id-only search crosses machines.
+  const prev = _shots()
+    .filter(s => s.id < primaryId && s.machineId === currentShot?.machineId)
+    .sort((a, b) => b.id - a.id)[0];
   if (!prev) return;
   const ann         = prev.annotation || {};
-  const currentShot = _shots().find(s => s.id === primaryId);
   // Prefer the currently-viewed shot's own bean when it already has one
   // annotated — only fall back to the previous shot's bean otherwise (#389).
   const currentAnn   = currentShot?.annotation || {};
