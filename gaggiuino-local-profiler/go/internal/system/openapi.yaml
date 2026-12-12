@@ -2831,6 +2831,28 @@ paths:
                 $ref: '#/components/schemas/FreshnessJudgement'
         "400": { description: "{ error, code } for a broken set, code <field>_range (a missing, non-whole or out-of-range day) or <field>_order (a day not after the one before it) with field degas_until, peak_from, peak_until or fading_until, naming the first broken day in band order; a plain { error } for an invalid level or body" }
         "500": { description: Storing the ui pref failed }
+    delete:
+      tags: [Library]
+      summary: "Reset the global or a roast level's freshness windows (#2427)"
+      description: >
+        Removes the stored window set (ui pref bean_freshness, or
+        bean_freshness_<level> with level) so the built-in set applies
+        again. Answers the scope's windows, built-in set and source,
+        without a band.
+      parameters:
+        - name: level
+          in: query
+          description: "The roast level whose set is removed; absent removes the global set."
+          schema: { type: string, enum: [light, medium-light, medium, medium-dark, dark] }
+      responses:
+        "200":
+          description: The scope's windows after the reset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreshnessJudgement'
+        "400": { description: "Invalid level" }
+        "500": { description: Removing the ui pref failed }
 
   /api/library/grind-suggestion:
     get:
