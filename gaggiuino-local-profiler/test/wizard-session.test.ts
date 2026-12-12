@@ -16,7 +16,7 @@ g.localStorage = localStorageStub;
 g.navigator ??= { language: 'en-US' };
 
 const { S } = await import('../public-src/state/index.js');
-const { createWizardSession, renderChips, scoreBadgeClass } = await import('../public-src/views/wizard-session.js');
+const { checkForCandidate, createWizardSession, newestShotIdsByMachine, renderChips, scoreBadgeClass, startAwaitingShot } = await import('../public-src/views/wizard-session.js');
 const { esc } = await import('../public-src/utils.js');
 
 interface TestSession extends Record<string, unknown> {
@@ -134,5 +134,73 @@ describe('score badges (#2094)', () => {
     expect(out).toContain('<div class="badge">');
     expect(out).not.toContain('style=');
     expect(out).not.toContain('dw-chip"');
+  });
+});
+
+describe('new shot detection by id (#2483)', () => {
+  function waitingSession(): { awaitingShotSince: number | null; awaitingAfterIds?: Record<string, number> | null; dismissedShotIds: number[]; rounds: { shotId: number }[]; candidateShotId: number | null } {
+    return { awaitingShotSince: null, dismissedShotIds: [], rounds: [], candidateShotId: null };
+  }
+
+  afterEach(() => { S.allShots = []; });
+
+  it('picks up the new shot when the machine clock is 5 minutes behind', () => {
+    const now = Math.floor(Date.now() / 1000);
+    S.allShots = [{ id: 41, machineId: 1, timestamp: now - 3600 }] as typeof S.allShots;
+    const s = waitingSession();
+    startAwaitingShot(s);
+    checkForCandidate(s, [{ id: 41, machineId: 1, timestamp: now - 3600 }, { id: 42, machineId: 1, timestamp: now - 300 }]);
+    expect(s.candidateShotId).toBe(42);
+  });
+
+  it('ignores shots at or below the machine\'s id mark', () => {
+    const s = waitingSession();
+    s.awaitingShotSince = 1000;
+    s.awaitingAfterIds = { '1': 41 };
+    checkForCandidate(s, [{ id: 41, machineId: 1, timestamp: Math.floor(Date.now() / 1000) + 600 }]);
+    expect(s.candidateShotId).toBeNull();
+  });
+
+  it("keeps each machine's id mark apart", () => {
+    const s = waitingSession();
+    s.awaitingShotSince = 1000;
+    s.awaitingAfterIds = { '1': 41, '2': 20000005 };
+    checkForCandidate(s, [{ id: 20000005, machineId: 2 }, { id: 42 }]);
+    expect(s.candidateShotId).toBe(42);
+    s.candidateShotId = null;
+    checkForCandidate(s, [{ id: 20000005, machineId: 2 }, { id: 41, machineId: 1 }]);
+    expect(s.candidateShotId).toBeNull();
+  });
+
+  it('skips trashed, dismissed and already recorded shots and picks the newest id', () => {
+    const s = waitingSession();
+    s.awaitingShotSince = 1000;
+    s.awaitingAfterIds = { '1': 10 };
+    s.rounds = [{ shotId: 11 }];
+    s.dismissedShotIds = [12];
+    checkForCandidate(s, [
+      { id: 11 }, { id: 12 }, { id: 13, _trashed: true }, { id: 14 }, { id: 15 },
+    ]);
+    expect(s.candidateShotId).toBe(15);
+  });
+
+  it('keeps the timestamp rule for a session saved before #2483', () => {
+    const s = waitingSession();
+    s.awaitingShotSince = 1000;
+    checkForCandidate(s, [{ id: 5, timestamp: 999 }]);
+    expect(s.candidateShotId).toBeNull();
+    checkForCandidate(s, [{ id: 6, timestamp: 1000 }]);
+    expect(s.candidateShotId).toBe(6);
+  });
+
+  it('records the highest shot id per machine', () => {
+    expect(newestShotIdsByMachine([{ id: 3 }, { id: 5, machineId: 1 }, { id: 20000002, machineId: 2 }, { id: 20000001, machineId: 2 }]))
+      .toEqual({ '1': 5, '2': 20000002 });
+  });
+
+  it('does nothing while not waiting', () => {
+    const s = waitingSession();
+    checkForCandidate(s, [{ id: 99 }, { id: 100, machineId: 2 }]);
+    expect(s.candidateShotId).toBeNull();
   });
 });

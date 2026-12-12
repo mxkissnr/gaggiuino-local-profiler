@@ -30,7 +30,7 @@ import type { GrindScale } from '../grind-scale.js';
 import { renderSidebar, updateSidebarHighlighting } from '../components/sidebar.js';
 import { renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange, _renderBeanSelect } from './shots/annotation.js';
 import { checkGrindField, forgetGrindField, getGrindFieldValue, grindFieldInvalid, refreshGrindField, renderGrindField } from './shots/grind-field.js';
-import { bestRound, checkForCandidate, createWizardSession, renderChips, scoreBadgeClass } from './wizard-session.js';
+import { bestRound, checkForCandidate, createWizardSession, renderChips, scoreBadgeClass, startAwaitingShot } from './wizard-session.js';
 
 // An extraction-time window in seconds (#1504).
 export interface DialinBand { low: number; high: number }
@@ -77,6 +77,7 @@ interface DialinSession extends Record<string, unknown> {
   candidateShotId: number | null;
   reviewRound: DialinReviewRound | null;
   awaitingShotSince: number | null;
+  awaitingAfterIds?: Record<string, number> | null;
   status: string;
   dismissedShotIds?: number[];
   // The profile window snapshotted from the first confirmed round's shot
@@ -299,7 +300,7 @@ export function dialinAcceptNext(): void {
     s.startGrind   = s.pendingGrind;
     if (!s.bean || !s.pendingGrind) return;
     s.status = 'active';
-    s.awaitingShotSince = Math.floor(Date.now() / 1000);
+    startAwaitingShot(s);
     wizard.persist();
     renderDialinWizard();
     return;
@@ -318,7 +319,7 @@ export function dialinAcceptNext(): void {
     return;
   }
   s.pendingGrind = suggestion?.nextGrind != null ? _grindText(s, suggestion.nextGrind) : s.pendingGrind;
-  s.awaitingShotSince = Math.floor(Date.now() / 1000);
+  startAwaitingShot(s);
   wizard.persist();
   renderDialinWizard();
 }
@@ -334,7 +335,7 @@ export function dialinOverride(): void {
   s.reviewRound = null;
   s.candidateShotId = null;
   s.pendingGrind = val;
-  s.awaitingShotSince = Math.floor(Date.now() / 1000);
+  startAwaitingShot(s);
   wizard.persist();
   renderDialinWizard();
 }
