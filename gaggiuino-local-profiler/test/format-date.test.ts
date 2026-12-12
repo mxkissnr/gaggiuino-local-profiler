@@ -38,13 +38,16 @@ describe('formatTimeLabel', () => {
   });
 
   it('carries a rounded-up second into the minute', () => {
+    // 59.6 s rounds to 60 s: the seconds field must never read 00:60.
     expect(formatTimeLabel(59.6)).toBe('01:00');
     expect(formatTimeLabel(125.2)).toBe('02:05');
+    expect(formatTimeLabel(119.9)).toBe('02:00');
   });
 
   it('shows 00:00 for a missing duration', () => {
     expect(formatTimeLabel(null)).toBe('00:00');
     expect(formatTimeLabel(undefined)).toBe('00:00');
     expect(formatTimeLabel(Number.NaN)).toBe('00:00');
+    expect(formatTimeLabel(0)).toBe('00:00');
   });
 });
