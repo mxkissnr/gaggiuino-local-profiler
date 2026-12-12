@@ -182,3 +182,154 @@ func TestPatchAnnotation_NamedBeanOutsideLibraryKeepsAge(t *testing.T) {
 		t.Fatalf("beanAgeDays = %v, want the stored 6 (#1788)", ann["beanAgeDays"])
 	}
 }
+
+// beanLinkedAnnotation is the stored annotation the bean-link tests start
+// from: a named coffee, its linked bean and the age derived for it.
+func beanLinkedAnnotation() map[string]any {
+	return map[string]any{"coffee": "Kenya", "beanId": float64(3), "beanAgeDays": float64(9)}
+}
+
+func TestPatchAnnotation_ClearedCoffeeAloneDropsBeanIDAndAge(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, beanLinkedAnnotation())
+	fixedBeanAgeSource(t, 0, false, nil)
+	svc := NewService(repo)
+
+	if _, err := svc.PatchAnnotation(1, map[string]any{"coffee": ""}); err != nil {
+		t.Fatalf("PatchAnnotation: %v", err)
+	}
+	ann, err := repo.GetAnnotation(1)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	for _, k := range []string{"coffee", "beanId", "beanAgeDays"} {
+		if v, present := ann[k]; present {
+			t.Fatalf("%s = %v, want it cleared (#2468)", k, v)
+		}
+	}
+}
+
+func TestPatchAnnotation_RenamedCoffeeAloneDropsBeanIDAndOldAge(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, beanLinkedAnnotation())
+	fixedBeanAgeSource(t, 0, false, nil)
+	svc := NewService(repo)
+
+	if _, err := svc.PatchAnnotation(1, map[string]any{"coffee": "Ethiopia"}); err != nil {
+		t.Fatalf("PatchAnnotation: %v", err)
+	}
+	ann, err := repo.GetAnnotation(1)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	for _, k := range []string{"beanId", "beanAgeDays"} {
+		if v, present := ann[k]; present {
+			t.Fatalf("%s = %v, want it cleared (#2471)", k, v)
+		}
+	}
+	if ann["coffee"] != "Ethiopia" {
+		t.Fatalf("coffee = %v, want the new name", ann["coffee"])
+	}
+}
+
+func TestPatchAnnotation_RenamedCoffeeAloneTakesTheNewBeanAge(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, beanLinkedAnnotation())
+	fixedBeanAgeSource(t, 4, true, nil)
+	svc := NewService(repo)
+
+	if _, err := svc.PatchAnnotation(1, map[string]any{"coffee": "Ethiopia"}); err != nil {
+		t.Fatalf("PatchAnnotation: %v", err)
+	}
+	ann, err := repo.GetAnnotation(1)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	for _, k := range []string{"beanId"} {
+		if v, present := ann[k]; present {
+			t.Fatalf("%s = %v, want it cleared (#2471)", k, v)
+		}
+	}
+	if ann["beanAgeDays"] != float64(4) {
+		t.Fatalf("beanAgeDays = %v, want the new bean age 4", ann["beanAgeDays"])
+	}
+}
+
+func TestPatchAnnotation_SameCoffeeNameKeepsBeanID(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, beanLinkedAnnotation())
+	fixedBeanAgeSource(t, 0, false, nil)
+	svc := NewService(repo)
+
+	if _, err := svc.PatchAnnotation(1, map[string]any{"coffee": "Kenya"}); err != nil {
+		t.Fatalf("PatchAnnotation: %v", err)
+	}
+	ann, err := repo.GetAnnotation(1)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	if ann["beanId"] != float64(3) || ann["beanAgeDays"] != float64(9) {
+		t.Fatalf("annotation = %v, want beanId 3 and age 9 kept (#2471)", ann)
+	}
+}
+
+func TestPatchAnnotation_ChangedCoffeeWithBeanIDKeepsSentBeanID(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, beanLinkedAnnotation())
+	fixedBeanAgeSource(t, 0, false, nil)
+	svc := NewService(repo)
+
+	if _, err := svc.PatchAnnotation(1, map[string]any{"coffee": "Ethiopia", "beanId": float64(5)}); err != nil {
+		t.Fatalf("PatchAnnotation: %v", err)
+	}
+	ann, err := repo.GetAnnotation(1)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	if ann["beanId"] != float64(5) {
+		t.Fatalf("beanId = %v, want the sent 5 kept", ann["beanId"])
+	}
+	if ann["beanAgeDays"] != float64(9) {
+		t.Fatalf("beanAgeDays = %v, want the stored 9 kept while a bean is linked", ann["beanAgeDays"])
+	}
+}
+
+func TestPatchAnnotation_RenamedCoffeeKeepsBeanMix(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, map[string]any{"coffee": "Kenya", "beanId": float64(3), "beanMix": []any{map[string]any{"beanId": float64(3), "grams": float64(9)}, map[string]any{"beanId": float64(4), "grams": float64(9)}}})
+	fixedBeanAgeSource(t, 0, false, nil)
+	svc := NewService(repo)
+
+	if _, err := svc.PatchAnnotation(1, map[string]any{"coffee": "Ethiopia"}); err != nil {
+		t.Fatalf("PatchAnnotation: %v", err)
+	}
+	ann, err := repo.GetAnnotation(1)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	mix, ok := ann["beanMix"].([]any)
+	if !ok || len(mix) != 2 {
+		t.Fatalf("beanMix = %v, want both parts kept", ann["beanMix"])
+	}
+	if v, present := ann["beanId"]; present {
+		t.Fatalf("beanId = %v, want it cleared with the rename (#2471)", v)
+	}
+}
+
+func TestPatchAnnotation_OtherPatchKeepsBeanID(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, beanLinkedAnnotation())
+	fixedBeanAgeSource(t, 0, false, nil)
+	svc := NewService(repo)
+
+	if _, err := svc.PatchAnnotation(1, map[string]any{"rating": float64(4)}); err != nil {
+		t.Fatalf("PatchAnnotation: %v", err)
+	}
+	ann, err := repo.GetAnnotation(1)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	if ann["beanId"] != float64(3) || ann["coffee"] != "Kenya" || ann["beanAgeDays"] != float64(9) {
+		t.Fatalf("annotation = %v, want coffee, beanId and age untouched", ann)
+	}
+}

@@ -256,7 +256,7 @@ describe('applyActiveMachineAccentTheme (#604/#1019)', () => {
       applyActiveMachineAccentTheme();
 
       expect(root.style.getPropertyValue('--accent')).toBe('#f59e0b');
-      expect(root.style.getPropertyValue('--accent-ink')).toBe('#905c06');
+      expect(root.style.getPropertyValue('--accent-ink')).toBe('#8f5c06');
     });
 
     it('leaves an already-compliant preset unmodified in the light theme', () => {
@@ -267,12 +267,21 @@ describe('applyActiveMachineAccentTheme (#604/#1019)', () => {
       expect(root.style.getPropertyValue('--accent-ink')).toBe('#7f1d1d');
     });
 
-    it('falls back to --accent for a fully custom {a,b} machine theme in the light theme (no preset key to look up)', () => {
+    it('derives the same readable ink for a fully custom {a,b} machine theme in the light theme', () => { // {a: '#f59e0b'} in light gives #8f5c06
       root.dataset = { theme: 'light' };
-      S.machines = [{ id: 1, isDefault: true, theme: { a: '#f59e0b', b: '#f59e0b' } }];
+      S.machines = [{ id: 1, isDefault: true, theme: {a: '#f59e0b', b: '#f59e0b'} }];
       applyActiveMachineAccentTheme();
 
-      expect(root.style.getPropertyValue('--accent-ink')).toBe('#f59e0b');
+      expect(root.style.getPropertyValue('--accent-ink')).toBe('#8f5c06');
+    });
+
+    it('lightens a dark accent in the dark theme (#2466)', () => {
+      root.dataset = { theme: 'dark' };
+      S.machines = [{ id: 1, isDefault: true, theme: { preset: 'mulberry-mocha' } }];
+      applyActiveMachineAccentTheme();
+
+      expect(root.style.getPropertyValue('--accent')).toBe('#5b21b6');
+      expect(root.style.getPropertyValue('--accent-ink')).toBe('#a176e6');
     });
 
     it('resolves the user\'s persisted Farbschema pick\'s override when the active machine has no theme of its own', () => {
@@ -281,7 +290,7 @@ describe('applyActiveMachineAccentTheme (#604/#1019)', () => {
       localStorage.setItem('glp_accent_theme', 'frosty-flat-white');
       applyActiveMachineAccentTheme();
 
-      expect(root.style.getPropertyValue('--accent-ink')).toBe('#0f736b');
+      expect(root.style.getPropertyValue('--accent-ink')).toBe('#0e716a');
     });
   });
 });

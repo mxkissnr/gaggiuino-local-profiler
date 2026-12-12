@@ -158,40 +158,67 @@ function relativeLuminance({ r, g, b }: { r: number; g: number; b: number }): nu
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
-// #1021: --accent-ink light-theme overrides for the 8 THEME_PRESETS, picked
-// by the same hand-audit method #811 used for the old 6-accent set (see
-// git history on style.css around that PR): darken the raw preset hex
-// (`p.a`, the same stop applyActiveMachineAccentTheme() below uses for
-// --accent) along its own hue to the first value that clears the WCAG AA
-// 4.5:1 floor against the darkest of the four light-theme surfaces
-// (--raised, #e6e6e3 — the lowest-luminance of --gray-950/900/800/--raised,
-// so clearing it guarantees clearing the other three too). Only presets
-// that actually fail as raw hex get an entry here; ruby-ristretto (8.01:1
-// on --raised) and mulberry-mocha (7.18:1) already clear the floor
-// unmodified and are absent deliberately, not by oversight — see
-// test/theme-contrast.test.ts.
-const LIGHT_ACCENT_INK_OVERRIDES: Record<string, string> = {
-  'amber-americano':   '#905c06',
-  'copper-cortado':    '#975730',
-  'twilight-turkish':  '#06708a',
-  'marbled-macchiato': '#905c06',
-  'ember-espresso':    '#b73e1a',
-  'frosty-flat-white': '#0f736b',
-};
+// #2466: the surface accent text is hardest to read on, per theme: the
+// lightest dark surface and the darkest light surface (--raised in both,
+// public-src/tokens.css). A colour that clears 4.5:1 there clears it on
+// every other surface of that theme; test/theme-contrast.test.ts reads the
+// surfaces from tokens.css and checks every preset against all of them.
+const INK_SURFACE = { dark: { r: 0x23, g: 0x26, b: 0x29 }, light: { r: 0xe6, g: 0xe6, b: 0xe3 } } as const;
+const INK_MIN_CONTRAST = 4.5;
 
-// Pure lookup (no DOM) so test/theme-contrast.test.ts can assert the table
-// above against the four light surfaces directly, the same way it already
-// asserts the base token scale straight from style.css. `presetKey` is
-// whichever THEME_PRESETS key is actually driving the current accent (see
-// applyActiveMachineAccentTheme() below) — null for a fully custom
-// per-machine {a,b} theme, which this audit doesn't cover (the old #811
-// audit never covered arbitrary custom hex either, only the named
-// accents). Dark theme, an unaudited/custom key, or a preset that already
-// clears the floor raw all fall back to `accentHex` itself, i.e. the same
-// var(--accent) alias --accent-ink used everywhere before this audit.
-export function resolveAccentInk(presetKey: string | null, accentHex: string, isLightTheme: boolean): string {
-  if (!isLightTheme || !presetKey) return accentHex;
-  return LIGHT_ACCENT_INK_OVERRIDES[presetKey] || accentHex;
+function contrastRatio(a: { r: number; g: number; b: number }, b: { r: number; g: number; b: number }): number {
+  const x = relativeLuminance(a);
+  const y = relativeLuminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+function rgbToHsl({ r, g, b }: { r: number; g: number; b: number }): [number, number, number] {
+  const [rn, gn, bn] = [r / 255, g / 255, b / 255];
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === rn ? (gn - bn) / d + (gn < bn ? 6 : 0) : max === gn ? (bn - rn) / d + 2 : (rn - gn) / d + 4;
+  return [h / 6, s, l];
+}
+
+function hslToRgb(h: number, s: number, l: number): { r: number; g: number; b: number } {
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const channel = (t: number): number => {
+    const u = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+    const v = u < 1 / 6 ? p + (q - p) * 6 * u : u < 1 / 2 ? q : u < 2 / 3 ? p + (q - p) * (2 / 3 - u) * 6 : p;
+    return Math.round(v * 255);
+  };
+  return { r: channel(h + 1 / 3), g: channel(h), b: channel(h - 1 / 3) };
+}
+
+const toHex = ({ r, g, b }: { r: number; g: number; b: number }): string =>
+  '#' + [r, g, b].map(c => c.toString(16).padStart(2, '0')).join('');
+
+// --accent-ink: the accent used as TEXT (chips, tonal and quiet buttons,
+// links). The fill (--accent) stays exactly the configured colour; the ink
+// moves along the accent's own hue (HSL lightness, 1 % steps) until it
+// clears 4.5:1 on the theme's hardest surface: lighter in the dark theme,
+// darker in the light theme. An accent that already clears it is returned
+// unchanged. One rule for every preset and every custom machine colour
+// (#2466; replaces #1021's hand-picked light-theme table).
+export function resolveAccentInk(accentHex: string, isLightTheme: boolean): string {
+  const rgb = hexToRgb(accentHex);
+  if (!rgb) return accentHex;
+  const surface = isLightTheme ? INK_SURFACE.light : INK_SURFACE.dark;
+  const [h, s, l0] = rgbToHsl(rgb);
+  const step = isLightTheme ? -0.01 : 0.01;
+  let l = l0;
+  let ink = rgb;
+  // Ends at the latest on black (light) or white (dark), which clear both surfaces.
+  while (contrastRatio(ink, surface) < INK_MIN_CONTRAST && (isLightTheme ? l > 0 : l < 1)) {
+    l = Math.min(1, Math.max(0, l + step));
+    ink = hslToRgb(h, s, l);
+  }
+  return toHex(ink);
 }
 
 // #604/#1019: reconciles the ACTIVE machine's per-machine colour theme
@@ -219,11 +246,8 @@ export function resolveAccentInk(presetKey: string | null, accentHex: string, is
 // --accent-glow doesn't need the same rigor (it's a low-alpha background
 // wash, not text-on-fill contrast) — a flat 15% alpha of the first stop
 // matches every existing preset's own glow convention (see style.css).
-// --accent-ink (#1021) is the odd one out: unlike --accent-text/-glow it
-// CAN'T be derived mathematically from the accent colour itself, because it
-// is that colour used as text on a near-white light-theme surface, not
-// paired with a #000/#fff/low-alpha counterpart — hence the hand-audited
-// LIGHT_ACCENT_INK_OVERRIDES table above instead of a formula here.
+// --accent-ink comes from resolveAccentInk() above (#2466): the accent moved
+// along its own hue until it is readable as text in the current theme.
 export function applyActiveMachineAccentTheme(): void {
   const root = document.documentElement;
   // Some test doubles for `document` (and, in principle, any non-browser
@@ -251,14 +275,9 @@ export function applyActiveMachineAccentTheme(): void {
   const darkest = luminances.length ? Math.min(...luminances) : null;
   if (darkest != null) root.style.setProperty('--accent-text', darkest > 0.179 ? '#000' : '#fff');
   if (rgbA) root.style.setProperty('--accent-glow', `rgba(${rgbA.r},${rgbA.g},${rgbA.b},.15)`);
-  // #1021: the active machine's own theme, when it's a preset, carries its
-  // key straight through; when the machine has no theme of its own we fall
-  // back to the user's persisted Farbschema pick (savedKey, always a valid
-  // preset key). A fully custom per-machine {a,b} theme has no preset key
-  // at all -- resolveAccentInk() treats that the same as an unaudited one.
-  const activePresetKey = machineThemeRaw ? (machineThemeRaw.preset || null) : savedKey;
+  // #2466: the text form of the accent, readable in the current theme.
   const isLightTheme = root.dataset?.theme === 'light';
-  root.style.setProperty('--accent-ink', resolveAccentInk(activePresetKey, resolved.a, isLightTheme));
+  root.style.setProperty('--accent-ink', resolveAccentInk(resolved.a, isLightTheme));
   // The "disabled" dimmed styling + explainer note are only for when the
   // ACTIVE MACHINE's own theme is actually overriding the picker below --
   // when we fell back to the user's own pick above, that picker still

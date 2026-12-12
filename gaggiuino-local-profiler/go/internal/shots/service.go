@@ -223,6 +223,10 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 	grinders, haveGrinders := loadGrinders()
 	return s.repo.updateAnnotation(shotID, func(ann map[string]any) error {
 		prevGrinder, prevGrinderID := annotationStr(ann, "grinder"), AnnotationGrinderID(ann)
+		coffeeChanged := patchChangesCoffeeOnly(patch, ann)
+		if coffeeChanged {
+			delete(ann, "beanId")
+		}
 		applied := make(map[string]any, len(patch))
 		for k, v := range patch {
 			if serverOwnedAnnotationKeys[k] {
@@ -240,12 +244,14 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 		if len(issues) > 0 {
 			return &AnnotationValidationError{Issues: issues}
 		}
+		ageResolved := false
 		if ageOf != nil {
 			if days, ok := ageOf(ann); ok {
 				ann["beanAgeDays"] = float64(days)
+				ageResolved = true
 			}
 		}
-		if patchClearsBean(patch, ann) {
+		if patchClearsBean(patch, ann) || (coffeeChanged && !ageResolved) {
 			delete(ann, "beanAgeDays")
 		}
 		if haveGrinders {
@@ -253,6 +259,32 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 		}
 		return nil
 	}, after)
+}
+
+// patchChangesCoffeeOnly reports whether the patch changes the coffee name
+// (clears it, or sets a different name than the stored one) without a
+// beanId key. The name and beanId name one bean, so the stored link no
+// longer fits and goes (#2468 clear, #2471 rename); the stored bean age then
+// follows the new name or goes too. The same name, an explicit beanId (the
+// browser always sends one, null included) or a non-string coffee leave the
+// link alone. beanMix is never touched here.
+func patchChangesCoffeeOnly(patch, ann map[string]any) bool {
+	coffee, ok := patch["coffee"]
+	if !ok {
+		return false
+	}
+	if _, sendsBeanID := patch["beanId"]; sendsBeanID {
+		return false
+	}
+	name := ""
+	if coffee != nil {
+		s, isStr := coffee.(string)
+		if !isStr {
+			return false
+		}
+		name = s
+	}
+	return name == "" || name != annotationStr(ann, "coffee")
 }
 
 // patchClearsBean reports whether the patch touched the bean and the merged

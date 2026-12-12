@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ShotMeta } from '../public-src/state/index.js';
 
 // shots/index.ts's import chain touches state/index.ts/i18n.ts, which read
@@ -98,5 +100,97 @@ describe('loadData (#644 race)', () => {
     await callA;
 
     expect(S.allShots).toEqual([shotB]);
+  });
+});
+
+// #2464: a failed first load used to leave the shot page showing the HTML
+// template's placeholders ("Profil-Name", "-") next to an empty chart.
+describe('loadData failed load (#2464)', () => {
+  interface FakeErrorHost { innerHTML: string; hidden: boolean }
+
+  function errorDocument() {
+    const elements: Record<string, FakeShotsElement | FakeErrorHost> = {
+      shots:            { innerHTML: '<div class="loading-state">old</div>' },
+      'empty-state':    { style: {} },
+      'chart-area':     { style: { display: 'flex' } },
+      shotsLoadError:   { innerHTML: '', hidden: true },
+    };
+    g.document = {
+      getElementById: (id: string) => elements[id],
+      querySelectorAll: () => [],
+    };
+    return {
+      byId: (selector: string) => elements[selector.replace(/^#/, '')],
+      shots: elements.shots as FakeShotsElement,
+      chartArea: elements['chart-area'] as FakeShotsElement,
+      emptyState: elements['empty-state'] as FakeShotsElement,
+      host: elements.shotsLoadError as FakeErrorHost,
+    };
+  }
+
+  beforeEach(() => {
+    fetchSpy.mockReset();
+    S.allShots = [];
+    S.shots = [];
+    S.activeMachineId = 999;
+  });
+
+  it('shows the error state with a reload button instead of the shot when the list answers an HTTP error', async () => {
+    const dom = errorDocument();
+    fetchSpy.mockResolvedValue({ ok: false, status: 500 } as unknown as Response);
+
+    await loadData();
+
+    expect(dom.host.hidden).toBe(false);
+    expect(dom.host.innerHTML).toContain('HTTP 500');
+    expect(dom.host.innerHTML).toContain('data-action="reload-data"');
+    expect(dom.chartArea.style?.display).toBe('none');
+    expect(dom.emptyState.style?.display).toBe('none');
+    expect(dom.shots.innerHTML).toBe('');
+  });
+
+  it('shows the connection error with a reload button when the list request fails', async () => {
+    const dom = errorDocument();
+    fetchSpy.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    await loadData();
+
+    expect(dom.host.hidden).toBe(false);
+    expect(dom.host.innerHTML).toContain('Connection error');
+    expect(dom.host.innerHTML).toContain('data-action="reload-data"');
+    expect((dom.byId('#chart-area') as FakeShotsElement).style?.display).toBe('none');
+  });
+
+  it('hides the error state again after a successful reload', async () => {
+    const dom = errorDocument();
+    const host = dom.byId('#shotsLoadError') as FakeErrorHost;
+    fetchSpy.mockResolvedValueOnce({ ok: false, status: 500 } as unknown as Response);
+    await loadData();
+    expect(host.hidden).toBe(false);
+
+    fetchSpy.mockImplementation((url: string) => (url.includes('trash=1')
+      ? Promise.resolve({ ok: false } as unknown as Response)
+      : Promise.resolve(shotsResponse([shotA]))));
+    await loadData();
+
+    expect(host.hidden).toBe(true);
+  });
+
+  it('keeps a quiet reload from replacing the painted page with the error state', async () => {
+    const dom = errorDocument();
+    fetchSpy.mockResolvedValue({ ok: false, status: 500 } as unknown as Response);
+
+    await loadData({ quiet: true });
+
+    expect((dom.byId('#shotsLoadError') as FakeErrorHost).hidden).toBe(true);
+    expect((dom.byId('#chart-area') as FakeShotsElement).style?.display).toBe('flex');
+  });
+
+  it('starts the shot header without template placeholder text', () => {
+    const page = readFileSync(join(import.meta.dirname, '..', 'public-src', 'index.html'), 'utf8');
+    expect(page).not.toContain('Profil-Name');
+    expect(page).toContain('<h1 id="topTitle" class="settings-bar-title"></h1>');
+    expect(page).toContain('<span id="machineSubtitle"></span>');
+    expect(page).toContain('<div id="shotsLoadError" class="shots-load-error" role="alert" hidden></div>');
   });
 });

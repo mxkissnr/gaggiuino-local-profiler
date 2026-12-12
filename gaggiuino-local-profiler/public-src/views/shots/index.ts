@@ -187,11 +187,7 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
       // here instead of showing a bare status code.
       // #2396: a token refused with 429 at boot (one retry included) gets
       // its own explanation, not a bare status code either.
-      shotsEl.innerHTML = isApiPortBlocked(page.error)
-        ? apiPortClosedHtml()
-        : isTokenRateLimited(page.error)
-          ? tokenRateLimitedHtml()
-          : html`<div class="loading-state" style="color:#ef4444">HTTP ${esc(page.error)}</div>`;
+      _showShotsLoadError(page.error);
       return;
     }
     S.shotsLoadFailed = false;
@@ -203,14 +199,7 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
     if (token !== _loadDataReqToken) return;
     S.shotsLoadFailed = true;
     if (opts?.quiet) return;
-    shotsEl.innerHTML = joinHtml([
-      // #814: was a hardcoded #ef4444 (the pre-redesign err value) and an
-      // untranslated German string in an otherwise six-language app.
-      html`<div class="loading-state" style="color:var(--err)">${tHtml('conn_error')}<br>`,
-      // #814: was inline dark-theme neutrals that never inverted; #2095: the
-      // shared button, the one way out of this error state.
-      html`<button type="button" data-action="reload-data" class="btn btn--tonal" style="margin-top:var(--sp-3)">${tHtml('btn_reload')}</button></div>`,
-    ]);
+    _showShotsLoadError(null);
     return;
   }
 
@@ -232,6 +221,8 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
   renderSidebar();
   void loadTrashData();
 
+  const loadError = document.getElementById('shotsLoadError');
+  if (loadError) loadError.hidden = true;
   const empty     = _el('empty-state');
   const chartArea = _el('chart-area');
   if (S.shots.length > 0) {
@@ -269,6 +260,28 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
   // that kept older entries uses replaceOlder so the walk commits the full
   // fresh list once instead of prepending page by page.
   void loadAllShotMeta(token, S.shotsPageCursor, { replaceOlder: olderEntries.length > 0, fetched });
+}
+
+// #2464: a failed list load shows one error state in place of the shot
+// page: what failed and the way out (Reload; Settings for a closed API port).
+// The shot header, figures and chart are hidden, so the page never shows the
+// template's empty values, and the sidebar list is emptied rather than
+// repeating the message. `status` is the HTTP status, null when the request
+// itself failed. #814: the error colour is the --err token; #2095: the shared
+// button is the one way out.
+function _showShotsLoadError(status: number | null): void {
+  const body: Html = status != null && isApiPortBlocked(status)
+    ? apiPortClosedHtml()
+    : status != null && isTokenRateLimited(status)
+      ? tokenRateLimitedHtml()
+      : html`<div class="loading-state" style="color:var(--err)">${status == null ? tHtml('conn_error') : tHtml('error_generic', esc(`HTTP ${status}`))}<br><button type="button" data-action="reload-data" class="btn btn--tonal" style="margin-top:var(--sp-3)">${tHtml('btn_reload')}</button></div>`;
+  _el('shots').innerHTML = html``;
+  _el('empty-state').style.display = 'none';
+  _el('chart-area').style.display = 'none';
+  const host = document.getElementById('shotsLoadError');
+  if (!host) return;
+  host.innerHTML = body;
+  host.hidden = false;
 }
 
 // #1539 slice 4: refetch the shots a live-sync `shot`/`shots` event dirtied and

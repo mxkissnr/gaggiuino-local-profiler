@@ -666,7 +666,7 @@ export interface paths {
         put?: never;
         /**
          * Save or update annotation for a shot
-         * @description Merges the posted fields into the shot's stored annotation: a key omitted from the body keeps its stored value, while a key sent as null or "" clears it. The orderedBy attribution is server-owned and cannot be changed here. Milk stock and frozen-portion counts follow a drinkType/milkType/frozenPortionId change in the same save: the previous choice is booked back and the new one booked out.
+         * @description Merges the posted fields into the shot's stored annotation: a key omitted from the body keeps its stored value, while a key sent as null or "" clears it. Changing coffee (clearing it or sending a different name) without a beanId key also clears the linked beanId, because both name the same bean; the stored bean age then follows the new name or is cleared. The orderedBy attribution is server-owned and cannot be changed here. Milk stock and frozen-portion counts follow a drinkType/milkType/frozenPortionId change in the same save: the previous choice is booked back and the new one booked out.
          */
         post: {
             parameters: {

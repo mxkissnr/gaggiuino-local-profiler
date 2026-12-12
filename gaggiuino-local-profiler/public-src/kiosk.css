@@ -43,10 +43,10 @@ body { user-select: none; }
 
 /* The kiosk only ever paints the default amber-americano accent (it never
    runs applyActiveMachineAccentTheme()), so the light-theme ink that the app
-   gets from resolveAccentInk('amber-americano', '#f59e0b', true)
+   gets from resolveAccentInk('#f59e0b', true)
    (components/machines-settings.ts) has to come from CSS here.
    test/kiosk.test.ts keeps the two values in sync. */
-html[data-theme="light"]:not(.eink) { --accent-ink: #905c06; }
+html[data-theme="light"]:not(.eink) { --accent-ink: #8f5c06; }
 
 .closed-banner {
   background: var(--raised); color: var(--gray-200);

@@ -205,6 +205,9 @@
             </div>
         </div>
 
+        <!-- #2464: a failed shot list load shows its error state here instead of the shot (views/shots/index.ts). -->
+        <div id="shotsLoadError" class="shots-load-error" role="alert" hidden></div>
+
         <!-- #2152: the shot detail in the Home Assistant page pattern: a top app bar
              (compare, share, the downloads in the overflow menu), the verdict, the
              recipe figures, the chart, Notes, Coffee and Process as grouped rows,
@@ -213,8 +216,8 @@
         <div id="chart-area">
             <div class="shot-bar">
                 <div class="shot-bar-text">
-                    <h1 id="topTitle" class="settings-bar-title">Profil-Name</h1>
-                    <p id="topSubtitle" class="settings-row-sub"><span id="machineSubtitle">gaggiuino</span><span id="shotDateUnknownBadge" class="badge" style="display:none" data-i18n="shot_date_unknown">Datum unbekannt</span><span id="freshnessBadge" class="badge" style="display:none"></span><span id="firmwareVersionBadge" class="badge" style="display:none"></span></p>
+                    <h1 id="topTitle" class="settings-bar-title"></h1>
+                    <p id="topSubtitle" class="settings-row-sub"><span id="machineSubtitle"></span><span id="shotDateUnknownBadge" class="badge" style="display:none" data-i18n="shot_date_unknown">Datum unbekannt</span><span id="freshnessBadge" class="badge" style="display:none"></span><span id="firmwareVersionBadge" class="badge" style="display:none"></span></p>
                 </div>
                 <button type="button" class="lib-sheet-iconbtn" id="shotCompareBtn" aria-haspopup="dialog" aria-label="Mit anderem Shot vergleichen" data-i18n-aria-label="shot_compare_pick" title="Mit anderem Shot vergleichen" data-i18n-title="shot_compare_pick"><svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg></button>
                 <details class="lib-sheet-more shot-share" id="shotShare">

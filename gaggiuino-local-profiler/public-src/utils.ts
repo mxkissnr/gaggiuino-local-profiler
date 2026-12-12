@@ -400,9 +400,13 @@ export function fmt(v: number | null | undefined, unit: string = ''): string {
   return v == null ? '-' : `${v.toFixed(1)}${unit}`;
 }
 
+// mm:ss of a duration in seconds, rounded to the whole second (half up) like
+// the seconds in the server's grind verdict (Go fixed0), so the duration tile,
+// the shot list and the verdict never show 00:26 next to "27 s" (#2467).
 export function formatTimeLabel(s: number | null | undefined): string {
   if (s == null || isNaN(s)) return '00:00';
-  return `${Math.floor(s / 60).toString().padStart(2, '0')}:${Math.floor(s % 60).toString().padStart(2, '0')}`;
+  const total = Math.round(s);
+  return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`;
 }
 
 // ── Data mapping ──────────────────────────────────────────────────────────
