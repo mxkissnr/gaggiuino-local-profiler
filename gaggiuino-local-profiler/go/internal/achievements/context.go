@@ -51,6 +51,10 @@ type Deps struct {
 	Registry    *machines.Registry
 	VersionFn   func() VersionCache
 	RevsFn      func() string
+	// ReachedFn reports whether the machine has answered the poller since
+	// the server started (#2454); first_connect needs that answer, a saved
+	// host alone is not a connection. nil means no machine ever answered.
+	ReachedFn func(machineID int64) bool
 }
 
 // Context is the read snapshot built by buildContext.
@@ -64,6 +68,7 @@ type Context struct {
 	Menu          []orders.MenuItem
 	Orders        []orders.Order
 	Machines      []machines.Machine
+	Reached       map[int64]bool // machine id -> answered the poller (#2454)
 
 	MaintenanceLogs            []maintenance.LogEntry
 	MaintenanceConfigByMachine map[int64]map[string]maintenance.Task
@@ -171,11 +176,27 @@ func buildContext(deps Deps, event *Event) (*Context, error) {
 		Menu:                       menu,
 		Orders:                     orderList,
 		Machines:                   machineList,
+		Reached:                    reachedMachines(deps.ReachedFn, machineList),
 		MaintenanceLogs:            maintLogs,
 		MaintenanceConfigByMachine: configByMachine,
 		StaticMaintenanceTasks:     staticMaintenanceTasks,
 		Version:                    version,
 	}, nil
+}
+
+// reachedMachines is the set of configured machines that have answered the
+// poller (#2454).
+func reachedMachines(fn func(int64) bool, list []machines.Machine) map[int64]bool {
+	reached := map[int64]bool{}
+	if fn == nil {
+		return reached
+	}
+	for _, m := range list {
+		if m.Host != "" && fn(m.ID) {
+			reached[m.ID] = true
+		}
+	}
+	return reached
 }
 
 // contextShotKeys are the hydrated-shot fields the badge rules (and the

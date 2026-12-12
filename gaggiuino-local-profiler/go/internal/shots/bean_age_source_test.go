@@ -146,3 +146,39 @@ func TestPatchAnnotation_NoSourceStoresNoAge(t *testing.T) {
 		t.Fatalf("beanAgeDays = %v, want no key without a source", v)
 	}
 }
+
+func TestPatchAnnotation_ClearedBeanDropsStoredAge(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, map[string]any{"coffee": "Kenya", "beanId": float64(3), "beanAgeDays": float64(6)})
+	fixedBeanAgeSource(t, 0, false, nil)
+	svc := NewService(repo)
+
+	if _, err := svc.PatchAnnotation(1, map[string]any{"coffee": "", "beanId": nil}); err != nil {
+		t.Fatalf("PatchAnnotation: %v", err)
+	}
+	ann, err := repo.GetAnnotation(1)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	if v, present := ann["beanAgeDays"]; present {
+		t.Fatalf("beanAgeDays = %v, want it dropped with the bean (#2452)", v)
+	}
+}
+
+func TestPatchAnnotation_NamedBeanOutsideLibraryKeepsAge(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, map[string]any{"coffee": "Kenya", "beanAgeDays": float64(6)})
+	fixedBeanAgeSource(t, 0, false, nil)
+	svc := NewService(repo)
+
+	if _, err := svc.PatchAnnotation(1, map[string]any{"coffee": "Kenya", "beanId": nil}); err != nil {
+		t.Fatalf("PatchAnnotation: %v", err)
+	}
+	ann, err := repo.GetAnnotation(1)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	if ann["beanAgeDays"] != float64(6) {
+		t.Fatalf("beanAgeDays = %v, want the stored 6 (#1788)", ann["beanAgeDays"])
+	}
+}

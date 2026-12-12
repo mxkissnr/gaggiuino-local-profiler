@@ -195,11 +195,17 @@ func applyShotTaste(base *GrindAdvice, shot Shot, target *TimeTarget, lang strin
 	}
 	s := fixed0(secs)
 	e := grindEdgesFor(target)
+	// A phase-time shot ("none" base) says nothing about the time, so its taste
+	// advice must not claim the time fits (#2453).
+	suffix := ""
+	if base.Type == "none" {
+		suffix = "_only"
+	}
 	switch shotTasteOutcome(tag, dir, secs < e.farShort || secs > e.farLong) {
 	case "finer":
-		return &GrindAdvice{Type: "finer", Icon: "finer", Text: cardText(lang, "taste_finer")}
+		return &GrindAdvice{Type: "finer", Icon: "finer", Text: cardText(lang, "taste_finer"+suffix)}
 	case "coarser":
-		return &GrindAdvice{Type: "coarser", Icon: "coarser", Text: cardText(lang, "taste_coarser")}
+		return &GrindAdvice{Type: "coarser", Icon: "coarser", Text: cardText(lang, "taste_coarser"+suffix)}
 	case tasteHold:
 		return &GrindAdvice{Type: "ok", Icon: "ok", Text: cardTextf(lang, "taste_balanced", s)}
 	case tasteConflict:
