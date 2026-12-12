@@ -21,7 +21,7 @@ import (
 // TestScoreVersionPinsParityFixture fails when test/fixtures/score-parity.json's
 // expected scores change without a bump. It is spliced into SQL as a
 // literal, so it must stay a plain [a-z0-9] tag.
-const scoreVersion = "v5"
+const scoreVersion = "v6"
 
 // Bean is the subset of a library bean's fields the scorer reads
 // (brewTempC/brewRatio) to replace the generic fixed-band targets with the
@@ -165,6 +165,9 @@ func detectChanneling(times, pressures []float64) bool {
 
 var brewRatioPattern = regexp.MustCompile(`^\s*1\s*:\s*(\d+(?:\.\d+)?)\s*$`)
 
+// parseBrewRatioTarget reads a bean's "1:N" brew ratio as the score's ratio
+// target. N must be above 0: "1:0" is no target, so a stored zero scores the
+// ratio against the generic band instead of a target of 0 (#2486).
 func parseBrewRatioTarget(brewRatio string) (float64, bool) {
 	if brewRatio == "" {
 		return 0, false
@@ -174,7 +177,7 @@ func parseBrewRatioTarget(brewRatio string) (float64, bool) {
 		return 0, false
 	}
 	v, err := strconv.ParseFloat(m[1], 64)
-	if err != nil {
+	if err != nil || v <= 0 {
 		return 0, false
 	}
 	return v, true
