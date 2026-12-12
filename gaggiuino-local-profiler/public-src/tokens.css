@@ -205,15 +205,12 @@
             --stat-temp: #e74c3c;
             --stat-time: #9c59b6;
             /* --accent-ink: the accent used as TEXT or an icon, as opposed to
-               a fill. On dark surfaces the accent itself is readable, so this
-               is simply the accent. In the light theme it is not — #1021's
-               per-preset overrides for the 8 THEME_PRESETS are applied here
-               as an inline style by applyActiveMachineAccentTheme()
-               (components/machines-settings.js), not a CSS selector — see
-               the comment below where the old [data-accent]-scoped overrides
-               used to live. Splitting the two is what lets the fill stay
-               exactly the configured brand colour while the text form stays
-               legible. */
+               a fill. This plain alias is only the boot value: from the first
+               applyActiveMachineAccentTheme() on, resolveAccentInk()
+               (components/machines-settings.ts) sets it as an inline style,
+               the accent moved along its own hue until it clears 4.5:1 on
+               --raised (lighter in the dark theme, darker in the light theme,
+               #2466). The fill keeps exactly the configured colour. */
             --accent-ink:  var(--accent);
         }
 
@@ -259,20 +256,10 @@
         @media (pointer: coarse) {
             :root { --ctl-height: 44px; }
         }
-        /* #1019: the per-accent --accent-ink light-theme audit (#811, plus
-           Crema's whole separate warm-paper light block) was retired along
-           with the old 6-swatch [data-accent="..."] set, and those
-           selectors deliberately stay retired (#1021 does not reintroduce
-           them). #1021 redid the audit for the 8 new THEME_PRESETS instead —
-           same #397/#404/#811 precedent, same 4.5:1 floor against all four
-           light surfaces above, same "darken along the accent's own hue"
-           method — but applied through the inline-CSS-variable mechanism
-           applyActiveMachineAccentTheme() already uses for --accent itself
-           (see LIGHT_ACCENT_INK_OVERRIDES in components/machines-settings.js
-           and its test/theme-contrast.test.js coverage) rather than a new
-           CSS selector per preset. --accent-ink here in :root/[data-theme=
-           "light"] stays a plain var(--accent) alias either way — the
-           override, when one applies, always wins as an inline style. */
+        /* #1019 retired the per-accent [data-accent="..."] blocks; #2466
+           derives --accent-ink for every accent in both themes in
+           resolveAccentInk() (components/machines-settings.ts), checked by
+           test/theme-contrast.test.ts. */
 
         /* #404: bundled locally (public-src/fonts/) so it renders fully
            offline / behind HA ingress — no external font CDN. Applied ONLY
