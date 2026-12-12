@@ -140,6 +140,10 @@ export function panelChoiceEdited(field: 'rating' | 'tasteTag'): void {
   delete _unsavedChoice[field];
 }
 
+// #2463: the shot the notes form shows. A render of that same shot is a
+// refresh (reconnect resync, a late updateView), not a newly opened shot.
+let _panelShotId: number | null = null;
+
 // True while this page has an annotation change that has not reached the
 // server yet: the 1 s autosave debounce is pending, or a save request is in
 // flight. The live-sync `shot` handler's canRun defers its refresh until this
@@ -328,6 +332,13 @@ async function _performAnnotationSave(): Promise<void> {
       if ((tagChanged || scoreChanged) && _autoSaveTimer === null) window.updateView?.();
       renderSidebar();
       updateSidebarHighlighting();
+      // #2463: the retry saved the kept stars or tag, which the form stopped
+      // showing when the save failed; show them unless a newer tap replaced them.
+      if (_unsavedShotId === id && S.primaryShotId === id) {
+        const savedRating = Number(next.rating) || 0;
+        if ('rating' in _unsavedChoice && S.currentRating !== savedRating) { S.currentRating = savedRating; renderStars(savedRating); }
+        if ('tasteTag' in _unsavedChoice) _renderTasteTagPills(tasteTagOf(next) ?? '');
+      }
       if (_unsavedShotId === id) _clearSaveError();
       if (S.primaryShotId === id) _setAutoSaveStatus('saved');
     } else {
@@ -958,6 +969,10 @@ export async function removeShotImage(): Promise<void> {
 }
 
 export function renderAnnotationPanel(shot: AnnotationShot): void {
+  // #2463: a refresh of the open shot must not overwrite an edit that waits
+  // for its save or is being saved; that save brings form and list in line.
+  const sameShot = shot.id === _panelShotId;
+  if (sameShot && (_autoSaveTimer !== null || _saveCount > 0)) return;
   const ann = _applyShotDefaults(shot.annotation || {}) || {};
   _renderShotPhoto(shot);
   S.currentRating = ann.rating || 0;
@@ -980,8 +995,11 @@ export function renderAnnotationPanel(shot: AnnotationShot): void {
   _renderMilkPills(ann.milkType ? String(ann.milkType) : '');
   _updateMilkFieldVisibility();
   _renderRecipeSelect(ann.recipeId || null);
-  _clearSaveError(); // #2267: a failed save of the previous shot ends here
-  _setAutoSaveStatus('idle'); // #430: clear any leftover status from the previously viewed shot
+  if (!sameShot) {
+    _clearSaveError(); // #2267: a failed save of the previous shot ends here
+    _setAutoSaveStatus('idle'); // #430: clear any leftover status from the previously viewed shot
+  }
+  _panelShotId = shot.id;
   // #2152: who ordered the shot shows once, as a row of the page's Coffee
   // group (updateView), no longer as a second badge here.
 }
