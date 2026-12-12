@@ -244,6 +244,7 @@
                             <div class="analytics-verdict-text">
                                 <h2 class="analytics-verdict-title" id="verdictHeadline">-</h2>
                                 <p class="analytics-verdict-sub" id="shotVerdictSub" hidden><span class="badge shot-delta" id="verdictDeltaChip" style="display:none"></span> <span id="verdictSubText"></span></p>
+                                <button type="button" class="btn btn--tonal shot-detail-retry" id="shotDetailRetry" data-action="retry-shot-detail" data-i18n="btn_reload" hidden>Reload</button>
                             </div>
                             <div class="analytics-verdict-score">
                                 <span class="analytics-verdict-score-num" id="verdictRingVal">–</span>
@@ -269,7 +270,7 @@
                             <span class="recipe-card-sub" id="stopReasonSub"></span>
                         </div>
                     </div>
-                    <div class="shot-chart">
+                    <div class="shot-chart" id="shotChart">
                         <div class="chart-tabs tabs-scroll">
                             <button type="button" class="chip" aria-pressed="true" id="tabZeit" data-i18n-html="tab_time"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg> Zeit</button>
                             <button type="button" class="chip" aria-pressed="false" id="tabPQ" data-i18n="tab_pq">P·Q Kurve</button>
