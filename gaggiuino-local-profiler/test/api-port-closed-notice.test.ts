@@ -45,6 +45,7 @@ interface FakeNode {
 
 interface FakeDocument {
   body: { style: Record<string, unknown>; insertAdjacentElement: (position: string, el: FakeNode) => void };
+  documentElement: { style: { vars: Record<string, string>; setProperty: (k: string, v: string) => void; removeProperty: (k: string) => void } };
   getElementById: (id: string) => FakeNode | undefined;
   createElement: () => FakeNode;
 }
@@ -55,8 +56,14 @@ function makeFakeDocument(): FakeDocument {
     style: {},
     insertAdjacentElement: (_pos: string, el: FakeNode) => { registry.set(el.id as string, el); },
   };
+  const vars: Record<string, string> = {};
   return {
     body,
+    documentElement: { style: {
+      vars,
+      setProperty: (k, v) => { vars[k] = v; },
+      removeProperty: k => { delete vars[k]; },
+    } },
     getElementById: id => registry.get(id),
     createElement: () => {
       const el: FakeNode = {
@@ -206,6 +213,19 @@ describe('app-wide banner (#807)', () => {
     expect(doc.getElementById('glpApiPortClosedBanner')).toBeUndefined();
     updateApiPortClosedBanner();
     expect(doc.getElementById('glpApiPortClosedBanner')).toBeUndefined();
+  });
+
+  it('pushes the app down while shown instead of covering the topbar (#2456)', () => {
+    S.apiPortExposed = false;
+    updateApiPortClosedBanner();
+    expect(doc.body.style.paddingTop).toBe('34px');
+    expect(doc.documentElement.style.vars['--dev-banner-h']).toBe('34px');
+
+    S.apiPortExposed = true;
+    S.glpToken = 'token-after-reenable';
+    updateApiPortClosedBanner();
+    expect(doc.body.style.paddingTop).toBe('');
+    expect(doc.documentElement.style.vars['--dev-banner-h']).toBeUndefined();
   });
 
   it('does not stack duplicates across repeated polls', () => {

@@ -877,6 +877,14 @@ describe('A/B comparison (#2276)', () => {
     expect(page.scoreDeltaTone(0)).toBe('score-ok');
   });
 
+  it('computes the change from the values as shown (#2457)', (): void => {
+    const rows = Object.fromEntries(page.compareGroups(
+      sideOf({ metrics: metrics({ avgPressureBar: 8.46 }) }),
+      sideOf({ metrics: metrics({ avgPressureBar: 8.14 }) }),
+    ).flatMap(g => g.rows).map(r => [r.titleKey, r]));
+    expect(rows.process_pressure).toMatchObject({ a: '8.5 bar', b: '8.1 bar', delta: '+0.4 bar' });
+  });
+
   it('leaves out what neither shot has, and the change when one shot lacks the value', (): void => {
     const groups = page.compareGroups(sideOf({ number: 3, score: 70, metrics: metrics({ yieldG: 36 }) }), sideOf({ number: 4 }));
     expect(groups.map(g => g.titleKey)).toEqual(['shot_section_recipe', 'shot_section_result']);
@@ -903,7 +911,7 @@ describe('A/B comparison (#2276)', () => {
     expect(rows.compare_row_dose).toMatchObject({ a: '18.0 g', b: '18.0 g', delta: '±0.0 g' });
     expect(rows.compare_row_yield).toMatchObject({ a: '36.0 g', b: '40.0 g', delta: `${MINUS}4.0 g` });
     expect(rows.recipe_ratio).toMatchObject({ a: '1:2.0', b: '1:2.2', delta: `${MINUS}0.2` });
-    expect(rows.meta_duration).toMatchObject({ a: '00:28', b: '00:24', delta: '+4.3 s' });
+    expect(rows.meta_duration).toMatchObject({ a: '00:28', b: '00:24', delta: '+4 s' });
     expect(rows.process_pressure).toMatchObject({ a: '8.7 bar', b: '8.1 bar', delta: '+0.6 bar' });
     expect(rows.process_flow).toMatchObject({ a: '2.1 ml/s', b: '2.6 ml/s', delta: `${MINUS}0.5 ml/s` });
     expect(rows.process_temp).toMatchObject({ a: '93.0 °C ±0.4', b: '92.5 °C ±0.6', delta: '+0.5 °C' });

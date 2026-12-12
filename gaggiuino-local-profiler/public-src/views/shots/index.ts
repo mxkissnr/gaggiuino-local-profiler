@@ -7,7 +7,7 @@ import { listShots, sendShotToTrash, restoreShotFromTrash, deleteShotPermanently
 import { fetchMachineProfilesResponse, fetchMachineProfileResponse } from '../../api/machines.js';
 import { localeFor, phasePlugin, corsairPlugin, clearChartOnTouchEnd, buildGmPhaseRanges, buildRecordedGmPhaseRanges, exitReasonKey } from '../../constants.js';
 import {
-  esc, max, fmt, formatTimeLabel, formatDelta,
+  esc, max, fmt, formatTimeLabel, formatDelta, formatShownDelta,
   scoreClass,
   chartColors, html, joinHtml
 } from '../../utils.js';
@@ -742,7 +742,7 @@ export async function updateView(): Promise<void> {
   // quality judgment, so no score colour -- and left out without one.
   const prevTitle = previousShot ? t('delta_vs_shot', previousShot.number) : '';
   const deltaOf = (now: number | null | undefined, before: number | null | undefined, unit: string): string | null =>
-    mPrev && now != null && before != null ? formatDelta(now - before, 1, unit) : null;
+    mPrev && now != null && before != null ? formatShownDelta(now, before, 1, unit) : null;
   // codeql[js/xss-through-dom] false positive: esc()/html already applied, see #760
   _el('shotProcess').innerHTML = processGroupHtml([
     {

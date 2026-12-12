@@ -83,6 +83,12 @@ vi.mock('../public-src/api/library.js', () => ({
   },
 }));
 
+// #2455: the card closes its settings dialog after a save or reset.
+const sheet = vi.hoisted(() => ({ closes: 0 }));
+vi.mock('../public-src/components/detail-sheet.js', () => ({
+  requestCloseDetailSheet: () => { sheet.closes++; },
+}));
+
 // Lets the stubbed request and the card's await chain settle.
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
 
@@ -203,19 +209,53 @@ describe('bean freshness settings card (#1835)', () => {
     expect(doc.getElementById('bfError').style.display).toBe('none');
   });
 
-  it('marks the field the server names and shows its message (#2417)', async () => {
+  it('a save or reset closes the settings dialog, a refused save keeps it (#2455)', async () => {
     const card = await loadCard();
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
-    fill(doc, ['4', '30', '30', '40', '100']);
-    server.refuse = 'peak_until_order';
+    (doc.getElementById('beanFreshnessCard') as unknown as { closest: (s: string) => unknown }).closest =
+      (sel: string) => (sel === '.lib-sheet' ? {} : null);
+    sheet.closes = 0;
+
+    fill(doc, ['4', '21', '21', '40', '100']);
+    card.saveBeanFreshnessSettings();
+    await settle();
+    expect(sheet.closes).toBe(0);
+
+    fill(doc, ['4', '8', '21', '35', '100']);
+    card.saveBeanFreshnessSettings();
+    await settle();
+    expect(sheet.closes).toBe(1);
+
+    card.resetBeanFreshnessSettings();
+    await settle();
+    expect(sheet.closes).toBe(2);
+  });
+
+  it('checks the order before saving and sends nothing (#2448)', async () => {
+    const card = await loadCard();
+    const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    server.saves = [];
+    fill(doc, ['4', '21', '21', '40', '100']);
     card.saveBeanFreshnessSettings();
     await settle();
 
+    expect(server.saves).toEqual([]);
     expect(doc.getElementById('bfError').style.display).toBe('');
     expect(doc.getElementById('bfError').textContent).toContain('ascend');
     expect(doc.getElementById('bfPeakUntil').attrs['aria-invalid']).toBe('true');
     expect(doc.getElementById('bfPeakFrom').attrs['aria-invalid']).toBeUndefined();
     expect(cachedPrefs().bean_low_stock_g).toBeUndefined();
+  });
+
+  it('marks the field the server names and shows its message (#2417)', async () => {
+    const card = await loadCard();
+    const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    fill(doc, ['4', '7', '21', '35', '100']);
+    server.refuse = 'peak_until_order';
+    card.saveBeanFreshnessSettings();
+    await settle();
+    expect(doc.getElementById('bfError').textContent).toContain('ascend');
+    expect(doc.getElementById('bfPeakUntil').attrs['aria-invalid']).toBe('true');
 
     server.refuse = 'degas_until_range';
     card.saveBeanFreshnessSettings();
@@ -225,13 +265,16 @@ describe('bean freshness settings card (#1835)', () => {
     expect(doc.getElementById('bfPeakUntil').attrs['aria-invalid']).toBeUndefined();
   });
 
-  it('sends unreadable days as null and checks only the grams itself (#2417)', async () => {
+  it('checks unreadable days and the grams before saving (#2448)', async () => {
     const card = await loadCard();
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    server.saves = [];
     fill(doc, ['4.5', '', '21', '35', '100']);
     card.saveBeanFreshnessSettings();
     await settle();
-    expect(server.saves.at(-1)).toEqual({ level: null, degasUntil: null, peakFrom: null, peakUntil: 21, fadingUntil: 35 });
+    expect(server.saves).toEqual([]);
+    expect(doc.getElementById('bfError').textContent).toContain('whole days');
+    expect(doc.getElementById('bfDegasUntil').attrs['aria-invalid']).toBe('true');
 
     for (const grams of ['0', '5001', '2.5']) {
       server.saves = [];

@@ -14,7 +14,7 @@
 // covers that state too, so every view explains it.
 import { t, tHtml } from '../i18n.js';
 import { isApiPortBlocked, isTokenRateLimited } from '../api/transport.js';
-import { devBannerHeight } from './dev-banner.js';
+import { devBannerHeight, reserveTopBannerSpace } from './dev-banner.js';
 import { themeColor, html } from '../utils.js';
 import type { Html } from '../utils.js';
 import { CLOSE_ICON_SVG } from '../icons.js';
@@ -62,7 +62,10 @@ export function updateApiPortClosedBanner(): void {
   const shouldShow = rateLimited || (isApiPortBlocked() && !safeSessionStorage.getItem(DISMISS_KEY));
 
   if (!shouldShow) {
-    existing?.remove();
+    if (existing) {
+      existing.remove();
+      reserveTopBannerSpace();
+    }
     return;
   }
   if (existing) return; // already shown this session
@@ -107,9 +110,12 @@ export function updateApiPortClosedBanner(): void {
   closeBtn.addEventListener('click', () => {
     safeSessionStorage.setItem(DISMISS_KEY, '1');
     banner.remove();
+    reserveTopBannerSpace();
   });
 
   if (rateLimited) banner.append(msg, actionBtn);
   else banner.append(msg, actionBtn, closeBtn);
   document.body.insertAdjacentElement('afterbegin', banner);
+  // #2456: the banner pushes the topbar down instead of covering it.
+  reserveTopBannerSpace();
 }

@@ -6,7 +6,7 @@ import type { BeanRating } from '../../api/analytics.js';
 import { S } from '../../state/index.js';
 import type { ShotMeta } from '../../state/index.js';
 import { localeFor, countryName } from '../../constants.js';
-import { esc, freshnessBadgeClass, freshnessSourceLabelKey, shouldShowFreshBadge, formatDate, isoDateInputToMs, localIsoDate, todayIsoDate, html, joinHtml, safeHttpUrl } from '../../utils.js';
+import { esc, freshnessBadgeClass, freshnessSourceLabelKey, shouldShowFreshBadge, formatDate, parseRoastDate, isoDateInputToMs, localIsoDate, todayIsoDate, html, joinHtml, safeHttpUrl } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { generateBeanQR } from '../../glp-qr.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
@@ -20,6 +20,14 @@ import { _beanList, _field, _el } from './bean-shared.js';
 import { renderBeanProfiles } from './bean-profiles.js';
 import type { BeanListRow, OriginBean } from './bean-shared.js';
 import * as library from '../library.js';
+
+// #2449: a stored date (ISO, or a legacy DMY roast date) in the UI language;
+// text that is no date stays as it is.
+function _sheetDate(value: string | null | undefined): string {
+  if (!value) return '';
+  const d = parseRoastDate(value);
+  return d ? formatDate(d, localeFor(S.currentLang)) : value;
+}
 
 // Circular with library.ts (it re-exports this module): the namespace is read
 // only at call time, never copied at module load.
@@ -306,7 +314,7 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
   return html`<div class="lib-item${esc(disabled ? ' lib-item-disabled' : '')} lib-item-in-sheet">
     <div class="lib-item-info">
       <div class="lib-item-sub">${joinHtml([
-        b.region, b.species, b.variety, b.process, b.roaster, b.roastDate, b.notes,
+        b.region, b.species, b.variety, b.process, b.roaster, _sheetDate(b.roastDate), b.notes,
       ].filter(Boolean).map((p, i) => i ? html` · ${esc(p)}` : esc(p)))}</div>
       ${extraHtml}
       ${brewHtml}
@@ -320,7 +328,7 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
       ${bagHistoryHtml}
       ${b.source ? html`<div class="lib-item-source">${tHtml('lib_imported_from',
         sourceHref ? html`<a href="${esc(sourceHref)}" target="_blank" rel="noopener">${esc(b.source)}</a>` : esc(b.source),
-        esc(b.importedAt || ''))}</div>` : esc('')}
+        esc(_sheetDate(b.importedAt)))}</div>` : esc('')}
     </div>
     <div id="newBagForm${esc(b.id)}" class="lib-new-bag-form" style="display:none">
       <div class="lib-new-bag-fields">

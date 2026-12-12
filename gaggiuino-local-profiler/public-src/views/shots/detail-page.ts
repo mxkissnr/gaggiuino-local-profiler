@@ -5,7 +5,7 @@
 // updateView() fills them and calls the builders here.
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
-import { esc, fmt, formatDate, formatDelta, formatTimeLabel, freshnessBadgeClass, freshnessSourceLabelKey, freshnessTextKey, html, joinHtml, scoreClass } from '../../utils.js';
+import { esc, fmt, formatDate, formatDelta, formatShownDelta, formatTimeLabel, freshnessBadgeClass, freshnessSourceLabelKey, freshnessTextKey, html, joinHtml, scoreClass } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { localeFor } from '../../constants.js';
 import { LIGHTNING_ICON_SVG } from '../../icons.js';
@@ -146,10 +146,13 @@ const NONE = '-';
 
 const row = (titleKey: string, a: string, b: string, delta: string | null, deltaCls = ''): CompareRow => ({ titleKey, a, b, delta, deltaCls });
 
-// The change from B to A, or null when either shot has no value.
+// The change from B to A as shown (#2457), or null when either shot has no value.
 function change(a: number | null | undefined, b: number | null | undefined, decimals: number, unit = ''): string | null {
-  return a != null && b != null ? formatDelta(a - b, decimals, unit) : null;
+  return a != null && b != null ? formatShownDelta(a, b, decimals, unit) : null;
 }
+
+// The duration shows whole seconds (mm:ss), so its change does too (#2457).
+const wholeSeconds = (s: number | null): number | null => (s != null ? Math.floor(s) : null);
 
 const ratioText = (r: number | null | undefined): string => (r != null ? `1:${r.toFixed(1)}` : NONE);
 const timeText = (s: number | null): string => (s != null ? formatTimeLabel(s) : NONE);
@@ -169,7 +172,7 @@ export function compareGroups(a: CompareSide, b: CompareSide): CompareGroup[] {
       row('compare_row_dose', fmt(ma?.doseG, ' g'), fmt(mb?.doseG, ' g'), change(ma?.doseG, mb?.doseG, 1, ' g')),
       row('compare_row_yield', fmt(ma?.yieldG, ' g'), fmt(mb?.yieldG, ' g'), change(ma?.yieldG, mb?.yieldG, 1, ' g')),
       row('recipe_ratio', ratioText(ma?.ratio), ratioText(mb?.ratio), change(ma?.ratio, mb?.ratio, 1)),
-      row('meta_duration', timeText(a.durationS), timeText(b.durationS), change(a.durationS, b.durationS, 1, ' s')),
+      row('meta_duration', timeText(a.durationS), timeText(b.durationS), change(wholeSeconds(a.durationS), wholeSeconds(b.durationS), 0, ' s')),
     ] },
     { titleKey: 'shot_section_process', rows: [
       row('process_pressure', fmt(ma?.avgPressureBar, ' bar'), fmt(mb?.avgPressureBar, ' bar'), change(ma?.avgPressureBar, mb?.avgPressureBar, 1, ' bar')),

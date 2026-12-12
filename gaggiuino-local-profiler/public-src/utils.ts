@@ -650,6 +650,12 @@ export function formatDelta(value: number | null | undefined, decimals: number =
   return `${sign}${Math.abs(rounded).toFixed(decimals)}${unit}`;
 }
 
+// #2457: the change between two values as they are shown: both are rounded to
+// the shown decimals first, so "8.5 bar" against "8.1 bar" reads "+0.4 bar".
+export function formatShownDelta(a: number, b: number, decimals: number = 0, unit: string = ''): string | null {
+  return formatDelta(Number(a.toFixed(decimals)) - Number(b.toFixed(decimals)), decimals, unit);
+}
+
 // #814: Chart.js cannot read CSS custom properties — it needs resolved colour
 // values at construction time. Every chart in the app was therefore configured
 // with hardcoded dark-theme hexes (#e4e4e7 legend, #a1a1aa ticks, #27272a
