@@ -148,7 +148,13 @@
         </button>
 
         <div class="topbar-machine">
-            <button type="button" id="topbarMachineIcon" class="topbar-machine-icon" data-i18n-title="topbar_machine_icon_title" title="Maschinen-Status" aria-label="Maschinen-Status" data-i18n-aria-label="topbar_machine_icon_title"></button>
+            <!-- #2450: the animated icon (with its readout) sits beside the button,
+                 not inside it, so the button's name "Machine status" is all
+                 the text it holds (WCAG 2.5.3 Label in Name). -->
+            <span class="topbar-machine-icon-wrap">
+                <span id="topbarMachineIcon" class="topbar-machine-icon" aria-hidden="true"></span>
+                <button type="button" id="topbarMachineBtn" class="topbar-machine-hit" data-i18n-title="topbar_machine_icon_title" title="Maschinen-Status" aria-label="Maschinen-Status" data-i18n-aria-label="topbar_machine_icon_title"></button>
+            </span>
             <span class="status-dot unknown" id="railStatusDot"></span>
             <span id="railMachineName" class="topbar-machine-name">–</span>
             <!-- #2056: the sync time, the power toggle and the Sync button moved here

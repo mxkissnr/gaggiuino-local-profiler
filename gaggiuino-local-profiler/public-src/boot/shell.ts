@@ -115,5 +115,5 @@ export function wireAppShell(): void {
     // selection, undoing #464's fix via this new trigger.
     if (document.visibilityState === 'visible') void updateStatus(S.activeMachineId);
   });
-  document.getElementById('topbarMachineIcon')!.addEventListener('click', handleTopbarMachineIconClick);
+  document.getElementById('topbarMachineBtn')!.addEventListener('click', handleTopbarMachineIconClick);
 }
