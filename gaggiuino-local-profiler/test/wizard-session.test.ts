@@ -153,7 +153,7 @@ describe('new shot detection by id (#2483)', () => {
     expect(s.candidateShotId).toBe(42);
   });
 
-  it('ignores shots at or below the machine\'s id mark', () => {
+  it("ignores shots at or below the machine's id mark", () => {
     const s = waitingSession();
     s.awaitingShotSince = 1000;
     s.awaitingAfterIds = { '1': 41 };
