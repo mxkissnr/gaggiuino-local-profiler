@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 
+import { localeFor } from '../public-src/constants.js';
+import { formatDate } from '../public-src/utils.js';
 import de from '../public-src/i18n/de.js';
 import en from '../public-src/i18n/en.js';
 import es from '../public-src/i18n/es.js';
@@ -14,7 +16,7 @@ type RenderBagCard = (typeof import('../public-src/views/library/bags.js'))['ren
 type BagEntry = Parameters<RenderBagCard>[1];
 type BeanRow = Parameters<RenderBagCard>[0];
 type ShotBeanAge = (typeof import('../public-src/views/shots/utils.js'))['shotBeanAge'];
-type LibraryState = { coffeeLibrary: { beans: Bean[]; recipes: unknown[]; grinders: unknown[] } | null; _bagFullEditId: number | null };
+type LibraryState = { coffeeLibrary: { beans: Bean[]; recipes: unknown[]; grinders: unknown[] } | null; _bagFullEditId: number | null; currentLang: string };
 
 let renderBagCard: RenderBagCard;
 let shotBeanAge: ShotBeanAge;
@@ -49,11 +51,11 @@ function setBean(roastDate: string, bags: Bag[] = []): void {
   library().coffeeLibrary = { beans: [{ id: 1, name: 'Test Bean', roastDate, bags }], recipes: [], grinders: [] };
 }
 
-function bagCard(consumed: number): string {
+function bagCard(consumed: number, roastDate = '2024-05-01'): string {
   const bean = {
     id: 1,
     name: 'Test Bean',
-    bags: [{ id: 7, roastDate: '2024-05-01', stock_g: 250, consumedG: consumed, remainingG: 250 - consumed, current: true }],
+    bags: [{ id: 7, roastDate, stock_g: 250, consumedG: consumed, remainingG: 250 - consumed, current: true }],
   } as unknown as BeanRow;
   const entry = { bg: bean.bags![0], consumed, stockG: 250, remaining: 250 - consumed } as unknown as BagEntry;
   return renderBagCard(bean, entry, 'current', [bean], false);
@@ -138,9 +140,25 @@ describe('bag roast date display (#2426)', () => {
     const before = state.currentLang;
     state.currentLang = 'de';
     try {
-      expect(bagCard(0)).toContain('class="lib-bag-date">01.05.2024<');
+      const expected = formatDate(new Date(2024, 4, 1).getTime(), localeFor('de'));
+      expect(bagCard(0)).toContain(`class="lib-bag-date">${expected}<`);
     } finally {
       state.currentLang = before;
+    }
+  });
+
+  it('shows an unreadable roast date as stored, and a legacy one locale-formatted', () => {
+    expect(bagCard(0, 'soon')).toContain('class="lib-bag-date">soon<');
+
+    library()._bagFullEditId = 7;
+    try {
+      const legacy = bagCard(0, '12.06.2026');
+      const lang = S.currentLang;
+      expect(legacy).toContain(`class="lib-bag-date">${formatDate(new Date(2026, 5, 12).getTime(), localeFor(lang))}<`);
+      // The edit form keeps the stored value; the start-up pass rewrites it later.
+      expect(inputTag(legacy, 'editBagRoastDate7')).toContain('value="12.06.2026"');
+    } finally {
+      library()._bagFullEditId = null;
     }
   });
 });

@@ -4,16 +4,13 @@ import "testing"
 
 func TestNormalizeRoastDates_RewritesLegacyDatesOnce(t *testing.T) {
 	_, repo, _ := newTestHandlers(t)
-	if err := repo.SaveLibrary(Library{Beans: []Entity{{
-		"id":        int64(1),
-		"name":      "Alpha",
-		"roastDate": "12.06.2026",
-		"bags": []any{
-			map[string]any{"id": int64(2), "roastDate": "12.06.2026"},
-			map[string]any{"id": int64(3), "roastDate": "2026-12-01"},
-			map[string]any{"id": int64(4), "roastDate": "soon"},
-		},
-	}}}); err != nil {
+	bean := Entity{"id": int64(1), "name": "Alpha", "roastDate": "12.06.2026"}
+	bean["bags"] = []any{
+		Entity{"id": int64(2), "roastDate": "12.06.2026"},
+		Entity{"id": int64(3), "roastDate": "2026-12-01"},
+		Entity{"id": int64(4), "roastDate": "soon"},
+	}
+	if err := repo.SaveLibrary(Library{Beans: []Entity{bean}}); err != nil {
 		t.Fatalf("SaveLibrary: %v", err)
 	}
 
@@ -32,7 +29,7 @@ func TestNormalizeRoastDates_RewritesLegacyDatesOnce(t *testing.T) {
 	if len(lib.Beans) != 1 {
 		t.Fatalf("got %d beans, want 1", len(lib.Beans))
 	}
-	bean := lib.Beans[0]
+	bean = lib.Beans[0]
 	if got, _ := bean["roastDate"].(string); got != "2026-06-12" {
 		t.Errorf("bean roastDate = %q, want 2026-06-12", got)
 	}
@@ -42,9 +39,9 @@ func TestNormalizeRoastDates_RewritesLegacyDatesOnce(t *testing.T) {
 	}
 	want := []string{"2026-06-12", "2026-12-01", "soon"}
 	for i, w := range want {
-		bag, ok := bags[i].(map[string]any)
+		bag, ok := bags[i].(Entity)
 		if !ok {
-			t.Fatalf("bag %d is %T, want map[string]any", i, bags[i])
+			t.Fatalf("bag %d is %T, want Entity", i, bags[i])
 		}
 		if got, _ := bag["roastDate"].(string); got != w {
 			t.Errorf("bag %d roastDate = %q, want %q", i, got, w)
