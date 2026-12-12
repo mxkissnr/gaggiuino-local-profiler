@@ -267,9 +267,9 @@ describe('applyActiveMachineAccentTheme (#604/#1019)', () => {
       expect(root.style.getPropertyValue('--accent-ink')).toBe('#7f1d1d');
     });
 
-    it('derives the same readable ink for a fully custom {a,b} machine theme in the light theme', () => {
+    it('derives the same readable ink for a fully custom {a,b} machine theme in the light theme', () => { // {a: '#f59e0b'} in light gives #8f5c06
       root.dataset = { theme: 'light' };
-      S.machines = [{ id: 1, isDefault: true, theme: { a: '#f59e0b', b: '#f59e0b' } }];
+      S.machines = [{ id: 1, isDefault: true, theme: {a: '#f59e0b', b: '#f59e0b'} }];
       applyActiveMachineAccentTheme();
 
       expect(root.style.getPropertyValue('--accent-ink')).toBe('#8f5c06');
