@@ -260,6 +260,6 @@ export async function saveFreshness(body: FreshnessSave): Promise<FreshnessJudge
 // level's stored window set so the built-in set applies again; answers that
 // scope's windows.
 export async function resetFreshness(level: string | null): Promise<FreshnessJudgement> {
-  const query = level ? `?level=${encodeURIComponent(level)}` : '';
-  return apiFetchJson<FreshnessJudgement>(`api/library/freshness${query}`, { method: 'DELETE' });
+  const qs = level ? `?level=${encodeURIComponent(level)}` : '';
+  return apiFetchJson<FreshnessJudgement>(`api/library/freshness${qs}`, { method: 'DELETE' });
 }
