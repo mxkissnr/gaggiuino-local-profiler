@@ -21,6 +21,15 @@ export interface WhatsNewEntry {
 }
 
 const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
+    { version: '3.11.0', date: '2026-12-12', highlights: [
+        'Every view and every shot has its own address, and Back closes a dialog first instead of leaving the app.',
+        'Compare two shots side by side, and the Live tab follows the machine you select.',
+        'Grind advice, freshness and statistics come from one calculation, so every page shows the same numbers.',
+        'Ratings chosen offline are saved once you are back online.',
+        'Shots under 8 seconds count as aborted, and deleting a machine now deletes its shots after a confirmation.',
+        'Fixed: many fixes for several machines, restore, maintenance, phones and screen readers.',
+        'Security: built with Go 1.27.5.',
+    ] },
     { version: '3.10.0', date: '2026-11-28', highlights: [
         'Help improve the shot score: Settings > Data > Donate shots saves an anonymised file of your rated shots to post in #shot-donations on the GLP Discord. GLP uploads nothing itself.',
         'Grinder scales cover dials that read in parts, such as number and ticks, with ready-made layouts and an example setting in the grinder form.',
