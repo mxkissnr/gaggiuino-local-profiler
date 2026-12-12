@@ -90,6 +90,13 @@ describe('topbar machine icon follows the selected machine (#1201)', () => {
     renderTopbarMachineIcon();
     expect(fresh.firstElementChild).not.toBe(null);
     expect(fresh.attrs.get('aria-hidden')).toBe('true');
+
+    // A machine switch rebuilds the SVG; the fresh readout must be hidden too.
+    fresh.attrs.clear();
+    state.machines = [{ id: 1, isDefault: true }, { id: 2, isDefault: false }, { id: 3, isDefault: false }];
+    state.activeMachineId = 3;
+    renderTopbarMachineIcon();
+    expect(fresh.attrs.get('aria-hidden')).toBe('true');
   });
 
   it('switching back to the default re-applies the last snapshot', () => {
