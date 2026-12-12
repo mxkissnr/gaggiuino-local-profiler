@@ -161,53 +161,66 @@ describe('design token contrast (#811)', () => {
     }
   });
 
-  // #1021: successor to the #1019-removed "accent used as text
-  // (--accent-ink)" block above (see git blame on this file around that
-  // merge) -- redone for the 8 new THEME_PRESETS against resolveAccentInk()
-  // (components/machines-settings.ts) instead of the old per-accent
-  // [data-accent="..."] CSS selectors, which stay retired. Reads the four
-  // light surfaces straight from the already-parsed `light` VARIANTS tokens
-  // above, so this stays correct if the surface values themselves ever move.
-  describe('accent used as text (--accent-ink, #1021)', () => {
-    const lightSurfaces = VARIANTS.light;
+  // #2466: resolveAccentInk() (components/machines-settings.ts) derives the
+  // accent's text form for every accent, preset or custom, in both themes
+  // (it replaced #1021's hand-picked light-theme table). Reads the surfaces
+  // straight from the parsed tokens above, so this stays correct if the
+  // surface values themselves ever move.
+  describe('accent used as text (--accent-ink, #2466)', () => {
+    const THEMES = [['dark', false], ['light', true]] as const;
 
-    for (const p of THEME_PRESETS) {
-      it(`${p.key} ink clears ${AA}:1 on every light surface`, () => {
-        const ink = resolveAccentInk(p.key, p.a, true);
-        for (const surface of SURFACE_ROLES) {
-          const ratio = contrast(ink, token(lightSurfaces, surface));
-          expect(ratio, `${p.key} ink ${ink} (raw ${p.a}) on ${surface} (${lightSurfaces[surface]}) = ${ratio.toFixed(2)}:1`)
-            .toBeGreaterThanOrEqual(AA);
-        }
-      });
+    // color-mix(in srgb, a p%, b) on six-digit hex, as the browser mixes it.
+    function mix(a: string, b: string, p: number): string {
+      const ch = (hex: string, i: number): number => parseInt(hex.slice(i, i + 2), 16);
+      return '#' + [1, 3, 5].map(i => Math.round(ch(a, i) * p + ch(b, i) * (1 - p)).toString(16).padStart(2, '0')).join('');
     }
 
-    it('is a no-op outside the light theme for every preset', () => {
-      // #1021 is scoped to the light theme only (per the issue: the dark
-      // theme keeps whatever it already had, unaudited, same as every other
-      // preset property) -- unlike --accent-text/-glow this can't also
-      // assert dark-surface readability here, because unlike the old
-      // 6-accent system (which curated a separate bright value per accent
-      // specifically for the dark theme) these 8 presets use ONE hex for
-      // both themes, and at least one (ruby-ristretto, #7f1d1d) is already
-      // low-contrast on the dark theme's own dark surfaces -- a pre-existing,
-      // out-of-scope fact this audit doesn't touch either way.
+    for (const [name, isLight] of THEMES) {
+      const tokens = VARIANTS[name];
       for (const p of THEME_PRESETS) {
-        expect(resolveAccentInk(p.key, p.a, false), `${p.key} ink should be unmodified (${p.a}) outside the light theme`).toBe(p.a);
-      }
-    });
+        it(`${p.key} ink clears ${AA}:1 on every ${name} surface`, () => {
+          const ink = resolveAccentInk(p.a, isLight);
+          for (const surface of SURFACE_ROLES) {
+            const ratio = contrast(ink, token(tokens, surface));
+            expect(ratio, `${p.key} ink ${ink} (raw ${p.a}) on ${surface} (${tokens[surface]}) = ${ratio.toFixed(2)}:1`)
+              .toBeGreaterThanOrEqual(AA);
+          }
+        });
 
-    it('leaves an already-compliant preset (ruby-ristretto, mulberry-mocha) unmodified in the light theme too', () => {
+        // .btn--tonal and .chip[aria-pressed="true"] (style.css): text
+        // color-mix(--accent-ink 80%, --gray-100) on color-mix(--accent 15%,
+        // transparent) over the surface; Lighthouse measured 3.01:1 here.
+        it(`${p.key} tonal button and pressed chip text clear ${AA}:1 on every ${name} surface`, () => {
+          const text = mix(resolveAccentInk(p.a, isLight), token(tokens, '--gray-100'), 0.8);
+          for (const surface of SURFACE_ROLES) {
+            const bg = mix(p.a, token(tokens, surface), 0.15);
+            const ratio = contrast(text, bg);
+            expect(ratio, `${p.key} tonal text ${text} on ${bg} (${surface}) = ${ratio.toFixed(2)}:1`)
+              .toBeGreaterThanOrEqual(AA);
+          }
+        });
+      }
+    }
+
+    it('leaves an accent that already clears the floor unchanged', () => {
+      expect(resolveAccentInk('#f59e0b', false)).toBe('#f59e0b');
       for (const key of ['ruby-ristretto', 'mulberry-mocha']) {
         const preset = THEME_PRESETS.find(p => p.key === key);
         if (preset === undefined) throw new Error(`preset not found: ${key}`);
-        expect(resolveAccentInk(key, preset.a, true)).toBe(preset.a);
+        expect(resolveAccentInk(preset.a, true)).toBe(preset.a);
       }
     });
 
-    it('falls back to the raw accent hex for a preset key with no override entry (unaudited/custom)', () => {
-      expect(resolveAccentInk('not-a-real-preset', '#123456', true)).toBe('#123456');
-      expect(resolveAccentInk(null, '#123456', true)).toBe('#123456');
+    it('derives a readable ink for a custom machine colour in both themes', () => {
+      for (const [name, isLight] of THEMES) {
+        for (const custom of ['#1a1a80', '#ffff00', '#000000', '#ffffff']) {
+          const ink = resolveAccentInk(custom, isLight);
+          for (const surface of SURFACE_ROLES) {
+            expect(contrast(ink, token(VARIANTS[name], surface)), `${custom} -> ${ink} on ${name} ${surface}`)
+              .toBeGreaterThanOrEqual(AA);
+          }
+        }
+      }
     });
   });
 });

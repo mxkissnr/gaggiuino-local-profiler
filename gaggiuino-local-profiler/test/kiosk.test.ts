@@ -108,8 +108,8 @@ describe('kiosk light-theme accent ink', () => {
     const m = /--accent-ink:\s*(#[0-9a-fA-F]{3,6})\b/.exec(body);
     const ink = m?.[1];
     if (ink === undefined) throw new Error('--accent-ink not declared in the kiosk light-theme block');
-    expect(ink).toBe(resolveAccentInk('amber-americano', '#f59e0b', true));
-    expect(ink).toBe('#905c06');
+    expect(ink).toBe(resolveAccentInk('#f59e0b', true));
+    expect(ink).toBe('#8f5c06');
   });
 });
 
