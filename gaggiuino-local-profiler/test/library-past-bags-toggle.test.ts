@@ -76,15 +76,17 @@ describe('togglePastBags (#1122 bag queue)', () => {
     // #1619: the chip is a real button, so Enter/Space work natively.
     expect(elements.beanListUI.innerHTML).toContain('<button type="button" class="lib-bag-history-toggle');
     expect(elements.beanListUI.innerHTML).toContain('aria-expanded="false"');
-    expect(elements.beanListUI.innerHTML).not.toContain('2019-01-01');
+    // The past bag card is the marker, not its roast date: the date is
+    // rendered in the UI language since #2426, so the raw ISO string is gone.
+    expect(elements.beanListUI.innerHTML).not.toContain('data-bag-id="2"');
 
     togglePastBags(1);
     renderCard();
-    expect(elements.beanListUI.innerHTML).toContain('2019-01-01');
+    expect(elements.beanListUI.innerHTML).toContain('data-bag-id="2"');
     expect(elements.beanListUI.innerHTML).toContain('aria-expanded="true"');
 
     togglePastBags(1);
     renderCard();
-    expect(elements.beanListUI.innerHTML).not.toContain('2019-01-01');
+    expect(elements.beanListUI.innerHTML).not.toContain('data-bag-id="2"');
   });
 });
