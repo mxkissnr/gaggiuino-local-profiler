@@ -1199,6 +1199,14 @@
         .shots-load-error { display: flex; flex: 1; align-items: center; justify-content: center; padding: var(--sp-6); }
         .shots-load-error[hidden] { display: none; }
 
+        /* #2476: the failed list: what failed, why and the way out, the status as a small line. */
+        .load-error { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); max-width: 420px; text-align: center; }
+        .load-error p { margin: 0; }
+        .load-error-title { font-size: var(--fs-3); font-weight: 600; color: var(--err); }
+        .load-error-cause { color: var(--gray-300); }
+        .load-error-detail { font-size: var(--fs-1); color: var(--gray-500); }
+        .load-error .btn { margin-top: var(--sp-2); }
+
         /* #2283: no machine has an address yet: the hint and the way to Settings > Machines. */
         .empty-state-setup { display: flex; flex-direction: column; align-items: center; gap: var(--sp-5); }
         .empty-state-setup[hidden] { display: none; }

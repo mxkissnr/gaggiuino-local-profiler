@@ -163,6 +163,20 @@ describe('loadData failed load (#2464)', () => {
     expect((dom.byId('#chart-area') as FakeShotsElement).style?.display).toBe('none');
   });
 
+  it('explains a rate-limited list load and keeps the status as a small detail line (#2476)', async () => {
+    const dom = errorDocument();
+    fetchSpy.mockResolvedValue({ ok: false, status: 429 } as unknown as Response);
+
+    await loadData();
+
+    expect(dom.host.hidden).toBe(false);
+    expect(dom.host.innerHTML).toContain(t('shots_load_error_title'));
+    expect(dom.host.innerHTML).toContain(t('load_error_rate_limited'));
+    expect(dom.host.innerHTML).toContain('<p class="load-error-detail">HTTP 429</p>');
+    expect(dom.host.innerHTML).toContain('data-action="reload-data"');
+    expect(dom.host.innerHTML).not.toContain('Error: HTTP');
+  });
+
   it('hides the error state again after a successful reload', async () => {
     const dom = errorDocument();
     const host = dom.byId('#shotsLoadError') as FakeErrorHost;
