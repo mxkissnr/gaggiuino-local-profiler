@@ -26,7 +26,7 @@ import { markFieldInvalid } from '../components/field-error.js';
 import { suggestPhaseAdjustment, applyPhaseAdjustment, isProfileDialinConverged, profileDialinConvergenceReason }
   from '../profile-dialin-convergence.js';
 import type { ProfileSuggestion } from '../profile-dialin-convergence.js';
-import { bestRound, checkForCandidate, createWizardSession, renderChips, scoreBadgeClass } from './wizard-session.js';
+import { bestRound, checkForCandidate, createWizardSession, newestShotIdsByMachine, renderChips, scoreBadgeClass, startAwaitingShot } from './wizard-session.js';
 
 // state/index.ts types the session as Record<string, unknown> and shot rows
 // as metadata-only ShotMeta; these aliases name the fields this wizard
@@ -71,6 +71,7 @@ interface ProfileDialinSession extends Record<string, unknown> {
   candidateShotId: number | null;
   dismissedShotIds: number[];
   awaitingShotSince: number | null;
+  awaitingAfterIds?: Record<string, number> | null;
   status: string;
   _profileReqToken?: number;
 }
@@ -102,6 +103,7 @@ export function openProfileDialinWizard(profile: DialinProfile | null | undefine
       candidateShotId: null,
       dismissedShotIds: [],
       awaitingShotSince: Math.floor(Date.now() / 1000),
+      awaitingAfterIds: newestShotIdsByMachine(S.allShots),
       status: 'active',
     };
     wizard.persist();
@@ -211,7 +213,7 @@ export async function profileDialinAcceptNext(): Promise<void> {
     renderProfileDialinWizard();
     return;
   }
-  s.awaitingShotSince = Math.floor(Date.now() / 1000);
+  startAwaitingShot(s);
   wizard.persist();
   renderProfileDialinWizard();
 }
@@ -244,7 +246,7 @@ export async function profileDialinOverride(): Promise<void> {
     renderProfileDialinWizard();
     return;
   }
-  s.awaitingShotSince = Math.floor(Date.now() / 1000);
+  startAwaitingShot(s);
   wizard.persist();
   renderProfileDialinWizard();
 }
