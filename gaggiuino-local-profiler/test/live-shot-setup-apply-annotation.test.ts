@@ -495,7 +495,7 @@ describe('quick rating strip after a brew (#2226)', () => {
   });
 
   // #2428: the server's score and grind verdict head the strip.
-  it('shows the shot\'s score and the server\'s verdict above the strip (#2428)', async () => {
+  it("shows the shot's score and the server's verdict above the strip (#2428)", async () => {
     getShotAdviceMock.mockImplementation(() => Promise.resolve({
       verdict: { type: 'finer', icon: 'finer', text: 'Grind finer' }, comparative: null, compare: null,
     }));
@@ -517,7 +517,7 @@ describe('quick rating strip after a brew (#2226)', () => {
     expect(markup.indexOf('live-shot-verdict')).toBeLessThan(markup.indexOf('data-shot-id="12"'));
   });
 
-  it('shows a dash and the no-verdict text when the server has neither (#2428)', async () => {
+  it("shows a dash and the no-verdict text when the server has neither (#2428)", async () => {
     await triggerBrewEnd({
       newShotsAfterSync: [
         { id: 10, machineId: 1, timestamp: 0, annotation: {} },
@@ -531,7 +531,7 @@ describe('quick rating strip after a brew (#2226)', () => {
     expect(markup).toContain('Not enough data yet for a verdict.');
   });
 
-  it('asks for the verdict again after a taste tag (#2428)', async () => {
+  it("asks for the verdict again after a taste tag (#2428)", async () => {
     getShotAdviceMock.mockImplementation(() => Promise.resolve({
       verdict: { type: 'finer', icon: 'finer', text: 'Grind finer' }, comparative: null, compare: null,
     }));
