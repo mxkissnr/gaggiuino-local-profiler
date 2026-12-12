@@ -18,7 +18,7 @@ const en: Translations = {
     recipe_dose_yield:'Dose → Yield', recipe_ratio:'Ratio', recipe_bean:'Bean', recipe_grinder:'Grinder', recipe_grinder_grind:(g,s)=>g?`${g} · grind ${s}`:`Grind ${s}`, recipe_grind_with_baseline:(g,s,p)=>g?`${g} · grind ${s} (last ${p})`:`Grind ${s} (last ${p})`,
     process_pressure:'Pressure (avg)', process_flow:'Pump flow (avg)', process_temp:'Temperature (avg ±σ)',
     process_pressure_target:'Pressure (avg / target)', process_flow_target:'Pump flow (avg / target)', process_temp_target:'Temperature (avg ±σ / target)', shot_add_bean:'Add bean', shot_add_grinder:'Add grinder', shot_add_dose:'Add dose',
-    conn_error:'Connection error',
+    conn_error:'No connection to the app. Check the network, then reload.',
     // #812 achievements: 56 open badges. The 7 secret ones are NOT here on
     // purpose — their copy is only sent to the browser once unlocked, so it
     // cannot be spoiled by reading this bundle.
@@ -652,6 +652,11 @@ const en: Translations = {
     api_port_closed_badge:'Direct port off',
     token_rate_limited_title:'Too many requests',
     token_rate_limited_desc:'The app asked for its access token too often within one minute, for example after many reloads. Wait a minute, then reload the page.',
+    shots_load_error_title:'Shots could not be loaded.',
+    shot_load_error_title:'The data of this shot could not be loaded.',
+    load_error_rate_limited:'The app asked for data too often. Wait a minute, then reload.',
+    load_error_server:'The app ran into a problem. Reload; if it keeps failing, check the app log.',
+    load_error_other:'Reload to try again.',
     settings_devtools_title:'Dev Tools', settings_devtools_desc:'GLP DEV channel only — never available on a real install.', settings_devtools_export_db:'Download raw database',
     settings_devtools_import_db:'Upload raw database …', settings_devtools_import_db_confirm:'This replaces the entire database with the uploaded file. A backup of the current database is kept, but a restart is required for the import to take effect. Continue?', settings_devtools_import_db_done:'Import successful — restart the app to load it.', settings_devtools_import_db_failed:'Import failed.', settings_devtools_export_db_failed:'Download failed.', settings_devtools_score_model:'Score model', settings_devtools_score_model_desc:'Which model scores your shots. Changing it reloads the app; stable builds always use classic.', settings_devtools_blind_rating:'Blind rating — hide a shot\'s score and verdict until it has a star rating',
     preheat_warming:'Warming up …',

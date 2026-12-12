@@ -18,7 +18,7 @@ const fr: Partial<Translations> = {
     recipe_dose_yield:'Dose → Rendement', recipe_ratio:'Ratio', recipe_bean:'Café', recipe_grinder:'Moulin', recipe_grinder_grind:(g,s)=>g?`${g} · mouture ${s}`:`Mouture ${s}`, recipe_grind_with_baseline:(g,s,p)=>g?`${g} · mouture ${s} (dernière ${p})`:`Mouture ${s} (dernière ${p})`,
     process_pressure:'Pression (moy)', process_flow:'Débit pompe (moy)', process_temp:'Température (moy ±σ)',
     process_pressure_target:'Pression (moy / cible)', process_flow_target:'Débit pompe (moy / cible)', process_temp_target:'Température (moy ±σ / cible)', shot_add_bean:'Ajouter un grain', shot_add_grinder:'Ajouter un moulin', shot_add_dose:'Ajouter la dose',
-    conn_error:'Erreur de connexion',
+    conn_error:"Pas de connexion à l'application. Vérifiez le réseau, puis rechargez.",
     // #812 achievements: 56 open badges. The 7 secret ones are NOT here on
     // purpose — their copy is only sent to the browser once unlocked, so it
     // cannot be spoiled by reading this bundle.
@@ -652,6 +652,11 @@ const fr: Partial<Translations> = {
     api_port_closed_badge:'Port direct désactivé',
     token_rate_limited_title:'Trop de requêtes',
     token_rate_limited_desc:'L\'application a demandé son jeton d\'accès trop souvent en une minute, par exemple après de nombreux rechargements. Attendez une minute, puis rechargez la page.',
+    shots_load_error_title:'Impossible de charger les shots.',
+    shot_load_error_title:'Impossible de charger les données de ce shot.',
+    load_error_rate_limited:"L'application a demandé des données trop souvent. Attendez une minute, puis rechargez.",
+    load_error_server:"L'application a rencontré un problème. Rechargez ; si cela continue, consultez le journal de l'application.",
+    load_error_other:'Rechargez pour réessayer.',
     settings_devtools_title:'Outils développeur', settings_devtools_desc:'Canal GLP DEV uniquement — jamais disponible sur une installation réelle.', settings_devtools_export_db:'Télécharger la base de données brute',
     settings_devtools_import_db:'Importer une base de données brute …', settings_devtools_import_db_confirm:'Cela remplace toute la base de données par le fichier importé. Une sauvegarde de la base actuelle est conservée, mais un redémarrage est nécessaire pour que l\'import prenne effet. Continuer ?', settings_devtools_import_db_done:'Import réussi — redémarrez l\'application pour la charger.', settings_devtools_import_db_failed:'Échec de l\'import.', settings_devtools_export_db_failed:'Échec du téléchargement.', settings_devtools_score_model:'Modèle de score', settings_devtools_score_model_desc:'Le modèle qui note les shots. Le changer recharge l\'app ; les versions stables utilisent toujours classic.', settings_devtools_blind_rating:'Évaluation à l\'aveugle — masquer le score et le verdict d\'un shot tant qu\'il n\'a pas d\'étoiles',
     preheat_warming:'Chauffe en cours …',

@@ -18,7 +18,7 @@ const nl: Partial<Translations> = {
     recipe_dose_yield:'Dosis → Opbrengst', recipe_ratio:'Ratio', recipe_bean:'Bonen', recipe_grinder:'Molen', recipe_grinder_grind:(g,s)=>g?`${g} · maalgraad ${s}`:`Maalgraad ${s}`, recipe_grind_with_baseline:(g,s,p)=>g?`${g} · maalgraad ${s} (laatst ${p})`:`Maalgraad ${s} (laatst ${p})`,
     process_pressure:'Druk (gem)', process_flow:'Pompstroom (gem)', process_temp:'Temperatuur (gem ±σ)',
     process_pressure_target:'Druk (gem / doel)', process_flow_target:'Pompstroom (gem / doel)', process_temp_target:'Temperatuur (gem ±σ / doel)', shot_add_bean:'Boon toevoegen', shot_add_grinder:'Molen toevoegen', shot_add_dose:'Dosis toevoegen',
-    conn_error:'Verbindingsfout',
+    conn_error:'Geen verbinding met de app. Controleer het netwerk en laad daarna opnieuw.',
     // #812 achievements: 56 open badges. The 7 secret ones are NOT here on
     // purpose — their copy is only sent to the browser once unlocked, so it
     // cannot be spoiled by reading this bundle.
@@ -652,6 +652,11 @@ const nl: Partial<Translations> = {
     api_port_closed_badge:'Directe poort uit',
     token_rate_limited_title:'Te veel verzoeken',
     token_rate_limited_desc:'De app heeft binnen een minuut te vaak een toegangstoken opgevraagd, bijvoorbeeld na veel keer herladen. Wacht een minuut en laad de pagina daarna opnieuw.',
+    shots_load_error_title:'Shots konden niet worden geladen.',
+    shot_load_error_title:'De gegevens van deze shot konden niet worden geladen.',
+    load_error_rate_limited:'De app heeft te vaak gegevens opgevraagd. Wacht een minuut en laad daarna opnieuw.',
+    load_error_server:'De app had een probleem. Laad opnieuw; blijft het misgaan, kijk dan in het app-logboek.',
+    load_error_other:'Laad opnieuw om het nog eens te proberen.',
     settings_devtools_title:'Ontwikkelaarstools', settings_devtools_desc:'Alleen GLP DEV-kanaal — nooit beschikbaar op een echte installatie.', settings_devtools_export_db:'Ruwe database downloaden',
     settings_devtools_import_db:'Ruwe database uploaden …', settings_devtools_import_db_confirm:'Dit vervangt de volledige database door het geüploade bestand. Er blijft een back-up van de huidige database bewaard, maar een herstart is nodig voordat de import actief wordt. Doorgaan?', settings_devtools_import_db_done:'Import geslaagd — herstart de app om deze te laden.', settings_devtools_import_db_failed:'Import mislukt.', settings_devtools_export_db_failed:'Download mislukt.', settings_devtools_score_model:'Scoremodel', settings_devtools_score_model_desc:'Welk model de shots beoordeelt. Wisselen herlaadt de app; stabiele builds gebruiken altijd classic.', settings_devtools_blind_rating:'Blind beoordelen — score en oordeel van een shot verbergen tot het sterren heeft',
     preheat_warming:'Opwarmen …',
