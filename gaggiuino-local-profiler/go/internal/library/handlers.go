@@ -62,7 +62,8 @@ func (h *Handlers) SetFreshnessPrefs(get func() (map[string]any, error)) {
 }
 
 // SetFreshnessSave wires the ui-prefs write PUT /api/library/freshness stores
-// a checked window set with (#2417). cmd/server passes the ui-prefs
+// a checked window set with (#2417). DELETE /api/library/freshness passes a
+// nil value, which removes the key. cmd/server passes the ui-prefs
 // handlers' SetPref, which merges under the same lock as PUT /api/ui-prefs.
 func (h *Handlers) SetFreshnessSave(save func(key string, value any) error) {
 	h.freshnessSave = save
@@ -118,6 +119,7 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/library/grind-suggestion", h.grindSuggestion)
 	mux.HandleFunc("GET /api/library/freshness", h.getFreshness)
 	mux.HandleFunc("PUT /api/library/freshness", h.putFreshness)
+	mux.HandleFunc("DELETE /api/library/freshness", h.deleteFreshness)
 
 	mux.HandleFunc("POST /api/library/bean", h.createBean)
 	mux.HandleFunc("PUT /api/library/bean/{id}", h.updateBean)
