@@ -5,6 +5,7 @@ import { phasePlugin, type GmPhaseRange } from '../public-src/constants.js';
 // #2309: with many short phases the rotated labels on the shot chart stacked
 // on top of each other. The plugin now skips a label whose centre sits closer
 // than 14 px to the last drawn one; dividers and shading stay.
+// #2430: a name that does not fit the chart height is skipped, never cut.
 
 interface DrawnLabel { text: string; x: number }
 
@@ -101,5 +102,17 @@ describe('phase labels do not overlap (#2309)', () => {
     draw(chart, [phase('A', 0, 10), phase('B', 10, 20), phase('C', 20, 30)]);
     expect(labels.map((l) => l.text)).toEqual(['A', 'B', 'C']);
     expect(labels.map((l) => l.x)).toEqual([10, 110, 210]);
+  });
+
+  it('skips a phase name that does not fit whole instead of cutting it (#2430)', () => {
+    const { chart, labels } = fakeChart(10);
+    chart.chartArea.bottom = 50;
+    draw(chart, [
+      phase('Pre-infusion', 0, 10, 'preinfusion'),
+      phase('Ramp', 10, 20),
+      phase('Extraction', 20, 30),
+    ]);
+    expect(labels.map((l) => l.text)).toEqual(['Ramp']);
+    for (const l of labels) expect(l.text).not.toContain('…');
   });
 });

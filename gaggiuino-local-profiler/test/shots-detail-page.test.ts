@@ -728,6 +728,20 @@ describe('shot page classes only lay out (#2152)', () => {
   });
 });
 
+describe('shot title on a phone (#2430)', () => {
+  it('lets the shot title wrap so the shot number stays visible (#2430)', () => {
+    let ruleFound = false;
+    postcss.parse(read('style.css')).walkRules(rule => {
+      if (rule.selector.trim() !== '.shot-bar .settings-bar-title') return;
+      ruleFound = true;
+      const decls: string[] = [];
+      rule.walkDecls(decl => { decls.push(`${decl.prop}: ${decl.value}`); });
+      expect(decls).toContain('white-space: normal');
+    });
+    expect(ruleFound).toBe(true);
+  });
+});
+
 describe('machine shot number (#2315)', () => {
   it("names the machine's own number in the subtitle after a counter reset (#2315)", () => {
     // #2412: the subtitle line is built by shotSubtitleText in the detail page module.
