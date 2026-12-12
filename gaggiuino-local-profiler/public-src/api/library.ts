@@ -255,3 +255,11 @@ export type FreshnessSave = paths['/api/library/freshness']['put']['requestBody'
 export async function saveFreshness(body: FreshnessSave): Promise<FreshnessJudgement> {
   return apiFetchJson<FreshnessJudgement>('api/library/freshness', jsonBody(body, 'PUT'));
 }
+
+// DELETE /api/library/freshness (#2427): removes the global (null) or a roast
+// level's stored window set so the built-in set applies again; answers that
+// scope's windows.
+export async function resetFreshness(level: string | null): Promise<FreshnessJudgement> {
+  const query = level ? `?level=${encodeURIComponent(level)}` : '';
+  return apiFetchJson<FreshnessJudgement>(`api/library/freshness${query}`, { method: 'DELETE' });
+}
