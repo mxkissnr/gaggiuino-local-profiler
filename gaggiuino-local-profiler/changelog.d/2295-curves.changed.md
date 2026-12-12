@@ -1,1 +1,0 @@
-- **The pressure chart on the Dial-In page now has time and pressure axes with grid lines and a legend naming the newest and the earlier shots.** Part of #2295
