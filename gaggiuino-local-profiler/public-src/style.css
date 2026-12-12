@@ -1219,6 +1219,8 @@
            classes only lay out; the look comes from the shared components. */
         .shot-bar { display: flex; align-items: center; gap: var(--sp-1); min-height: 56px; }
         .shot-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        /* #2430: a long profile name wraps instead of cutting off the shot number. */
+        .shot-bar .settings-bar-title { white-space: normal; }
         .shot-bar .lib-sheet-menu-list { z-index: var(--z-dropdown); }
         .shot-layout { container-type: inline-size; min-width: 0; }
         .shot-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "verdict" "notes" "figures" "chart" "coffee" "process" "similar"; gap: var(--sp-5); }
@@ -2158,6 +2160,14 @@
         .quick-rating-hint { margin: 0; }
         .quick-rating-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
         .quick-rating-dismiss { margin-left: auto; }
+        /* #2428: the finished shot's score and the server's verdict head the
+           live strip; dev builds with blind rating hide them until a star is
+           set, like the shot page verdict (#1922). */
+        .live-shot-verdict { margin-bottom: var(--sp-3); }
+        .live-shot-verdict .analytics-verdict-text { flex: 1; }
+        .live-shot-verdict .analytics-verdict-title { font-size: var(--fs-4); }
+        .live-shot-verdict .analytics-verdict-score-num { font-variant-numeric: tabular-nums; }
+        body.glp-blind-rating #liveQuickRating:not(:has(.star.active)) .live-shot-verdict { visibility: hidden; }
         .shot-wrapper--rate { flex-wrap: wrap; }
         .shot-quick-rating { flex: 1 0 100%; min-width: 0; padding: var(--sp-2) var(--sp-3) var(--sp-3); }
 
