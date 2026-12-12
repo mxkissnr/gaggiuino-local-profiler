@@ -452,15 +452,24 @@
         }
         .topbar-machine .status-dot { flex-shrink: 0; }
         .topbar-machine-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        /* #2304: with two or more machines the switcher already names the
+           active machine, so the status name is not shown a second time.
+           renderMachineSwitcher() only fills the switcher with options
+           while it shows it. Phones keep the name: their switcher is
+           icon-only (max-width: 768px block). */
+        @media (min-width: 769px) {
+            .topbar-machine:has(> #machineSwitcher > option) .topbar-machine-name { display: none; }
+        }
 
         /* #2056: below 1000 px (narrow desktop windows and phones) the sync
            time is hidden and Sync shows as its icon only, so the tabs and the
            machine name keep their room. The button text stays its accessible
            name, the title shows it on hover; busy and rate-limited states read
-           from the disabled look. */
+           from the disabled look.
+           #2290: the icon-only Sync is a square of the shared control height, 44 px on a touch screen. */
         @media (max-width: 999px) {
             #syncTime { display: none; }
-            #syncBtn { font-size: 0; padding: var(--sp-1) var(--sp-2); }
+            #syncBtn { font-size: 0; width: var(--ctl-height); padding: 0; }
             #syncBtn::before { content: "\21BB" / ""; font-size: var(--fs-2); }
         }
         /* #2079: the measured twin of the fixed breakpoint above.
@@ -468,7 +477,7 @@
            before any tab moves into "More" — so the status group compacts
            first and the tabs keep their labels for as long as possible. */
         #content-topbar.topbar-compact #syncTime { display: none; }
-        #content-topbar.topbar-compact #syncBtn { font-size: 0; padding: var(--sp-1) var(--sp-2); }
+        #content-topbar.topbar-compact #syncBtn { font-size: 0; width: var(--ctl-height); padding: 0; }
         #content-topbar.topbar-compact #syncBtn::before { content: "\21BB" / ""; font-size: var(--fs-2); }
 
         /* Topbar ambient machine icon (#837) — the full animated
@@ -480,8 +489,16 @@
         .topbar-machine-icon {
             display: flex; align-items: center; justify-content: center;
             flex-shrink: 0; position: relative;
+            background: transparent; border: none; padding: 0; margin: 0;
+        }
+        /* #2450: the button lies over the icon, empty and transparent, so it
+           holds no visible text beyond its accessible name. */
+        .topbar-machine-icon-wrap { position: relative; display: flex; flex-shrink: 0; }
+        .topbar-machine-hit {
+            position: absolute; inset: 0; width: 100%; height: 100%;
             background: transparent; border: none; padding: 0; margin: 0; cursor: pointer;
         }
+        .topbar-machine-hit:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
         /* #topbarMachineIcon (ID) outranks .machine-icon-live's own
            100%/100% sizing rule further below regardless of stylesheet
            order — .machine-icon-live is defined later in this file, so at
@@ -501,7 +518,7 @@
             display: none;
             align-items: center; justify-content: center;
             background: transparent; border: none; color: var(--gray-400);
-            width: 32px; height: 32px; flex-shrink: 0; padding: 0; cursor: pointer;
+            width: var(--ctl-height); height: var(--ctl-height); flex-shrink: 0; padding: 0; cursor: pointer;
             transition: color .2s;
         }
         .mobile-drawer-toggle:hover { color: var(--gray-200); }
@@ -531,6 +548,7 @@
             border: 1px solid transparent; color: var(--gray-500);
             border-radius:var(--radius); padding: var(--sp-2) var(--sp-5) var(--sp-2) var(--sp-3); font-size: var(--fs-1);
             font-weight: 600; cursor: pointer; margin: 0 var(--sp-2); flex-shrink: 0; max-width: 160px;
+            min-height: var(--ctl-height);
             transition: border-color .2s, color .2s, background-color .2s;
         }
         .machine-switcher:hover {
@@ -539,16 +557,6 @@
         .machine-switcher:focus, .machine-switcher:focus-visible {
             outline: none; border-color: var(--accent); background-color: var(--gray-800);
             box-shadow: 0 0 0 2px var(--accent-glow);
-        }
-        #liveMachineUnavailableBanner {
-            background: var(--gray-900); border-radius:var(--radius);
-            padding: var(--sp-4); margin: 0 0 var(--sp-4); color: var(--gray-400); font-size: var(--fs-2); text-align: center;
-        }
-        /* #1449: "set as default" offer under the banner text. */
-        #liveMachineUnavailableBanner button {
-            display: inline-block; margin-top: var(--sp-3);
-            background: none; border: none; color: var(--accent-ink);
-            cursor: pointer; font-size: var(--fs-2);
         }
         .live-dot {
             position: absolute; bottom: -1px; right: -1px;
@@ -1000,6 +1008,8 @@
            flex-basis:100% puts the panel on its own line within .machine-row's
            flex-wrap without any extra wrapper. */
         .machine-row-firmware-panel { display:flex; flex-direction:column; gap: var(--sp-2); flex-basis:100%; }
+        /* #2351: the stalled-sync notice sits on its own line under the row's main button. */
+        .machine-row-sync-stall { display:flex; flex-direction:column; align-items:flex-start; gap: var(--sp-2); flex-basis:100%; padding: 0 0 var(--sp-2) var(--sp-4); }
         /* #2038: the "+ Add machine" row at the end of the list. */
         .settings-row-add .settings-row-title { color: var(--accent-ink); }
         #machinesList:not(:empty) + .settings-row-add { border-top: 1px solid var(--gray-800); }
@@ -1091,6 +1101,22 @@
         #dialin-view { --settings-pad: var(--sp-5); display:none; flex-direction:column; flex:1; min-width:0; overflow-x:hidden; overflow-y:auto; padding: var(--settings-pad); gap: var(--sp-4); }
         @media (max-width: 480px) { #dialin-view { --settings-pad: var(--sp-3); } }
         .dialin-chips { display:flex; flex-wrap:wrap; align-items:center; gap: var(--sp-2); }
+        /* #2295: the bean dropdown shares the row with the count pills, so it
+           takes their height, border and radius (docs/DESIGN.md, one height).
+           #2292: the library shelf sort is the same dropdown next to its chips. */
+        .dialin-bean-select, .lib-shelf-sort {
+            appearance: none; -webkit-appearance: none; -moz-appearance: none;
+            flex: 0 1 auto; min-width: 0; max-width: 100%;
+            min-height: var(--ctl-height);
+            padding: 0 var(--sp-6) 0 var(--sp-3);
+            background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2371717a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right var(--sp-3) center;
+            border: 1px solid var(--gray-700); border-radius: var(--radius-ctl);
+            color: var(--gray-200); font-size: var(--fs-1); font-weight: 600;
+            white-space: nowrap; text-overflow: ellipsis; overflow: hidden; cursor: pointer;
+            transition: border-color .15s;
+        }
+        .dialin-bean-select:hover, .lib-shelf-sort:hover { border-color: var(--gray-500); }
+        .dialin-bean-select:focus-visible, .lib-shelf-sort:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
         .dialin-layout { display:flex; flex-direction:column; gap: var(--sp-5); min-width:0; }
         .dialin-verdict[hidden] { display:none; }
         .dialin-score-bars { display:flex; align-items:flex-end; gap: var(--sp-1); height:48px; margin-top: var(--sp-4); }
@@ -1098,6 +1124,7 @@
         .dialin-score-bars .dialin-bar-none { color: var(--gray-700); }
         .dialin-grind { font-size: var(--fs-1); font-weight:600; color: var(--gray-200); font-variant-numeric: tabular-nums; }
         .dialin-grind-dir { margin-left:1px; font-size: .85em; color: var(--gray-400); }
+        .dialin-grind-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path: inset(50%); white-space:nowrap; }
         .dialin-score { font-size: var(--fs-3); font-weight:700; }
         .dialin-empty { color:var(--gray-500); font-size: var(--fs-2); text-align:center; padding: var(--sp-6) var(--sp-4); }
         .page-fab {
@@ -1115,9 +1142,22 @@
         .page-fab .rail-icon { width:20px; height:20px; }
         .dialin-curves { display:none; min-width:0; }
         .dialin-curves-chart { background: var(--gray-900); border-radius: var(--radius-lg); padding: var(--sp-4); }
-        .dialin-curves-svg { display:block; width:100%; height:240px; }
+        .dialin-curves-svg { display:block; width:100%; height:240px; grid-column:2; grid-row:1; }
         .dialin-curve { fill:none; stroke: var(--gray-500); stroke-width:1.5px; stroke-linejoin:round; stroke-linecap:round; vector-effect: non-scaling-stroke; }
         .dialin-curve-newest { stroke: var(--accent-ink); stroke-width:2.5px; }
+        /* #2295: axes and legend. Tick labels are HTML placed in percent of the
+           stretched SVG; the y column is as wide as its widest label. */
+        .dialin-curves-plot { display:grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 240px auto; column-gap: var(--sp-2); row-gap: var(--sp-1); }
+        .dialin-curves-y { position:relative; grid-column:1; grid-row:1; min-width: 2ch; }
+        .dialin-curves-x { position:relative; grid-column:2; grid-row:2; height: 1.5em; }
+        .dialin-curves-y span, .dialin-curves-x span { position:absolute; font-size: var(--fs-1); line-height:1; color: var(--gray-500); font-variant-numeric: tabular-nums; white-space:nowrap; }
+        .dialin-curves-y span { right:0; transform: translateY(-50%); }
+        .dialin-curves-x span { top:0; transform: translateX(-50%); }
+        .dialin-curves-grid { stroke: var(--gray-800); stroke-width:1px; vector-effect: non-scaling-stroke; }
+        .dialin-curves-legend { display:flex; flex-wrap:wrap; align-items:center; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-3); font-size: var(--fs-1); color: var(--gray-400); }
+        .dialin-curves-key { display:inline-flex; align-items:center; gap: var(--sp-2); }
+        .dialin-curves-key i { display:inline-block; width:16px; height:2px; background: var(--gray-500); }
+        .dialin-curves-key--newest i { height:3px; background: var(--accent-ink); }
         /* Desktop (#1465): verdict across the top, rows left, curves right;
            without curves the rows take the whole width. */
         @media (min-width: 900px) {
@@ -1155,6 +1195,14 @@
         #empty-state h2 { color: var(--gray-500); font-size: var(--fs-4); margin: 0 0 var(--sp-3); }
         #empty-state p  { font-size: var(--fs-2); color: var(--gray-600); margin: 0; max-width: 360px; line-height: 1.6; }
 
+        /* #2464: the failed shot list load, centred where the shot would be. */
+        .shots-load-error { display: flex; flex: 1; align-items: center; justify-content: center; padding: var(--sp-6); }
+        .shots-load-error[hidden] { display: none; }
+
+        /* #2283: no machine has an address yet: the hint and the way to Settings > Machines. */
+        .empty-state-setup { display: flex; flex-direction: column; align-items: center; gap: var(--sp-5); }
+        .empty-state-setup[hidden] { display: none; }
+
         #onboarding-panel { margin-top: var(--sp-5); display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); }
         #onboarding-steps {
             text-align: left; font-size: var(--fs-2); color: var(--gray-500); line-height: 1.9;
@@ -1183,14 +1231,22 @@
            classes only lay out; the look comes from the shared components. */
         .shot-bar { display: flex; align-items: center; gap: var(--sp-1); min-height: 56px; }
         .shot-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        /* #2430: a long profile name wraps instead of cutting off the shot number. */
+        .shot-bar .settings-bar-title { white-space: normal; }
         .shot-bar .lib-sheet-menu-list { z-index: var(--z-dropdown); }
         .shot-layout { container-type: inline-size; min-width: 0; }
-        .shot-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "verdict" "figures" "chart" "side" "similar"; gap: var(--sp-5); }
+        .shot-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "verdict" "notes" "figures" "chart" "coffee" "process" "similar"; gap: var(--sp-5); }
         .shot-verdict { grid-area: verdict; }
         .shot-verdict .analytics-verdict-text { flex: 1; }
         .shot-figures { grid-area: figures; }
         .shot-chart { grid-area: chart; min-width: 0; }
-        .shot-side { grid-area: side; display: flex; flex-direction: column; gap: var(--sp-5); min-width: 0; }
+        /* #2291: on a phone the rating is the first task after a shot, so it
+           follows the verdict: .shot-side hands Notes, Coffee and Process to the
+           grid as areas of their own. From 880 px it is the right column again. */
+        .shot-side { display: contents; }
+        .shot-notes { grid-area: notes; min-width: 0; }
+        .shot-coffee { grid-area: coffee; min-width: 0; }
+        .shot-process { grid-area: process; min-width: 0; }
         .shot-similar { grid-area: similar; }
         .shot-similar > summary { list-style: none; }
         .shot-similar > summary::-webkit-details-marker { display: none; }
@@ -1198,9 +1254,31 @@
         .shot-similar .settings-row-sub { white-space: normal; }
         .shot-rating .btn { margin-left: auto; }
         .shot-taste .settings-row-text { gap: var(--sp-2); }
+        /* #2306: a Process label wraps instead of ending in an ellipsis on a phone. */
+        .shot-process .settings-row-title { white-space: normal; }
+        /* #2276: a manual comparison swaps the single-shot figures and rows for
+           the A/B section: verdict, chart, then Recipe, Process and Result with
+           both shots per row. A row puts its title on top and A, B and the
+           change on the line below, at every width. */
+        .shot-ab { grid-area: compare; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-5); }
+        .shot-ab[hidden] { display: none; }
+        .shot-grid:has(> .shot-ab:not([hidden])) { grid-template-areas: "verdict" "chart" "compare"; }
+        .shot-grid:has(> .shot-ab:not([hidden])) > .shot-figures,
+        .shot-grid:has(> .shot-ab:not([hidden])) > .shot-side,
+        .shot-grid:has(> .shot-ab:not([hidden])) > .shot-similar,
+        .shot-grid:has(> .shot-ab:not([hidden])) .analytics-verdict-score { display: none; }
+        .settings-row.shot-ab-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.8fr); grid-template-areas: "title title title" "a b delta"; align-items: baseline; column-gap: var(--sp-3); row-gap: var(--sp-1); }
+        .shot-ab-row > .settings-row-text { grid-area: title; }
+        .shot-ab-row .settings-row-title { white-space: normal; }
+        .shot-ab-a { grid-area: a; min-width: 0; overflow-wrap: anywhere; }
+        .shot-ab-b { grid-area: b; min-width: 0; overflow-wrap: anywhere; }
+        .shot-ab-row > .shot-delta { grid-area: delta; justify-self: end; }
+        .shot-ab-key { font-weight: 600; color: var(--gray-300); margin-right: var(--sp-1); }
         @container (min-width: 880px) {
             .shot-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-areas: "verdict figures" "chart side" "similar side"; column-gap: var(--sp-6); align-items: start; }
             .shot-figures { align-self: center; }
+            .shot-side { grid-area: side; display: flex; flex-direction: column; gap: var(--sp-5); min-width: 0; }
+            .shot-grid:has(> .shot-ab:not([hidden])) { grid-template-areas: "verdict verdict" "chart compare"; }
         }
 
         .meta-sub   { font-size: var(--fs-2); color: var(--gray-500); font-weight: normal; margin-left: var(--sp-2); }
@@ -1246,6 +1324,8 @@
         .recipe-card-label { display: block; font-size: var(--fs-1); color: var(--gray-500); order: 2; margin-top: var(--sp-1); }
         .recipe-card-value { display: block; font-size: var(--fs-4); font-weight: 700; color: var(--gray-100); line-height: 1.15; order: 1; }
         .recipe-card-sub   { display: block; font-size: var(--fs-1); color: var(--gray-500); order: 3; margin-top: 2px; }
+        .recipe-card-action { order: 3; align-self: flex-start; margin-top: var(--sp-1); }
+        .recipe-card-action[hidden] { display: none; }
 
         .chart-container { position: relative; height: clamp(320px, 55vh, 480px); width: 100%; }
 
@@ -1612,6 +1692,18 @@
         .lib-form-field { display: flex; flex-direction: column; gap: var(--sp-1); }
         /* Both display rules beat the UA [hidden] rule; the grinder scale form hides its grids and fields (#2233). */
         .lib-form-grid[hidden], .lib-form-field[hidden] { display: none; }
+        /* #2307: rarely used bean fields fold under "More details"; the
+           fold opens by itself on an edit that uses one and on a field error. */
+        .lib-form-more { margin-bottom: var(--sp-3); }
+        .lib-form-more-summary { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; cursor: pointer; list-style: none; font-size: var(--fs-1); font-weight: 600; color: var(--accent-ink); }
+        .lib-form-more-summary::-webkit-details-marker { display: none; }
+        .lib-form-more-summary::before { content: '\25B8'; }
+        .lib-form-more[open] > .lib-form-more-summary { margin-bottom: var(--sp-2); }
+        .lib-form-more[open] > .lib-form-more-summary::before { transform: rotate(90deg); }
+        .lib-form-more-summary:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+        @media (prefers-reduced-motion: no-preference) {
+            .lib-form-more-summary::before { transition: transform .2s ease; }
+        }
         .lib-form-field label { font-size: var(--fs-1); color: var(--gray-400); }
         /* Native title-attribute tooltip on the label itself, this icon is
            just the visual affordance that there's more to read on hover. */
@@ -1827,14 +1919,15 @@
         .lib-shelf-search-row .lib-shelf-search { flex:1 1 auto; }
         .lib-shelf-views { display:flex; flex:0 0 auto; gap: var(--sp-1); }
         .lib-shelf-chips { display:flex; flex-wrap:wrap; gap: var(--sp-1); }
-        .lib-shelf-sort { min-height:44px; padding: 0 var(--sp-2); background: var(--gray-900); border:1px solid var(--gray-700); border-radius: var(--radius-ctl); color: var(--gray-200); font-size: var(--fs-1); }
-        .lib-shelf-sort:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+        /* #2292: sort is a labelled dropdown, never a third row of chips. */
+        .lib-shelf-sortbar { display:flex; align-items:center; gap: var(--sp-2); min-width:0; max-width:100%; }
+        .lib-shelf-sort-label { font-size: var(--fs-1); color: var(--gray-400); white-space:nowrap; }
         .lib-shelf-no-match { color: var(--gray-500); font-size: var(--fs-1); padding: var(--sp-3) 0; }
         .lib-shelf-full-note { color: var(--gray-500); font-size: var(--fs-1); margin-bottom: var(--sp-2); }
         @media (min-width: 640px) {
             .lib-shelf { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
             .lib-shelf-search { flex:1 1 auto; }
-            .lib-shelf-sort { margin-left:auto; }
+            .lib-shelf-sortbar { margin-left:auto; }
         }
         /* ── Bean detail sheet (#1330 part 2) ── */
         body.lib-sheet-open { overflow: hidden; }
@@ -1871,6 +1964,9 @@
            widths; phones keep the bottom sheet with its grab handle. */
         .lib-sheet.detail-dialog { top: var(--dev-banner-h, 0px); bottom: 0; left: 0; right: 0; margin: auto; width: min(560px, calc(100vw - 48px)); height: fit-content; max-height: min(88vh, 820px); border-radius: var(--radius-lg); box-shadow: 0 8px 32px color-mix(in srgb, var(--scrim) 45%, transparent); }
         .detail-dialog .lib-sheet-grab { display: none; }
+        /* #2303: the new-achievement popup holds a line or two per badge, so
+           its dialog stays narrow and the page above it stays in view. */
+        .lib-sheet.detail-dialog:has(.ach-unlock-list) { width: min(420px, calc(100vw - 48px)); }
         @keyframes detail-pop-in { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: scale(1); } }
         @media (prefers-reduced-motion: no-preference) {
             .detail-pop { animation: detail-pop-in 140ms ease-out; }
@@ -2076,6 +2172,14 @@
         .quick-rating-hint { margin: 0; }
         .quick-rating-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
         .quick-rating-dismiss { margin-left: auto; }
+        /* #2428: the finished shot's score and the server's verdict head the
+           live strip; dev builds with blind rating hide them until a star is
+           set, like the shot page verdict (#1922). */
+        .live-shot-verdict { margin-bottom: var(--sp-3); }
+        .live-shot-verdict .analytics-verdict-text { flex: 1; }
+        .live-shot-verdict .analytics-verdict-title { font-size: var(--fs-4); }
+        .live-shot-verdict .analytics-verdict-score-num { font-variant-numeric: tabular-nums; }
+        body.glp-blind-rating #liveQuickRating:not(:has(.star.active)) .live-shot-verdict { visibility: hidden; }
         .shot-wrapper--rate { flex-wrap: wrap; }
         .shot-quick-rating { flex: 1 0 100%; min-width: 0; padding: var(--sp-2) var(--sp-3) var(--sp-3); }
 
@@ -2313,13 +2417,16 @@
         .glp-toast-action:hover { background: var(--accent-glow); }
         .glp-toast-action:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
 
+        /* The text takes its own line and the two buttons sit right-aligned
+           under it, so the narrow sidebar never wraps it word by word (#2268). */
         .trash-item {
-            display: flex; align-items: center; gap: var(--sp-2);
+            display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2);
             padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-5);
             border-bottom: 1px solid color-mix(in srgb, var(--gray-700) 20%, transparent);
             font-size: var(--fs-1); color: var(--gray-500);
         }
-        .trash-item-info { flex: 1; min-width: 0; }
+        .trash-item-info { flex: 1 1 100%; min-width: 0; }
+        .trash-item-info + .btn { margin-left: auto; }
         .trash-item-name { color: var(--gray-400); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .trash-item-days { font-size: var(--fs-1); color: var(--gray-600); margin-top: 1px; }
         /* ── Desktop sidebar collapse ── */
@@ -2530,15 +2637,16 @@
             /* #385: icon-only machine switcher — the active machine's name is
                already shown in the subtitle line, so on mobile the select
                collapses to its chevron to give the tab bar room. Hover/focus
-               states are pinned too, since the desktop rules set color there. */
+               states are pinned too, since the desktop rules set color there.
+               #2290: a square of the shared control height, 44 px on a touch screen. */
             .machine-switcher,
             .machine-switcher:hover,
             .machine-switcher:focus,
             .machine-switcher:focus-visible {
                 color: transparent;
                 -webkit-text-fill-color: transparent;
-                width: 34px;
-                padding: var(--sp-2) 0;
+                width: var(--ctl-height);
+                padding: 0;
                 background-position: center;
                 margin: 0 var(--sp-1);
             }
@@ -2779,6 +2887,8 @@
            pattern as .profile-editor-modal, but narrower (it's a linear
            step flow, not a dense multi-column form). */
         .dialin-wizard-modal { max-width:min(480px, 96vw); height:min(620px, 88dvh); max-height:88dvh; overflow-y:hidden; }
+        /* #2301: the setup wizard is as tall as its step; max-height and the scrolling .dw-body still come from the dial-in wizard rules above. */
+        .setup-wizard-modal { height: auto; }
         .dw-body { flex:1 1 auto; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap: var(--sp-3); }
         .dw-setup { display:flex; flex-direction:column; gap: var(--sp-3); }
         .dw-round-label { font-size: var(--fs-1); color:var(--gray-500); font-weight:700; }

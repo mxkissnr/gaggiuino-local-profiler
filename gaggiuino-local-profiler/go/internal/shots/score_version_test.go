@@ -17,8 +17,8 @@ import (
 const (
 	// pinnedScoreVersion and pinnedParityDigest are updated together, and
 	// only together with a scoreVersion bump when an expected score changed.
-	pinnedScoreVersion = "v4"
-	pinnedParityDigest = "ad0bdf14efec5695d5cf04cfac2981e0ae6f19105c78209d3e2f1f87c842e4df"
+	pinnedScoreVersion = "v5"
+	pinnedParityDigest = "cdf09c3b9942d2fa62b7f54b26e075165cd215eb8a69ae3ab36a1dcc5bbfc82c"
 )
 
 // parityExpectedDigest hashes the fixture's case names and expected scores

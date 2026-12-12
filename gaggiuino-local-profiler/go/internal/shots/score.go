@@ -9,7 +9,8 @@ import (
 // This file computes the canonical shot score (0-100): the weights (pressure
 // 25, temp stability+accuracy 20, duration 20, brew ratio 20, extraction yield
 // 20, channeling 15), thresholds and rounding are the agreed scoring
-// definition, shared with the frontend.
+// definition. It is the only scorer: the frontend shows the score the shot
+// responses serve and never computes one itself (#2310).
 
 // scoreVersion tags every shot_score_cache fingerprint (see pageColumns in
 // paging.go), so changing it invalidates every cached score at once. Bump it
@@ -20,7 +21,7 @@ import (
 // TestScoreVersionPinsParityFixture fails when test/fixtures/score-parity.json's
 // expected scores change without a bump. It is spliced into SQL as a
 // literal, so it must stay a plain [a-z0-9] tag.
-const scoreVersion = "v4"
+const scoreVersion = "v5"
 
 // Bean is the subset of a library bean's fields the scorer reads
 // (brewTempC/brewRatio) to replace the generic fixed-band targets with the
@@ -28,6 +29,9 @@ const scoreVersion = "v4"
 // annotation to a Bean — see ComputeScoreDetail's doc comment. A nil *Bean
 // means no bean was passed at all: generic bands only.
 type Bean struct {
+	// ID is the library bean's id; two shots resolving to the same ID share
+	// a bean (#2327, sameBean).
+	ID int64
 	// BrewTempC is nil when the bean has no target temperature set — only a
 	// positive number counts as a target.
 	BrewTempC *float64
@@ -214,6 +218,65 @@ func noWaterMoved(ss scoreSeries) bool {
 	return true
 }
 
+// noExtraction reports a shot in which nothing was extracted (#2248): fewer
+// than 4 pressure samples above 0 bar (#1538), or a pump that never ran
+// (#2242). Such a shot gets no score, and GET /api/shots/{id} serves the same
+// rule as noExtraction so the shot page's grind advice agrees (#2310).
+func noExtraction(ss scoreSeries) bool {
+	nonzero := 0
+	for _, v := range ss.pressure {
+		if v > 0 {
+			nonzero++
+		}
+	}
+	return nonzero < 4 || noWaterMoved(ss)
+}
+
+// abortedShotS is the one threshold for an aborted shot (#2272): a shot that
+// lasted less than this many seconds (a pull stopped at once, a flush
+// recorded as a shot) gets no score and no grind direction, its GET
+// /api/shots row is marked aborted, and the statistics leave it out.
+const abortedShotS = 8
+
+// isAbortedShot reports a shot whose recorded duration is under
+// abortedShotS. A shot without a duration (0 or missing) is not aborted.
+func isAbortedShot(shot Shot) bool {
+	secs := shotSecs(shot)
+	return secs > 0 && secs < abortedShotS
+}
+
+// endedOnPhaseTime reports a GaggiMate shot whose last phase ended because
+// its time ran out (finalExitReason 5, PHASE_EXIT_REASON_TIME; #2266). The
+// profile set its duration, so the duration says nothing about the grind.
+// Gaggiuino shots record no stop reason and are never matched.
+func endedOnPhaseTime(shot Shot) bool {
+	_, exit, ok := gaggiMatePhaseLog(shot["datapoints"])
+	return ok && exitReasonStop(exit) == stopTime
+}
+
+// capForTimeMiss keeps the score colour from contradicting the grind advice
+// (#2265). The duration part weighs only 20, so a shot far outside its time
+// window could still score green while the advice says to change the grind.
+// After the weighted average, a time outside the advice's slight edges
+// (grindEdgesFor) caps the score just below the "good" step (scoreSteps[1],
+// so at most yellow), and a time beyond its far edges just below the "ok"
+// step (scoreSteps[2], so at most orange). A shot without a duration or one
+// that ended on its phase time (#2266) is not capped. The taste tag never
+// changes the score, so it plays no part here.
+func capForTimeMiss(score int, secs float64, target *TimeTarget, phaseTimed bool) int {
+	if secs <= 0 || phaseTimed {
+		return score
+	}
+	e := grindEdgesFor(target)
+	switch {
+	case secs < e.farShort || secs > e.farLong:
+		return min(score, scoreSteps[2]-1)
+	case secs < e.short || secs > e.long:
+		return min(score, scoreSteps[1]-1)
+	}
+	return score
+}
+
 // CalcShotScoreTargets scores a shot, operating on the Shot map hydrateRow
 // produces (a shot's "datapoints"/"duration"/"annotation" fields).
 //
@@ -233,11 +296,7 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 
 	p := divAll(ss.pressure, 10)
 	var pVals []float64
-	nonzero := 0
 	for _, v := range p {
-		if v > 0 {
-			nonzero++
-		}
 		if v >= 5 {
 			pVals = append(pVals, v)
 		}
@@ -249,7 +308,11 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 	// out when it doesn't. Any shot with >=4 samples at/above 5 bar takes the
 	// unchanged fixed-band path below, byte-for-byte as before #1538.
 	// #2242: a shot in which no water moved is not scored either.
-	if nonzero < 4 || noWaterMoved(ss) {
+	if noExtraction(ss) {
+		return ScoreDetail{}
+	}
+	// #2272: an aborted shot is not scored either.
+	if isAbortedShot(shot) {
 		return ScoreDetail{}
 	}
 
@@ -307,12 +370,7 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 	// 90 C in one sample interval, so drop exact zeros before scoring. With
 	// fewer than 6 valid samples left, the temperature part is left out (the
 	// same > 5 gate, now applied to the cleaned series).
-	var tVals []float64
-	for _, v := range divAll(ss.temperature, 10) {
-		if v != 0 {
-			tVals = append(tVals, v)
-		}
-	}
+	tVals := validTemps(divAll(ss.temperature, 10))
 	if len(tVals) > 5 {
 		sd := stddev(tVals)
 		var stab float64
@@ -403,9 +461,11 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 		})
 	}
 
-	durationRaw, _ := toFloat(shot["duration"])
-	secs := durationRaw / 10
-	if secs > 5 {
+	// #2266: a shot that ended on its phase time leaves the duration part
+	// out; the other weights redistribute.
+	secs := shotSecs(shot)
+	phaseTimed := endedOnPhaseTime(shot)
+	if secs >= abortedShotS && !phaseTimed {
 		lo, hi, durTarget := 25.0, 35.0, "generic"
 		if targets.Time != nil {
 			lo, hi, durTarget = float64(targets.Time.MinS), float64(targets.Time.MaxS), "profile"
@@ -548,6 +608,7 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 		weighted += float64(s * weights[i])
 	}
 	score := jsRound(weighted / float64(totalWeight))
+	score = capForTimeMiss(score, secs, targets.Time, phaseTimed)
 	return ScoreDetail{
 		Score:          &score,
 		UsedBeanTarget: usedBeanTarget,

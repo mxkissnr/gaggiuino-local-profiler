@@ -40,6 +40,18 @@ func WriteError(w http.ResponseWriter, status int, message string) {
 	WriteJSON(w, status, map[string]string{"error": message})
 }
 
+// WriteValidationError answers a rejected save with 400. A rule a form shows
+// at a field adds its code next to the message (#2279), so the form can mark
+// that field instead of showing the English text; the bean form uses it too
+// (#2277).
+func WriteValidationError(w http.ResponseWriter, verr *ValidationError) {
+	if verr.Code == "" {
+		WriteError(w, http.StatusBadRequest, verr.Message)
+		return
+	}
+	WriteJSON(w, http.StatusBadRequest, map[string]string{"error": verr.Message, "code": verr.Code})
+}
+
 // InternalError logs err with domain's prefix (matching this codebase's
 // "<package>: <what>: %v" log convention) and writes the generic 500 body —
 // never the raw error text, which could leak internal details (file paths,
@@ -124,6 +136,9 @@ func DecodeJSONBodyInto(w http.ResponseWriter, r *http.Request, limit int64, v a
 // unchanged.
 type ValidationError struct {
 	Message string
+	// Code names a rule the caller shows at a form field (#2279), e.g.
+	// "host_required"; empty for every other rejection.
+	Code string
 }
 
 func (e *ValidationError) Error() string { return e.Message }

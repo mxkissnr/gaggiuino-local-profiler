@@ -12,15 +12,16 @@ import { initLiveSync, handleDataChanged, resyncAll } from '../live-sync.js';
 import { createLiveSyncHandlers } from '../live-sync-handlers.js';
 import { updateStatus } from '../components/status.js';
 import { checkForUpdate } from '../components/update-check.js';
-import { loadData, loadDrinkMenu, loadMilkTypes } from '../views/shots.js';
-import { handleLiveSnapshotEvent, handlePreheatUpdateEvent } from '../views/live.js';
+import { loadData, loadMilkTypes } from '../views/shots.js';
+import { handleLiveSnapshotEvent, handlePreheatUpdateEvent, renderLiveQuickRating } from '../views/live.js';
+import { retryFailedSaves } from '../views/shots/annotation.js';
 import { loadLibrary, resetShelfPrefs } from '../views/library.js';
-import { loadMachineProfileList } from '../views/library-profile-editor.js';
-import { loadMachines, setActiveMachine, resolveActiveMachineId, renderMachinesList } from '../components/machines-settings.js';
+import { loadMachines, setActiveMachine, resolveActiveMachineId, renderMachinesList, renderMachineSwitcher, switchActiveMachine } from '../components/machines-settings.js';
 import { openSetupWizard, shouldOpenSetupWizard } from '../views/setup-wizard.js';
 import { handleTopbarLiveSnapshotEvent, handleTopbarPreheatUpdateEvent } from '../components/topbar-machine-icon.js';
 import { loadMqttSettings, renderMqttSettingsCard } from '../components/mqtt-settings.js';
 import { loadNotifySettingsCard } from '../components/notify-settings.js';
+import { renderBottomNavSettings } from '../components/bottom-nav.js';
 import { loadMcpSettingsCard } from '../components/mcp-settings.js';
 import { loadMachineControlSetting } from '../components/machine-control.js';
 import { loadShotDefaultsSettingsCard } from '../components/shot-defaults-settings.js';
@@ -28,6 +29,8 @@ import { renderBeanFreshnessSettings } from '../components/bean-freshness-settin
 import { applyBlindRating } from '../components/dev-score-settings.js';
 import { syncHomeCountrySetting } from './home-country.js';
 import { renderApiTokenCard } from './settings.js';
+import { startRouting } from '../components/route.js';
+import { closeTopOverlay } from './back-button.js';
 import { runBootTasks } from './run-step.js';
 import { checkAchievementPopups, renderPopupSettings, startPopups } from './popups.js';
 import { startEmptyBeanOffers } from '../views/library/empty-offer.js';
@@ -52,6 +55,14 @@ function applyServerUiPrefs(includeMachine = true, keepShelfQuery = false): void
   if (resolved !== S.activeMachineId) setActiveMachine(resolved);
 }
 
+// #2408: a routed shot of another machine opens with that machine selected in
+// the topbar (every machine when it is no longer registered), the same way a
+// switch by hand does; the switcher shows the new choice.
+function showRoutedShotMachine(machineId: number): void {
+  switchActiveMachine(String(resolveActiveMachineId(machineId)));
+  renderMachineSwitcher();
+}
+
 // #1539: a maintenance refetch must not tear down an editor the user has open.
 // Outside the maintenance view the run is a no-op (the view reloads on entry),
 // so the guard only applies inside it, and then only to an open inline edit
@@ -71,17 +82,17 @@ function _maintenanceCanRefetch(): boolean {
 // #1539 slice 5: the Settings-page state the server's "settings" kind covers,
 // extracted so the live-sync handler and the boot share one loader. The
 // shot-defaults card is awaited (the first shot render reads S.shotDefaults
-// directly); the others stay fire-and-forget exactly as at boot, and the
-// machine list reloads because the machine-registry routes publish "settings"
-// too. A remote refresh of this state is held back while the user is on the
-// Settings page (the handler's canRun) so it never re-renders a form mid-edit;
-// the scheduler's own canRun retry runs it once the page is left.
+// directly); the others stay fire-and-forget exactly as at boot. The live-sync
+// handler also reloads the machine list (see initLiveSync below), because the
+// machine-registry routes publish "settings" too; the boot loads it in its own
+// task (#2284). A remote refresh of this state is held back while the user is
+// on the Settings page (the handler's canRun) so it never re-renders a form
+// mid-edit; the scheduler's own canRun retry runs it once the page is left.
 async function loadSettingsState(): Promise<void> {
   void loadMqttSettings();
   void loadMcpSettingsCard();
   void loadMachineControlSetting();
-  void loadMachines();
-  renderBeanFreshnessSettings();
+  void renderBeanFreshnessSettings();
   await loadShotDefaultsSettingsCard();
 }
 
@@ -121,15 +132,21 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
         // so tests can drive the real map; the three local helpers the map needs
         // are passed in here.
         initLiveSync(createLiveSyncHandlers({
-          loadSettingsState,
+          loadSettingsState: async () => { void loadMachines(); await loadSettingsState(); },
           applyServerUiPrefs,
           maintenanceCanRefetch: _maintenanceCanRefetch,
           onShotsChanged: () => { void checkAchievementPopups(); },
         }));
         // #1539 slice 3: recover refetches that failed or were missed while
         // offline -- a browser online event or an SSE reconnect resyncs every kind.
-        connectEvents(() => {}, resyncAll);
-        window.addEventListener('online', resyncAll);
+        // #2431: a failed annotation save is tried again first, so the
+        // shot refresh resyncAll() starts waits for it (annotationBusy).
+        const reconnected = (): void => {
+          void retryFailedSaves().then(renderLiveQuickRating);
+          resyncAll();
+        };
+        connectEvents(() => {}, reconnected);
+        window.addEventListener('online', reconnected);
       },
     },
     // #390 — loadMachines() calls the token-gated /api/machines; it used to
@@ -171,8 +188,6 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
     // shared preferences, and rendering it before the merge would show a fresh
     // device the defaults instead of the configured set.
     { name: 'settings', requires: ['token'], after: ['ui prefs'], run: loadSettingsState },
-    { name: 'notify settings', requires: ['token'], run: loadNotifySettingsCard },
-    { name: 'drink menu', requires: ['token'], run: loadDrinkMenu },
     { name: 'milk types', requires: ['token'], run: loadMilkTypes },
     // #700: same class of bug as above — renderAnnotationPanel() also reads
     // S.coffeeLibrary.baskets/puckScreens (via _renderBasketSelect/
@@ -196,17 +211,23 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
         renderMachinesList();
       },
     },
-    { name: 'machine profiles', requires: ['machines'], after: ['shots'], run: loadMachineProfileList },
     // #750: the setup-wizard check below waits for this so the installId
     // comparison inside updateStatus() -> syncInstallId() has a chance to
     // clear a stale setup-wizard-completed flag first -- see utils.ts's
-    // syncInstallId() comment. Ordered after the shots and machines loads as
-    // before (it reads S.primaryShotId and S.activeMachineId), but not
-    // dependent on them succeeding.
-    { name: 'status', requires: ['token'], after: ['shots', 'machines'], run: () => updateStatus() },
+    // syncInstallId() comment. Ordered after the machines load (it reads
+    // S.activeMachineId), but not dependent on it succeeding; #2284: it starts
+    // while loadMachines()' own status call is in flight and joins it, so
+    // start-up fetches the status once.
+    { name: 'status', requires: ['token'], after: ['machines'], run: () => updateStatus() },
     { name: 'update check', requires: ['token'], after: ['status'], run: checkForUpdate },
     // Reads S.apiPortExposed, which the status poll sets.
     { name: 'api token card', requires: ['token'], after: ['status'], run: renderApiTokenCard },
+    // #2359: the card's route is not gated on the orders feature, so it does
+    // not wait for the status poll.
+    { name: 'notify settings', requires: ['token'], run: loadNotifySettingsCard },
+    // #2285: the nav editor was built before the status poll knew whether
+    // orders are on; rebuild it once that is known.
+    { name: 'nav settings', after: ['status'], run: renderBottomNavSettings },
     // #744: first-run setup wizard — auto-opens once S.machines is actually
     // known (after the machines load), not before, so a returning
     // multi-machine user never sees a false-positive flash of it.
@@ -222,5 +243,9 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
     },
     // #1958: after the popups task, which initialises the queue the offer waits in.
     { name: 'empty bean offers', requires: ['popups'], run: startEmptyBeanOffers },
+    // #2275: hash routes and the Back button. After the shot list (a route can
+    // name a shot) and the status (the orders view only exists with orders on);
+    // ordering only, so a failed load still gets routing.
+    { name: 'routing', after: ['shots', 'status'], run: () => { startRouting(closeTopOverlay, showRoutedShotMachine); } },
   ]);
 }

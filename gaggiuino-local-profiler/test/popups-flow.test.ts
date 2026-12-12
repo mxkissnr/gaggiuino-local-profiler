@@ -4,6 +4,7 @@
 // the parts working together — the shared seen markers, the saved switches and
 // the sheet that actually opens.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { getWhatsNewEntries } from '../public-src/shared/whats-new.js';
 
 const g = globalThis as unknown as Record<string, unknown>;
@@ -204,7 +205,7 @@ interface Ctx {
   dom: Dom;
   server: ServerState;
   settle: (spanMs?: number) => Promise<void>;
-  boot: (shots?: number) => Promise<void>;
+  boot: (shots?: number, machines?: StateModule['S']['machines']) => Promise<void>;
 }
 
 const newestVersion = (): string => getWhatsNewEntries()[0]!.version;
@@ -241,9 +242,11 @@ async function harness(setup: Setup = {}): Promise<Ctx> {
       await Promise.resolve();
     }
   };
-  const boot = async (shots = 1): Promise<void> => {
+  const boot = async (shots = 1, machines?: StateModule['S']['machines']): Promise<void> => {
     await prefs.loadUiPrefsFromServer();
     S.allShots = Array.from({ length: shots }, (_, i) => ({ id: i + 1, timestamp: 0 }));
+    // #2423: popups wait until a machine has an address.
+    S.machines = machines ?? [{ id: 1, name: 'G', type: 'gaggiuino', host: 'g.local' }];
     popups.startPopups(() => {});
     await settle();
   };
@@ -451,6 +454,20 @@ describe('achievement details', () => {
     expect(ctx.dom.host.innerHTML).toContain(ctx.i18n.t('popups_ach_title_many', 3));
   });
 
+  it('opens new unlocks as a compact centred dialog (#2303)', async () => {
+    const ctx = await harness({
+      prefs: { 'popups.achievements_seen': 100 },
+      badges: [unlockedBadge('badge_a', 'First badge', 200)],
+    });
+    hideWhatsNew(ctx);
+    await ctx.boot();
+
+    expect(ctx.dom.host.innerHTML).toContain('detail-dialog');
+    expect(ctx.dom.host.innerHTML).toContain('class="whats-new-list ach-unlock-list"');
+    const css = readFileSync(new URL('../public-src/style.css', import.meta.url), 'utf8');
+    expect(css).toContain('.lib-sheet.detail-dialog:has(.ach-unlock-list) { width: min(420px, calc(100vw - 48px)); }');
+  });
+
   it('uses the singular title for one new unlock', async () => {
     const ctx = await harness({
       prefs: { 'popups.achievements_seen': 100 },
@@ -612,6 +629,28 @@ describe('when a popup may not open yet', () => {
     await ctx.settle();
 
     expect(ctx.dom.host.innerHTML).toContain(`v${newestVersion()}`);
+  });
+});
+
+// #2423: until a machine has an address the app is still onboarding, and a
+// popup over the empty state would be in the way.
+describe('a fresh install without a machine (#2423)', () => {
+  it('a new achievement waits while no machine has an address (#2423)', async () => {
+    const ctx = await harness({
+      prefs: { 'popups.achievements_seen': 0 },
+      badges: [unlockedBadge('badge_a', 'First badge', 100)],
+    });
+    hideWhatsNew(ctx);
+    await ctx.boot(1, [{ id: 1, host: '' }]);
+
+    expect(ctx.dom.host.innerHTML).toBe('');
+    expect(seen(ctx, ctx.prefs.SEEN_ACHIEVEMENTS_PREF)).toBe(0);
+
+    ctx.S.machines = [{ id: 1, name: 'G', type: 'gaggiuino', host: 'g.local' }];
+    await vi.advanceTimersByTimeAsync(2000);
+    await ctx.settle();
+
+    expect(ctx.dom.host.innerHTML).toContain('First badge');
   });
 });
 

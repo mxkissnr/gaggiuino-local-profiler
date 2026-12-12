@@ -1,8 +1,8 @@
 import { S }                    from '../../state/index.js';
-import { mapShotDatapoints, roastAgeDays, frozenPortionAgeDays, resolveBeanForAnnotation as _resolveBeanForAnnotation, freshnessOverrideFrom, normalizeRoastLevel } from '../../utils.js';
-import type { ShotDatapoints, ShotSeries, FreshnessOverride, RoastLevel } from '../../utils.js';
-import { calcShotScore as _calcShotScore, calcShotScoreDetail as _calcShotScoreDetail } from '../../shared/score.js';
-import type { PressureNote, TimeWindow } from '../../shared/score.js';
+import { mapShotDatapoints, roastAgeDays, frozenPortionAgeDays, resolveBeanForAnnotation as _resolveBeanForAnnotation } from '../../utils.js';
+import type { ShotDatapoints, ShotSeries } from '../../utils.js';
+import { getScoreHints } from '../../shot-curves.js';
+import type { ScoreHints } from '../../shot-curves.js';
 import { isBeanMix } from '../../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../../shared/bean-mix.js';
 
@@ -28,7 +28,7 @@ export interface ShotLike {
   profile?: { name?: string | null; phases?: unknown[] } | null;
   annotation?: ShotAnnotationLike | null;
   /** Server-resolved profile duration window in seconds (#1504). */
-  timeTarget?: TimeWindow | null;
+  timeTarget?: { minS: number; maxS: number } | null;
 }
 
 interface BeanBag {
@@ -61,25 +61,15 @@ export function resolveBeanForAnnotation(annotation: unknown, beans?: unknown): 
   return _resolveBeanForAnnotation(annotation, list) as BeanRecord | null;
 }
 
-// #1977: which freshness window this shot should be judged by. A mixed shot
-// names several beans, so no single bean's level/override can describe it and
-// it stays on the global window. Otherwise the shot's library bean supplies its
-// roast level and optional "best for use" override.
-export interface BeanFreshnessContext {
-  roastLevel: RoastLevel | null;
-  override: FreshnessOverride | null;
-}
-
-export function beanFreshnessContext(
+// #1977/#2388: which library bean's freshness windows judge this shot (the
+// server resolves its override and roast level). A mixed shot names several
+// beans, so no single bean can describe it: null, the global window, as for a
+// shot whose bean is not in the library.
+export function freshnessBeanId(
   annotation: { beanId?: number | null; coffee?: string | null; beanMix?: readonly BeanMixPartInput[] | null } | null | undefined,
-): BeanFreshnessContext {
-  if (!S.coffeeLibrary || isBeanMix(annotation)) return { roastLevel: null, override: null };
-  const bean = resolveBeanForAnnotation(annotation);
-  if (!bean) return { roastLevel: null, override: null };
-  return {
-    roastLevel: normalizeRoastLevel(bean.roastLevel),
-    override: freshnessOverrideFrom(bean),
-  };
+): number | null {
+  if (!S.coffeeLibrary || isBeanMix(annotation)) return null;
+  return resolveBeanForAnnotation(annotation)?.id ?? null;
 }
 
 export function _roastDateFromLibrary(
@@ -194,66 +184,30 @@ export function getShotData(shot: { datapoints?: ShotDatapoints } | null | undef
   return mapShotDatapoints(shot.datapoints);
 }
 
-// Prefer the server-computed score; only recompute locally for synthetic data
-// (server-computed shots always already carry .score, bean-aware per #450).
-export function calcShotScore(shot: ShotLike | null | undefined, _data?: unknown): number | null {
-  if (shot && shot.score !== undefined) return shot.score;
-  const bean = resolveBeanForAnnotation(shot?.annotation);
-  return _calcShotScore(shot, bean, shot?.timeTarget ?? null);
+// The score the server computed (#2310: the Go backend is the only scorer,
+// bean-aware per #450). A row without one has no score.
+export function calcShotScore(shot: ShotLike | null | undefined): number | null {
+  return shot?.score ?? null;
 }
 
 // #457: whether the bean's own brewTempC/brewRatio recommendation was
 // actually used for this shot's score, powering the verdict header's hint.
-// Prefers the server-computed flag (server-computed shots always carry
-// .usedBeanTarget alongside .score, per #450/#457); only recomputes locally
-// for synthetic data, mirroring calcShotScore above.
+// The server serves it next to .score on every row and annotate response.
 export function shotUsedBeanTarget(shot: ShotLike | null | undefined): boolean {
-  if (shot && shot.usedBeanTarget !== undefined) return !!shot.usedBeanTarget;
-  const bean = resolveBeanForAnnotation(shot?.annotation);
-  return _calcShotScoreDetail(shot, bean).usedBeanTarget;
+  return !!shot?.usedBeanTarget;
 }
 
 // #1538: why the pressure part was scored the way it was for a sub-5-bar shot
 // ('profile' when scored against the profile's own target, 'omitted' when left
-// out), or null for a normal >=5-bar shot. `data` is the raw datapoints object
-// (a metadata-only list row doesn't carry it; the detail view passes the curve
-// it fetched), falling back to the shot's own datapoints for synthetic/live
-// rows. Powers the verdict header's pressure hint, mirroring shotUsedBeanTarget.
-export function shotPressureNote(
-  shot: ShotLike | null | undefined,
-  data?: ShotDatapoints | null,
-): PressureNote | null {
-  if (!shot) return null;
-  const datapoints = data && Object.keys(data).length ? data : shot.datapoints;
-  if (!datapoints) return null;
-  return _calcShotScoreDetail({ ...shot, datapoints }).pressureNote;
-}
-
-// ── Same-profile auto-compare (#402) ────────────────────────────────────────
-
-// Client-side mirror of ShotRepository.findPreviousByProfile: most recent
-// shot before `shot` with the same profile name on the same machine. Reads
-// from the already-loaded S.shots (bulk shots.json, score included) instead
-// of a second network round-trip against GET /api/shots/:id — every shot
-// needed for the ghost curve/delta chips is already in memory once the shot
-// list has loaded.
-export function findPreviousShot(shots: ShotLike[], shot: ShotLike): ShotLike | null {
-  if (!shot || !shot.profileName) return null;
-  const machineId = shot.machineId ?? 1;
-  let prev: ShotLike | null = null;
-  for (const s of shots) {
-    if (s.id === shot.id) continue;
-    if ((s.machineId ?? 1) !== machineId) continue;
-    if (s.profileName !== shot.profileName) continue;
-    if ((s.timestamp as number) >= (shot.timestamp as number)) continue;
-    if (!prev || (s.timestamp as number) > (prev.timestamp as number)) prev = s;
-  }
-  return prev;
+// out), or null for a normal >=5-bar shot. The server serves it with the
+// shot's curve (#2310), so it is null until that is loaded. Powers the
+// verdict header's pressure hint, next to shotUsedBeanTarget.
+export function shotPressureNote(shot: ShotLike | null | undefined): ScoreHints['pressureNote'] {
+  return getScoreHints(shot?.id)?.pressureNote ?? null;
 }
 
 // ── Bean grind-setting baseline (#429) ──────────────────────────────────────
-// Same "most recent shot before this one" shape as findPreviousShot, but
-// scoped to the same bean (annotation.coffee) instead of the same profile —
+// The most recent shot before this one with the same bean (annotation.coffee) —
 // used for the "Letzter Mahlgrad" reference chip so the grind advice for the
 // newest shot of a bean can be read against what was actually dialed in last.
 // #456: two shots are "the same bean" when their resolved beans share an id;
@@ -285,32 +239,6 @@ export function findPreviousShotForBean(shots: ShotLike[], shot: ShotLike): Shot
     if (!prev || (s.timestamp as number) > (prev.timestamp as number)) prev = s;
   }
   return prev;
-}
-
-// #2152: the shot the verdict measures its delta against (and the Process
-// deltas and the ghost curve with it): the most recent earlier shot with the
-// same profile on the same machine and, when this shot names one bean, the
-// same bean (_sameBean above). A shot without a bean, or a mixed one, falls
-// back to the same profile alone; `sameBean` tells the verdict which it was.
-export function findPreviousComparableShot(shots: ShotLike[], shot: ShotLike): { shot: ShotLike; sameBean: boolean } | null {
-  const ann = shot?.annotation;
-  const oneBean = !!ann && (!!ann.coffee || ann.beanId != null) && !isBeanMix(ann);
-  if (!oneBean) {
-    const prev = findPreviousShot(shots, shot);
-    return prev ? { shot: prev, sameBean: false } : null;
-  }
-  if (!shot.profileName) return null;
-  const machineId = shot.machineId ?? 1;
-  let prev: ShotLike | null = null;
-  for (const s of shots) {
-    if (s.id === shot.id) continue;
-    if ((s.machineId ?? 1) !== machineId) continue;
-    if (s.profileName !== shot.profileName) continue;
-    if (!_sameBean(ann, s.annotation)) continue;
-    if ((s.timestamp as number) >= (shot.timestamp as number)) continue;
-    if (!prev || (s.timestamp as number) > (prev.timestamp as number)) prev = s;
-  }
-  return prev ? { shot: prev, sameBean: true } : null;
 }
 
 // True when `shot` is the most recent shot recorded for its own bean — the

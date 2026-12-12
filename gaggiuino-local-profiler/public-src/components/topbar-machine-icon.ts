@@ -17,6 +17,7 @@
 // from temperature.
 import { S } from '../state/index.js';
 import { t } from '../i18n.js';
+import { isTokenRateLimited } from '../api/transport.js';
 import { esc, html, joinHtml } from '../utils.js';
 import { machineIconAnimatedSvg, setMachineIconMode, resolveMachineIconState,
          MACHINE_ICON_LIVE_CLASS } from '../machine-icon.js';
@@ -60,14 +61,25 @@ function iconMachine() {
       || (S.machines || [])[0];
 }
 
-// SSE live data only describes the default machine (#952), so it may drive
-// the icon only while the icon shows that one. A single-machine install
-// always counts as default.
+// SSE live data drives the icon only for the default machine (#952), so only
+// while the icon shows that one. The stream also carries the machine a Live
+// tab watches (#2247); those payloads are filtered by machineId below. A
+// single-machine install always counts as default.
 function iconShowsDefaultMachine(): boolean {
   const machines = S.machines || [];
   if (machines.length <= 1) return true;
   const machine = iconMachine();
   return !machine || machine.isDefault === true;
+}
+
+// #2247: the stream also carries the machine a Live tab watches; only the
+// default machine's payloads drive this icon. No machineId (older servers,
+// demo frames) counts as the default machine.
+function isDefaultMachinePayload(payload: unknown): boolean {
+  const id = (payload as { machineId?: unknown } | null)?.machineId;
+  if (typeof id !== 'number') return true;
+  const def = (S.machines || []).find(m => m.isDefault)?.id;
+  return def === undefined || id === def;
 }
 
 let _lastSnapshot: unknown = null;
@@ -81,6 +93,8 @@ export function renderTopbarMachineIcon(): void {
     for (const { el, base } of hosts) {
       el.className = `${base} ${MACHINE_ICON_LIVE_CLASS}`;
       el.innerHTML = machineIconAnimatedSvg(machine?.theme, machine?.type);
+      // #2433: the animated readout is decoration; the button's aria-label names it.
+      el.firstElementChild?.setAttribute('aria-hidden', 'true');
     }
     _iconFor = id;
     if (S.sseActive && iconShowsDefaultMachine()) _applyState(_lastSnapshot);
@@ -94,12 +108,14 @@ let _lastPreheat: unknown = null;
 // live.ts's own handlers for the same two event types (multiple listeners
 // per event are supported, see sse.ts's onEvent()).
 export function handleTopbarLiveSnapshotEvent(msg: unknown): void {
+  if (!isDefaultMachinePayload(msg)) return;
   _lastSnapshot = msg;
   if (!iconShowsDefaultMachine()) return;
   _applyState(msg);
 }
 
 export function handleTopbarPreheatUpdateEvent(preheat: unknown): void {
+  if (!isDefaultMachinePayload(preheat)) return;
   _lastPreheat = preheat;
   if (!iconShowsDefaultMachine()) return;
   // #1383: resolve against the last live snapshot, not null — a preheat event
@@ -160,12 +176,15 @@ export function settingsVerdictTitle(
 function _renderSettingsVerdict(): void {
   const title = document.getElementById('settingsVerdictTitle');
   if (!title) return;
-  title.textContent = settingsVerdictTitle(iconMachine(), _lastMode);
+  // #2410: a rate-limited token fetch left the machine list unloaded, so
+  // "No machine set up yet" and a count of 0 would be wrong: name the cause.
+  const noToken = isTokenRateLimited();
+  title.textContent = noToken ? t('token_rate_limited_title') : settingsVerdictTitle(iconMachine(), _lastMode);
   const count = (S.machines || []).length;
   const num = document.getElementById('settingsMachineCount');
-  if (num) num.textContent = String(count);
+  if (num) num.textContent = noToken ? '–' : String(count);
   const lbl = document.getElementById('settingsMachineCountLbl');
-  if (lbl) lbl.textContent = t('settings_verdict_machines', count);
+  if (lbl) lbl.textContent = noToken ? '' : t('settings_verdict_machines', count);
 }
 
 // Easter egg (#837): 7 clicks within 3s triggers a short, reversible
@@ -295,6 +314,8 @@ function renderPanelIcon(): void {
     // viewport).
     el.className = `easter-egg-panel-icon ${MACHINE_ICON_LIVE_CLASS}`;
     el.innerHTML = machineIconAnimatedSvg(machine?.theme, machine?.type);
+    // #2433: the animated readout is decoration; the button's aria-label names it.
+    el.firstElementChild?.setAttribute('aria-hidden', 'true');
     _panelIconFor = id;
     _panelRainbow?.stop();
     _panelRainbow = animateGradientRainbow(el);

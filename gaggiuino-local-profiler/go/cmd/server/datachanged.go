@@ -54,6 +54,9 @@ func buildDataRoutes() map[string]sse.Route {
 	// maintenance.DeleteGrinderTask, wired in main.go).
 	add("POST /api/library/bean", routeLibrary)
 	add("PUT /api/library/bean/{id}", routeLibrary)
+	// #2417: the freshness save and reset store a ui pref and recolour every bean.
+	add("PUT /api/library/freshness", sse.Route{Kinds: []string{"library", "ui-prefs"}})
+	add("DELETE /api/library/freshness", sse.Route{Kinds: []string{"library", "ui-prefs"}})
 	add("POST /api/library/bean/{id}/new-bag", routeLibrary)
 	add("POST /api/library/bean/{id}/reorder-bags", routeLibrary)
 	add("POST /api/library/bean/{id}/freeze-portions", routeLibrary)
@@ -113,6 +116,8 @@ func buildDataRoutes() map[string]sse.Route {
 	add("PUT /api/orders/menu/{id}", routeOrders)
 	add("DELETE /api/orders/menu/{id}", routeOrders)
 	add("POST /api/orders/settings", routeOrders)
+	// #2359: the same stored settings blob, written by the Notifications card.
+	add("PUT /api/notify/settings", routeOrders)
 	add("POST /api/orders/notify-mapping", routeOrders)
 	add("POST /api/orders/{id}/accept", routeOrders)
 	add("POST /api/orders/{id}/decline", routeOrders)
@@ -180,7 +185,9 @@ func buildDataIgnored() map[string]string {
 	// elsewhere; achievements are not synced live.
 	add("POST /api/backup", "writes only achievement unlocks; achievements are not part of live sync")
 	add("POST /api/import/paste", "parses pasted product data for the bean form; nothing is stored")
+	add("POST /api/dialin/next-grind", "computes the Dial-In wizard's next grind; nothing is stored")
 	add("POST /api/sync", "a manual shot pull: new shots arrive through the status poll's revision")
+	add("POST /api/machines/{id}/new-shot-epoch", "starts a new shot numbering for a stalled sync: new shots arrive through the next sync and the status poll's revision")
 	add("POST /api/preheat/ready-by", "preheat-update already carries the resulting status")
 	add("POST /api/events/ticket", "issues a short-lived stream ticket; no stored data changes")
 	add("POST /api/orders/kiosk-key/rotate", "rotates the kiosk's own credential file; no database row or client-visible data changes")

@@ -792,7 +792,7 @@ describe('live-sync boot order (#1539)', () => {
   it('registers the data-changed handler before opening the SSE stream', () => {
     const src = readFileSync(new URL('../public-src/boot/data.ts', import.meta.url), 'utf8');
     const on = src.indexOf('onEvent(EVENTS.DATA_CHANGED, handleDataChanged)');
-    const connect = src.indexOf('connectEvents(() => {}, resyncAll)');
+    const connect = src.indexOf('connectEvents(() => {}, reconnected)');
     expect(on).toBeGreaterThan(-1);
     expect(connect).toBeGreaterThan(-1);
     expect(on).toBeLessThan(connect);
@@ -800,8 +800,11 @@ describe('live-sync boot order (#1539)', () => {
 
   it('resyncs after coming online and after an SSE reconnect', () => {
     const src = readFileSync(new URL('../public-src/boot/data.ts', import.meta.url), 'utf8');
-    expect(src).toMatch(/addEventListener\('online', resyncAll\)/);
-    expect(src).toMatch(/connectEvents\(\(\) => \{\}, resyncAll\)/);
+    // #2431: both reconnect paths share the helper that retries a failed
+    // annotation save before resyncing.
+    expect(src).toMatch(/addEventListener\('online', reconnected\)/);
+    expect(src).toMatch(/connectEvents\(\(\) => \{\}, reconnected\)/);
+    expect(src).toContain('void retryFailedSaves().then(renderLiveQuickRating);');
   });
 });
 

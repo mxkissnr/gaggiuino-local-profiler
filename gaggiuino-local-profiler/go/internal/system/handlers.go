@@ -75,6 +75,7 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/switch/toggle", h.postSwitchToggle)
 	mux.HandleFunc("GET /api/openapi.json", h.getOpenAPI)
 	mux.HandleFunc("POST /api/sync", h.postSync)
+	mux.HandleFunc("POST /api/machines/{id}/new-shot-epoch", h.postNewShotEpoch)
 }
 
 // postSync serves POST /api/sync: a 30s-cooldown manual trigger of the
@@ -120,18 +121,36 @@ func (h *Handlers) machineStatus(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// liveData serves GET /api/live/data.
+// liveData serves GET /api/live/data for the ?machineId machine (#2247),
+// the default machine without one. A non-default machine's read renews its
+// REST watch lease (#2253), so the Live tab's polling fallback keeps it live.
 func (h *Handlers) liveData(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, h.poller.buildLiveDataResponse())
+	t, ok := h.targetForRequest(w, r)
+	if !ok {
+		return
+	}
+	h.poller.leaseWatch(t)
+	writeJSON(w, http.StatusOK, h.poller.buildLiveDataResponseFor(t))
 }
 
-// getPreheat serves GET /api/preheat.
+// getPreheat serves GET /api/preheat for the ?machineId machine (#2247), the
+// default machine without one. Renews the REST watch lease like liveData.
 func (h *Handlers) getPreheat(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, h.poller.buildPreheatResponse())
+	t, ok := h.targetForRequest(w, r)
+	if !ok {
+		return
+	}
+	h.poller.leaseWatch(t)
+	writeJSON(w, http.StatusOK, h.poller.buildPreheatResponseFor(t))
 }
 
-// postPreheatReadyBy serves POST /api/preheat/ready-by (#541).
+// postPreheatReadyBy serves POST /api/preheat/ready-by (#541) for the
+// ?machineId machine (#2247), the default machine without one.
 func (h *Handlers) postPreheatReadyBy(w http.ResponseWriter, r *http.Request) {
+	t, ok := h.targetForRequest(w, r)
+	if !ok {
+		return
+	}
 	body, ok := decodeOptionalJSONBody(w, r)
 	if !ok {
 		return
@@ -154,15 +173,12 @@ func (h *Handlers) postPreheatReadyBy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "targetAt must not be in the past")
 		return
 	}
-	if targetAt != nil {
-		entity := h.poller.defaultSwitchEntity()
-		if !h.poller.ha.Enabled() || entity == "" {
-			writeError(w, http.StatusBadRequest, "switch_entity nicht konfiguriert")
-			return
-		}
+	if targetAt != nil && (!h.poller.ha.Enabled() || t.switchEntity == "") {
+		writeError(w, http.StatusBadRequest, "switch_entity nicht konfiguriert")
+		return
 	}
-	h.poller.SetReadyByTarget(targetAt)
-	writeJSON(w, http.StatusOK, h.poller.buildPreheatResponse())
+	h.poller.SetReadyByTarget(t, targetAt)
+	writeJSON(w, http.StatusOK, h.poller.buildPreheatResponseFor(t))
 }
 
 // getVersion serves GET /api/version.

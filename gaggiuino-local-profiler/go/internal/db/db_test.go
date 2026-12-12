@@ -47,6 +47,71 @@ func TestOpen_CreatesDataDirAndIsIdempotent(t *testing.T) {
 	}
 }
 
+// TestDedupeAutoSyncedMaintenanceLog collapses repeated machine auto-sync
+// rows to the oldest one per machine, task and shot count (#2271) and leaves
+// manual rows and distinct auto-sync rows alone.
+func TestDedupeAutoSyncedMaintenanceLog(t *testing.T) {
+	sqlDB, err := Open(filepath.Join(t.TempDir(), "glp.db"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { sqlDB.Close() })
+
+	const auto = "Auto-synced from machine"
+	rows := []struct {
+		id        int64
+		task      string
+		shotCount int64
+		notes     string
+		machineID int64
+	}{
+		{100, "backflush", 287, auto, 1},     // oldest duplicate: kept
+		{400, "backflush", 287, auto, 1},     // duplicate: deleted
+		{460, "backflush", 287, auto, 1},     // duplicate: deleted
+		{500, "backflush", 287, "manual", 1}, // manual at the same count: kept
+		{600, "backflush", 287, "manual", 1}, // second manual: kept
+		{700, "backflush", 300, auto, 1},     // new shot count: kept
+		{800, "descaling", 287, auto, 1},     // other task: kept
+		{900, "backflush", 287, auto, 2},     // other machine: kept
+	}
+	for _, r := range rows {
+		if _, err := sqlDB.Exec(
+			`INSERT INTO maintenance_log (id, ts, date, task, machine, shot_count, notes, machine_id) VALUES (?, ?, '2026-11-21', ?, 'gaggiuino', ?, ?, ?)`,
+			r.id, r.id, r.task, r.shotCount, r.notes, r.machineID); err != nil {
+			t.Fatalf("seeding log row %d: %v", r.id, err)
+		}
+	}
+
+	for run := 1; run <= 2; run++ { // second run must be a no-op
+		if err := DedupeAutoSyncedMaintenanceLog(sqlDB); err != nil {
+			t.Fatalf("DedupeAutoSyncedMaintenanceLog run %d: %v", run, err)
+		}
+	}
+
+	got, err := sqlDB.Query(`SELECT id FROM maintenance_log ORDER BY id`)
+	if err != nil {
+		t.Fatalf("reading log: %v", err)
+	}
+	defer got.Close()
+	var ids []int64
+	for got.Next() {
+		var id int64
+		if err := got.Scan(&id); err != nil {
+			t.Fatalf("scanning id: %v", err)
+		}
+		ids = append(ids, id)
+	}
+	want := []int64{100, 500, 600, 700, 800, 900}
+	if len(ids) != len(want) {
+		t.Fatalf("log ids = %v, want %v", ids, want)
+	}
+	for i := range want {
+		if ids[i] != want[i] {
+			t.Fatalf("log ids = %v, want %v", ids, want)
+		}
+	}
+}
+
 var uuidV4Pattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 func TestEnsureInstallID_StableAcrossCalls(t *testing.T) {
@@ -323,5 +388,42 @@ func TestBackfillShotProfileNames(t *testing.T) {
 		if got != w {
 			t.Errorf("shot %d profile_name = %+v, want %+v", id, got, w)
 		}
+	}
+}
+
+// TestMigrateShotNativeIDs pins #2315's backfill: every existing shot gets
+// the native id the old derivation gave it and sits in epoch 0; a second
+// run changes nothing.
+func TestMigrateShotNativeIDs(t *testing.T) {
+	sqlDB := openRaw(t, filepath.Join(t.TempDir(), "glp.db"))
+	if err := InitSchema(sqlDB); err != nil {
+		t.Fatalf("InitSchema: %v", err)
+	}
+	for _, r := range []struct{ id, machineID int64 }{{5, 1}, {20_000_007, 2}, {900_000_001, 1}} {
+		if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, data, machine_id) VALUES (?, ?, '{}', ?)`, r.id, r.id, r.machineID); err != nil {
+			t.Fatalf("seeding shot %d: %v", r.id, err)
+		}
+	}
+	for run := 1; run <= 2; run++ {
+		if err := MigrateShotNativeIDs(sqlDB); err != nil {
+			t.Fatalf("MigrateShotNativeIDs run %d: %v", run, err)
+		}
+	}
+	for id, want := range map[int64]int64{5: 5, 20_000_007: 7, 900_000_001: 900_000_001} {
+		var native sql.NullInt64
+		var epoch int64
+		if err := sqlDB.QueryRow(`SELECT native_id, epoch FROM shots WHERE id = ?`, id).Scan(&native, &epoch); err != nil {
+			t.Fatalf("reading shot %d: %v", id, err)
+		}
+		if !native.Valid || native.Int64 != want || epoch != 0 {
+			t.Errorf("shot %d native_id/epoch = %+v/%d, want %d/0", id, native, epoch, want)
+		}
+	}
+	var n int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM shot_epochs`).Scan(&n); err != nil {
+		t.Fatalf("counting shot_epochs: %v", err)
+	}
+	if n != 0 {
+		t.Errorf("shot_epochs has %d rows, want 0 (epoch 0 has no row)", n)
 	}
 }

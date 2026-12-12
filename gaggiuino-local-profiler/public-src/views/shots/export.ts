@@ -2,14 +2,12 @@ import { S } from '../../state/index.js';
 import { t } from '../../i18n.js';
 import { getShotCard } from '../../api/shots.js';
 import { localeFor } from '../../constants.js';
-import { avg, avgActive, max, shareOrDownloadBlob, mapShotDatapoints, formatDate } from '../../utils.js';
-import { getShotCurve, ensureCurves, getCachedShotData, evictCurve } from '../../shot-curves.js';
-import type { ShotSeries } from '../../utils.js';
+import { shareOrDownloadBlob, formatDate } from '../../utils.js';
+import { getShotCurve, getShotMetrics, ensureCurves, getCachedShotData, evictCurve } from '../../shot-curves.js';
 import { beanLabel } from '../../shared/bean-mix.js';
 import { showToast } from '../../components/toast.js';
 import { _equipmentName, _libCollection, _shots } from './shared.js';
 import type { ShotRow } from './shared.js';
-import type { CardVerdict } from './detail-page.js';
 
 // ── CSV Export ────────────────────────────────────────────────────────────
 
@@ -26,18 +24,19 @@ export function neutraliseCsvText(value: string | number | null | undefined): st
   return CSV_FORMULA_PREFIX.test(s) && !CSV_PLAIN_NUMBER.test(s) ? `'${s}` : s;
 }
 
-// d is the mapped XY curve bundle for this shot (from the curve cache) — the
-// caller fetches it via getShotCurve() first, since list rows no longer carry
-// datapoints (#957).
-function shotToCSVRow(shot: ShotRow, d: ShotSeries): string {
+// The caller fetches the curve via getShotCurve() first (#957), which also
+// fills the metrics read here.
+function shotToCSVRow(shot: ShotRow): string {
   const ann    = shot.annotation || {};
   // #1837: a mixed shot's coffee cell lists every bean and its grams.
   const coffee = beanLabel(ann, true);
-  const avgP   = avgActive(d.pressure.map(p => p.y), 1.5);
-  const finalW = max(d.weight.map(p => p.y));
-  const avgT   = avg(d.temp.map(p => p.y));
+  // #2312: the served figures (one Go yield rule); only formatted here.
+  const m      = getShotMetrics(shot.id);
+  const avgP   = m?.avgPressureBar ?? null;
+  const finalW = m?.yieldG ?? null;
+  const avgT   = m?.avgTempC ?? null;
   const secs   = ((shot.duration || 0) / 10).toFixed(1);
-  const ratio  = (ann.dose && finalW) ? `1:${(finalW / ann.dose).toFixed(1)}` : '';
+  const ratio  = m?.ratio != null ? `1:${m.ratio.toFixed(1)}` : '';
   const date   = formatDate(shot.timestamp * 1000, localeFor(S.currentLang), 'short', true);
   return [
     shot.id, date,
@@ -56,7 +55,7 @@ function shotToCSVRow(shot: ShotRow, d: ShotSeries): string {
 }
 
 async function downloadCSV(rows: string[], filename: string): Promise<void> {
-  const header = ['Shot ID','Date','Profile','Duration (s)','Avg Pressure (bar)','Max Weight (g)',
+  const header = ['Shot ID','Date','Profile','Duration (s)','Avg Pressure (bar)','Yield (g)',
                   'Dose (g)','Ratio','Avg Temp (C)','Rating','Coffee','Grinder','Grind Setting',
                   'Basket','Puck Screen','Notes'];
   const csv  = [header.join(','), ...rows].join('\r\n');
@@ -70,7 +69,7 @@ export async function exportCSV(): Promise<void> {
   await getShotCurve(shot.id);
   const date    = new Date(shot.timestamp * 1000).toISOString().slice(0, 10);
   const profile = (shot.profile?.name || shot.profileName || 'shot').replace(/[^a-z0-9]/gi, '_');
-  await downloadCSV([shotToCSVRow(shot, getCachedShotData(shot.id) || mapShotDatapoints({}))], `glp_shot_${date}_${profile}.csv`);
+  await downloadCSV([shotToCSVRow(shot)], `glp_shot_${date}_${profile}.csv`);
 }
 
 export async function exportAllCSV(): Promise<void> {
@@ -84,7 +83,7 @@ export async function exportAllCSV(): Promise<void> {
   for (let i = 0; i < list.length; i += 50) {
     const chunk = list.slice(i, i + 50);
     await ensureCurves(chunk.map(s => s.id));
-    rows.push(...chunk.map(s => shotToCSVRow(s, getCachedShotData(s.id) || mapShotDatapoints({}))));
+    rows.push(...chunk.map(s => shotToCSVRow(s)));
     for (const s of chunk) if (!previouslyCached.has(s.id)) evictCurve(s.id);
   }
   await downloadCSV(rows, 'glp_all_shots.csv');
@@ -103,8 +102,8 @@ export async function exportShot(): Promise<void> {
 
   const tcl = (arr: unknown[] | null | undefined): string => arr?.length ? `{${arr.map(v => ((v as number) / 10).toFixed(2)).join(' ')}}` : '{}';
 
-  const finalWeight = d.shotWeight || d.weight || [];
-  const lastW = finalWeight.length ? ((finalWeight.at(-1) ?? 0) / 10).toFixed(1) : '0.0';
+  const servedYield = getShotMetrics(shot.id)?.yieldG; // #2312: the one yield rule
+  const lastW = servedYield != null ? servedYield.toFixed(1) : '0.0';
   const date  = new Date(shot.timestamp * 1000).toISOString().replace('T', ' ').slice(0, 19);
   const basketName     = _equipmentName(_libCollection('baskets'), ann.basketId);
   const puckScreenName = _equipmentName(_libCollection('puckScreens'), ann.puckScreenId);
@@ -221,7 +220,7 @@ async function _downloadJSON_blob(content: string, filename: string, mime: strin
 
 // ── Share card ────────────────────────────────────────────────────────────
 
-export async function shareCard(format = 'square', verdict: CardVerdict | null = null): Promise<void> {
+export async function shareCard(format = 'square'): Promise<void> {
   const shotId = S.primaryShotId;
   if (!shotId) return;
   try {
@@ -235,9 +234,6 @@ export async function shareCard(format = 'square', verdict: CardVerdict | null =
     const theme  = root.dataset.theme || 'dark';
     const r = await getShotCard(shotId, {
       format, accent, theme, lang: S.currentLang,
-      // exactOptionalPropertyTypes: the verdict fields are left out entirely
-      // rather than sent as undefined.
-      ...(verdict ? { verdict: verdict.text, verdictType: verdict.type, delta: verdict.delta, vs: verdict.vs } : {}),
     });
     if (!r.ok) {
       const err = await r.json().catch(() => ({})) as { error?: string };

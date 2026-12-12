@@ -32,24 +32,29 @@ func TestNativeShotIDIfOwned(t *testing.T) {
 	cases := []struct {
 		name      string
 		machineID int64
+		offset    int64
 		globalID  int64
 		wantID    int64
 		wantOk    bool
 	}{
-		{"machine 1 native", 1, 5, 5, true},
-		{"machine 1 zero", 1, 0, 0, false},
-		{"machine 1 at offset", 1, 10_000_000, 0, false},
-		{"machine 1 second machine id", 1, 20_000_005, 0, false},
-		{"machine 2 own id", 2, 20_000_005, 5, true},
-		{"machine 2 machine 1 id", 2, 5, 0, false},
-		{"machine 2 machine 3 id", 2, 30_000_001, 0, false},
+		{"machine 1 native", 1, 0, 5, 5, true},
+		{"machine 1 zero", 1, 0, 0, 0, false},
+		{"machine 1 at offset", 1, 0, 10_000_000, 0, false},
+		{"machine 1 second machine id", 1, 0, 20_000_005, 0, false},
+		{"machine 2 own id", 2, 0, 20_000_005, 5, true},
+		{"machine 2 machine 1 id", 2, 0, 5, 0, false},
+		{"machine 2 machine 3 id", 2, 0, 30_000_001, 0, false},
+		{"machine 1 epoch own id", 1, 200, 205, 5, true},
+		{"machine 1 earlier epoch id", 1, 200, 150, 0, false},
+		{"machine 1 at epoch offset", 1, 200, 200, 0, false},
+		{"machine 2 epoch own id", 2, 200, 20_000_203, 3, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := NativeShotIDIfOwned(tc.machineID, tc.globalID)
+			got, ok := NativeShotIDIfOwned(tc.machineID, tc.offset, tc.globalID)
 			if got != tc.wantID || ok != tc.wantOk {
-				t.Fatalf("NativeShotIDIfOwned(%d, %d) = (%d, %v), want (%d, %v)",
-					tc.machineID, tc.globalID, got, ok, tc.wantID, tc.wantOk)
+				t.Fatalf("NativeShotIDIfOwned(%d, %d, %d) = (%d, %v), want (%d, %v)",
+					tc.machineID, tc.offset, tc.globalID, got, ok, tc.wantID, tc.wantOk)
 			}
 		})
 	}

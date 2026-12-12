@@ -129,3 +129,41 @@ describe('resolveActiveMachineId (#1323)', () => {
     expect(resolveActiveMachineId('all')).toBe('all');
   });
 });
+
+// #2284: page load calls loadMachines() from several places at once (the boot
+// task and the settings/live-sync paths). Concurrent calls must share one
+// request; a call after it finished must fetch again.
+describe('loadMachines in-flight join (#2284)', () => {
+  beforeEach(() => {
+    g.document = { getElementById: () => undefined, querySelectorAll: () => [] };
+    S.activeMachineId = 1;
+    S.allShots = [];
+    win.initAnalytics = vi.fn();
+  });
+
+  it('joins concurrent calls and loads again after they finished', async () => {
+    let resolveMachines!: (value: MachineFixture[]) => void;
+    const pending = new Promise<MachineFixture[]>(res => { resolveMachines = res; });
+    let machineCalls = 0;
+    const fetchSpy = vi.fn((url: string) => {
+      if (String(url) === 'api/machines') {
+        machineCalls += 1;
+        return pending.then(machines => ({ ok: true, json: () => Promise.resolve(machines) }));
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+    g.fetch = fetchSpy;
+
+    const first = loadMachines();
+    const second = loadMachines();
+    // The second caller joins the first load instead of starting another.
+    expect(second).toBe(first);
+    resolveMachines([{ id: 1, name: 'Gaggiuino', isDefault: true }]);
+    await Promise.all([first, second]);
+    expect(machineCalls).toBe(1);
+
+    // A call after the joined request settled loads again.
+    await loadMachines();
+    expect(machineCalls).toBe(2);
+  });
+});

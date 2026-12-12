@@ -21,6 +21,15 @@ export interface WhatsNewEntry {
 }
 
 const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
+    { version: '3.11.0', date: '2026-12-12', highlights: [
+        'Every view and every shot has its own address, and Back closes a dialog first instead of leaving the app.',
+        'Compare two shots side by side, and the Live tab follows the machine you select.',
+        'Grind advice, freshness and statistics come from one calculation, so every page shows the same numbers.',
+        'Ratings chosen offline are saved once you are back online.',
+        'Shots under 8 seconds count as aborted, and deleting a machine now deletes its shots after a confirmation.',
+        'Fixed: many fixes for several machines, restore, maintenance, phones and screen readers.',
+        'Security: built with Go 1.27.5.',
+    ] },
     { version: '3.10.0', date: '2026-11-28', highlights: [
         'Help improve the shot score: Settings > Data > Donate shots saves an anonymised file of your rated shots to post in #shot-donations on the GLP Discord. GLP uploads nothing itself.',
         'Grinder scales cover dials that read in parts, such as number and ticks, with ready-made layouts and an example setting in the grinder form.',
@@ -64,14 +73,6 @@ const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
     { version: '3.5.1', date: '2026-10-23', highlights: [
         'Fixed: a bag\'s roast date can be corrected after the first shot, machine settings answer at once when the machine is off, and the Live page, language switch and maintenance labels follow your changes without a reload.',
         'Security: the live-update stream no longer accepts the API token in the address, and the app is built with a patched Go release.',
-    ] },
-    { version: '3.5.0', date: '2026-10-18', highlights: [
-        'Open pages pick up changes made on another device within seconds, without a reload.',
-        'A backflush or descale recorded by your Gaggiuino now ticks off the matching maintenance task automatically.',
-        'Pages and the Home Assistant integration load much faster on small devices with a long shot history, and shot scores use one five-step colour scale everywhere.',
-        'Backups and restores are more reliable: large backups with many photos restore again, and a restore tells you when photos could not be written.',
-        'Fixed: several-machine setups keep profile edits and maintenance entries on the machine they belong to, and saves the server rejects now show an error.',
-        'Security: a round of hardening for photos, imports, notifications and Home Assistant ingress handling.',
     ] },
 ];
 

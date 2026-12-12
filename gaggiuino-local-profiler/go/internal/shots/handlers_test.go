@@ -288,10 +288,10 @@ func TestTimeTarget_SetEditClearRescoresViaAPI(t *testing.T) {
 	}
 	assertTimeTarget(t, "GET /api/shots/1 after PUT", byID, 40, 48)
 
-	put(`{"machineId":1,"profileName":"V60","minS":38,"maxS":46}`)
-	w38 := scoreList("window 38/46")
-	if w38 == w40 {
-		t.Fatalf("score unchanged after editing the window to 38/46: %v", w38)
+	put(`{"machineId":1,"profileName":"V60","minS":34,"maxS":42}`)
+	w34 := scoreList("window 34/42")
+	if w34 == w40 {
+		t.Fatalf("score unchanged after editing the window to 34/42: %v", w34)
 	}
 
 	put(`{"machineId":1,"profileName":"V60","minS":null,"maxS":null}`)
@@ -390,6 +390,254 @@ func TestGetShot_IncludesPreviousShotOnSameProfile(t *testing.T) {
 	}
 	if _, ok := prevShot["score"]; !ok {
 		t.Error("expected previousShot to carry its own computed score")
+	}
+}
+
+// TestGetShot_ServesScoreHints pins the two score facts the shot page reads
+// from the detail response (#2310): pressureNote and noExtraction, on the shot
+// and on its previousShot, and keeps them off /shots.json.
+func TestGetShot_ServesScoreHints(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+
+	dur := int64(300)
+	// Shot 1: three pressure samples, nothing extracted, no score.
+	insertShot(t, sqlDB, 1, 1000, &dur, "Lever", map[string]any{"datapoints": map[string]any{
+		"pressure":   []any{40.0, 40.0, 40.0},
+		"timeInShot": []any{0.0, 10.0, 20.0},
+	}}, nil)
+	// Shot 2: ten samples at 3 bar and no profile phases, so the pressure
+	// part is left out ("omitted").
+	low := make([]any, 10)
+	times := make([]any, 10)
+	for i := range low {
+		low[i] = 30.0
+		times[i] = float64(i) * 10
+	}
+	insertShot(t, sqlDB, 2, 2000, &dur, "Lever", map[string]any{"datapoints": map[string]any{
+		"pressure":   low,
+		"timeInShot": times,
+	}}, nil)
+	// Shot 3: a normal 8-bar shot on another profile.
+	insertShot(t, sqlDB, 3, 3000, &dur, "V60", map[string]any{"datapoints": fullScoreShot(300)["datapoints"]}, nil)
+
+	body := decodeBody(t, doJSON(t, mux, http.MethodGet, "/api/shots/2", nil).Body.Bytes())
+	if body["pressureNote"] != PressureNoteOmitted || body["noExtraction"] != false {
+		t.Errorf("shot 2: pressureNote=%v noExtraction=%v, want omitted/false", body["pressureNote"], body["noExtraction"])
+	}
+	if body["score"] == nil {
+		t.Error("shot 2: expected a score")
+	}
+	prev, ok := body["previousShot"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected previousShot object, got %+v", body["previousShot"])
+	}
+	if v, has := prev["pressureNote"]; !has || v != nil {
+		t.Errorf("previousShot: pressureNote = %v (present %v), want null", v, has)
+	}
+	if prev["noExtraction"] != true || prev["score"] != nil {
+		t.Errorf("previousShot: noExtraction=%v score=%v, want true/null", prev["noExtraction"], prev["score"])
+	}
+
+	full := decodeBody(t, doJSON(t, mux, http.MethodGet, "/api/shots/3", nil).Body.Bytes())
+	if v, has := full["pressureNote"]; !has || v != nil {
+		t.Errorf("shot 3: pressureNote = %v (present %v), want null", v, has)
+	}
+	if full["noExtraction"] != false {
+		t.Errorf("shot 3: noExtraction = %v, want false", full["noExtraction"])
+	}
+
+	var list []map[string]any
+	if err := json.Unmarshal(doJSON(t, mux, http.MethodGet, "/shots.json", nil).Body.Bytes(), &list); err != nil {
+		t.Fatalf("decoding /shots.json: %v", err)
+	}
+	for _, row := range list {
+		for _, key := range []string{"pressureNote", "noExtraction"} {
+			if _, has := row[key]; has {
+				t.Errorf("/shots.json row %v carries %q; its shape is fixed for the HA integration", row["id"], key)
+			}
+		}
+	}
+}
+
+// TestGetShot_NoExtractionFollowsActiveModelScore pins #2330: noExtraction
+// comes from the same score result as the served score, so a score model that
+// scores a shot without extraction serves its score with noExtraction false,
+// and classic serves no score with noExtraction true.
+func TestGetShot_NoExtractionFollowsActiveModelScore(t *testing.T) {
+	t.Cleanup(func() { SetScoreModelSource(nil) })
+	registerScoreModelForTest(t, testConstantModel())
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+
+	dur := int64(300)
+	// Three pressure samples: nothing extracted by the rule.
+	insertShot(t, sqlDB, 1, 1000, &dur, "Lever", map[string]any{"datapoints": map[string]any{
+		"pressure":   []any{40.0, 40.0, 40.0},
+		"timeInShot": []any{0.0, 10.0, 20.0},
+	}}, nil)
+
+	SetScoreModelSource(func() string { return "test_const" })
+	body := decodeBody(t, doJSON(t, mux, http.MethodGet, "/api/shots/1", nil).Body.Bytes())
+	if body["score"] != float64(7) || body["noExtraction"] != false {
+		t.Errorf("test_const model: score=%v noExtraction=%v, want 7/false", body["score"], body["noExtraction"])
+	}
+
+	SetScoreModelSource(func() string { return ClassicScoreModel })
+	body = decodeBody(t, doJSON(t, mux, http.MethodGet, "/api/shots/1", nil).Body.Bytes())
+	if body["score"] != nil || body["noExtraction"] != true {
+		t.Errorf("classic model: score=%v noExtraction=%v, want null/true", body["score"], body["noExtraction"])
+	}
+}
+
+// TestGetShotAdvice_ServesVerdictInRequestedLanguage pins the #2311 route:
+// the single-shot verdict comes back in ?lang=, with no comparative advice
+// when the shot has no annotated bean to compare against.
+func TestGetShotAdvice_ServesVerdictInRequestedLanguage(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+
+	dur := int64(150)
+	pressure := make([]any, 6)
+	times := make([]any, 6)
+	for i := range pressure {
+		pressure[i] = 90.0
+		times[i] = float64(i) * 10
+	}
+	insertShot(t, sqlDB, 1, 1000, &dur, "Flat", map[string]any{"datapoints": map[string]any{
+		"pressure":   pressure,
+		"timeInShot": times,
+	}}, nil)
+
+	rec := doJSON(t, mux, http.MethodGet, "/api/shots/1/advice?lang=de", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	body := decodeBody(t, rec.Body.Bytes())
+	verdict, ok := body["verdict"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected a verdict object, got %+v", body["verdict"])
+	}
+	if verdict["type"] != "finer" || verdict["icon"] != "finer" {
+		t.Errorf("verdict type/icon = %v/%v, want finer/finer", verdict["type"], verdict["icon"])
+	}
+	if verdict["text"] != "Bezug zu kurz (15 s) – feiner mahlen" {
+		t.Errorf("verdict text = %q", verdict["text"])
+	}
+	if body["comparative"] != nil {
+		t.Errorf("comparative = %+v, want null", body["comparative"])
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "private, no-cache" {
+		t.Errorf("Cache-Control = %q, want private, no-cache", cc)
+	}
+
+	// #2311/D3: a regional tag falls back to its base language.
+	rec = doJSON(t, mux, http.MethodGet, "/api/shots/1/advice?lang=de-DE", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("de-DE status = %d, want 200", rec.Code)
+	}
+	if v, _ := decodeBody(t, rec.Body.Bytes())["verdict"].(map[string]any); v["text"] != "Bezug zu kurz (15 s) – feiner mahlen" {
+		t.Errorf("de-DE text = %v", v["text"])
+	}
+}
+
+// TestGetShotAdvice_ServesCompare pins #2327: the advice route serves the
+// shot the page compares with (null for the first shot of a profile), with
+// a null scoreDelta when the shots have no score.
+func TestGetShotAdvice_ServesCompare(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, nil)
+	insertShot(t, sqlDB, 2, 2000, nil, "V60", nil, nil)
+
+	body := decodeBody(t, doJSON(t, mux, http.MethodGet, "/api/shots/2/advice", nil).Body.Bytes())
+	cmp, ok := body["compare"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected a compare object, got %+v", body["compare"])
+	}
+	if cmp["shotId"] != 1.0 || cmp["shotNumber"] != 1.0 || cmp["sameBean"] != false {
+		t.Errorf("compare = %+v, want shotId 1, shotNumber 1, sameBean false", cmp)
+	}
+	if v, has := cmp["scoreDelta"]; !has || v != nil {
+		t.Errorf("scoreDelta = %v (present %v), want null", v, has)
+	}
+
+	first := decodeBody(t, doJSON(t, mux, http.MethodGet, "/api/shots/1/advice", nil).Body.Bytes())
+	if v, has := first["compare"]; !has || v != nil {
+		t.Errorf("first shot: compare = %v (present %v), want null", v, has)
+	}
+}
+
+// TestGetComparison_ScoreDelta: the delta is this shot's score minus the
+// compared one's, and nil when either score is unknown (#2327).
+func TestGetComparison_ScoreDelta(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, nil)
+	insertShot(t, sqlDB, 2, 2000, nil, "V60", nil, nil)
+	shot, err := h.service.GetByID(2)
+	if err != nil || shot == nil {
+		t.Fatalf("GetByID(2) = %v, %v", shot, err)
+	}
+	scores := map[int64]*int{1: new(int), 2: new(int)}
+	*scores[1], *scores[2] = 70, 82
+	detail := func(s Shot) ScoreDetail { return ScoreDetail{Score: scores[s.id()]} }
+
+	cmp, err := h.service.GetComparison(shot, detail)
+	if err != nil || cmp == nil {
+		t.Fatalf("GetComparison = %v, %v", cmp, err)
+	}
+	if cmp.ShotID != 1 || cmp.SameBean || cmp.ScoreDelta == nil || *cmp.ScoreDelta != 12 {
+		t.Errorf("comparison = %+v (delta %v), want shot 1, sameBean false, delta 12", cmp, cmp.ScoreDelta)
+	}
+	scores[1] = nil
+	if cmp, _ := h.service.GetComparison(shot, detail); cmp == nil || cmp.ScoreDelta != nil {
+		t.Errorf("comparison without the earlier score = %+v, want a nil delta", cmp)
+	}
+}
+
+// TestGetAdvice_SiblingsIncludeTimestampAndDuration pins part of finding 2:
+// the advice route serves each sibling's own timestamp and duration, so the
+// page can label a thumb whose shot is not in the loaded page.
+func TestGetAdvice_SiblingsIncludeTimestampAndDuration(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+
+	ann := func(grind string) map[string]any {
+		return map[string]any{"coffee": "Kenya AA", "grinder": "Niche Zero", "grindSetting": grind, "dose": 18.0}
+	}
+	dur := int64(250)
+	insertShot(t, sqlDB, 2, 1000, &dur, "Espresso", scoredShotData(), ann("20"))
+	insertShot(t, sqlDB, 1, 2000, &dur, "Espresso", scoredShotData(), ann("22"))
+
+	rec := doJSON(t, mux, http.MethodGet, "/api/shots/1/advice", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	comp, ok := decodeBody(t, rec.Body.Bytes())["comparative"].(map[string]any)
+	if !ok {
+		t.Fatalf("comparative missing: %s", rec.Body.String())
+	}
+	sibs, ok := comp["siblings"].([]any)
+	if !ok || len(sibs) != 1 {
+		t.Fatalf("siblings = %+v, want one", comp["siblings"])
+	}
+	sib, _ := sibs[0].(map[string]any)
+	if sib["timestamp"] != float64(1000) || sib["duration"] != float64(250) {
+		t.Errorf("sibling = %+v, want timestamp 1000, duration 250", sib)
+	}
+}
+
+// TestGetShotAdvice_UnknownShot pins the route's error statuses: an unknown
+// shot is 404, an unparseable id 400.
+func TestGetShotAdvice_UnknownShot(t *testing.T) {
+	h, _, _ := newTestHandlers(t)
+	mux := newMux(h)
+
+	if rec := doJSON(t, mux, http.MethodGet, "/api/shots/424242/advice", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown shot: status = %d, want 404", rec.Code)
+	}
+	if rec := doJSON(t, mux, http.MethodGet, "/api/shots/abc/advice", nil); rec.Code != http.StatusBadRequest {
+		t.Errorf("invalid id: status = %d, want 400", rec.Code)
 	}
 }
 
@@ -492,6 +740,35 @@ func TestAnnotate_HappyPathAndPersists(t *testing.T) {
 	annotation := toMap(ann["annotation"])
 	if annotation["coffee"] != "Bean" {
 		t.Errorf("expected persisted annotation.coffee = Bean, got %+v", annotation)
+	}
+}
+
+// TestAnnotate_ReturnsUsedBeanTarget pins that the annotate response carries
+// usedBeanTarget next to the recomputed score (#2310), so the bean-target hint
+// updates without a reload.
+func TestAnnotate_ReturnsUsedBeanTarget(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+
+	dur := int64(300)
+	insertShot(t, sqlDB, 1, 1000, &dur, "V60", map[string]any{"datapoints": fullScoreShot(300)["datapoints"]}, nil)
+
+	body := decodeBody(t, doJSON(t, mux, http.MethodPost, "/api/shots/1/annotate", []byte(`{"rating":4}`)).Body.Bytes())
+	if v, has := body["usedBeanTarget"]; !has || v != false {
+		t.Errorf("without a bean source: usedBeanTarget = %v (present %v), want false", v, has)
+	}
+
+	withFakeBeanSource(t, func() (func(Shot) *Bean, error) {
+		temp := 80.0
+		bean := &Bean{BrewTempC: &temp}
+		return func(Shot) *Bean { return bean }, nil
+	})
+	body = decodeBody(t, doJSON(t, mux, http.MethodPost, "/api/shots/1/annotate", []byte(`{"rating":5}`)).Body.Bytes())
+	if body["usedBeanTarget"] != true {
+		t.Errorf("with a bean target: usedBeanTarget = %v, want true", body["usedBeanTarget"])
+	}
+	if body["score"] == nil {
+		t.Error("expected a recomputed score")
 	}
 }
 
@@ -1188,5 +1465,187 @@ func TestDeleteImage_RemovesMainThumbAndOriginal(t *testing.T) {
 		if _, ok := updated[key]; ok {
 			t.Fatalf("%s survived DELETE .../image: %v", key, updated)
 		}
+	}
+}
+
+// TestListShotsPage_MarksAbortedShots: a GET /api/shots row under 8 s is
+// marked aborted and has no score; a full shot is not marked (#2272).
+func TestListShotsPage_MarksAbortedShots(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	short, full := int64(60), int64(300)
+	insertShot(t, sqlDB, 1, 1000, &short, "V60", timeTargetShotData(), map[string]any{"dose": 18.0})
+	insertShot(t, sqlDB, 2, 2000, &full, "V60", timeTargetShotData(), map[string]any{"dose": 18.0})
+	byID := map[float64]map[string]any{}
+	for _, row := range listShotsBody(t, mux) {
+		id, _ := row["id"].(float64)
+		byID[id] = row
+	}
+	t.Run("short shot is marked aborted and unscored", func(t *testing.T) {
+		if got := byID[1]; got["aborted"] != true || got["score"] != nil {
+			t.Errorf("6 s shot: aborted = %v, score = %v, want true and null", got["aborted"], got["score"])
+		}
+	})
+	t.Run("full shot is scored and not marked", func(t *testing.T) {
+		if got := byID[2]; got["aborted"] != false || got["score"] == nil {
+			t.Errorf("30 s shot: aborted = %v, score = %v, want false and a score", got["aborted"], got["score"])
+		}
+	})
+}
+
+// TestListShotsPage_MarksDateUnknownShots: a GET /api/shots row stamped
+// before 2020 (the beta test's shot at timestamp 16, a machine without a set
+// clock) is marked dateUnknown and keeps its raw timestamp; a real date is
+// not marked (#2278).
+func TestListShotsPage_MarksDateUnknownShots(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	dur := int64(300)
+	insertShot(t, sqlDB, 1, 16, &dur, "V60", nil, nil)
+	insertShot(t, sqlDB, 2, 1577836799, &dur, "V60", nil, nil)
+	insertShot(t, sqlDB, 3, 1577836800, &dur, "V60", nil, nil)
+
+	byID := map[float64]map[string]any{}
+	for _, row := range listShotsBody(t, mux) {
+		id, _ := row["id"].(float64)
+		byID[id] = row
+	}
+
+	t.Run("an unset clock is date unknown", func(t *testing.T) {
+		row, ok := byID[1]
+		if !ok {
+			t.Fatalf("shot 1 missing from the page; rows=%v", byID)
+		}
+		if got := row["dateUnknown"]; got != true {
+			t.Errorf("dateUnknown = %v, want true", got)
+		}
+		if got := row["timestamp"]; got != float64(16) {
+			t.Errorf("timestamp = %v, want the raw 16", got)
+		}
+	})
+
+	t.Run("the boundary stays exclusive", func(t *testing.T) {
+		if got := byID[2]["dateUnknown"]; got != true {
+			t.Errorf("shot at 1577836799: dateUnknown = %v, want true", got)
+		}
+		if got := byID[3]["dateUnknown"]; got != false {
+			t.Errorf("shot at 1577836800: dateUnknown = %v, want false", got)
+		}
+	})
+}
+
+// TestShotDateUnknown_Boundary pins the one rule (#2278): before
+// 2020-01-01 00:00 UTC, or no numeric timestamp at all, is date unknown.
+func TestShotDateUnknown_Boundary(t *testing.T) {
+	cases := []struct {
+		name string
+		shot Shot
+		want bool
+	}{
+		{"timestamp 16", Shot{"timestamp": int64(16)}, true},
+		{"last second of 2019", Shot{"timestamp": int64(1577836799)}, true},
+		{"first second of 2020", Shot{"timestamp": int64(1577836800)}, false},
+		{"decoded JSON number", Shot{"timestamp": float64(1764930000)}, false},
+		{"no timestamp", Shot{}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.shot.DateUnknown(); got != c.want {
+				t.Errorf("DateUnknown() = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestGetShot_ServesMetrics(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+
+	dur := int64(280)
+	dp := shotWithDatapoints(280, 18)["datapoints"]
+	// Shot 1: no dose noted, so the ratio is null but the yield is served.
+	insertShot(t, sqlDB, 1, 1000, &dur, "Lever", map[string]any{"datapoints": dp}, nil)
+	// Shot 2: dose, an annotated total weight (wins over the curve) and TDS.
+	insertShot(t, sqlDB, 2, 2000, &dur, "Lever", map[string]any{"datapoints": dp},
+		map[string]any{"dose": 18.0, "totalWeight": 40.0, "tds": 9.0})
+
+	body := decodeBody(t, doJSON(t, mux, http.MethodGet, "/api/shots/2", nil).Body.Bytes())
+	m, ok := body["metrics"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected a metrics object, got %+v", body["metrics"])
+	}
+	if m["doseG"] != 18.0 || m["yieldG"] != 40.0 || m["eyPct"] != 20.0 || m["eyBand"] != "great" {
+		t.Errorf("shot 2 metrics = %+v, want dose 18, yield 40 (annotated total weight), EY 20 great", m)
+	}
+	if r, _ := m["ratio"].(float64); r < 2.222 || r > 2.223 {
+		t.Errorf("shot 2 ratio = %v, want 40/18", m["ratio"])
+	}
+	if m["preinfusionS"] != 5.0 || m["extractionS"] != 23.0 || m["channeling"] != false {
+		t.Errorf("shot 2 phases/channeling = %v/%v/%v, want 5/23/false", m["preinfusionS"], m["extractionS"], m["channeling"])
+	}
+
+	prev, ok := body["previousShot"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected previousShot object, got %+v", body["previousShot"])
+	}
+	pm, ok := prev["metrics"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected previousShot.metrics, got %+v", prev["metrics"])
+	}
+	if pm["yieldG"] != 36.0 {
+		t.Errorf("previousShot yieldG = %v, want 36 (highest scale weight)", pm["yieldG"])
+	}
+	for _, k := range []string{"doseG", "ratio", "eyPct", "eyBand", "avgFlowMlS", "targetTempC"} {
+		if v, has := pm[k]; !has || v != nil {
+			t.Errorf("previousShot %s = %v (present %v), want null", k, v, has)
+		}
+	}
+
+	rec := doJSON(t, mux, http.MethodGet, "/shots.json", nil)
+	var list []map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatalf("decode /shots.json: %v", err)
+	}
+	for _, s := range list {
+		if _, has := s["metrics"]; has {
+			t.Errorf("/shots.json row %v carries metrics; its shape is fixed for the HA integration", s["id"])
+		}
+	}
+}
+
+// TestWithMetrics_PinsEveryFigure pins the metrics object's 15 figures and
+// their null rules; naming ShotMetrics fields here also makes a field rename
+// a compile error rather than a silently missing key (#2312).
+func TestWithMetrics_PinsEveryFigure(t *testing.T) {
+	figures := []string{
+		"doseG", "yieldG", "ratio", "eyPct", "eyBand", "preinfusionS", "extractionS",
+		"avgPressureBar", "avgFlowMlS", "avgTempC", "sdTempC",
+		"targetPressureBar", "targetFlowMlS", "targetTempC",
+	}
+	m, ok := withMetrics(Shot{}, ShotMetrics{})["metrics"].(map[string]any)
+	if !ok {
+		t.Fatalf("withMetrics added no metrics object")
+	}
+	if got, has := m["channeling"]; !has || got != false {
+		t.Errorf("channeling = %v (present %v), want false", got, has)
+	}
+	for _, k := range figures {
+		v, has := m[k]
+		if !has {
+			t.Errorf("metrics lacks %q; keys = %v", k, m)
+		} else if v != nil {
+			t.Errorf("%s = %v, want null on a shot with no data", k, v)
+		}
+	}
+	if len(m) != len(figures)+1 {
+		t.Errorf("metrics has %d keys, want %d: %v", len(m), len(figures)+1, m)
+	}
+
+	var fm ShotMetrics
+	fm.HasEY, fm.EY = true, 20
+	fm.HasPhases, fm.PreinfusionSecs, fm.ExtractionSecs = true, 5, 23
+	full := withMetrics(Shot{}, fm)["metrics"].(map[string]any)
+	if full["eyBand"] != "great" || full["preinfusionS"] != 5.0 || full["extractionS"] != 23.0 {
+		t.Errorf("phases/EY = %v/%v/%v, want 5/23/great", full["preinfusionS"], full["extractionS"], full["eyBand"])
 	}
 }

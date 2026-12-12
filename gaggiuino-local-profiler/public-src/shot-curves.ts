@@ -1,17 +1,37 @@
 import { getShot } from './api/shots.js';
-import type { HydratedShot } from './api/types.js';
+import type { HydratedShot, ShotMetrics } from './api/types.js';
 import { mapShotDatapoints } from './utils.js';
 import type { ShotDatapoints, ShotSeries } from './utils.js';
 
 // Per-shot curve cache (#957). GET /api/shots now returns metadata-only rows
-// (no `datapoints`), so the sample series a shot's charts / score fallback /
-// exports need is fetched lazily per shot from GET /api/shots/{id} and
+// (no `datapoints`), so the sample series a shot's charts / exports need is
+// fetched lazily per shot from GET /api/shots/{id} and
 // memoised here. One in-flight fetch per id (the Map holds the Promise, not
 // the resolved value), so N callers asking for the same shot at once share
 // one request, and re-opening a shot fires none.
 
 const _pending  = new Map<number, Promise<ShotDatapoints>>(); // id -> Promise<datapoints-shaped object>
 const _resolved = new Map<number, ShotDatapoints>(); // id -> settled datapoints object (sync reads)
+
+/** The score facts GET /api/shots/{id} serves next to the curve (#2310): why a
+ *  sub-5-bar shot's pressure part was scored against its profile ('profile')
+ *  or left out ('omitted'), and whether nothing was extracted. */
+export interface ScoreHints {
+  pressureNote: 'profile' | 'omitted' | null;
+  noExtraction: boolean;
+}
+
+const _hints = new Map<number, ScoreHints>(); // id -> hints of the fetched detail response
+const _metrics = new Map<number, ShotMetrics>(); // id -> metrics of the fetched detail response (#2312)
+
+function _setMetrics(id: number, m: ShotMetrics | null | undefined): void {
+  if (m) _metrics.set(id, m);
+  else _metrics.delete(id);
+}
+
+function _hintsOf(shot: HydratedShot): ScoreHints {
+  return { pressureNote: shot.pressureNote ?? null, noExtraction: shot.noExtraction === true };
+}
 
 // Bounded concurrency for ensureCurves(): the comparative-advice panel and
 // the analytics machine-comparison can ask for dozens of curves at once, and
@@ -45,8 +65,10 @@ function _fetchCurve(id: number): Promise<ShotDatapoints> {
       // The detail endpoint already ships the previous same-profile shot in
       // full — seed it so the auto-compare ghost curve is instant too.
       if (shot.previousShot && shot.previousShot.id != null && shot.previousShot.datapoints) {
-        primeCurve(shot.previousShot.id, _mergeScaleFlag(shot.previousShot));
+        primeCurve(shot.previousShot.id, _mergeScaleFlag(shot.previousShot), _hintsOf(shot.previousShot), shot.previousShot.metrics);
       }
+      _hints.set(id, _hintsOf(shot));
+      _setMetrics(id, shot.metrics);
       return _mergeScaleFlag(shot);
     })
     .catch(() => {
@@ -77,10 +99,13 @@ export async function ensureCurves(ids: (number | null | undefined)[] | null | u
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, todo.length) }, worker));
 }
 
-// primeCurve(id, datapoints) -> seed the cache from a full shot object
-// already in hand (live.ts post-brew, a detail fetch's previousShot).
-export function primeCurve(id: number | null | undefined, datapoints: ShotDatapoints | null | undefined): void {
+// primeCurve(id, datapoints, hints?, metrics?) -> seed the cache from a full shot object
+// already in hand (a detail fetch's previousShot), with its score hints and metrics.
+export function primeCurve(id: number | null | undefined, datapoints: ShotDatapoints | null | undefined, hints?: ScoreHints, metrics?: ShotMetrics | null): void {
   if (id == null) return;
+  if (hints) _hints.set(id, hints);
+  else _hints.delete(id);
+  _setMetrics(id, metrics);
   void _store(id, Promise.resolve(datapoints || {}));
 }
 
@@ -88,6 +113,8 @@ export function primeCurve(id: number | null | undefined, datapoints: ShotDatapo
 export function evictCurve(id: number | null | undefined): void {
   _pending.delete(id as number);
   _resolved.delete(id as number);
+  _hints.delete(id as number);
+  _metrics.delete(id as number);
 }
 
 // hasCurve(id) -> whether a curve for this id is cached (resolved or in
@@ -102,6 +129,18 @@ export function getRawCurve(id: number | null | undefined): ShotDatapoints | nul
   return _resolved.get(id as number) ?? null;
 }
 
+// getScoreHints(id) -> the score hints the detail fetch served with this
+// shot's curve, or null until it resolved (and for a curve primed without).
+export function getScoreHints(id: number | null | undefined): ScoreHints | null {
+  return _hints.get(id as number) ?? null;
+}
+
+// getShotMetrics(id) -> the metrics the detail fetch served with this shot's
+// curve (#2312), or null until it resolved (and for a curve primed without).
+export function getShotMetrics(id: number | null | undefined): ShotMetrics | null {
+  return _metrics.get(id as number) ?? null;
+}
+
 // getCachedShotData(id) -> the mapped XY form (mirror of utils.getShotData),
 // or null if the curve isn't cached yet.
 export function getCachedShotData(id: number | null | undefined): ShotSeries | null {
@@ -113,4 +152,6 @@ export function getCachedShotData(id: number | null | undefined): ShotSeries | n
 export function __resetCurveCacheForTests() {
   _pending.clear();
   _resolved.clear();
+  _hints.clear();
+  _metrics.clear();
 }

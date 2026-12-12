@@ -32,6 +32,9 @@ func tasteTagOf(ann map[string]any) string {
 	return ""
 }
 
+// TasteTagOf is the annotation's known taste tag, "" for none (#2382).
+func TasteTagOf(ann map[string]any) string { return tasteTagOf(ann) }
+
 // checkTasteTag validates a tag being written. It is deliberately not part of
 // ValidateAnnotation: a restore drops every annotation failing that check, and
 // one unknown tag must not cost a whole annotation.
@@ -53,8 +56,8 @@ const (
 )
 
 // tasteOutcome is what tag does to dir ("finer", "coarser" or "" for none):
-// "" keeps the advice as it is. Keep in step with _tasteOutcome in
-// public-src/views/shots/grind.ts.
+// "" keeps the advice as it is. The single-shot advice adds its own rules on
+// top (shotTasteOutcome in grind_advice.go).
 func tasteOutcome(tag, dir string) string {
 	want := ""
 	switch tag {
@@ -109,15 +112,12 @@ func rankableSiblings(all []comparableSibling) []comparableSibling {
 	return kept
 }
 
-// tasteAdvice phrases a non-empty tasteOutcome.
-func tasteAdvice(outcome, lang string, n int, best float64, label any, score int) *ComparativeGrindAdvice {
+// tasteAdvice phrases a non-empty tasteOutcome of the comparative advice: its
+// advice type and text.
+func tasteAdvice(outcome, lang string, n int, label any, score int) (string, string) {
 	adviceType := outcome
 	if outcome == tasteHold || outcome == tasteConflict {
 		adviceType = "ok"
 	}
-	return &ComparativeGrindAdvice{
-		Type: adviceType, Icon: "📊",
-		Text:        cardTextf(lang, "compare_taste_"+outcome, n, label, score),
-		SampleCount: n, BestGrindSetting: best, BestScore: score,
-	}
+	return adviceType, cardTextf(lang, "compare_taste_"+outcome, n, label, score)
 }

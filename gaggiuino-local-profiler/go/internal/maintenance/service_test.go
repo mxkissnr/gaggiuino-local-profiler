@@ -2,9 +2,12 @@ package maintenance
 
 import (
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
@@ -196,6 +199,87 @@ func TestApplyMachineServiceLog_SameTimestampIsIdempotent(t *testing.T) {
 	}
 }
 
+// TestApplyMachineServiceLog_NewerStampSameShotCountLogsOnce (#2271): the
+// firmware stamps every backflush cycle of one cleaning session, so newer
+// stamps arrive with no shot in between. Each one advances lastDate and
+// machineSyncedAt, but the log keeps a single auto-sync entry.
+func TestApplyMachineServiceLog_NewerStampSameShotCountLogsOnce(t *testing.T) {
+	_, repo, _, sqlDB := newTestHandlers(t)
+	shotsRepo := shots.NewRepository(sqlDB)
+	registry := machines.NewRegistry(sqlDB)
+
+	first := time.Date(2026, 11, 21, 13, 43, 0, 0, time.UTC)
+	stamps := []time.Time{first, first.Add(6 * time.Minute), first.Add(7 * time.Minute)}
+	for i, at := range stamps {
+		marked, err := ApplyMachineServiceLog(repo, shotsRepo, registry, 1, "backflush", at)
+		if err != nil {
+			t.Fatalf("apply %d: %v", i, err)
+		}
+		if !marked {
+			t.Errorf("apply %d marked = false, want true (newer machine stamp)", i)
+		}
+	}
+
+	newest := stamps[len(stamps)-1]
+	got, err := repo.GetMaintenance(1)
+	if err != nil {
+		t.Fatalf("GetMaintenance: %v", err)
+	}
+	if lastDate, _ := got["backflush"]["lastDate"].(string); lastDate != isoTS(newest) {
+		t.Errorf("backflush lastDate = %q, want the newest stamp %q", lastDate, isoTS(newest))
+	}
+	if ms, ok := jsPositiveInt(got["backflush"]["machineSyncedAt"]); !ok || ms != newest.UnixMilli() {
+		t.Errorf("backflush machineSyncedAt = %v, want %d", got["backflush"]["machineSyncedAt"], newest.UnixMilli())
+	}
+	log, err := repo.GetMaintenanceLog(1)
+	if err != nil {
+		t.Fatalf("GetMaintenanceLog: %v", err)
+	}
+	if len(log) != 1 {
+		t.Fatalf("log entries = %d, want 1 (one per shot count): %+v", len(log), log)
+	}
+	if log[0].TS != first.Unix() || log[0].Notes != "Auto-synced from machine" {
+		t.Errorf("log entry = %+v, want the first stamp with the auto-sync note", log[0])
+	}
+}
+
+// TestApplyMachineServiceLog_NewShotCountLogsAgain (#2271): a backflush after
+// a new shot is a new event and gets its own log entry; a manual entry at the
+// same shot count does not suppress the auto-sync entry.
+func TestApplyMachineServiceLog_NewShotCountLogsAgain(t *testing.T) {
+	_, repo, _, sqlDB := newTestHandlers(t)
+	shotsRepo := shots.NewRepository(sqlDB)
+	registry := machines.NewRegistry(sqlDB)
+
+	if _, err := repo.AddMaintenanceLogEntry("backflush", "manual", "", 0, 1, time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("AddMaintenanceLogEntry: %v", err)
+	}
+	first := time.Date(2026, 11, 21, 13, 43, 0, 0, time.UTC)
+	if _, err := ApplyMachineServiceLog(repo, shotsRepo, registry, 1, "backflush", first); err != nil {
+		t.Fatalf("first apply: %v", err)
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, machine_id, data) VALUES (1, 1, 1, '{}')`); err != nil {
+		t.Fatalf("seeding shot: %v", err)
+	}
+	if _, err := ApplyMachineServiceLog(repo, shotsRepo, registry, 1, "backflush", first.Add(24*time.Hour)); err != nil {
+		t.Fatalf("second apply: %v", err)
+	}
+
+	log, err := repo.GetMaintenanceLog(1)
+	if err != nil {
+		t.Fatalf("GetMaintenanceLog: %v", err)
+	}
+	auto := 0
+	for _, e := range log {
+		if e.Notes == "Auto-synced from machine" {
+			auto++
+		}
+	}
+	if len(log) != 3 || auto != 2 {
+		t.Errorf("log = %d entries (%d auto-synced), want 3 (2 auto-synced): %+v", len(log), auto, log)
+	}
+}
+
 // TestApplyMachineServiceLog_DoesNotMoveLaterLastDateBackwards (#1639): a machine
 // stamp older than a later manual "done" still advances machineSyncedAt (so it
 // is not re-applied) but must leave lastDate untouched and add no log entry.
@@ -279,5 +363,108 @@ func TestApplyMachineServiceLog_RejectsTasksWithNoMachineCounterpart(t *testing.
 
 	if _, err := ApplyMachineServiceLog(repo, shotsRepo, registry, 1, "grouphead", time.Now()); !errors.Is(err, ErrUnknownTask) {
 		t.Errorf("err = %v, want ErrUnknownTask", err)
+	}
+}
+
+// TestComputeMaintenanceStats_UnparseableLastDateCountsAsNever: a lastDate
+// that cannot be parsed is treated as never done (#2318), not as a service
+// in 1970 that makes the task due.
+func TestComputeMaintenanceStats_UnparseableLastDateCountsAsNever(t *testing.T) {
+	h, _, libRepo, _ := newTestHandlers(t)
+	maint := map[string]Task{"backflush": {"lastDate": "not-a-date", "threshold_shots": 1.0}}
+	stats, err := ComputeMaintenanceStats(h.shotsRepo, libRepo, maint, 1)
+	if err != nil {
+		t.Fatalf("ComputeMaintenanceStats: %v", err)
+	}
+	if got := stats["backflush"]["status"]; got != "never" {
+		t.Errorf("status = %v; want never", got)
+	}
+	if got := stats["backflush"]["daysSince"]; got != nil {
+		t.Errorf("daysSince = %v; want nil", got)
+	}
+}
+
+// TestComputeMaintenanceStats_GramThresholdCountsWithShotsAndDays: with
+// threshold_shots, threshold_days and threshold_g set, progress is the
+// highest of the three shares (#2318), so the gram share is no longer
+// ignored.
+func TestComputeMaintenanceStats_GramThresholdCountsWithShotsAndDays(t *testing.T) {
+	h, _, libRepo, sqlDB := newTestHandlers(t)
+	if err := libRepo.SaveLibrary(library.Library{Grinders: []library.Entity{{"id": int64(1), "name": "Niche Zero"}}}); err != nil {
+		t.Fatalf("SaveLibrary: %v", err)
+	}
+	key := "grinder_1"
+	since := time.Now().Add(-24 * time.Hour)
+	for i := int64(1); i <= 2; i++ {
+		insertGrinderShot(t, sqlDB, h.shotsRepo, i, since.Add(time.Duration(i)*time.Hour), 1, map[string]any{"dose": 18.0})
+	}
+	maint := map[string]Task{key: {"lastDate": since.UTC().Format("2006-01-02T15:04:05.000Z"), "threshold_shots": 100.0, "threshold_days": 365.0, "threshold_g": 40.0}}
+	stats, err := ComputeMaintenanceStats(h.shotsRepo, libRepo, maint, 1)
+	if err != nil {
+		t.Fatalf("ComputeMaintenanceStats: %v", err)
+	}
+	// 2 shots x 18 g = 36 g of 40 g = 0.9, above 2/100 shots and 1/365 days.
+	if got, _ := stats[key]["pct"].(float64); got < 0.89 || got > 0.91 {
+		t.Errorf("pct = %v; want 0.9 (the gram share)", stats[key]["pct"])
+	}
+	if got := stats[key]["status"]; got != "soon" {
+		t.Errorf("status = %v; want soon", got)
+	}
+}
+
+// TestSaveTask_ConcurrentWritesKeepEveryField: two SaveTask calls on the same
+// task at once each set their own field; the read-modify-write runs in one
+// transaction (#2318), so neither field is lost.
+func TestSaveTask_ConcurrentWritesKeepEveryField(t *testing.T) {
+	_, repo, _, _ := newTestHandlers(t)
+	for round := 0; round < 20; round++ {
+		var wg sync.WaitGroup
+		errs := make(chan error, 2)
+		for _, field := range []string{"a", "b"} {
+			wg.Add(1)
+			go func(field string) {
+				defer wg.Done()
+				errs <- repo.SaveTask(1, "backflush", Task{fmt.Sprintf("%s%d", field, round): 1.0})
+			}(field)
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			if err != nil {
+				t.Fatalf("SaveTask: %v", err)
+			}
+		}
+		maint, err := repo.GetMaintenance(1)
+		if err != nil {
+			t.Fatalf("GetMaintenance: %v", err)
+		}
+		for _, field := range []string{"a", "b"} {
+			if _, ok := maint["backflush"][fmt.Sprintf("%s%d", field, round)]; !ok {
+				t.Fatalf("round %d: field %s%d lost; task = %v", round, field, round, maint["backflush"])
+			}
+		}
+	}
+}
+
+// TestIsGlobalTask_EdgeCases pins the one shared-equipment rule (#2353):
+// the water filter and every grinder_<id> task are shared, a bare "grinder_"
+// without an id and every machine task are not.
+func TestIsGlobalTask_EdgeCases(t *testing.T) {
+	cases := map[string]bool{
+		"waterfilter": true,
+		"grinder_x":   true,
+		"grinder_12":  true,
+		"grinder_":    false,
+		"grinder":     false,
+		"descale":     false,
+		"descaling":   false,
+		"backflush":   false,
+		"custom_x":    false,
+		"":            false,
+	}
+	for key, want := range cases {
+		if got := IsGlobalTask(key); got != want {
+			t.Errorf("IsGlobalTask(%q) = %v, want %v", key, got, want)
+		}
 	}
 }

@@ -126,6 +126,7 @@ func TestFirmwareName_ResetOnRecovery(t *testing.T) {
 	// The machine goes away, is renamed, and comes back.
 	fake.setStatus(machinesStatusZero(), errBoom)
 	p.pollViaGaggiuinoStatus(context.Background())
+	endPollBackoff(p, 1) // #2296: the next poll runs at once
 	fake.setSettings(json.RawMessage(`{"machineName":"GC-02"}`), nil)
 	pollDefault(t, p, fake)
 

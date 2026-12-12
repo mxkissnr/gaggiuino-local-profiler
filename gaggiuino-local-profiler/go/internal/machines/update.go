@@ -16,6 +16,9 @@ import "context"
 // function's own existence check, inside Registry.UpdateMachine, is enough
 // for a caller that has no such ordering requirement).
 func UpdateMachineChecked(ctx context.Context, registry *Registry, id int64, in MachineInput, onHostChanged func(oldHost string)) (*Machine, bool, error) {
+	if err := requireNameAndHost(in); err != nil {
+		return nil, false, err
+	}
 	if err := in.validate(false); err != nil {
 		return nil, false, &ValidationError{Message: "invalid machine: " + err.Error()}
 	}

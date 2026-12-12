@@ -29,6 +29,9 @@ func TestScoreBean_BeanIDMatch(t *testing.T) {
 	if bean.BrewRatio != "1:2.2" {
 		t.Errorf("BrewRatio = %q, want 1:2.2", bean.BrewRatio)
 	}
+	if bean.ID != 2 {
+		t.Errorf("ID = %d, want 2 (#2327: the resolved bean's id)", bean.ID)
+	}
 }
 
 func TestScoreBean_CoffeeNameFallbackCaseInsensitive(t *testing.T) {

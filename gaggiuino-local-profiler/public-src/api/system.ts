@@ -1,4 +1,4 @@
-import { apiFetch, jsonBody } from './fetch.js';
+import { apiFetch, jsonBody, pathSeg } from './fetch.js';
 import { apiFetchToBlob, apiUpload } from './transport.js';
 import type { ApiFetchToBlobResult, ApiUploadResult } from './transport.js';
 import type { UiPrefs } from './types.js';
@@ -59,14 +59,14 @@ export function triggerSync(): Promise<Response> {
 
 // ── Live data (#325) ─────────────────────────────────────────────────────
 
-/** GET /api/preheat — the preheat widget's data. */
-export function getPreheat(): Promise<Response> {
-  return apiFetch('api/preheat');
+/** GET /api/preheat — the preheat widget's data; machineId reads a non-default machine (#2247). */
+export function getPreheat(machineId?: number): Promise<Response> {
+  return apiFetch(machineId === undefined ? 'api/preheat' : `api/preheat?machineId=${pathSeg(machineId)}`);
 }
 
-/** GET /api/live/data — one poll of the live shot state. */
-export function getLiveData(): Promise<Response> {
-  return apiFetch('api/live/data');
+/** GET /api/live/data — one poll of the live shot state; machineId reads a non-default machine (#2247). */
+export function getLiveData(machineId?: number): Promise<Response> {
+  return apiFetch(machineId === undefined ? 'api/live/data' : `api/live/data?machineId=${pathSeg(machineId)}`);
 }
 
 // ── Version / menu / achievements ────────────────────────────────────────
@@ -190,6 +190,8 @@ export interface RestoreRequestOptions {
   sections?: unknown;
   passphrase?: string | undefined;
   dryRun?: boolean | undefined;
+  /** #2288: also apply the backup's MQTT broker settings and login. */
+  restoreMqtt?: boolean | undefined;
   onProgress?: ((loaded: number, total: number) => void) | undefined;
 }
 
@@ -215,13 +217,14 @@ function passphraseToBase64(passphrase: string): string {
  * the zip path (sections/passphrase/dry-run) is centralized here.
  */
 export function postRestore({
-  bundle, zipBytes, sections, passphrase, dryRun, onProgress,
+  bundle, zipBytes, sections, passphrase, dryRun, restoreMqtt, onProgress,
 }: RestoreRequestOptions): Promise<RestoreResponse> {
   if (zipBytes) {
     const headers: Record<string, string> = { 'Content-Type': 'application/zip' };
     if (sections !== undefined) headers['X-GLP-Sections'] = JSON.stringify(sections);
     if (passphrase !== undefined) headers['X-GLP-Passphrase-B64'] = passphraseToBase64(passphrase);
     if (dryRun) headers['X-GLP-Dry-Run'] = 'true';
+    if (restoreMqtt) headers['X-GLP-Restore-Mqtt'] = 'true';
     if (onProgress) {
       return apiUpload('api/restore', { method: 'POST', headers, body: zipBytes, onProgress })
         .then(res => ({
@@ -235,7 +238,9 @@ export function postRestore({
   return apiFetch('api/restore', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...bundle, dryRun, sections, passphrase }),
+    // restoreMqtt is always sent as a boolean, after the bundle, so a
+    // restoreMqtt key inside an uploaded .json file can never opt in (#2288).
+    body: JSON.stringify({ ...bundle, dryRun, sections, passphrase, restoreMqtt: restoreMqtt === true }),
   });
 }
 

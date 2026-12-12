@@ -1,4 +1,5 @@
 import { apiFetch, apiFetchJson, jsonBody, jsonOrNull, pathSeg } from './fetch.js';
+import type { components, paths } from './schema.gen.js';
 import type {
   AdjustFrozenPortionInput, BagUpdateInput, Basket, Bean, CoffeeLibrary, FreezePortionsInput,
   Grinder, Milk, NewBagInput, PuckScreen, Recipe, ReorderBagsInput, ThawPortionInput,
@@ -208,4 +209,57 @@ export function deletePuckScreenById(id: number): Promise<Response> {
  */
 export function scanBarcode(barcode: string): Promise<Response> {
   return apiFetch(`api/library/scan/${pathSeg(barcode)}`);
+}
+
+// ── Grind suggestions (#2329) ────────────────────────────────────────────
+
+export type GrindSuggestion = components['schemas']['GrindSuggestion'];
+export type GrindCombo = components['schemas']['GrindCombo'];
+export type GrindPrefill = components['schemas']['GrindPrefill'];
+
+// A bean's grind suggestions, decided by the server (#2329): best combos, the
+// annotation prefill and the Dial-In start grind. null when the request fails.
+export async function getGrindSuggestion(q: { beanId?: number | null; bean?: string | null; grinder?: string | null }): Promise<GrindSuggestion | null> {
+  const params = new URLSearchParams();
+  if (q.beanId != null) params.set('beanId', String(q.beanId));
+  if (q.bean) params.set('bean', q.bean);
+  if (q.grinder) params.set('grinder', q.grinder);
+  return jsonOrNull<GrindSuggestion>(await apiFetch(`api/library/grind-suggestion?${params}`));
+}
+
+// ── Freshness (#2388) ────────────────────────────────────────────────────
+
+export type FreshnessJudgement = components['schemas']['FreshnessJudgement'];
+
+// The freshness windows the server applies to a library bean (else a roast
+// level, else the global set), the built-in set they replace and, with days,
+// that age's band. null when the request fails.
+export async function getFreshness(q: { days?: number | null; bean?: number | null; level?: string | null }): Promise<FreshnessJudgement | null> {
+  const params = new URLSearchParams();
+  if (q.bean != null) params.set('bean', String(q.bean));
+  else if (q.level) params.set('level', q.level);
+  if (q.days != null) params.set('days', String(q.days));
+  try {
+    return await jsonOrNull<FreshnessJudgement>(await apiFetch(`api/library/freshness?${params}`));
+  } catch {
+    return null;
+  }
+}
+
+export type FreshnessSave = paths['/api/library/freshness']['put']['requestBody']['content']['application/json'];
+
+// PUT /api/library/freshness (#2417): stores the global or a roast level's
+// window set and answers that scope's windows. The server checks the set by
+// its one rule; a refused set throws an ApiError whose code names the first
+// broken day (`peak_until_order`, `degas_until_range`, ...).
+export async function saveFreshness(body: FreshnessSave): Promise<FreshnessJudgement> {
+  return apiFetchJson<FreshnessJudgement>('api/library/freshness', jsonBody(body, 'PUT'));
+}
+
+// DELETE /api/library/freshness (#2427): removes the global (null) or a roast
+// level's stored window set so the built-in set applies again; answers that
+// scope's windows.
+export async function resetFreshness(level: string | null): Promise<FreshnessJudgement> {
+  const qs = level ? `?level=${encodeURIComponent(level)}` : '';
+  return apiFetchJson<FreshnessJudgement>(`api/library/freshness${qs}`, { method: 'DELETE' });
 }

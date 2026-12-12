@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"slices"
 	"sync"
 )
 
@@ -85,6 +86,7 @@ func (s *Service) maybeEvaluate() error {
 	if s.deps.RevsFn != nil {
 		fp += " r=" + s.deps.RevsFn()
 	}
+	fp += " m=" + s.reachedFingerprint()
 
 	s.evalMu.Lock()
 	defer s.evalMu.Unlock()
@@ -97,6 +99,25 @@ func (s *Service) maybeEvaluate() error {
 	s.lastFP = fp
 	s.fpEvaluated = true
 	return nil
+}
+
+// reachedFingerprint folds the poller's "machine answered" state into the
+// change signal, so first_connect unlocks on the read after the first answer
+// even though reaching a machine writes nothing to the DB (#2454).
+func (s *Service) reachedFingerprint() string {
+	if s.deps.ReachedFn == nil || s.deps.Registry == nil {
+		return ""
+	}
+	list, err := s.deps.Registry.ListMachines()
+	if err != nil {
+		return ""
+	}
+	ids := []int64{}
+	for id := range reachedMachines(s.deps.ReachedFn, list) {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return fmt.Sprint(ids)
 }
 
 // versionFingerprint folds the in-memory GitHub-release check result into

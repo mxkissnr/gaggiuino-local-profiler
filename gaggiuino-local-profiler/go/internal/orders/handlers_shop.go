@@ -164,6 +164,81 @@ func (h *Handlers) postSettings(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ── Notification settings (#2359) ──────────────────────────────────────
+
+// notifyCardToggleKeys are the two notifications that fire whether or not the
+// orders feature is on: the machine finishing its preheat and a bean running
+// low. Settings -> Notifications owns them.
+var notifyCardToggleKeys = []string{"notify_preheat_ready", "notify_low_stock"}
+
+// notifySettingsView reduces the stored orders_settings blob to the values
+// GET/PUT /api/notify/settings serve. An absent toggle counts as on (the rule
+// baristaNotify applies when it sends), and a stored target that is not a
+// notify.<service> name reads as null.
+func notifySettingsView(s Settings) map[string]any {
+	out := map[string]any{"baristaNotifyService": NormalizeNotifyService(s["baristaNotifyService"])}
+	for _, key := range notifyCardToggleKeys {
+		on, isBool := s[key].(bool)
+		out[key] = !isBool || on
+	}
+	return out
+}
+
+// getNotifySettings serves GET /api/notify/settings. It is registered without
+// withOrdersGate, so the Notifications card works while orders are off.
+func (h *Handlers) getNotifySettings(w http.ResponseWriter, r *http.Request) {
+	s, err := h.repo.GetSettings()
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, notifySettingsView(s))
+}
+
+// putNotifySettings serves PUT /api/notify/settings: a partial update of the
+// two toggles, merged into the same orders_settings blob POST
+// /api/orders/settings writes (no second copy, no migration). The notify
+// device is read-only here; it is chosen in the Orders panel. Unlike the
+// orders route, which drops a bad value silently, any other key (the device
+// included) or a non-boolean toggle rejects the whole body with 400 and
+// nothing is stored: this route is not gated, so it must not reach enabled,
+// broadcastRecipients, the order toggles or the device.
+func (h *Handlers) putNotifySettings(w http.ResponseWriter, r *http.Request) {
+	body, ok := decodeJSONBody(w, r)
+	if !ok {
+		return
+	}
+	for key, v := range body {
+		switch key {
+		case "notify_preheat_ready", "notify_low_stock":
+			if _, isBool := v.(bool); !isBool {
+				writeError(w, http.StatusBadRequest, key+" must be a boolean")
+				return
+			}
+		default:
+			writeError(w, http.StatusBadRequest, "only notify_preheat_ready and notify_low_stock can be set")
+			return
+		}
+	}
+	prev, err := h.repo.GetSettings()
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	s := Settings{}
+	for k, v := range prev {
+		s[k] = v
+	}
+	for key, v := range body {
+		s[key] = v
+	}
+	if err := h.repo.SaveSettings(s); err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, notifySettingsView(s))
+}
+
 func stringSliceField(s Settings, key string) []string {
 	arr, ok := s[key].([]any)
 	if !ok {

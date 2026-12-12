@@ -218,7 +218,7 @@ export interface paths {
         };
         /**
          * Single shot by ID
-         * @description Also includes previousShotId/previousShot (#402), the most recent earlier shot on the same profile with its own score/usedBeanTarget computed, for same-profile auto-compare.
+         * @description Also includes previousShotId/previousShot (#402, #2327), the shot it is compared with (newest earlier shot on the same profile and machine and, when the shot names one bean, the same bean) with its own score/usedBeanTarget computed.
          */
         get: {
             parameters: {
@@ -257,7 +257,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Render a shareable PNG share-card for a shot */
+        /**
+         * Render a shareable PNG share-card for a shot
+         * @description The score change and the line naming the compared shot come from the server (#2327). Query parameters not listed here (verdict, verdictType, delta, vs from older app versions) are ignored.
+         */
         get: {
             parameters: {
                 query?: {
@@ -268,14 +271,6 @@ export interface paths {
                     theme?: string;
                     /** @description UI language for the card text (de/en/es/fr/it/nl, unknown falls back to en) */
                     lang?: string;
-                    /** @description The shot page's verdict sentence (#2166); without it the card shows a phrase for the score */
-                    verdict?: string;
-                    /** @description The verdict's advice type; finer and coarser draw an arrow, other values are ignored */
-                    verdictType?: string;
-                    /** @description Score change against the compared shot */
-                    delta?: number;
-                    /** @description The line naming the compared shot */
-                    vs?: string;
                 };
                 header?: never;
                 path: {
@@ -326,6 +321,114 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shots/{id}/advice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Grind advice for one shot
+         * @description The shot's own grind verdict and its comparative advice against the machine's comparable shots, in the requested language (#2311). The shot page renders both as served.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description UI language (de, en, es, fr, it, nl); anything else falls back to English */
+                    lang?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The shot's verdict and comparative advice; either may be null */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShotAdvice"];
+                    };
+                };
+                /** @description Invalid shot ID */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Shot not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dialin/next-grind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The Dial-In wizard's next grind
+         * @description Evaluates each round's shot (duration, channeling, nothing extracted, score) and returns the wizard's next step on the grinder's scale (#2372). A round whose shot extracted nothing, or no longer exists, gives no grind step. The wizard renders the answer as served.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DialinNextGrindRequest"];
+                };
+            };
+            responses: {
+                /** @description The next step */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DialinSuggestion"];
+                    };
+                };
+                /** @description Invalid JSON body, a shot id below 1 or more than 50 rounds */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -563,7 +666,7 @@ export interface paths {
         put?: never;
         /**
          * Save or update annotation for a shot
-         * @description Merges the posted fields into the shot's stored annotation: a key omitted from the body keeps its stored value, while a key sent as null or "" clears it. The orderedBy attribution is server-owned and cannot be changed here. Milk stock and frozen-portion counts follow a drinkType/milkType/frozenPortionId change in the same save: the previous choice is booked back and the new one booked out.
+         * @description Merges the posted fields into the shot's stored annotation: a key omitted from the body keeps its stored value, while a key sent as null or "" clears it. Changing coffee (clearing it or sending a different name) without a beanId key also clears the linked beanId, because both name the same bean; the stored bean age then follows the new name or is cleared. The orderedBy attribution is server-owned and cannot be changed here. Milk stock and frozen-portion counts follow a drinkType/milkType/frozenPortionId change in the same save: the previous choice is booked back and the new one booked out.
          */
         post: {
             parameters: {
@@ -1408,6 +1511,202 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Judge a roast age by the freshness windows (#2388)
+         * @description The freshness windows that apply to a library bean (its best-for-use override, else its roast level, else the global set), to a roast level, or the global set, read from the ui prefs bean_freshness_<level> and bean_freshness, else the built-in sets; plus the built-in set they replace and, with days, the band of that age.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description A library bean id; an id the library does not hold reads as the global set. */
+                    bean?: number;
+                    /** @description A roast level, used when no bean is given. */
+                    level?: "light" | "medium-light" | "medium" | "medium-dark" | "dark";
+                    /** @description A roast age in days to band. */
+                    days?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The windows and the band */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FreshnessJudgement"];
+                    };
+                };
+                /** @description Invalid bean, level or days */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /**
+         * Save the global or a roast level's freshness windows (#2417)
+         * @description Checks a window set by the rule the stored sets are read with (four whole days from 1 to 365, strictly ascending) and stores it under the ui pref bean_freshness (no level) or bean_freshness_<level>. Answers the scope's windows, built-in set and source, without a band.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @description The roast level whose set is saved; absent or null saves the global set.
+                         * @enum {string|null}
+                         */
+                        level?: "light" | "medium-light" | "medium" | "medium-dark" | "dark" | null;
+                        degasUntil: number | null;
+                        peakFrom: number | null;
+                        peakUntil: number | null;
+                        fadingUntil: number | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description The saved scope's windows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FreshnessJudgement"];
+                    };
+                };
+                /** @description { error, code } for a broken set, code <field>_range (a missing, non-whole or out-of-range day) or <field>_order (a day not after the one before it) with field degas_until, peak_from, peak_until or fading_until, naming the first broken day in band order; a plain { error } for an invalid level or body */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Storing the ui pref failed */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Reset the global or a roast level's freshness windows (#2427)
+         * @description Removes the stored window set (ui pref bean_freshness, or bean_freshness_<level> with level) so the built-in set applies again. Answers the scope's windows, built-in set and source, without a band.
+         */
+        delete: {
+            parameters: {
+                query?: {
+                    /** @description The roast level whose set is removed; absent removes the global set. */
+                    level?: "light" | "medium-light" | "medium" | "medium-dark" | "dark";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The scope's windows after the reset */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FreshnessJudgement"];
+                    };
+                };
+                /** @description Invalid level */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Removing the ui pref failed */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/grind-suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A bean's grind suggestions
+         * @description The bean's best grinder and grind-setting combos from its shot history, the annotation prefill and the Dial-In start grind, on each grinder's scale and today's zero point (#2329). beanId is optional; shots saved without a bean id match by name. The frontend renders the answer as served.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    beanId?: number;
+                    /** @description The bean's name */
+                    bean?: string;
+                    /** @description The Dial-In session's grinder */
+                    grinder?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The bean's grind suggestions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GrindSuggestion"];
+                    };
+                };
+                /** @description Invalid bean ID */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7216,7 +7515,7 @@ export interface paths {
             };
         };
         post?: never;
-        /** Remove a machine. The default machine (isDefault true) cannot be deleted. */
+        /** Remove a machine and all of its data in one transaction (#2316) - shots (trashed ones included) with their annotations and photos, maintenance tasks and log, cached profiles, orders and shot counter epochs. Machine backups are kept (listed as backups of deleted machines). The default machine (isDefault true) cannot be deleted. */
         delete: {
             parameters: {
                 query?: never;
@@ -7235,7 +7534,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Attempted to delete the default machine */
+                /** @description { error, code } with code default_machine (the default machine) or last_machine (the only machine) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7251,6 +7550,58 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/machines/{id}/delete-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What deleting the machine would remove with it (#2316), for the delete confirmation. Deletes nothing. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Counts of the machine's data */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MachineDeletePreview"];
+                    };
+                };
+                /** @description { error, code } with code default_machine or last_machine, exactly as the delete would answer */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Machine not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7347,6 +7698,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/machines/{id}/new-shot-epoch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a new shot numbering for a machine whose sync is stalled (#2351)
+         * @description Answers the Settings → Machines notice for a machine whose GET /api/status machines[].syncStalled is true. Starts the machine's next counter epoch through the same code as an automatic counter reset; the next sync imports the machine's shots under new GLP numbers and leaves stored shots alone. Acts only while the sync is stalled, so a repeated request starts nothing.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description { ok: true, epoch } with the new epoch number */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The id is not a positive number */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Machine not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description { error, code: not_stalled } when the machine's sync is not stalled; nothing changes */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/preheat": {
         parameters: {
             query?: never;
@@ -7354,10 +7765,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Preheat progress and current boiler temperature (default machine only) */
+        /** Preheat progress and current boiler temperature */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description #2247: the machine whose preheat to read; omitted = the default machine. 400 when not a number, 404 for an unknown machine. #2253: a read of a non-default machine keeps it polled for about 10 s, like an /api/events?machineId watcher */
+                    machineId?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -7400,11 +7814,15 @@ export interface paths {
          *     configured switch on once that time is reached and the machine is off — one-shot, no
          *     re-fire. Rejected with 400 if `targetAt` is non-null and `switch_entity`/the HA token isn't
          *     configured, since the watcher could never fulfill it. `targetAt: null` always clears any
-         *     pending target regardless of configuration state.
+         *     pending target regardless of configuration state. Each machine has its own target (#2247):
+         *     `?machineId` picks the machine and its own switch entity, omitted = the default machine.
          */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description #2247: the machine to schedule; omitted = the default machine. 400 when not a number, 404 for an unknown machine */
+                    machineId?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -7427,8 +7845,15 @@ export interface paths {
                         "application/json": components["schemas"]["PreheatStatus"];
                     };
                 };
-                /** @description targetAt is not a valid epoch-ms number/null, or switch_entity/HA token isn't configured */
+                /** @description targetAt is not a valid epoch-ms number/null, machineId is not a number, or switch_entity/HA token isn't configured */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unknown machine */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -7455,7 +7880,10 @@ export interface paths {
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description #2247: the machine whose live data to read; omitted = the default machine. 400 when not a number, 404 for an unknown machine. #2253: a read of a non-default machine keeps it polled for about 10 s, like an /api/events?machineId watcher */
+                    machineId?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -7490,11 +7918,14 @@ export interface paths {
         };
         /**
          * Server-Sent Events stream multiplexing every push event type over one connection (#735/#736)
-         * @description text/event-stream. Event types: `sync-progress`, `sync-complete`, `live-snapshot` (LiveData), `preheat-update` (PreheatStatus), `data-changed` (payload `{kind, rev, epoch, id?, src?}` — one write bumped a data kind's revision). A newly connected client is primed with the current in-flight sync-progress (if any), plus one live-snapshot and one preheat-update, so it isn't waiting for the next natural trigger. A `:ping` comment line is sent every 20s as a keepalive; a leading padding comment (2048 spaces) forces an initial flush past HA Ingress buffering (#740). Existing polling endpoints (/api/status, /api/live/data, /api/preheat) stay available unchanged — the frontend falls back to polling them if this stream doesn't work. Not exposed in the OpenAPI response schemas below since this is a raw multiplexed text stream, not JSON. Auth: accepts either the usual `X-GLP-Token` header or, only on this route, a short-lived single-use `?ticket=` from `POST /api/events/ticket` (#1626) — EventSource can't set custom headers, so this is the one exception to header-only auth. The long-lived token is never accepted in the query.
+         * @description text/event-stream. Event types: `sync-progress`, `sync-complete`, `live-snapshot` (LiveData), `preheat-update` (PreheatStatus), `data-changed` (payload `{kind, rev, epoch, id?, src?}` — one write bumped a data kind's revision). A newly connected client is primed with the current in-flight sync-progress (if any), plus one live-snapshot and one preheat-update, so it isn't waiting for the next natural trigger. A `:ping` comment line is sent every 20s as a keepalive; a leading padding comment (2048 spaces) forces an initial flush past HA Ingress buffering (#740). Existing polling endpoints (/api/status, /api/live/data, /api/preheat) stay available unchanged — the frontend falls back to polling them if this stream doesn't work. Not exposed in the OpenAPI response schemas below since this is a raw multiplexed text stream, not JSON. Auth: accepts either the usual `X-GLP-Token` header or, only on this route, a short-lived single-use `?ticket=` from `POST /api/events/ticket` (#1626) — EventSource can't set custom headers, so this is the one exception to header-only auth. The long-lived token is never accepted in the query. `?machineId` (#2247) names one more machine the connection watches: GLP then polls that machine while the connection is open and sends its live-snapshot and preheat-update events (each payload carries `machineId`) to this connection only. The default machine's events reach every connection, with or without it. A client that falls back to polling GET /api/live/data or GET /api/preheat with `?machineId` keeps that machine polled the same way for about 10 s after each read (#2253).
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description #2247: a non-default machine this connection watches; omitted or invalid = none */
+                    machineId?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -7591,6 +8022,79 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notify/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Notification toggles for preheat ready and low stock, and the device they go to
+         * @description Not gated on the orders feature (#2359): these two notifications fire whether or not orders are on. Reads the same stored settings as `/api/orders/settings`, reduced to these three values.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Notification settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotifySettings"];
+                    };
+                };
+            };
+        };
+        /**
+         * Update the preheat-ready and low-stock toggles
+         * @description Partial update merged into the stored settings. The device is read-only on this route. Any other key (`baristaNotifyService` included) or a non-boolean toggle rejects the whole body and stores nothing.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NotifySettingsUpdate"];
+                };
+            };
+            responses: {
+                /** @description Updated notification settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotifySettings"];
+                    };
+                };
+                /** @description Unknown key or invalid value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -7797,6 +8301,230 @@ export interface paths {
                 };
             };
         };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Statistics page figures for one period, search and machine (#2320)
+         * @description The Statistics page's verdict header, computed in Go: the shot count and mean score of the selected period, the last 7 days against that mean and the recent trend warning. The period is a rolling window of the last days x 24 h (0 = whole history); future-dated shots count nowhere.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Rolling period in days, 0 = whole history. */
+                    days?: 0 | 7 | 30 | 90;
+                    /** @description Free-text search over the bean and profile names (case-insensitive substring). */
+                    q?: string;
+                    /** @description Filter to one machine id. Omit or "all" for every machine. */
+                    machine?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The Statistics page figures */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnalyticsReport"];
+                    };
+                };
+                /** @description Invalid days or machine parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analytics/dialin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dial-In page: shown bean, newest shots and verdict (#2382)
+         * @description The Dial-In page's answer, computed in Go: the bean picker's options, the shown bean, its newest rows with the grind direction, the values every shown row shares and the verdict. The rows take dose, yield and ratio from the shot metrics.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The chosen bean key; omit or "all" for every bean. */
+                    bean?: string;
+                    /** @description How many of the shown bean's newest shots to return. */
+                    n?: 3 | 5 | 10;
+                    /** @description Filter to one machine id. Omit or "all" for every machine. */
+                    machine?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The Dial-In page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnalyticsDialinPage"];
+                    };
+                };
+                /** @description Invalid n or machine parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analytics/bean-compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare two library beans' shot figures (#2382)
+         * @description Two distinct library beans compared on one machine, computed in Go: each side's shot count, scored shots, mean and best score, rating, taste, dose, yield, brew time and first good shot, the grinder both were pulled on, each side's best grind and which bean wins. Aborted, date-unknown and mixed shots count nowhere; a bean's figures come from its own samples only. The best grind always comes from every machine. Each side also carries the bean's own facts read from the library bean as GET /api/library serves it (price per shot at the side's dose, grams left, roast age, freshness band), and `better` names the side with the better value per row (#2388).
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description The first bean's library id. */
+                    a: number;
+                    /** @description The second bean's library id. */
+                    b: number;
+                    /** @description Filter to one machine id. Omit or "all" for every machine. */
+                    machine?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The bean comparison */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnalyticsBeanComparison"];
+                    };
+                };
+                /** @description Invalid a, b or machine parameter, or the same bean twice */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A bean id the library does not hold */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analytics/bean-rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One library bean's star rating (#2389)
+         * @description The bean card's rating, computed in Go with the bean comparison's rule: the mean of the whole-star ratings (1-5) of the bean's counted shots on one machine, rounded to one decimal, and how many shots carry a rating. Aborted, date-unknown and mixed shots count nowhere; a shot belongs to the bean it links by library id.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description The bean's library id. */
+                    bean: number;
+                    /** @description Filter to one machine id. Omit or "all" for every machine. */
+                    machine?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The bean's rating */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AnalyticsBeanRating"];
+                    };
+                };
+                /** @description Invalid bean or machine parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A bean id the library does not hold */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -8219,7 +8947,7 @@ export interface paths {
         put?: never;
         /**
          * Restore app data from a backup bundle, or preview what a restore would do
-         * @description Body limit: 2 GiB for the zip form (the request body is spooled to disk, not held in memory), 50 MB for the legacy JSON form. Rate-limited per IP: 30 uploads per minute overall, of which at most 3 per minute may be real restores (a dry run is bucketed separately at 30/min, since the modal fires one per section-checkbox toggle). **Overwrites the sections selected by `sections` (or every section present in the file, if `sections` is omitted).** A section not selected is left completely untouched, not wiped. Accepts either the legacy self-contained `application/json` body (BackupBundle, images embedded as base64 — every backup before #658 used this shape, and it must keep working), or an `application/zip` body (the shape POST /api/backup produces) — for the zip form, `sections`/`dryRun`/`passphrase` travel as the `X-GLP-Sections` (JSON-encoded array), `X-GLP-Dry-Run` (`"true"`) and `X-GLP-Passphrase-B64` (standard base64 of the passphrase's UTF-8 bytes — a header value can only carry ISO-8859-1 bytes, so a passphrase with umlauts or other non-ASCII characters must be base64-encoded) headers respectively, never in the (binary) body or as query parameters. `X-GLP-Passphrase` is still accepted for ASCII passphrases (older clients and scripts).
+         * @description Body limit: 2 GiB for the zip form (the request body is spooled to disk, not held in memory), 50 MB for the legacy JSON form. Rate-limited per IP: 30 uploads per minute overall, of which at most 3 per minute may be real restores (a dry run is bucketed separately at 30/min, since the modal fires one per section-checkbox toggle). **Overwrites the sections selected by `sections` (or every section present in the file, if `sections` is omitted).** A section not selected is left completely untouched, not wiped. Accepts either the legacy self-contained `application/json` body (BackupBundle, images embedded as base64 — every backup before #658 used this shape, and it must keep working), or an `application/zip` body (the shape POST /api/backup produces) — for the zip form, `sections`/`dryRun`/`passphrase` travel as the `X-GLP-Sections` (JSON-encoded array), `X-GLP-Dry-Run` (`"true"`) and `X-GLP-Passphrase-B64` (standard base64 of the passphrase's UTF-8 bytes — a header value can only carry ISO-8859-1 bytes, so a passphrase with umlauts or other non-ASCII characters must be base64-encoded) headers respectively, never in the (binary) body or as query parameters. `X-GLP-Passphrase` is still accepted for ASCII passphrases (older clients and scripts). MQTT broker settings and the MQTT login from the backup are applied only with `restoreMqtt` (zip form: header `X-GLP-Restore-Mqtt: true`, never read from the file's own backup.json); without it the install keeps its own (#2288).
          */
         post: {
             parameters: {
@@ -8237,6 +8965,8 @@ export interface paths {
                         passphrase?: string;
                         /** @description If true, runs every validation/sanitizer step a real restore does and returns a preview — without writing anything to the database or filesystem. */
                         dryRun?: boolean;
+                        /** @description If true, also applies the backup's MQTT broker settings (settings section) and MQTT login (secrets section). Omitted or false keeps this install's own (#2288). */
+                        restoreMqtt?: boolean;
                     };
                     "application/zip": string;
                 };
@@ -8250,8 +8980,20 @@ export interface paths {
                     content: {
                         "application/json": {
                             ok?: boolean;
-                            /** @description Number of shots restored (real restore only) */
+                            /** @description Number of shots restored (real restore only; this and the section fields below match the dry-run preview) */
                             shots?: number;
+                            /** @description Whether the coffee library was restored */
+                            library?: boolean;
+                            /** @description Maintenance rows restored */
+                            maintenance?: number;
+                            /** @description Maintenance rows in the file, valid or not */
+                            maintenanceTotal?: number;
+                            maintenanceLog?: number;
+                            maintenanceLogTotal?: number;
+                            orders?: number;
+                            ordersTotal?: number;
+                            machines?: number;
+                            settings?: boolean;
                             /** @description Number of backup images actually written to disk */
                             images?: number;
                             /** @description Number of backup images that could not be written (see the app log) */
@@ -8260,6 +9002,10 @@ export interface paths {
                             secretsPresent?: boolean;
                             /** @description Whether the given passphrase actually decrypted it */
                             secretsRestored?: boolean;
+                            /** @description Whether the restore carried MQTT broker settings or an MQTT login */
+                            mqttPresent?: boolean;
+                            /** @description Whether they were applied (only with restoreMqtt) */
+                            mqttRestored?: boolean;
                             dryRun?: boolean;
                             /** @description Only present when `dryRun` was true. */
                             preview?: {
@@ -8280,6 +9026,10 @@ export interface paths {
                                 images?: number;
                                 secretsPresent?: boolean;
                                 secretsRestored?: boolean;
+                                /** @description Whether the restore would change this install's MQTT setup: the selected settings name a broker host, or the decrypted secrets hold an MQTT login */
+                                mqttPresent?: boolean;
+                                /** @description Whether it would be applied (only with restoreMqtt) */
+                                mqttRestored?: boolean;
                                 /** @description Which of the six domains actually have their defining key(s) present in the file, independent of `sections` filtering. */
                                 sectionsPresent?: ("shots" | "maintenance" | "orders" | "machines" | "settings" | "secrets")[];
                             };
@@ -8658,6 +9408,8 @@ export interface components {
             puckScreenId?: number | null;
             /** @description Bean age in days at brew time, computed on save */
             beanAgeDays?: number | null;
+            /** @description Library grinder the shot used (#2328), set by the server from the grinder name on save; clients cannot set it, and the grinder name stays the display fallback */
+            grinderId?: number | null;
             /** @description Selected brew recipe, if the install has any */
             recipeId?: number | null;
             /** @description Selected frozen portion, if the install uses them */
@@ -8677,6 +9429,8 @@ export interface components {
             annotation: components["schemas"]["Annotation"];
             /** @description Computed 0-100 score after the change; null when the shot has too little data to score */
             score: number | null;
+            /** @description Whether that score used the bean's own brewTempC/brewRatio target (#2310) */
+            usedBeanTarget: boolean;
         };
         /** @description Raw shot record from the Gaggiuino machine, enriched with annotation and trash metadata by the app. */
         Shot: {
@@ -8697,8 +9451,12 @@ export interface components {
             weight?: number;
             /** @description Owning machine id (#317); defaults to 1 backend-side */
             machineId: number | null;
-            /** @description Machine-local shot number (toNativeShotID) — global id minus the machine offset */
+            /** @description GLP's per-machine shot number: global id minus the machine offset. After a shot counter reset on the machine it continues after the shots GLP already holds (#2315), so it can differ from the machine's own number */
             nativeId: number;
+            /** @description The machine's own shot number; present only when it differs from nativeId, i.e. for shots made after a shot counter reset on the machine (#2315) */
+            machineShotId?: number;
+            /** @description Which stretch of the machine's shot counter the shot belongs to (1 = after the first reset); present only together with machineShotId (#2315) */
+            shotEpoch?: number;
             /** @description Machine-reported curve series: an open-ended map of series name to samples. Deliberately an open object (additionalProperties: true) because the machine payload is a cross-repo contract the app passes through without knowing every field. Present on GET /api/shots/{id} and /shots.json; stripped from the GET /api/shots metadata list. */
             datapoints?: {
                 [key: string]: unknown;
@@ -8712,6 +9470,8 @@ export interface components {
             annotation: components["schemas"]["Annotation"];
             /** @description Unix ms timestamp when shot was trashed */
             trashedAt?: number | null;
+            /** @description GET /api/shots?trash=1 rows only (#2268): whole days until the shot is deleted for good (0 to 30) */
+            daysLeft?: number;
         };
         HydratedShot: components["schemas"]["Shot"] & {
             /** @description Computed 0-100 score; null when the shot has too little data to score */
@@ -8722,14 +9482,687 @@ export interface components {
             hasChartData?: boolean;
             /** @description GET /api/shots rows only: mean absolute deviation of the temperature series from target, in °C */
             tempStabilityDev?: number | null;
-            /** @description GET /api/shots/{id} only: id of the previous same-profile shot (null if none) */
+            /** @description GET /api/shots rows only (#2272): true when the shot lasted under 8 s; such a shot has no score, and the statistics leave it out */
+            aborted?: boolean;
+            /** @description GET /api/shots rows only (#2278): true when the shot timestamp lies before 2020-01-01 (a machine without a set clock); the timestamp stays raw, the shot list and shot page show Date unknown, and statistics, achievements and maintenance counts leave the shot out */
+            dateUnknown?: boolean;
+            /** @description GET /api/shots/{id} only: id of the shot it is compared with (#2327: the newest earlier shot with the same profile on the same machine and, when the shot names one bean, the same bean; null if none) */
             previousShotId?: number | null;
+            /**
+             * @description GET /api/shots/{id} and its previousShot only (#2310): for a shot that never reached 5 bar, whether the pressure part was scored against the profile's own target (profile) or left out (omitted); null otherwise
+             * @enum {string|null}
+             */
+            pressureNote?: "profile" | "omitted" | null;
+            /** @description GET /api/shots/{id} and its previousShot only (#2310): true when nothing was extracted (fewer than 4 pressure samples above 0 bar, or the pump never ran); such a shot has no score */
+            noExtraction?: boolean;
             /** @description The profile's target time window (#1504) the duration part was scored against, or null. GET /api/shots, /api/shots/{id} and /api/shots/last only; never on /shots.json. */
             timeTarget?: {
                 minS?: number;
                 maxS?: number;
             } | null;
+            /** @description GET /api/shots/{id} and its previousShot only (#2312): the shot's derived figures, computed once in Go; never on /shots.json */
+            metrics?: components["schemas"]["ShotMetrics"];
             previousShot?: components["schemas"]["HydratedShot"] | null;
+        };
+        /** @description A shot's derived figures (#2312). Each number is null when the shot has no data for it. Yield is the annotated total weight, else the annotated yield, else the highest scale weight; the score still rates the ratio off the highest scale weight. */
+        ShotMetrics: {
+            /** @description Annotated dose in grams */
+            doseG: number | null;
+            /** @description Yield in grams */
+            yieldG: number | null;
+            /** @description Yield divided by dose; null without both */
+            ratio: number | null;
+            /** @description Extraction yield in percent (yield x TDS / dose); null without TDS, dose or yield */
+            eyPct: number | null;
+            /** @description Seconds until the pressure first reached 3.5 bar (after 1 s); null when no split was found */
+            preinfusionS: number | null;
+            /** @description Seconds from the end of preinfusion to the end of the shot */
+            extractionS: number | null;
+            /**
+             * @description Extraction yield rating: 18-22 % great, 16-24 % ok, else bad; null without an extraction yield
+             * @enum {string|null}
+             */
+            eyBand: "great" | "ok" | "bad" | null;
+            /** @description Whether the pressure dropped by more than 1.5 bar within 3 s while above 5 bar */
+            channeling: boolean;
+            /** @description Mean pressure of the samples from 5 bar (the extraction; the grind verdict uses the same value), or of the samples above 1.5 bar when the shot never reaches 5 bar */
+            avgPressureBar: number | null;
+            /** @description Mean pump flow of the samples above 0.2 ml/s */
+            avgFlowMlS: number | null;
+            /** @description Mean temperature */
+            avgTempC: number | null;
+            /** @description Standard deviation of the temperature */
+            sdTempC: number | null;
+            /** @description Highest target pressure */
+            targetPressureBar: number | null;
+            /** @description Mean target flow of the values above 0.2 ml/s */
+            targetFlowMlS: number | null;
+            /** @description Mean target temperature */
+            targetTempC: number | null;
+        };
+        /** @description Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics. */
+        AnalyticsReport: {
+            summary: components["schemas"]["AnalyticsSummary"];
+            trend: components["schemas"]["AnalyticsTrend"];
+            recipe: components["schemas"]["AnalyticsRecipe"];
+            /** @description One row per bean group of the window (Beans by score, #1467), ordered by average score (null last), then shot count, name and key */
+            beans: components["schemas"]["AnalyticsBeanRow"][];
+            /** @description One entry per bean group of the window, ordered by lower-cased name then key, each with its shots oldest first (dial-in progression, #1467) */
+            dialin: components["schemas"]["AnalyticsDialinBean"][];
+            /** @description One row per profile with at least one scored shot in the window, ordered by average score (highest first) then name; a shot without a profile groups under the empty name */
+            profiles: components["schemas"]["AnalyticsProfileRow"][];
+            /** @description One card per grinder name on the window's annotations, ordered by shot count (highest first), then name */
+            grinders: components["schemas"]["AnalyticsEquipmentRow"][];
+            /** @description One card per basket library id used in the window, ordered by shot count (highest first), then name and id; an id whose library entry is gone is dropped */
+            baskets: components["schemas"]["AnalyticsEquipmentRow"][];
+            /** @description One card per puck-screen library id used in the window, ordered by shot count (highest first), then name and id; an id whose library entry is gone is dropped */
+            puckScreens: components["schemas"]["AnalyticsEquipmentRow"][];
+            /** @description One comparison row per machine with counted shots over the whole history, ordered by machine id; ignores the machine filter and the period */
+            machines: components["schemas"]["AnalyticsMachineRow"][];
+            /** @description The window's dose distribution in half-gram bins (#2320): doses strictly between 5 and 50 g, one bin per half-gram step from the lowest to the highest; empty with fewer than five doses */
+            doseBins: components["schemas"]["AnalyticsBin"][];
+            /** @description The window's ratio distribution in tenths (#2320): ratios from ComputeShotMetrics strictly between 1 and 4, one bin per tenth from the lowest to the highest; empty with fewer than five ratios */
+            ratioBins: components["schemas"]["AnalyticsBin"][];
+            /** @description One entry per local hour of the day (#2320), index 0 to 23; always 24 entries */
+            hours: components["schemas"]["AnalyticsHourStat"][];
+            /** @description Counted shots per weekday and local hour (#2320): 7 rows of 24 columns, row 0 is Monday; always 7 x 24 */
+            heatmap: number[][];
+            calendar: components["schemas"]["AnalyticsCalendar"];
+            /** @description The selected "Did you know?" facts (#1467, #2320), in a fixed order; empty with fewer than three. Go only picks a fact and returns its raw values, the browser formats them */
+            facts: components["schemas"]["AnalyticsFact"][];
+            worldMap: components["schemas"]["AnalyticsWorldMap"];
+        };
+        /** @description The Dial-In page (#1465, #2382): the bean options, the shown bean, its newest rows, the verdict and the values every shown shot shares. GET /api/analytics/dialin. */
+        AnalyticsDialinPage: {
+            /** @description One option per bean group of the machine's counted shots, most recently used first */
+            beans: components["schemas"]["AnalyticsDialinOption"][];
+            /** @description The shown bean key, or all for every bean */
+            bean: string;
+            /** @description The shown shots, newest first */
+            shots: components["schemas"]["AnalyticsDialinRow"][];
+            verdict: components["schemas"]["AnalyticsDialinVerdict"];
+            shared: components["schemas"]["AnalyticsDialinShared"];
+        };
+        /** @description One entry of the Dial-In page's bean picker (#2382). */
+        AnalyticsDialinOption: {
+            /** @description The bean group's key: id:<library id> or name:<lower-cased name> */
+            key: string;
+            /** @description The bean group's label: the library bean's current name, else the name on the shot */
+            label: string;
+        };
+        /** @description One shot row of the Dial-In page (#2382). Dose, yield and ratio come from the shot metrics, never from the row's weight. */
+        AnalyticsDialinRow: {
+            /**
+             * Format: int64
+             * @description Shot id
+             */
+            id: number;
+            /**
+             * Format: int64
+             * @description Shot timestamp in Unix seconds
+             */
+            timestamp: number;
+            /** @description Shot score; null without one */
+            score: number | null;
+            /** @description The grind position without a scale; null when unreadable */
+            grind: number | null;
+            /**
+             * @description The arrow towards the next older row on the same grinder: down when this row's setting is the smaller number, up when it is the larger; empty otherwise
+             * @enum {string}
+             */
+            grindDir: "down" | "up" | "";
+            /** @description Annotated dose in grams; null without one */
+            dose: number | null;
+            /** @description Yield in grams from the shot metrics; null without one */
+            yield: number | null;
+            /** @description Yield divided by dose from the shot metrics; null without both */
+            ratio: number | null;
+            /** @description Shot duration in seconds; null without one */
+            durationS: number | null;
+            /** @description The profile name; empty without one */
+            profile: string;
+            /** @description The row's bean label: the group's label, else the name on the annotation; empty for a mixed shot or a shot without a bean */
+            bean: string;
+            /** @description The grinder name on the annotation; empty without one */
+            grinder: string;
+        };
+        /** @description The Dial-In page's verdict (#2382), decided by the shown shots' scores on the shared score scale. */
+        AnalyticsDialinVerdict: {
+            /**
+             * @description dialled when all of the newest three scored shots reach the great step, close when the newest reaches the good step, last when every bean is shown or nothing is scored, off otherwise
+             * @enum {string}
+             */
+            kind: "dialled" | "close" | "off" | "last";
+            /** @description The newest score; null without one */
+            newest: number | null;
+            /** @description The newest score minus the oldest of the newest three; null with fewer than two scored shots */
+            trend: number | null;
+            /** @description The newest up to three scores, oldest first; empty with fewer than two */
+            seq: number[];
+        };
+        /** @description The values every shown Dial-In row agrees on; empty when they differ or are empty. Bean is set only while every bean is shown. */
+        AnalyticsDialinShared: {
+            /** @description The profile name every shown shot has, else empty */
+            profile: string;
+            /** @description The bean label every shown shot has while every bean is shown, else empty */
+            bean: string;
+            /** @description The grinder name every shown shot has, else empty */
+            grinder: string;
+        };
+        /** @description Two library beans compared on one machine (#2382): each side's shot figures, the shared grinder and which bean wins. GET /api/analytics/bean-compare. */
+        AnalyticsBeanComparison: {
+            a: components["schemas"]["AnalyticsCompareSide"];
+            b: components["schemas"]["AnalyticsCompareSide"];
+            /** @description The grinder both beans were pulled on, else null */
+            grinder: string | null;
+            verdict: components["schemas"]["AnalyticsCompareVerdict"];
+            better: components["schemas"]["AnalyticsCompareBetter"];
+        };
+        /** @description One bean's figures in a comparison (#2382). A null field means the shots do not provide it. */
+        AnalyticsCompareSide: {
+            /** @description The bean's counted shots */
+            shots: number;
+            /** @description How many of them have a score */
+            scoredShots: number;
+            /** @description Mean score of the scored shots */
+            avgScore: number | null;
+            /** @description Highest score of the scored shots */
+            best: number | null;
+            /** @description Mean 1-5 star rating of the rated shots */
+            rating: number | null;
+            /**
+             * @description The most common taste tag
+             * @enum {string|null}
+             */
+            taste: "sour" | "bitter" | "balanced" | "thin" | null;
+            /** @description The bean's best grind on the shared grinder */
+            bestGrind: components["schemas"]["AnalyticsCompareGrind"] | null;
+            /** @description Mean dose, grams, of the dial-in shots */
+            dose: number | null;
+            /** @description Mean yield, grams, of the dial-in shots */
+            yield: number | null;
+            /** @description Mean pump time, seconds, of the dial-in shots */
+            avgTime: number | null;
+            /** @description How many tries the dial-in shots took to first reach a good score */
+            firstGood: number | null;
+            /** @description Price of a shot at the mean dose, euros rounded to cents: the current bag's price per gram, else the next full bag's (#2388) */
+            pricePerShot: number | null;
+            /** @description The bean's grams left, rounded, never below 0 (#2388) */
+            gramsLeft: number | null;
+            /** @description The bean's roast age in days, the same value as the library bean's freshness.ageDays (#2388) */
+            roastAgeDays: number | null;
+            /**
+             * @description The bean's freshness band, the same value as the library bean's freshness.state (#2388)
+             * @enum {string|null}
+             */
+            freshness: "degassing" | "almost" | "peak" | "fading" | "old" | null;
+        };
+        /** @description A bean's best grind combo (#2382). */
+        AnalyticsCompareGrind: {
+            /** @description The grinder name */
+            grinder: string;
+            /** @description The grind setting as the grinder's scale writes it */
+            grindSetting: string;
+        };
+        /** @description Which bean wins a comparison (#2382). */
+        AnalyticsCompareVerdict: {
+            /**
+             * @description few = a side has too few scored shots, tie = equal averages, winner = one side wins
+             * @enum {string}
+             */
+            kind: "few" | "tie" | "winner";
+            /** @description For few: the side with too few scored shots, else empty */
+            side: string;
+            /** @description For winner: a or b, else empty */
+            winner: string;
+            /** @description Absolute difference of the two mean scores */
+            diff: number;
+            /**
+             * @description For winner: why it wins, else empty
+             * @enum {string}
+             */
+            reason: "dialin-same-grinder" | "dialin" | "best" | "rating" | "score" | "";
+            /** @description Scored shots a side needs for a verdict (always 3) */
+            minShots: number;
+        };
+        /** @description The side with the better value per row (#2388): a, b, or null on a tie or a missing value. Higher mean score, best score and rating win; fewer tries to a good shot, a fresher band (peak, then almost or fading, then degassing or old) and a cheaper shot win. */
+        AnalyticsCompareBetter: {
+            /** @enum {string|null} */
+            avgScore: "a" | "b" | null;
+            /** @enum {string|null} */
+            best: "a" | "b" | null;
+            /** @enum {string|null} */
+            rating: "a" | "b" | null;
+            /** @enum {string|null} */
+            firstGood: "a" | "b" | null;
+            /** @enum {string|null} */
+            freshness: "a" | "b" | null;
+            /** @enum {string|null} */
+            pricePerShot: "a" | "b" | null;
+        };
+        /** @description One library bean's star rating on one machine (#2389), shown on the bean card, with the bean comparison's rule. GET /api/analytics/bean-rating. */
+        AnalyticsBeanRating: {
+            /** @description Mean whole-star rating (1-5) of the bean's rated counted shots, one decimal; null without a rated shot */
+            rating: number | null;
+            /** @description How many of the bean's counted shots carry a rating */
+            ratedShots: number;
+        };
+        /** @description The origin map's numbers (#2200, #2382): the countries the window's beans come from, and one point per brewed bean. A shot counts for the library bean it resolves to; a mixed shot or a bean outside the library is on no map. */
+        AnalyticsWorldMap: {
+            /** @description One entry per origin country of the window's brewed beans, most shots first */
+            countries: components["schemas"]["AnalyticsMapCountry"][];
+            /** @description One point per brewed bean with an origin, in library order */
+            points: components["schemas"]["AnalyticsMapPoint"][];
+        };
+        /** @description One origin country on the map (#2200, #2382): the weighted shot count (a blend's shot is split by its origin shares), the mean score of the shots that reached it and its beans, most shots first. */
+        AnalyticsMapCountry: {
+            /** @description The ISO alpha-2 country code */
+            code: string;
+            /** @description Weighted shot count, rounded to 0.1; a blend's shot is split by its origin shares */
+            shots: number;
+            /** @description Mean score of the shots that reached the country, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description The country's beans, most shots first */
+            beans: components["schemas"]["AnalyticsMapBean"][];
+        };
+        /** @description One bean's weighted share of an origin country (#2200, #2382). */
+        AnalyticsMapBean: {
+            /** @description The bean's name */
+            name: string;
+            /** @description The bean's weighted shot count in the country, rounded to 0.1 */
+            shots: number;
+            /** @description Mean score of the bean's shots in the country, rounded; null without a scored shot */
+            avgScore: number | null;
+        };
+        /** @description One brewed bean on the map (#2200, #2382): its primary (first) origin, its geocoded location when known and its whole shot count in the window. */
+        AnalyticsMapPoint: {
+            /**
+             * Format: int64
+             * @description The library bean id
+             */
+            beanId: number;
+            /** @description The bean's name */
+            name: string;
+            /** @description The ISO alpha-2 code of the bean's primary (first) origin */
+            code: string;
+            /** @description The bean's region text; empty without one */
+            region: string;
+            /** @description The bean's geocoded latitude; null without a location */
+            lat: number | null;
+            /** @description The bean's geocoded longitude; null without a location */
+            lon: number | null;
+            /** @description The bean's whole shot count in the window */
+            shots: number;
+        };
+        /** @description One selected "Did you know?" fact (#1467, #2320). Go returns the raw values, the browser formats dates, units and weekday names. */
+        AnalyticsFact: {
+            /** @description The fact id: odd_hour, night_round, first_hundred, hundred_run, best_weekday, total_yield, total_time, longest_break, quick_refill or longest_shot */
+            id: string;
+            /** @description The icon name the browser draws */
+            icon: string;
+            /** @description The i18n key of the fact's sentence */
+            textKey: string;
+            /** @description True when the fact is about a night-time shot */
+            night: boolean;
+            /** @description The 0 to 100 gauge value of total_yield; null for every other fact */
+            gauge: number | null;
+            /**
+             * Format: int64
+             * @description The fact's shot timestamp in Unix seconds, or the run's first shot; null when the fact has none
+             */
+            at: number | null;
+            /**
+             * Format: int64
+             * @description The last shot timestamp of a night round, hundred run or break; null otherwise
+             */
+            until: number | null;
+            /** @description The score of the fact's shot; null without one */
+            score: number | null;
+            /** @description The fact's raw values by name, an object even when empty */
+            values: {
+                [key: string]: number;
+            };
+            /** @description The fact's detail rows, an array even when empty */
+            rows: components["schemas"]["AnalyticsFactRow"][];
+        };
+        /** @description One detail row of a fact (#1467, #2320): a shot time with its score, or a weekday summary. */
+        AnalyticsFactRow: {
+            /**
+             * Format: int64
+             * @description The row's shot timestamp in Unix seconds; null for a weekday row
+             */
+            at: number | null;
+            /** @description The weekday, 0 = Sunday; null for a shot row */
+            weekday: number | null;
+            /** @description The weekday's scored shot count; null for a shot row */
+            shots: number | null;
+            /** @description The shot row's score; null without one */
+            score: number | null;
+            /** @description The weekday's rounded average score; null for a shot row */
+            avg: number | null;
+        };
+        /** @description The coffee year (#1467, #2320): one entry per local day of the machine's whole history and the streak figures above the grid. */
+        AnalyticsCalendar: {
+            /** @description The local date of the request, YYYY-MM-DD */
+            today: string;
+            /** @description One entry per local day with a counted shot over the whole history, oldest first */
+            days: components["schemas"]["AnalyticsCalendarDay"][];
+            stats: components["schemas"]["AnalyticsCalendarStats"];
+        };
+        /** @description One local calendar day of the coffee year (#1467, #2320). */
+        AnalyticsCalendarDay: {
+            /** @description The local calendar day, YYYY-MM-DD */
+            date: string;
+            /** @description Counted shots on the day */
+            count: number;
+            /** @description Mean score of the day's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description True when any of the day's shots scored 100 or more */
+            perfect: boolean;
+            /** @description The day's counted shot ids, oldest first */
+            shotIds: number[];
+        };
+        /** @description The coffee year's figures (#1467, #2320). */
+        AnalyticsCalendarStats: {
+            /** @description Consecutive days ending today, or ending yesterday when today has no shot; 0 without either */
+            current: number;
+            /** @description The longest run of consecutive days with a shot, the first run on ties; null without shots */
+            longest: {
+                /** @description The run's length in days */
+                len: number;
+                /** @description The run's first local day, YYYY-MM-DD */
+                start: string;
+                /** @description The run's last local day, YYYY-MM-DD */
+                end: string;
+            } | null;
+            /** @description The day with the most shots, the earliest on ties; null without shots */
+            busiest: {
+                /** @description The day, YYYY-MM-DD */
+                day: string;
+                /** @description Counted shots on the day */
+                count: number;
+            } | null;
+            /** @description Scored shots with a score of 100 or more */
+            perfect: number;
+            /** @description Rounded perfect / shots * 100, 0 without shots */
+            perfectShare: number;
+        };
+        /** @description One bar of a distribution chart (#2320): the bucket's value on the x axis and the number of shots in it. */
+        AnalyticsBin: {
+            /** @description The bucket's value in grams for doses or as a ratio for ratios */
+            value: number;
+            /** @description Counted shots in the bucket */
+            count: number;
+        };
+        /** @description One local hour of the day on the time-of-day chart (#2320). */
+        AnalyticsHourStat: {
+            /** @description Counted shots in the hour */
+            count: number;
+            /** @description Mean score of the hour's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
+        };
+        /** @description One profile's score bar on the profile chart (#2320). */
+        AnalyticsProfileRow: {
+            /** @description The profile name; empty for shots without one */
+            name: string;
+            /** @description Counted shots of the profile in the window */
+            shots: number;
+            /** @description Mean score of the profile's scored shots, rounded */
+            avgScore: number;
+        };
+        /** @description One grinder, basket or puck screen card (#668, #674, #2320). */
+        AnalyticsEquipmentRow: {
+            /** @description The grinder name, or the library entry's current name */
+            name: string;
+            /** @description Counted shots of the group in the window */
+            shots: number;
+            /** @description Mean score of the group's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description Highest score of the group's scored shots; null without a scored shot */
+            bestScore: number | null;
+            /** @description Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one */
+            avgDuration: number | null;
+        };
+        /** @description One machine's comparison row (#957, #2320). */
+        AnalyticsMachineRow: {
+            /** @description The machine id */
+            machineId: number;
+            /** @description Counted shots of the machine over the whole history */
+            shots: number;
+            /** @description Mean score of the machine's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one */
+            avgDuration: number | null;
+            /** @description Mean per-shot temperature stability (mean absolute deviation from target), rounded to 0.1; null without a usable curve */
+            avgStability: number | null;
+        };
+        /** @description One bean's aggregate on the Beans by score shelf (#1467, #2320); the group is Sample.BeanKey, so old and new names of a renamed library bean stay one row. */
+        AnalyticsBeanRow: {
+            /** @description The bean group's key: id:<library id> or name:<lower-cased name> */
+            key: string;
+            /** @description The bean group's label: the library bean's current name, else the name on the shot */
+            name: string;
+            /** @description The library bean id; null for a name group */
+            beanId: number | null;
+            /** @description Counted shots of the bean in the window */
+            shots: number;
+            /** @description Mean score of the bean's scored shots, rounded; null without a scored shot */
+            avgScore: number | null;
+            /** @description Highest score of the bean's scored shots; null without a scored shot */
+            best: number | null;
+            /** @description Scored shots with a score of 100 or more */
+            hundreds: number;
+            /** @description Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one */
+            avgTime: number | null;
+            /** @description The 1-based chronological position of the first shot scoring 80 or more among all the bean's shots; null without one */
+            firstGood: number | null;
+            /** @description The grind setting of the newest shot that carries one; null without one */
+            lastGrind: string | null;
+            /** @description Mean score of the newest five scored shots minus the up to five before them, rounded to 0.1; null with fewer than seven scored shots */
+            trend: number | null;
+        };
+        /** @description One bean's shot sequence on the dial-in progression chart (#1467, #2320). */
+        AnalyticsDialinBean: {
+            /** @description The bean group's key: id:<library id> or name:<lower-cased name> */
+            key: string;
+            /** @description The bean group's label: the library bean's current name, else the name on the shot */
+            name: string;
+            /** @description The bean's counted shots in the window, oldest first */
+            shots: components["schemas"]["AnalyticsDialinShot"][];
+        };
+        AnalyticsDialinShot: {
+            /** @description Shot id */
+            id: number;
+            /** @description The grind position without a scale; null when unreadable */
+            grind: number | null;
+            /** @description Shot score; null without one */
+            score: number | null;
+        };
+        /** @description The score trend card (#1490, #2320): one point per scored shot on the 7- and 30-day periods, one entry per local calendar day with a seven-day band on the 90-day and whole-history periods. */
+        AnalyticsTrend: {
+            /** @description True for the 90-day and whole-history periods, which draw one entry per local calendar day instead of one point per shot */
+            long: boolean;
+            /** @description Mean score of the window's scored shots, rounded; null without a scored shot */
+            avg: number | null;
+            /** @description One entry per scored shot, oldest first; empty on the long view */
+            points: components["schemas"]["AnalyticsTrendPoint"][];
+            /** @description One entry per local calendar day from the first to the last scored shot; empty on the short view */
+            days: components["schemas"]["AnalyticsTrendDay"][];
+        };
+        AnalyticsTrendPoint: {
+            /** @description Shot id */
+            id: number;
+            /** @description Shot time as Unix seconds */
+            timestamp: number;
+            /** @description Shot score */
+            score: number;
+            /** @description Shot duration in seconds */
+            durationS: number | null;
+            /** @description Annotated dose in grams */
+            dose: number | null;
+            /** @description Yield in grams from the shared shot-yield rule */
+            yield: number | null;
+            /** @description Yield divided by dose; null without both */
+            ratio: number | null;
+            /** @description The stored grind setting as text; empty when absent */
+            grind: string;
+            /** @description Profile name */
+            profile: string;
+            /** @description Bean name on the annotation */
+            coffee: string;
+        };
+        /** @description One local calendar day of the long trend; mean, min and max cover the seven-day window ending that day and are null when it holds no shot. */
+        AnalyticsTrendDay: {
+            /** @description Local calendar day, YYYY-MM-DD */
+            date: string;
+            /** @description Mean score over the seven-day window, rounded */
+            mean: number | null;
+            /** @description Lowest score in the seven-day window */
+            min: number | null;
+            /** @description Highest score in the seven-day window */
+            max: number | null;
+        };
+        /** @description The Your recipe on average card (#1467, #2320): averages over the window's scored shots. Every field is null when no shot carries it. */
+        AnalyticsRecipe: {
+            /** @description Mean dose in grams of the shots with a dose, rounded to 0.1 */
+            dose: number | null;
+            /** @description Mean yield in grams of the shots with a yield, rounded to 0.1 */
+            yield: number | null;
+            /** @description Mean of the per-shot yield/dose ratios of the shots with both, rounded to 0.1; null when no shot has both (#2414) */
+            ratio: number | null;
+            /** @description How many shots the ratio averages over (#2414) */
+            ratioShots: number;
+            /** @description Mean shot duration in whole seconds */
+            time: number | null;
+            /** @description Lowest grind position; null without a readable setting */
+            grindMin: number | null;
+            /** @description Highest grind position; null without a readable setting */
+            grindMax: number | null;
+        };
+        /** @description The verdict header (#2320): the window's shot count and mean score, the last 7 days against that mean, and the recent trend warning. */
+        AnalyticsSummary: {
+            /** @description Counted shots in the window */
+            shots: number;
+            /** @description Mean score of the window's scored shots; null without a scored shot */
+            avgScore: number | null;
+            /** @description The last 7 days against the window average; null with fewer than 3 scored shots in the last 7 days or when the window is 7 days */
+            delta: components["schemas"]["AnalyticsDelta"] | null;
+            /** @description Set when the newest scored shots' score is falling faster than 1.5 points per shot; null otherwise */
+            trendWarning: components["schemas"]["AnalyticsTrendWarning"] | null;
+        };
+        AnalyticsDelta: {
+            /**
+             * @description How far the last 7 days sit above or below the window average
+             * @enum {string}
+             */
+            bucket: "well-above" | "above" | "on-par" | "below" | "well-below";
+            /** @description Mean score of the last 7 days' scored shots */
+            avg7: number;
+        };
+        AnalyticsTrendWarning: {
+            /** @description How many scored shots the trend was fitted on (3 to 5) */
+            shots: number;
+            /** @description The fitted drop in points per shot */
+            drop: number;
+        };
+        /** @description An extraction-time window in seconds. */
+        DialinBand: {
+            low: number;
+            high: number;
+        };
+        /** @description The Dial-In wizard's session for POST /api/dialin/next-grind (#2372): its grinder, its time window (null for the default 25-32 s) and its rounds, oldest first. */
+        DialinNextGrindRequest: {
+            grinder?: string;
+            band?: components["schemas"]["DialinBand"] | null;
+            rounds: {
+                shotId: number;
+                /** @description The grind position the round was pulled at */
+                grindSetting: number;
+            }[];
+        };
+        /** @description The wizard's next step (#2372). reason is the wizard's text key; converged ends the session after this round. */
+        DialinSuggestion: {
+            /** @enum {string} */
+            type: "finer" | "coarser" | "hold" | "converged" | "insufficient-data";
+            /** @description Grind position for the next round; null when none */
+            nextGrind: number | null;
+            delta: number;
+            reason: string;
+            band: components["schemas"]["DialinBand"];
+            converged: boolean;
+        };
+        /** @description One grinder and grind setting a bean was pulled at, with the average score of those shots (#2329). */
+        GrindCombo: {
+            grinder: string;
+            /** @description As the grinder's scale writes it */
+            grindSetting: string;
+            avgScore: number;
+            shotCount: number;
+        };
+        /** @description The grinder, grind setting and dose a new annotation of the bean starts with; empty strings when there is nothing to suggest (#2329). */
+        GrindPrefill: {
+            grinder: string;
+            grindSetting: string;
+            dose: string;
+        };
+        /** @description A bean's grind suggestions (#2329). */
+        GrindSuggestion: {
+            /** @description Combos with at least three scored shots, best average first */
+            combos: components["schemas"]["GrindCombo"][];
+            prefill: components["schemas"]["GrindPrefill"];
+            recent: components["schemas"]["GrindPrefill"];
+            /** @description The Dial-In wizard's start grind on the requested grinder */
+            startGrind: string | null;
+        };
+        /** @description The grind advice GET /api/shots/{id}/advice serves (#2311): the shot's own verdict, its comparative advice and the shot it is compared with (#2327). Each may be null. */
+        ShotAdvice: {
+            verdict: components["schemas"]["ShotGrindVerdict"] | null;
+            comparative: components["schemas"]["ShotComparativeAdvice"] | null;
+            /** @description #2327: the earlier shot the shot page and share card compare this shot with; null when there is none */
+            compare: components["schemas"]["ShotComparison"] | null;
+        };
+        ShotComparison: {
+            /** @description Global id of the compared shot */
+            shotId: number;
+            /** @description The number the app shows for it: the machine's own shot number, else the global id */
+            shotNumber: number;
+            /** @description true when the compared shot shares this shot's bean; false when only the profile matches (no bean, or a mixed shot) */
+            sameBean: boolean;
+            /** @description This shot's score minus the compared shot's; null when either has no score */
+            scoreDelta: number | null;
+        };
+        ShotComparativeAdvice: {
+            /** @enum {string} */
+            type: "finer" | "coarser" | "ok";
+            /** @description The comparative advice sentence in the requested language */
+            text: string;
+            /** @description How many comparable shots the advice is based on */
+            sampleCount: number;
+            /** @description The comparable shots the advice is based on */
+            siblings: {
+                shotId: number;
+                /** @description The setting on today's zero point, as the grinder scale writes it */
+                grind: string;
+                score: number;
+                /**
+                 * Format: int64
+                 * @description Unix seconds
+                 */
+                timestamp: number;
+                /** @description Tenths of a second */
+                duration: number;
+            }[];
+        };
+        ShotGrindVerdict: {
+            /** @enum {string} */
+            type: "finer" | "coarser" | "ok" | "warning" | "none";
+            /**
+             * @description Symbol name; the page maps it to its arrow or SVG
+             * @enum {string}
+             */
+            icon: "finer" | "coarser" | "ok" | "conflict" | "channeling" | "ratio" | "none";
+            /** @description The verdict sentence in the requested language */
+            text: string;
         };
         /** @description The rectangle a library photo was cropped to, as fractions of the uncropped original's width and height — so it survives any later downscale. (#1845) An entity carries `imageCrop` exactly when its uncropped original is stored, i.e. when `GET .../image?original=1` and a re-crop are available. */
         ImageCrop: {
@@ -8833,6 +10266,13 @@ export interface components {
                     remainingCount?: number;
                     /** @description Unix ms */
                     thawedAt?: number | null;
+                    /** @description The portion's own age in days (frozen time counts at a twentieth), computed on read for the current bag's portions (#2388); absent without a roast date */
+                    ageDays?: number;
+                    /**
+                     * @description The portion age's freshness band under the bean's windows, computed on read with ageDays (#2388)
+                     * @enum {string}
+                     */
+                    freshness?: "degassing" | "almost" | "peak" | "fading" | "old";
                 }[];
                 /** @description Grams drawn from this bag, computed on read (#1122); absent for an untracked bag */
                 consumedG?: number;
@@ -8844,6 +10284,8 @@ export interface components {
             /** @description Guided Dial-In (#310) — remembered (grinder, grindSetting) pairs, see POST .../known-grind */
             knownGrindSettings?: {
                 grinder?: string;
+                /** @description Library grinder the setting belongs to (#2379), set by the server from the grinder name on save; clients cannot set it, absent for a grinder outside the library, and the grinder name stays the display fallback */
+                grinderId?: number;
                 grindSetting?: string;
             }[];
             /** @description Profiles the user pinned as proven for this bean (#1963), per machine. Matched to shots by profile name, trimmed and case-insensitive. Sending the field replaces the whole list; an empty list clears it. */
@@ -8855,6 +10297,62 @@ export interface components {
             remainingG?: number;
             /** @description Total grams drawn from the bean, computed on read (#1122); absent for an untracked (unlimited-stock) bean */
             consumedG?: number;
+            /** @description Grams still in the freezer: every portion not thawed, its remaining count times its weight, summed over all bags and rounded to 0.1 g. Computed on read (#2293); absent when nothing is frozen */
+            frozenG?: number;
+            /** @description The roast age of the current bag (else the bean's roast date) and its freshness band, computed on read (#2388); absent without a usable roast date */
+            freshness?: components["schemas"]["BeanFreshness"];
+        };
+        /** @description A roast age judged by the bean's freshness windows (#2388): a valid best-for-use override replaces the peak band, else the roast level's window, else the global one (ui prefs bean_freshness_<level> and bean_freshness, else the built-in sets). */
+        BeanFreshness: {
+            /** @description Whole local calendar days since roast */
+            ageDays: number;
+            /**
+             * @description The freshness band
+             * @enum {string}
+             */
+            state: "degassing" | "almost" | "peak" | "fading" | "old";
+            windows: components["schemas"]["FreshnessWindows"];
+            /**
+             * @description Which layer supplied the windows
+             * @enum {string}
+             */
+            source: "custom" | "level" | "global";
+            /**
+             * @description The bean's known roast level, else null
+             * @enum {string|null}
+             */
+            level: "light" | "medium-light" | "medium" | "medium-dark" | "dark" | null;
+        };
+        /** @description The freshness windows for a bean, a roast level or the global set (#2388), the built-in set they replace and the band of an asked age. */
+        FreshnessJudgement: {
+            /**
+             * @description The band of days; null without days
+             * @enum {string|null}
+             */
+            state: "degassing" | "almost" | "peak" | "fading" | "old" | null;
+            windows: components["schemas"]["FreshnessWindows"];
+            defaults: components["schemas"]["FreshnessWindows"];
+            /**
+             * @description Which layer supplied the windows
+             * @enum {string}
+             */
+            source: "custom" | "level" | "global";
+            /**
+             * @description The roast level, else null
+             * @enum {string|null}
+             */
+            level: "light" | "medium-light" | "medium" | "medium-dark" | "dark" | null;
+        };
+        /** @description Freshness band bounds in days since roast (#2388). */
+        FreshnessWindows: {
+            /** @description Days below this still count as degassing */
+            degasUntil: number;
+            /** @description The first peak day */
+            peakFrom: number;
+            /** @description The last peak day */
+            peakUntil: number;
+            /** @description The last fading day; later is old */
+            fadingUntil: number;
         };
         /** @description A grinder's valid grind settings (#1961, #2225). stepped and stepless: settings are min + k * step, up to max; min is at least 0, step is above 0 and at most max - min, each with at most 3 decimals; a stepped scale has fewer than 500 values. dial: a reading in parts such as 8.3 (number.tick), 1.2.3 (rotation.number.click) or 12E (number + letter); min and max are readings, and a stepless dial takes in-between values after a comma (8.2,5) in steps of 1/resolution of a tick. Absent for a grinder without a scale, whose grind setting stays free text. */
         GrinderScale: {
@@ -9012,6 +10510,8 @@ export interface components {
             pct: number;
             /** @enum {string} */
             status: "never" | "ok" | "soon" | "due" | "paused";
+            /** @description Shared equipment (waterfilter and grinder tasks): counts the shots of every machine and is shown once for all machines */
+            global: boolean;
         };
         /** @description Keys are task names: `descaling`, `backflush`, `grouphead`, `gaskets`, `waterfilter`, `grinder_{id}`. */
         MaintenanceStats: {
@@ -9044,7 +10544,13 @@ export interface components {
             /** @description Machine hostname at log time */
             machine?: string;
             notes?: string;
-            shotCount?: number;
+            /** @description Shot count when the entry was logged, counted without trashed shots */
+            shotCountAtTime?: number;
+            /**
+             * @description What shotCountAtTime counts (#2294): all = shots of every machine (shared equipment: waterfilter and grinder tasks), machine = only this entry's machine. Added on read
+             * @enum {string}
+             */
+            shotScope?: "all" | "machine";
             machineId?: number;
             /** @description Resolved display name for a grinder_* task, added on read */
             grinderName?: string;
@@ -9117,6 +10623,20 @@ export interface components {
             /** @description Default true (absent = on) */
             notify_order_status?: boolean;
         };
+        /** @description #2359: the Settings -> Notifications card's values, stored in the same blob as OrdersSettings and served whether or not the orders feature is on */
+        NotifySettings: {
+            /** @description Notify when the machine has finished preheating (absent in storage = on) */
+            notify_preheat_ready: boolean;
+            /** @description Notify when a bean's stock runs low (absent in storage = on) */
+            notify_low_stock: boolean;
+            /** @description notify.<service> that receives both, the same device as the barista's new-order notification; null = no device, nothing is sent */
+            baristaNotifyService: string | null;
+        };
+        /** @description Partial update of the two toggles; the device is read-only here (chosen in the Orders panel) */
+        NotifySettingsUpdate: {
+            notify_preheat_ready?: boolean;
+            notify_low_stock?: boolean;
+        };
         /** @description Map of haUserId → notify service name (e.g. "notify.mobile_app_phone") */
         NotifyMapping: {
             [key: string]: string;
@@ -9173,6 +10693,8 @@ export interface components {
                 firmwareVersion?: string | null;
                 /** @description Machine name set in the machine's firmware, when it reports one (#1454) */
                 firmwareName?: string | null;
+                /** @description #2351: true while the shot sync of this machine has found no counter-reset verdict for several cycles in a row, so it imports nothing; absent otherwise. POST /api/machines/{id}/new-shot-epoch resolves it */
+                syncStalled?: boolean;
                 on?: boolean | null;
                 /** @description #701 accent color, synced from Settings → Machines — either {preset} or {a,b} hex colors */
                 theme?: {
@@ -9283,9 +10805,13 @@ export interface components {
             readyByTargetAt?: number | null;
             /** @description Epoch-ms when the preheat watcher will turn the switch on to hit readyByTargetAt, or null */
             plannedSwitchOnAt?: number | null;
+            /** @description #2247: the machine this status describes; a payload without it is the default machine's */
+            machineId?: number;
         };
         /** @description GET /api/live/data and the SSE live-snapshot payload (one shared Go builder, so every key below is always present — null where noted). */
         LiveData: {
+            /** @description #2247: the machine this payload describes; a payload without it is the default machine's */
+            machineId: number;
             isLive: boolean;
             profileName: string;
             /** @description Brew session's per-tenth-second series; null when not brewing. Each series is null until its first sample arrives. */
@@ -9672,6 +11198,17 @@ export interface components {
             error?: string;
         } & {
             [key: string]: unknown;
+        };
+        /** @description GET /api/machines/{id}/delete-preview - the machine's data a delete removes (#2316); machine backups are kept and not counted. */
+        MachineDeletePreview: {
+            /** @description Stored shots, trashed ones included */
+            shots: number;
+            /** @description Maintenance log entries */
+            maintenanceLog: number;
+            /** @description Cached machine profiles */
+            profiles: number;
+            /** @description Drink orders */
+            orders: number;
         };
         /** @description POST/PUT /api/machines body — the Settings machine form's fields (go/internal/machines' MachineInput). */
         MachineSaveInput: {

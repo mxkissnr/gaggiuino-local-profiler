@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -1084,7 +1085,7 @@ func TestRestore_MqttSettingsBrokerChangeDropsStoredCredentials(t *testing.T) {
 		t.Helper()
 		bundle := map[string]any{
 			"glp_backup": true, "shots": []any{},
-			"sections": []any{"settings"},
+			"sections": []any{"settings"}, "restoreMqtt": true,
 			"kv": map[string]any{"mqtt_settings": map[string]any{
 				"transport": "mqtt", "host": host, "port": float64(1883),
 				"username": "", "password": "", "prefix": "gaggiuino",
@@ -1247,6 +1248,7 @@ func TestRestore_SecretsEmptyPasswordClearsStoredPassword(t *testing.T) {
 	bundle := map[string]any{
 		"glp_backup": true, "shots": []any{},
 		"sections": []any{"secrets"}, "passphrase": "hunter2", "secrets": enc,
+		"restoreMqtt": true,
 	}
 	rec := doJSON(t, newMux(h), http.MethodPost, "/api/restore", mustMarshal(t, bundle))
 	if rec.Code != http.StatusOK {
@@ -1261,5 +1263,235 @@ func TestRestore_SecretsEmptyPasswordClearsStoredPassword(t *testing.T) {
 	}
 	if pw, _ := stored["password"].(string); pw != "" {
 		t.Fatalf("password = %q, want it cleared", pw)
+	}
+}
+
+// mqttBundle is a settings+secrets restore whose backup names another broker
+// (10.0.0.9) and carries an encrypted MQTT login (#2288).
+func mqttBundle(t *testing.T) map[string]any {
+	t.Helper()
+	enc, err := EncryptSecrets(map[string]any{
+		"mqtt": map[string]any{"username": "backup-user", "password": "backup-pass"},
+	}, "hunter2")
+	if err != nil {
+		t.Fatalf("EncryptSecrets: %v", err)
+	}
+	return map[string]any{
+		"glp_backup": true, "shots": []any{},
+		"sections": []any{"settings", "secrets"}, "passphrase": "hunter2", "secrets": enc,
+		"kv": map[string]any{
+			"mqtt_settings": map[string]any{
+				"transport": "mqtt", "host": "10.0.0.9", "port": float64(1884),
+				"username": "", "password": "", "prefix": "other",
+			},
+			"notify_mapping": map[string]any{"ha-user-2": "notify.mobile_app_x"},
+		},
+	}
+}
+
+func seedMqtt(t *testing.T, deps Dependencies) {
+	t.Helper()
+	if err := saveMqttSettings(deps.DB, map[string]any{
+		"transport": "mqtt", "host": "192.168.1.50", "port": float64(1883),
+		"username": "old-user", "password": "old-pass", "prefix": "gaggiuino",
+	}); err != nil {
+		t.Fatalf("saveMqttSettings: %v", err)
+	}
+}
+
+func assertMqttUnchanged(t *testing.T, deps Dependencies) {
+	t.Helper()
+	stored, err := getMqttSettings(deps.DB)
+	if err != nil {
+		t.Fatalf("getMqttSettings: %v", err)
+	}
+	want := map[string]any{"host": "192.168.1.50", "port": float64(1883), "username": "old-user", "password": "old-pass", "prefix": "gaggiuino"}
+	for k, v := range want {
+		if stored[k] != v {
+			t.Errorf("mqtt %s = %v, want %v (this install's own value)", k, stored[k], v)
+		}
+	}
+}
+
+// TestRestore_KeepsMqttUnlessRequested pins #2288: without the restoreMqtt
+// option nothing MQTT-related from the backup is applied, the login from the
+// decrypted secrets included, while the rest of the settings are restored. A
+// zip takes the option only from its header, never from its own backup.json.
+func TestRestore_KeepsMqttUnlessRequested(t *testing.T) {
+	t.Run("json without option", func(t *testing.T) {
+		h, deps, _ := newTestHandlers(t)
+		seedMqtt(t, deps)
+		rec := doJSON(t, newMux(h), http.MethodPost, "/api/restore", mustMarshal(t, mqttBundle(t)))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("restore status = %d; body=%s", rec.Code, rec.Body.String())
+		}
+		assertMqttUnchanged(t, deps)
+		body := decodeBody(t, rec.Body.Bytes())
+		if body["mqttPresent"] != true || body["mqttRestored"] != false {
+			t.Errorf("mqttPresent/mqttRestored = %v/%v, want true/false", body["mqttPresent"], body["mqttRestored"])
+		}
+		if body["secretsRestored"] != true {
+			t.Errorf("secretsRestored = %v, want true (the passphrase is right)", body["secretsRestored"])
+		}
+		mapping, err := deps.OrdersRepo.GetNotifyMapping()
+		if err != nil {
+			t.Fatalf("GetNotifyMapping: %v", err)
+		}
+		if mapping["ha-user-2"] != "notify.mobile_app_x" {
+			t.Errorf("notify_mapping not restored: %v", mapping)
+		}
+	})
+	t.Run("zip with the option only inside backup.json", func(t *testing.T) {
+		h, deps, _ := newTestHandlers(t)
+		seedMqtt(t, deps)
+		bundle := mqttBundle(t)
+		bundle["restoreMqtt"] = true
+		delete(bundle, "passphrase")
+		delete(bundle, "sections")
+		zipBytes := handBuiltBackupZip(t, bundle, nil)
+		rec := doZip(t, newMux(h), "/api/restore", zipBytes, map[string]string{
+			"X-GLP-Sections":       `["settings","secrets"]`,
+			"X-GLP-Passphrase-B64": base64.StdEncoding.EncodeToString([]byte("hunter2")),
+		})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("restore status = %d; body=%s", rec.Code, rec.Body.String())
+		}
+		assertMqttUnchanged(t, deps)
+		if body := decodeBody(t, rec.Body.Bytes()); body["mqttRestored"] != false {
+			t.Errorf("mqttRestored = %v, want false", body["mqttRestored"])
+		}
+	})
+	t.Run("zip with the header opt-in", func(t *testing.T) {
+		h, deps, _ := newTestHandlers(t)
+		seedMqtt(t, deps)
+		bundle := mqttBundle(t)
+		delete(bundle, "passphrase")
+		delete(bundle, "sections")
+		zipBytes := handBuiltBackupZip(t, bundle, nil)
+		rec := doZip(t, newMux(h), "/api/restore", zipBytes, map[string]string{
+			"X-GLP-Sections":       `["settings","secrets"]`,
+			"X-GLP-Passphrase-B64": base64.StdEncoding.EncodeToString([]byte("hunter2")),
+			"X-GLP-Restore-Mqtt":   "true",
+		})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("restore status = %d; body=%s", rec.Code, rec.Body.String())
+		}
+		stored, err := getMqttSettings(deps.DB)
+		if err != nil {
+			t.Fatalf("getMqttSettings: %v", err)
+		}
+		want := map[string]any{"host": "10.0.0.9", "port": float64(1884), "username": "backup-user", "password": "backup-pass", "prefix": "other"}
+		for k, v := range want {
+			if stored[k] != v {
+				t.Errorf("mqtt %s = %v, want %v (from the backup, opted in by the header)", k, stored[k], v)
+			}
+		}
+		if body := decodeBody(t, rec.Body.Bytes()); body["mqttRestored"] != true {
+			t.Errorf("mqttRestored = %v, want true", body["mqttRestored"])
+		}
+	})
+}
+
+// TestRestore_RestoresMqttWhenRequested: with restoreMqtt the backup's broker
+// settings and its MQTT login are both applied (#2288).
+func TestRestore_RestoresMqttWhenRequested(t *testing.T) {
+	h, deps, _ := newTestHandlers(t)
+	seedMqtt(t, deps)
+	bundle := mqttBundle(t)
+	bundle["restoreMqtt"] = true
+	rec := doJSON(t, newMux(h), http.MethodPost, "/api/restore", mustMarshal(t, bundle))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("restore status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	stored, err := getMqttSettings(deps.DB)
+	if err != nil {
+		t.Fatalf("getMqttSettings: %v", err)
+	}
+	want := map[string]any{"host": "10.0.0.9", "port": float64(1884), "username": "backup-user", "password": "backup-pass", "prefix": "other"}
+	for k, v := range want {
+		if stored[k] != v {
+			t.Errorf("mqtt %s = %v, want %v (from the backup)", k, stored[k], v)
+		}
+	}
+	if body := decodeBody(t, rec.Body.Bytes()); body["mqttRestored"] != true {
+		t.Errorf("mqttRestored = %v, want true", body["mqttRestored"])
+	}
+}
+
+// TestRestorePreview_ReportsMqttPresent: the dry run says whether the backup
+// would change this install's MQTT setup, so the dialog offers the choice only
+// then (#2288). A backup of an install without a broker host carries none.
+func TestRestorePreview_ReportsMqttPresent(t *testing.T) {
+	h, _, _ := newTestHandlers(t)
+	mux := newMux(h)
+	preview := func(bundle map[string]any) map[string]any {
+		t.Helper()
+		bundle["dryRun"] = true
+		rec := doJSON(t, mux, http.MethodPost, "/api/restore", mustMarshal(t, bundle))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("dry run status = %d; body=%s", rec.Code, rec.Body.String())
+		}
+		p, _ := decodeBody(t, rec.Body.Bytes())["preview"].(map[string]any)
+		return p
+	}
+	settingsOnly := func(host string, sections []any) map[string]any {
+		return map[string]any{
+			"glp_backup": true, "shots": []any{}, "sections": sections,
+			"kv": map[string]any{"mqtt_settings": map[string]any{"transport": "mqtt", "host": host, "port": float64(1883)}},
+		}
+	}
+	if p := preview(settingsOnly("10.0.0.9", []any{"settings"})); p["mqttPresent"] != true {
+		t.Errorf("broker host in settings: mqttPresent = %v, want true", p["mqttPresent"])
+	}
+	if p := preview(settingsOnly("  ", []any{"settings"})); p["mqttPresent"] != false {
+		t.Errorf("blank broker host: mqttPresent = %v, want false", p["mqttPresent"])
+	}
+	if p := preview(settingsOnly("10.0.0.9", []any{"orders"})); p["mqttPresent"] != false {
+		t.Errorf("settings not selected: mqttPresent = %v, want false", p["mqttPresent"])
+	}
+	login := mqttBundle(t)
+	login["sections"] = []any{"secrets"}
+	if p := preview(login); p["mqttPresent"] != true {
+		t.Errorf("decrypted MQTT login: mqttPresent = %v, want true", p["mqttPresent"])
+	}
+}
+
+// TestRestore_ResultReportsSectionCounts pins #2287: the real restore answers
+// with the same per-section counts as its dry-run preview, not only shots.
+func TestRestore_ResultReportsSectionCounts(t *testing.T) {
+	h, _, _ := newTestHandlers(t)
+	mux := newMux(h)
+	bundle := func(dryRun bool) []byte {
+		return mustMarshal(t, map[string]any{
+			"glp_backup": true, "shots": []any{}, "dryRun": dryRun,
+			"sections": []any{"orders", "settings"},
+			"orders": []any{
+				map[string]any{"id": "ord_1_a", "status": "pending", "item": "Espresso", "customer": "Max"},
+				map[string]any{"id": "../x", "status": "pending", "item": "Espresso", "customer": "Max"},
+				map[string]any{"id": "ord_2_b", "status": "pending", "item": "Latte", "customer": "Eva"},
+			},
+			"kv": map[string]any{"notify_mapping": map[string]any{"ha-user-2": "notify.mobile_app_x"}},
+		})
+	}
+	dry := doJSON(t, mux, http.MethodPost, "/api/restore", bundle(true))
+	if dry.Code != http.StatusOK {
+		t.Fatalf("dry run status = %d; body=%s", dry.Code, dry.Body.String())
+	}
+	preview, _ := decodeBody(t, dry.Body.Bytes())["preview"].(map[string]any)
+	rec := doJSON(t, mux, http.MethodPost, "/api/restore", bundle(false))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("restore status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	result := decodeBody(t, rec.Body.Bytes())
+	if result["orders"] != float64(2) || result["ordersTotal"] != float64(3) || result["settings"] != true {
+		t.Errorf("orders/ordersTotal/settings = %v/%v/%v, want 2/3/true", result["orders"], result["ordersTotal"], result["settings"])
+	}
+	for _, k := range []string{"shots", "library", "maintenance", "maintenanceTotal", "maintenanceLog", "maintenanceLogTotal", "orders", "ordersTotal", "machines", "settings", "mqttPresent"} {
+		if result[k] != preview[k] {
+			t.Errorf("result %s = %v, preview said %v", k, result[k], preview[k])
+		}
+	}
+	if _, ok := result["sectionsPresent"]; ok {
+		t.Error("result carries sectionsPresent, a preview-only field")
 	}
 }

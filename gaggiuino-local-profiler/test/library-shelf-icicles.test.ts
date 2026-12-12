@@ -79,6 +79,7 @@ describe('frozen shelf tile (#1350)', () => {
   it('hangs icicles only on a bean with frozen grams', () => {
     const frozen = bean({
       id: 9,
+      frozenG: 40,
       bags: [{
         id: 1, stock_g: 250, consumedG: 100, remainingG: 100, current: true,
         frozenPortions: [{ id: 1, frozenAt: 1, portionCount: 4, portionWeight_g: 20, remainingCount: 2 }],
@@ -95,6 +96,7 @@ describe('frozen shelf tile (#1350)', () => {
       id: 11,
       name: 'Red Brick',
       roaster: 'Square Mile',
+      frozenG: 36,
       bags: [
         {
           id: 1, stock_g: 250, consumedG: 100, remainingG: 150, current: true,

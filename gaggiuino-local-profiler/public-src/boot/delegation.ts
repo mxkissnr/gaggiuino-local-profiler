@@ -2,7 +2,6 @@
 // data-action element in dynamically rendered content. Moved verbatim out of
 // main.ts's DOMContentLoaded handler; run through runStep() so a failure only
 // skips this step.
-import { S } from '../state/index.js';
 import { toggleMonthGroup, clearBeanFilter } from '../components/sidebar.js';
 import { switchMode, goToShot } from '../components/mode.js';
 import { loadData, restoreShot, permanentDeleteShot, selectDrinkType, selectMilkType, selectFrozenPortion, selectTasteTag } from '../views/shots.js';
@@ -32,17 +31,19 @@ import { editProfile, duplicateProfile, deleteMachineProfile, createProfileFromB
 import { toggleBeanProfilePin } from '../views/library/bean-profiles.js';
 import { openProfileTimeTargetSheet, saveProfileTimeTargetFromSheet, clearProfileTimeTarget } from '../views/library/profile-time-target.js';
 import { openGaggiMateProfileEditor, duplicateGaggiMateProfile, openNewGaggiMateProfile, handleGmEditorAction } from '../views/gaggimate-profile-editor.js';
-import { openDialinWizard, startDialinFromBean, dialinGrinderChange, dialinConfirmShot, dialinAcceptNext,
+import { openDialinWizard, startDialinFromBean, dialinGrinderChange, dialinSetupChoiceChange, dialinConfirmShot, dialinAcceptNext,
          dialinOverride, dialinEnd, dialinSaveKnownGrind, dialinClose } from '../views/dialin-wizard.js';
 import { startProfileDialinFromList, profileDialinClose, profileDialinToggleSymptom, profileDialinAcceptNext,
          profileDialinOverride, profileDialinEnd, profileDialinConfirmShot } from '../views/profile-dialin-wizard.js';
-import { switchActiveMachine, setDefaultMachine } from '../components/machines-settings.js';
-import { closeSetupWizard, setupWizardGetStarted, setupWizardSkipToDemo } from '../views/setup-wizard.js';
+import { switchActiveMachine } from '../components/machines-settings.js';
+import { closeSetupWizard, setupWizardGetStarted, setupWizardSkipToDemo, setupWizardRestore } from '../views/setup-wizard.js';
 import { closeEasterEggPanel } from '../components/topbar-machine-icon.js';
 import { toggleFlush, confirmBrewFromDialog, cancelBrewFromDialog } from '../components/machine-control.js';
 import { openRefPicker, chooseReferenceShot, openLiveSetupSheet, renderLiveQuickRating, dismissLiveQuickRating } from '../views/live.js';
-import { quickRateShot } from '../views/shots/annotation.js';
+import { flushAutoSave, quickRateShot } from '../views/shots/annotation.js';
 import { isActiveMachineGaggiMate } from './library.js';
+import { openSettingsPage } from './settings-page.js';
+import { reloadPage } from '../components/api-port-notice.js';
 
 // #1619: keep role="button" cards operable without turning their block
 // children into invalid <button> content. Native buttons are excluded so
@@ -160,10 +161,14 @@ export function wireDelegation(): void {
       case 'quick-rate':         void quickRateShot(numId(), 'rating', el.dataset.val ?? '').then(renderLiveQuickRating); break;
       case 'quick-taste':        void quickRateShot(numId(), 'tasteTag', el.dataset.val ?? '').then(renderLiveQuickRating); break;
       case 'quick-rate-dismiss': dismissLiveQuickRating(); break;
+      case 'retry-annotation-save': flushAutoSave(); break;
       case 'reload-data':        void loadData(); break;
+      // #2396: the "Too many requests" notice (components/api-port-notice.ts).
+      case 'reload-page':        reloadPage(); break;
       // #807: the "why is this empty" notices (in-view block and app-wide
-      // banner, components/api-port-notice.ts) both link here.
-      case 'goto-settings':      switchMode('settings'); break;
+      // banner, components/api-port-notice.ts) both link here. #2283: an
+      // optional data-page opens that settings page (empty shot list: Machines).
+      case 'goto-settings':      switchMode('settings'); if (el.dataset.page) openSettingsPage(el.dataset.page); break;
       case 'set-maint-mode':     void setMaintMode(el.dataset.task!, el.dataset.mode!, el.dataset.machineId, el.dataset.currentShots, el.dataset.currentDays, el.dataset.currentG); break;
       case 'mark-maint-done':    void markMaintDone(el.dataset.task!, el.dataset.machineId); break;
       case 'open-guided-maint':  openGuidedMaint(el.dataset.task!, el.dataset.machineId!); break;
@@ -222,20 +227,12 @@ export function wireDelegation(): void {
       case 'setup-wizard-close':          closeSetupWizard(); break;
       case 'setup-wizard-get-started':    setupWizardGetStarted(); break;
       case 'setup-wizard-skip-demo':      void setupWizardSkipToDemo(); break;
+      case 'setup-wizard-restore':        setupWizardRestore(); break;
       case 'close-easter-egg':            closeEasterEggPanel(); break;
       // #1324: opt-in GaggiMate machine control.
       case 'machine-flush-toggle':        void toggleFlush(); break;
       case 'brew-confirm-start':          void confirmBrewFromDialog(); break;
       case 'brew-confirm-cancel':         void cancelBrewFromDialog(); break;
-      // #1449: the Live tab's "not available for this machine" banner offers
-      // to make the currently selected machine the default. Reuses the existing
-      // setDefaultMachine() from components/machines-settings.ts unchanged -- it
-      // already reloads the machine list, and loadMachines() ->
-      // applyActiveMachineChange() reconnects the Live tab (window.connectLiveStream()
-      // when S.currentMode === 'live'), so no new reload logic lives here.
-      case 'live-set-default-machine':
-        if (typeof S.activeMachineId === 'number') void setDefaultMachine(S.activeMachineId);
-        break;
       // #2153: the Live tab's reference chip opens the reference list, a row
       // picks that shot; a next-shot row opens the fields in the sheet.
       case 'live-ref-open':     openRefPicker(el); break;
@@ -256,6 +253,9 @@ export function wireDelegation(): void {
     }
     if (el.dataset.action === 'dialin-grinder-select') {
       dialinGrinderChange();
+    }
+    if (el.dataset.action === 'dialin-bean-select') {
+      dialinSetupChoiceChange();
     }
     if (el.dataset.action === 'switch-machine') {
       switchActiveMachine((el as HTMLInputElement).value);

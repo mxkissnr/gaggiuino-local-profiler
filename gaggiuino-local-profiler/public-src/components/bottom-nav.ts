@@ -65,6 +65,13 @@ export const NAV_ITEMS: NavItem[] = [
 const NAV_ITEM_MAP: Record<string, NavItem> = Object.fromEntries(NAV_ITEMS.map(i => [i.id, i]));
 export const ALL_IDS = NAV_ITEMS.map(i => i.id);
 
+// #2285: a destination whose feature the server reports off (S.ordersFeature
+// from GET /api/status) is neither offered in the nav editor nor kept in the
+// main bar. null = not known yet, so nothing is dropped before the first poll.
+function isOffered(id: string): boolean {
+  return id !== 'orders' || S.ordersFeature !== false;
+}
+
 // Today's fixed set, reproduced exactly whenever the stored config is
 // missing, empty or corrupted — the regression-safety-net default.
 export const DEFAULT_MAIN_BAR = ['shots', 'live', 'library', 'analytics'];
@@ -88,7 +95,7 @@ export function getBottomNavConfig(): string[] {
   const seen = new Set<string>();
   const valid: string[] = [];
   for (const id of parsed as unknown[]) {
-    if (typeof id !== 'string' || !NAV_ITEM_MAP[id] || seen.has(id)) continue;
+    if (typeof id !== 'string' || !NAV_ITEM_MAP[id] || seen.has(id) || !isOffered(id)) continue;
     seen.add(id);
     valid.push(id);
   }
@@ -245,7 +252,7 @@ export interface SettingsRow {
 }
 
 export function computeSettingsRows(selected: string[] = getBottomNavConfig()): SettingsRow[] {
-  const unselected = ALL_IDS.filter(id => !selected.includes(id));
+  const unselected = ALL_IDS.filter(id => isOffered(id) && !selected.includes(id));
   return [...selected, ...unselected].map(id => {
     const isSelected = selected.includes(id);
     const selIdx = selected.indexOf(id);
@@ -298,17 +305,18 @@ export function renderBottomNavSettings(): void {
   computeSettingsRows().forEach(row => {
     const item = NAV_ITEM_MAP[row.id];
     if (!item) return;
+    const name = t(item.i18nKey);
     const rowEl = document.createElement('div');
     rowEl.className = 'bottom-nav-config-row';
 
     const label = document.createElement('label');
     label.className = 'bottom-nav-config-check';
-    label.title = t('settings_bottom_nav_checkbox_label');
+    label.title = t('settings_bottom_nav_checkbox_label', name);
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.checked = row.isSelected;
     checkbox.disabled = row.checkDisabled;
-    checkbox.setAttribute('aria-label', t('settings_bottom_nav_checkbox_label'));
+    checkbox.setAttribute('aria-label', t('settings_bottom_nav_checkbox_label', name));
     checkbox.addEventListener('change', () => {
       let next = getBottomNavConfig();
       if (checkbox.checked) {
@@ -332,14 +340,14 @@ export function renderBottomNavSettings(): void {
 
     const labelText = document.createElement('span');
     labelText.setAttribute('data-i18n', item.i18nKey);
-    labelText.textContent = t(item.i18nKey);
+    labelText.textContent = name;
     label.appendChild(toggle);
     label.appendChild(labelText);
 
     const reorder = document.createElement('span');
     reorder.className = 'bottom-nav-config-reorder';
-    reorder.appendChild(buildReorderButton('up', row, t('settings_bottom_nav_move_up')));
-    reorder.appendChild(buildReorderButton('down', row, t('settings_bottom_nav_move_down')));
+    reorder.appendChild(buildReorderButton('up', row, t('settings_bottom_nav_move_up', name)));
+    reorder.appendChild(buildReorderButton('down', row, t('settings_bottom_nav_move_down', name)));
 
     rowEl.appendChild(label);
     rowEl.appendChild(reorder);

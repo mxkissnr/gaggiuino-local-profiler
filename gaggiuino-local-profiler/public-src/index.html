@@ -75,7 +75,7 @@
 <div id="moreSheet"></div>
 
 <!-- ── Main ── -->
-<div id="main">
+<main id="main">
 
     <!-- Content topbar (#411, horizontal nav #424): hosts the burger-drawer
          trigger (mobile-only, #425), the button that re-expands the
@@ -148,7 +148,13 @@
         </button>
 
         <div class="topbar-machine">
-            <button type="button" id="topbarMachineIcon" class="topbar-machine-icon" data-i18n-title="topbar_machine_icon_title" title="Maschinen-Status" aria-label="Maschinen-Status" data-i18n-aria-label="topbar_machine_icon_title"></button>
+            <!-- #2450: the animated icon (with its readout) sits beside the button,
+                 not inside it, so the button's name "Machine status" is all
+                 the text it holds (WCAG 2.5.3 Label in Name). -->
+            <span class="topbar-machine-icon-wrap">
+                <span id="topbarMachineIcon" class="topbar-machine-icon" aria-hidden="true"></span>
+                <button type="button" id="topbarMachineBtn" class="topbar-machine-hit" data-i18n-title="topbar_machine_icon_title" title="Maschinen-Status" aria-label="Maschinen-Status" data-i18n-aria-label="topbar_machine_icon_title"></button>
+            </span>
             <span class="status-dot unknown" id="railStatusDot"></span>
             <span id="railMachineName" class="topbar-machine-name">–</span>
             <!-- #2056: the sync time, the power toggle and the Sync button moved here
@@ -184,7 +190,12 @@
         <div id="empty-state">
             <div class="es-icon"><svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 8h1a3 3 0 0 1 0 6h-1M4 8h13v7a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8z"/><path d="M8 2v2M12 2v2"/></svg></div>
             <h2 data-i18n="empty_title">Keine Shots vorhanden</h2>
-            <p data-i18n="empty_desc">Stelle sicher, dass die Gaggiuino-Maschine unter der konfigurierten URL erreichbar ist und nutze ↻ Sync.</p>
+            <p id="emptyStateDesc" data-i18n="empty_desc">Stelle sicher, dass die Gaggiuino-Maschine unter der konfigurierten URL erreichbar ist und nutze ↻ Sync.</p>
+            <!-- #2283: shown instead of the line above while no machine has an address yet (components/onboarding.ts). -->
+            <div id="emptyStateSetup" class="empty-state-setup" hidden>
+                <p data-i18n="empty_desc_no_machine">Noch keine Maschine eingerichtet. Trage die Adresse deiner Maschine ein, dann erscheinen ihre Shots nach dem nächsten Sync hier.</p>
+                <button type="button" class="btn btn--primary" id="emptyStateSetupBtn" data-action="goto-settings" data-page="machines" data-i18n="empty_setup_machine_btn">Maschine einrichten</button>
+            </div>
             <div id="onboarding-panel" style="display:none">
                 <ol id="onboarding-steps">
                     <li data-i18n="onboarding_step1">Maschinen-Host unter Einstellungen → Maschinen setzen</li>
@@ -194,6 +205,9 @@
             </div>
         </div>
 
+        <!-- #2464: a failed shot list load shows its error state here instead of the shot (views/shots/index.ts). -->
+        <div id="shotsLoadError" class="shots-load-error" role="alert" hidden></div>
+
         <!-- #2152: the shot detail in the Home Assistant page pattern: a top app bar
              (compare, share, the downloads in the overflow menu), the verdict, the
              recipe figures, the chart, Notes, Coffee and Process as grouped rows,
@@ -202,8 +216,8 @@
         <div id="chart-area">
             <div class="shot-bar">
                 <div class="shot-bar-text">
-                    <h1 id="topTitle" class="settings-bar-title">Profil-Name</h1>
-                    <p id="topSubtitle" class="settings-row-sub"><span id="machineSubtitle">gaggiuino</span><span id="freshnessBadge" class="badge" style="display:none"></span><span id="firmwareVersionBadge" class="badge" style="display:none"></span></p>
+                    <h1 id="topTitle" class="settings-bar-title"></h1>
+                    <p id="topSubtitle" class="settings-row-sub"><span id="machineSubtitle"></span><span id="shotDateUnknownBadge" class="badge" style="display:none" data-i18n="shot_date_unknown">Datum unbekannt</span><span id="freshnessBadge" class="badge" style="display:none"></span><span id="firmwareVersionBadge" class="badge" style="display:none"></span></p>
                 </div>
                 <button type="button" class="lib-sheet-iconbtn" id="shotCompareBtn" aria-haspopup="dialog" aria-label="Mit anderem Shot vergleichen" data-i18n-aria-label="shot_compare_pick" title="Mit anderem Shot vergleichen" data-i18n-title="shot_compare_pick"><svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg></button>
                 <details class="lib-sheet-more shot-share" id="shotShare">
@@ -241,6 +255,7 @@
                         <div class="recipe-card" id="doseYieldCard" style="display:none">
                             <span class="recipe-card-label" data-i18n="recipe_dose_yield">Dosis → Yield</span>
                             <span class="recipe-card-value" id="doseYieldVal">-</span>
+                            <button type="button" class="btn btn--quiet recipe-card-action" id="addDoseBtn" data-shot-notes-open="dose" aria-haspopup="dialog" hidden data-i18n="shot_add_dose">Add dose</button>
                         </div>
                         <div class="recipe-card" id="ratioCard" style="display:none">
                             <span class="recipe-card-label" data-i18n="recipe_ratio">Ratio</span>
@@ -288,6 +303,10 @@
                                     </div>
                                     <input type="hidden" id="annTasteTag">
                                 </div>
+                                <div class="settings-row settings-row-static" id="shotSaveError" hidden>
+                                    <div class="settings-row-text"><div class="bf-error" id="shotSaveErrorText" role="alert"></div></div>
+                                    <button type="button" class="btn btn--quiet" data-action="retry-annotation-save" data-i18n="ann_save_retry">Retry</button>
+                                </div>
                                 <button type="button" class="settings-row" id="shotNotesOpen" data-shot-notes-open aria-haspopup="dialog">
                                     <span class="settings-row-text"><span class="settings-row-title" data-i18n="shot_notes_all">Alle Notizen</span><span class="settings-row-sub" id="shotNotesPreview" hidden></span></span>
                                     <span class="settings-chev" aria-hidden="true"></span>
@@ -314,6 +333,8 @@
                         </section>
                         <section class="shot-process" id="shotProcess"></section>
                     </div>
+                    <!-- #2276: a manual comparison, Recipe, Process and Result for shot A and shot B; updateView() fills it. -->
+                    <section class="shot-ab" id="shotAb" hidden></section>
                     <details class="settings-group shot-similar" id="grindAdviceComparative" hidden>
                         <summary class="settings-row">
                             <span class="settings-row-icon" id="grindAdviceComparativeIcon" aria-hidden="true"></span>
@@ -573,35 +594,6 @@
                                 <span class="lib-form-hint" data-i18n="bean_origin_hint">Mehrere Länder = Blend; optionaler %-Anteil pro Land</span>
                             </div>
                             <div class="lib-form-field">
-                                <label for="beanFormSpecies" data-i18n="bean_species_label">Spezies</label>
-                                <select id="beanFormSpecies" data-pills>
-                                    <option value="" data-i18n="species_none">– keine Angabe –</option>
-                                    <option value="Arabica" data-i18n="species_arabica">Arabica</option>
-                                    <option value="Robusta" data-i18n="species_robusta">Robusta</option>
-                                    <option value="Liberica" data-i18n="species_liberica">Liberica</option>
-                                    <option value="Blend" data-i18n="species_blend">Blend</option>
-                                </select>
-                            </div>
-                            <div class="lib-form-field">
-                                <label for="beanFormCategory" data-i18n="bean_category_label">Kategorie</label>
-                                <select id="beanFormCategory" data-pills>
-                                    <option value="normal" data-i18n="category_normal">Normal</option>
-                                    <option value="speciality" data-i18n="category_speciality">Speciality</option>
-                                </select>
-                            </div>
-                            <div class="lib-form-field">
-                                <label for="beanFormVariety" data-i18n="lib_bean_variety">Varietät</label>
-                                <input type="text" id="beanFormVariety" placeholder="Geisha, Bourbon …">
-                            </div>
-                            <div class="lib-form-field">
-                                <label for="beanFormProcess" data-i18n="lib_bean_process">Aufbereitung</label>
-                                <input type="text" id="beanFormProcess" placeholder="Washed, Natural …">
-                            </div>
-                            <div class="lib-form-field">
-                                <label for="beanFormRegion" data-i18n="bean_region_label">Region</label>
-                                <input type="text" id="beanFormRegion" data-i18n-placeholder="bean_region_ph" placeholder="Sidama, Bensa …">
-                            </div>
-                            <div class="lib-form-field">
                                 <label for="beanFormRoastType" data-i18n="bean_roast_type">Röstung</label>
                                 <select id="beanFormRoastType" data-pills>
                                     <option value="" data-i18n="roast_type_none">– keine Angabe –</option>
@@ -622,60 +614,11 @@
                                 </select>
                             </div>
                             <div class="lib-form-field lib-form-field-wide">
-                                <label for="beanFormBestFrom" data-i18n="bean_best_for">Optimal zum Verwenden (Tage seit Röstung)</label>
-                                <div class="bean-best-window">
-                                    <input type="number" id="beanFormBestFrom" step="1" min="1" max="365" inputmode="numeric" data-i18n-placeholder="bean_best_from_ph" placeholder="von">
-                                    <span aria-hidden="true">–</span>
-                                    <input type="number" id="beanFormBestUntil" step="1" min="1" max="365" inputmode="numeric" data-i18n-placeholder="bean_best_until_ph" placeholder="bis" aria-label="Optimal bis (Tag)" data-i18n-aria-label="bean_best_until_label">
-                                </div>
-                                <span class="lib-form-hint" id="beanFormBestHint" data-i18n="bean_best_hint">Leer lassen, um den Vorschlag des Röstgrads zu nutzen.</span>
-                            </div>
-                            <div class="lib-form-field lib-form-field-wide">
                                 <label for="beanFormFlavorInput" data-i18n="bean_flavors_label">Geschmacksnoten</label>
                                 <div class="flavor-chips-wrap" id="beanFormFlavorChips">
                                     <input type="text" id="beanFormFlavorInput" data-i18n-placeholder="bean_flavors_ph" placeholder="Aprikose, Karamell …">
                                 </div>
                                 <span class="lib-form-hint" data-i18n="bean_flavors_hint">Enter oder Komma fügt hinzu</span>
-                            </div>
-                            <div class="lib-form-field">
-                                <label for="beanFormAltitude" data-i18n="bean_altitude_label">Höhenlage (m)</label>
-                                <input type="number" id="beanFormAltitude" data-i18n-placeholder="bean_altitude_ph" placeholder="z.B. 1900" step="1" min="0" max="3000">
-                            </div>
-                            <div class="lib-form-field">
-                                <label for="beanFormImporter" data-i18n="bean_importer_label">Importeur</label>
-                                <input type="text" id="beanFormImporter" data-i18n-placeholder="bean_importer_ph" placeholder="Rehm Coffee">
-                            </div>
-                            <div class="lib-form-field">
-                                <label for="beanFormHarvest" data-i18n="bean_harvest_label">Ernte</label>
-                                <input type="text" id="beanFormHarvest" data-i18n-placeholder="bean_harvest_ph" placeholder="04-06.25">
-                            </div>
-                            <div class="lib-form-field">
-                                <label for="beanFormPrice" data-i18n="bean_price_label">Preis (€)</label>
-                                <input type="number" id="beanFormPrice" data-i18n-placeholder="bean_price_ph" placeholder="z.B. 14.90" step="0.01" min="0" max="500">
-                            </div>
-                            <div class="lib-form-field">
-                                <label for="beanFormProducer" data-i18n="bean_producer_label">Produzent</label>
-                                <input type="text" id="beanFormProducer" data-i18n-placeholder="bean_producer_ph" placeholder="Finca La Maravilla">
-                            </div>
-                            <div class="lib-form-field">
-                                <label for="beanFormCertification" data-i18n="bean_certification_label">Zertifizierung</label>
-                                <input type="text" id="beanFormCertification" data-i18n-placeholder="bean_certification_ph" placeholder="Bio, Fairtrade …">
-                            </div>
-                            <div class="lib-form-field">
-                                <label for="beanFormBrewTemp" data-i18n="bean_brew_temp_label">Brühtemperatur (°C)</label>
-                                <input type="number" id="beanFormBrewTemp" data-i18n-placeholder="bean_brew_temp_ph" placeholder="z.B. 94" step="0.5" min="80" max="100">
-                            </div>
-                            <div class="lib-form-field">
-                                <label for="beanFormBrewRatio" data-i18n="bean_brew_ratio_label">Brühverhältnis</label>
-                                <input type="text" id="beanFormBrewRatio" data-i18n-placeholder="bean_brew_ratio_ph" placeholder="1:2.2" maxlength="20">
-                            </div>
-                            <div class="lib-form-field">
-                                <label for="beanFormBrewTime" data-i18n="bean_brew_time_label">Brühzeit (s)</label>
-                                <input type="number" id="beanFormBrewTime" data-i18n-placeholder="bean_brew_time_ph" placeholder="z.B. 28" step="1" min="5" max="300">
-                            </div>
-                            <div class="lib-form-field">
-                                <label for="beanFormBrewNotes" data-i18n="bean_brew_notes_label">Zubereitungshinweis</label>
-                                <input type="text" id="beanFormBrewNotes" data-i18n-placeholder="bean_brew_notes_ph" placeholder="etwas heißer als üblich" maxlength="300">
                             </div>
                             <div class="lib-form-field" id="beanFormImageField" style="display:none">
                                 <label for="beanFormImage" data-i18n="bean_image_label">Bild</label>
@@ -698,6 +641,90 @@
                                 </label>
                             </div>
                         </div>
+                        <!-- #2307: rarely used fields stay folded; an edit opens the fold when one of them holds a value. -->
+                        <details class="lib-form-more" id="beanFormMore">
+                            <summary class="lib-form-more-summary" data-i18n="bean_more_details">Weitere Angaben</summary>
+                            <div class="lib-form-grid">
+                                <div class="lib-form-field">
+                                    <label for="beanFormSpecies" data-i18n="bean_species_label">Spezies</label>
+                                    <select id="beanFormSpecies" data-pills>
+                                        <option value="" data-i18n="species_none">– keine Angabe –</option>
+                                        <option value="Arabica" data-i18n="species_arabica">Arabica</option>
+                                        <option value="Robusta" data-i18n="species_robusta">Robusta</option>
+                                        <option value="Liberica" data-i18n="species_liberica">Liberica</option>
+                                        <option value="Blend" data-i18n="species_blend">Blend</option>
+                                    </select>
+                                </div>
+                                <div class="lib-form-field">
+                                    <label for="beanFormCategory" data-i18n="bean_category_label">Kategorie</label>
+                                    <select id="beanFormCategory" data-pills>
+                                        <option value="normal" data-i18n="category_normal">Normal</option>
+                                        <option value="speciality" data-i18n="category_speciality">Speciality</option>
+                                    </select>
+                                </div>
+                                <div class="lib-form-field">
+                                    <label for="beanFormVariety" data-i18n="lib_bean_variety">Varietät</label>
+                                    <input type="text" id="beanFormVariety" placeholder="Geisha, Bourbon …">
+                                </div>
+                                <div class="lib-form-field">
+                                    <label for="beanFormProcess" data-i18n="lib_bean_process">Aufbereitung</label>
+                                    <input type="text" id="beanFormProcess" placeholder="Washed, Natural …">
+                                </div>
+                                <div class="lib-form-field">
+                                    <label for="beanFormRegion" data-i18n="bean_region_label">Region</label>
+                                    <input type="text" id="beanFormRegion" data-i18n-placeholder="bean_region_ph" placeholder="Sidama, Bensa …">
+                                </div>
+                                <div class="lib-form-field lib-form-field-wide">
+                                    <label for="beanFormBestFrom" data-i18n="bean_best_for">Optimal zum Verwenden (Tage seit Röstung)</label>
+                                    <div class="bean-best-window">
+                                        <input type="number" id="beanFormBestFrom" step="1" min="1" max="365" inputmode="numeric" data-i18n-placeholder="bean_best_from_ph" placeholder="von">
+                                        <span aria-hidden="true">–</span>
+                                        <input type="number" id="beanFormBestUntil" step="1" min="1" max="365" inputmode="numeric" data-i18n-placeholder="bean_best_until_ph" placeholder="bis" aria-label="Optimal bis (Tag)" data-i18n-aria-label="bean_best_until_label">
+                                    </div>
+                                    <span class="lib-form-hint" id="beanFormBestHint" data-i18n="bean_best_hint">Leer lassen, um den Vorschlag des Röstgrads zu nutzen.</span>
+                                </div>
+                                <div class="lib-form-field">
+                                    <label for="beanFormAltitude" data-i18n="bean_altitude_label">Höhenlage (m)</label>
+                                    <input type="number" id="beanFormAltitude" data-i18n-placeholder="bean_altitude_ph" placeholder="z.B. 1900" step="1" min="0" max="3000">
+                                </div>
+                                <div class="lib-form-field">
+                                    <label for="beanFormImporter" data-i18n="bean_importer_label">Importeur</label>
+                                    <input type="text" id="beanFormImporter" data-i18n-placeholder="bean_importer_ph" placeholder="Rehm Coffee">
+                                </div>
+                                <div class="lib-form-field">
+                                    <label for="beanFormHarvest" data-i18n="bean_harvest_label">Ernte</label>
+                                    <input type="text" id="beanFormHarvest" data-i18n-placeholder="bean_harvest_ph" placeholder="04-06.25">
+                                </div>
+                                <div class="lib-form-field">
+                                    <label for="beanFormPrice" data-i18n="bean_price_label">Preis (€)</label>
+                                    <input type="number" id="beanFormPrice" data-i18n-placeholder="bean_price_ph" placeholder="z.B. 14.90" step="0.01" min="0" max="500">
+                                </div>
+                                <div class="lib-form-field">
+                                    <label for="beanFormProducer" data-i18n="bean_producer_label">Produzent</label>
+                                    <input type="text" id="beanFormProducer" data-i18n-placeholder="bean_producer_ph" placeholder="Finca La Maravilla">
+                                </div>
+                                <div class="lib-form-field">
+                                    <label for="beanFormCertification" data-i18n="bean_certification_label">Zertifizierung</label>
+                                    <input type="text" id="beanFormCertification" data-i18n-placeholder="bean_certification_ph" placeholder="Bio, Fairtrade …">
+                                </div>
+                                <div class="lib-form-field">
+                                    <label for="beanFormBrewTemp" data-i18n="bean_brew_temp_label">Brühtemperatur (°C)</label>
+                                    <input type="number" id="beanFormBrewTemp" data-i18n-placeholder="bean_brew_temp_ph" placeholder="z.B. 94" step="0.5" min="80" max="100">
+                                </div>
+                                <div class="lib-form-field">
+                                    <label for="beanFormBrewRatio" data-i18n="bean_brew_ratio_label">Brühverhältnis</label>
+                                    <input type="text" id="beanFormBrewRatio" data-i18n-placeholder="bean_brew_ratio_ph" placeholder="1:2.2" maxlength="20">
+                                </div>
+                                <div class="lib-form-field">
+                                    <label for="beanFormBrewTime" data-i18n="bean_brew_time_label">Brühzeit (s)</label>
+                                    <input type="number" id="beanFormBrewTime" data-i18n-placeholder="bean_brew_time_ph" placeholder="z.B. 28" step="1" min="5" max="300">
+                                </div>
+                                <div class="lib-form-field">
+                                    <label for="beanFormBrewNotes" data-i18n="bean_brew_notes_label">Zubereitungshinweis</label>
+                                    <input type="text" id="beanFormBrewNotes" data-i18n-placeholder="bean_brew_notes_ph" placeholder="etwas heißer als üblich" maxlength="300">
+                                </div>
+                            </div>
+                        </details>
                         <!-- The bean form's only save buttons (#2135). Inside the library sheet
                              (.lib-form-sheet) this row shows while creating, pinned to the sheet's bottom edge, and is hidden
                              while editing, which saves itself. No Cancel: the sheet header's close cancels (#2144). -->
@@ -1048,11 +1075,6 @@
          against #live-idle. Phone: one column; desktop (900 px and wider):
          chart left, figures and the next shot right. -->
     <div id="live-view">
-        <div id="liveMachineUnavailableBanner" style="display:none">
-            <p data-i18n="live_machine_unavailable">Live-Ansicht ist für diese Maschine noch nicht verfügbar.</p>
-            <button type="button" class="machine-set-default-btn" data-action="live-set-default-machine" data-i18n="settings_machine_set_default">Als Standard setzen</button>
-        </div>
-
         <div class="live-layout">
             <div class="live-main">
                 <div id="live-content">
@@ -1076,7 +1098,7 @@
                         <div id="live-ref-bar" class="live-ref-bar">
                             <span class="live-ref-label" data-i18n="ref_label">Referenz:</span>
                             <button type="button" class="chip" id="refChip" data-action="live-ref-open" aria-pressed="false" aria-haspopup="dialog" title="Referenz-Shot" data-i18n-title="live_ref_title">–</button>
-                            <button type="button" class="btn btn--quiet" id="refClearBtn" style="display:none" data-i18n-html="ref_clear"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg> Löschen</button>
+                            <button type="button" class="btn btn--quiet" id="refClearBtn" style="display:none" data-i18n-html="ref_clear"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg> Referenz entfernen</button>
                         </div>
                     </div>
                 </div>
@@ -1233,9 +1255,9 @@
         <div class="analytics-toolbar" id="analyticsToolbar">
             <input type="search" id="analyticsSearch" class="lib-shelf-search" data-i18n-placeholder="analytics_search_ph" data-i18n-aria-label="analytics_search_ph" placeholder="Bohne oder Profil filtern" aria-label="Bohne oder Profil filtern">
             <div class="analytics-filter-row">
-                <button type="button" class="chip" data-action="analytics-range" data-days="7" aria-pressed="false" data-i18n="analytics_range_7">7 T</button>
-                <button type="button" class="chip" data-action="analytics-range" data-days="30" aria-pressed="true" data-i18n="analytics_range_30">30 T</button>
-                <button type="button" class="chip" data-action="analytics-range" data-days="90" aria-pressed="false" data-i18n="analytics_range_90">90 T</button>
+                <button type="button" class="chip" data-action="analytics-range" data-days="7" aria-pressed="false" data-i18n="analytics_range_7">7 Tage</button>
+                <button type="button" class="chip" data-action="analytics-range" data-days="30" aria-pressed="true" data-i18n="analytics_range_30">30 Tage</button>
+                <button type="button" class="chip" data-action="analytics-range" data-days="90" aria-pressed="false" data-i18n="analytics_range_90">90 Tage</button>
                 <button type="button" class="chip" data-action="analytics-range" data-days="0" aria-pressed="false" data-i18n="analytics_range_all">Alles</button>
             </div>
             <p id="analyticsFilterEmpty" class="empty-note analytics-filter-empty" data-i18n="analytics_filter_empty" style="display:none">Keine Shots für diesen Filter.</p>
@@ -1418,7 +1440,7 @@
     <!-- Dial-In view (#1465): filter chips, verdict, one card of shot rows; a row opens its details -->
     <div id="dialin-view">
         <div class="dialin-chips">
-            <select id="dialinBeanSelect" class="analytics-bean-select" aria-label="Bohne" data-i18n-aria-label="recipe_bean"></select>
+            <select id="dialinBeanSelect" class="dialin-bean-select" aria-label="Bohne" data-i18n-aria-label="recipe_bean"></select>
             <select id="dialinCount" aria-label="Shots" data-i18n-aria-label="nav_shots" data-pills>
                 <option value="3">3 Shots</option>
                 <option value="5" selected>5 Shots</option>
@@ -1443,11 +1465,11 @@
     </div>
 
     <!-- Guided Dial-In wizard modal (#310) -->
-    <div id="dialinWizardModal" class="guided-maint-overlay" style="display:none">
+    <div id="dialinWizardModal" class="guided-maint-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="dialinWizardTitle">
         <div class="guided-maint-modal dialin-wizard-modal">
             <div class="lib-sheet-bar">
                 <button type="button" class="lib-sheet-close" data-action="dialin-close" data-i18n-aria-label="lib_sheet_close" aria-label="Close"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-                <h3 class="lib-sheet-bar-title" data-i18n="dialin_wizard_title">Geführtes Einwählen</h3>
+                <h3 class="lib-sheet-bar-title" data-i18n="dialin_wizard_title" id="dialinWizardTitle">Geführtes Einwählen</h3>
             </div>
             <div id="dwBody" class="dw-body"></div>
         </div>
@@ -1465,11 +1487,11 @@
     </div>
 
     <!-- First-run setup wizard (#744) -->
-    <div id="setupWizardModal" class="guided-maint-overlay" style="display:none">
-        <div class="guided-maint-modal dialin-wizard-modal">
+    <div id="setupWizardModal" class="guided-maint-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="setupWizardTitle">
+        <div class="guided-maint-modal dialin-wizard-modal setup-wizard-modal">
             <div class="lib-sheet-bar">
                 <button type="button" class="lib-sheet-close" data-action="setup-wizard-close" data-i18n-aria-label="lib_sheet_close" aria-label="Close"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-                <h3 class="lib-sheet-bar-title" data-i18n="setup_wizard_title">Willkommen bei GLP</h3>
+                <h3 class="lib-sheet-bar-title" data-i18n="setup_wizard_title" id="setupWizardTitle">Willkommen bei GLP</h3>
             </div>
             <div id="swBody" class="dw-body"></div>
         </div>
@@ -1576,8 +1598,9 @@
              since notify_preheat_ready/notify_low_stock fire regardless of
              Orders being enabled (internal/system's preheat notifier,
              internal/library's low-stock scan). Always visible; reads/writes
-             the same /api/orders/settings blob as the Orders panel's
-             remaining 3 order-specific toggles (components/notify-settings.js). -->
+             them through GET/PUT /api/notify/settings, which Go serves whether
+             or not orders are on (#2359), and shows the device they go to
+             (components/notify-settings.ts fills it). -->
         <div class="settings-card">
             <h3 class="card-title" data-i18n="settings_notify_title">Benachrichtigungen</h3>
             <p class="settings-card-desc" data-i18n="settings_notify_desc">Welche automatischen Benachrichtigungen der Maschine und der Kaffee-Bibliothek sollen gesendet werden?</p>
@@ -1591,6 +1614,11 @@
                     <label for="ntSettingsLowStock" data-i18n="orders_type_low_stock">Bohnen-Bestand niedrig</label>
                 </div>
             </div>
+            <!-- #2359: the device both notifications go to. The script shows
+                 the row with the service name, or the no-device line. -->
+            <p class="settings-card-desc" id="notifySettingsTargetRow" hidden><span data-i18n="settings_notify_target">Gesendet an</span> <span id="notifySettingsTarget"></span></p>
+            <p class="settings-card-desc" id="notifySettingsNoTarget" data-i18n="settings_notify_target_none" hidden>Kein Gerät festgelegt, daher wird nichts gesendet.</p>
+            <p class="settings-card-desc" data-i18n="settings_notify_target_hint">Das Gerät wählst du unter Bestellungen → Kiosk-Link und Benachrichtigungen → Barista-Benachrichtigung.</p>
             <div class="orders-notify-actions">
                 <button type="button" class="btn btn--tonal" id="notifySettingsSaveBtn" data-i18n="orders_types_save">Speichern</button>
             </div>
@@ -1626,7 +1654,7 @@
             </div>
         </div>
         <!-- Bean freshness windows and the low-stock threshold (#1835) — the
-             same two ui-prefs entries utils.ts's freshnessWindows() and the Go
+             same ui-prefs entries the Go freshness rule (#2388) and the Go
              low-stock check read, so this card is the only place they are
              edited. Saves through setUiPref() (components/bean-freshness-
              settings.ts); the bindings are numeric so a bad value cannot be
@@ -1948,7 +1976,7 @@
         </div><!-- /.settings-layout -->
     </div>
 
-</div><!-- /main -->
+</main><!-- /main -->
 
 <!-- Machine profile editor (#307, #2154): chart first, the phase timeline, the
      selected phase's fields and the recipe rows; the layout is shared with the

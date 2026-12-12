@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import type { ShotMetrics } from '../public-src/api/types.js';
 
 // state/index.ts/i18n.ts touch localStorage/navigator at module load — stub them
 // so the module graph imports under vitest's node environment (same pattern
@@ -61,6 +62,27 @@ describe('shot-curves cache (#957)', () => {
     expect(curves.getCachedShotData(42)!.pressure.length).toBe(3);
   });
 
+  it('draws a 0 temperature sample as a gap (#2425)', async () => {
+    const datapoints = { timeInShot: [0, 10, 20], temperature: [930, 0, 931], targetTemperature: [930, 0, 930], pressure: [90, 90, 90] };
+    curves.primeCurve(43, datapoints);
+    await curves.getShotCurve(43); // primed: no fetch, and the resolved entry is readable
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const series = curves.getCachedShotData(43)!;
+    // The 0 sample is dropped, so the curve does not dive to the axis.
+    expect(series.temp).toEqual([{ x: 0, y: 93 }, { x: 2, y: 93.1 }]);
+    // Presentation only: the raw series still carries the missing reading, and
+    // the target curve keeps its zeros (a 0 target is not a dropout).
+    expect(curves.getRawCurve(43)!.temperature).toEqual([930, 0, 931]);
+    expect(series.targetTemp).toEqual([{ x: 0, y: 93 }, { x: 1, y: 0 }, { x: 2, y: 93 }]);
+  });
+
+  it('draws an all-zero temperature series as an empty curve (#2425)', async () => {
+    curves.primeCurve(44, { timeInShot: [0, 10, 20], temperature: [0, 0, 0], pressure: [90, 90, 90] });
+    await curves.getShotCurve(44);
+    expect(curves.getCachedShotData(44)!.temp).toEqual([]);
+  });
+
   it('evictCurve drops the entry so the next get refetches', async () => {
     fetchSpy.mockImplementation(url => {
       const id = Number(url.split('/').pop());
@@ -93,5 +115,45 @@ describe('shot-curves cache (#957)', () => {
     expect(curves.getRawCurve(19)).toEqual(dp(19));
     await curves.getShotCurve(19);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the score hints of the detail response and its previousShot (#2310)', async () => {
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({
+        id: 30, datapoints: dp(30), pressureNote: 'omitted', noExtraction: false,
+        previousShot: { id: 29, datapoints: dp(29), pressureNote: null, noExtraction: true },
+      }),
+    } as unknown as Response);
+    expect(curves.getScoreHints(30)).toBeNull();
+    await curves.getShotCurve(30);
+    expect(curves.getScoreHints(30)).toEqual({ pressureNote: 'omitted', noExtraction: false });
+    expect(curves.getScoreHints(29)).toEqual({ pressureNote: null, noExtraction: true });
+    curves.evictCurve(30);
+    expect(curves.getScoreHints(30)).toBeNull();
+    curves.primeCurve(29, dp(29));
+    expect(curves.getScoreHints(29)).toBeNull();
+  });
+
+  it('keeps the metrics of the detail response and its previousShot (#2312)', async () => {
+    const M30 = { doseG: 18, yieldG: 36 } as unknown as ShotMetrics;
+    const M29 = { doseG: 17, yieldG: 34 } as unknown as ShotMetrics;
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({
+        id: 30, datapoints: dp(30), metrics: M30,
+        previousShot: { id: 29, datapoints: dp(29), metrics: M29 },
+      }),
+    } as unknown as Response);
+    expect(curves.getShotMetrics(30)).toBeNull();
+    await curves.getShotCurve(30);
+    expect(curves.getShotMetrics(30)).toBe(M30);
+    expect(curves.getShotMetrics(29)).toBe(M29);
+    curves.evictCurve(30);
+    expect(curves.getShotMetrics(30)).toBeNull();
+    curves.primeCurve(29, dp(29));
+    expect(curves.getShotMetrics(29)).toBeNull();
+    curves.primeCurve(28, dp(28), undefined, M29);
+    expect(curves.getShotMetrics(28)).toBe(M29);
   });
 });

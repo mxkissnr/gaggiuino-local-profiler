@@ -13,13 +13,6 @@ import (
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
-// isGlobalMaintenanceTask reports tasks that track shared equipment (also in
-// internal/maintenance, unexported there) — waterfilter and grinder_* always
-// live under machine 1.
-func isGlobalMaintenanceTask(key string) bool {
-	return key == "waterfilter" || strings.HasPrefix(key, "grinder_")
-}
-
 // The small pure helpers the badge check() functions in registry.go share.
 // Kept separate from the registry itself so that file stays a readable data
 // list.
@@ -321,7 +314,7 @@ func maintenanceCleanStreakDays(ctx *Context) int {
 	}
 
 	for task := range ctx.StaticMaintenanceTasks {
-		global := isGlobalMaintenanceTask(task)
+		global := maintenance.IsGlobalTask(task)
 		var scopeIDs []int64
 		if global {
 			scopeIDs = []int64{firstMachineID}

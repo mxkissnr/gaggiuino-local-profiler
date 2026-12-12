@@ -5,6 +5,7 @@ import (
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/grindscale"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
 // This file extracts the read-validate-save entity-creation logic each
@@ -76,6 +77,49 @@ func beanFields(body Entity) Entity {
 	}
 }
 
+// beanNumberRules are the bean fields whose sanitizer drops an out-of-range
+// value. The bean API rejects such a value with the rule's code instead
+// (#2277), so the form can mark the field; backup restore keeps the lenient
+// sanitizers (SanitizeBeanFields). The ranges live in the sanitizers
+// (sanitize.go); the form's number inputs carry the same min/max for their
+// message, so a range change edits both.
+var beanNumberRules = []struct {
+	key, code string
+	valid     func(v any) bool
+}{
+	{"altitude_m", "altitude_range", func(v any) bool { return sanitizeAltitude(v) != nil }},
+	{"price_eur", "price_range", func(v any) bool { return sanitizePrice(v) != nil }},
+	{"brewTempC", "brew_temp_range", func(v any) bool { return sanitizeBrewTemp(v) != nil }},
+	{"brewTimeS", "brew_time_range", func(v any) bool { return sanitizeBrewTime(v) != nil }},
+	{"brewRatio", "brew_ratio_format", func(v any) bool { s, _ := v.(string); return shots.IsBrewRatio(s) }},
+}
+
+// beanFieldError returns a *ValidationError for the first bean field in body
+// the bean would silently lose (#2277). Only keys present in body count, and
+// an empty value (null or a blank string) clears the field, so it is valid.
+func beanFieldError(body Entity) error {
+	for _, rule := range beanNumberRules {
+		v, present := body[rule.key]
+		if !present || blankField(v) {
+			continue
+		}
+		if !rule.valid(v) {
+			return &ValidationError{Message: "invalid " + rule.key, Code: rule.code}
+		}
+	}
+	return nil
+}
+
+// blankField reports whether a form value means "no value": null or a string
+// that is empty after trimming.
+func blankField(v any) bool {
+	if v == nil {
+		return true
+	}
+	s, ok := v.(string)
+	return ok && strings.TrimSpace(s) == ""
+}
+
 // CreateBean builds POST /api/library/bean's entity-construction body
 // (handlers_beans.go's createBean), minus that handler's own
 // rate-limit/JSON-decode steps. imageDir is only used for the
@@ -89,6 +133,9 @@ func CreateBean(repo *Repository, imageDir string, body Entity) (Entity, error) 
 	// check on the trimmed result covers every branch.
 	if trimMax(body["name"], 200) == "" {
 		return nil, &ValidationError{Message: "name required"}
+	}
+	if err := beanFieldError(body); err != nil {
+		return nil, err
 	}
 
 	stockG := floatOrNilFalsy(body["stock_g"])

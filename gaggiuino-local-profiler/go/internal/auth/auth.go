@@ -20,16 +20,25 @@ import (
 // seam.
 var DefaultTokenFile = datadir.Path("api_token.txt")
 
-// HAIngressPrefix is the fixed prefix of the X-Ingress-Path header HA Core
-// sets when proxying a request through Ingress. It is a PREFIX, not the add-on's own path: HA Core
-// sets X-Ingress-Path to `/api/hassio_ingress/<per-session random token>`
-// (homeassistant/components/hassio/ingress.py), never the add-on slug, and
-// the token differs per install and even per dev-add-on install — there is
+// HAIngressPrefix is the fixed prefix of the ingress path HA Core sends
+// when proxying a request through Ingress (see IngressPath). It is a
+// PREFIX, not the app's own path: HA Core sets the path to
+// `/api/hassio_ingress/<per-session random token>`
+// (homeassistant/components/hassio/ingress.py), never the app slug, and
+// the token differs per install and even per dev-app install — there is
 // no fixed suffix to pin. The Supervisor-IP check alongside every use of
 // this prefix (see IsIngressRequest) is what makes the header trustworthy:
 // any LAN client that can reach the app's port can otherwise send an
-// arbitrary X-Ingress-Path.
+// arbitrary ingress path header.
 const HAIngressPrefix = "/api/hassio_ingress/"
+
+// The two headers HA Core carries the ingress path in. Since HA 2026.12
+// every ingress request has both, with the same value; X-Ingress-Path is
+// deprecated and HA 2027.12 removes it (home-assistant/core#193747).
+const (
+	forwardedPrefixHeader = "X-Forwarded-Prefix"
+	ingressPathHeader     = "X-Ingress-Path"
+)
 
 // SupervisorIngressIP is the HA Supervisor's fixed ingress proxy address.
 // It is a package variable only so tests can point it at loopback; it is
@@ -69,14 +78,50 @@ func IsFromSupervisor(r *http.Request) bool {
 	return IsSupervisorIP(RemoteIP(r))
 }
 
+// IngressPath returns the ingress path HA Core sent with r and the name of
+// the header it came from. A value counts only when it starts with
+// HAIngressPrefix. X-Forwarded-Prefix is searched first: every header line
+// and every comma-separated element, from the last to the first, because a
+// reverse proxy in front of HA may append its own prefix and HA's value then
+// comes last. X-Ingress-Path (HA before 2026.12, removed in 2027.12) is the
+// fallback. Values without the prefix (a proxy's own `/homeassistant`) never
+// hide a valid one. Exactly one value is returned, never a combination.
+//
+// If no value has the prefix, the raw X-Forwarded-Prefix (else
+// X-Ingress-Path) is returned for diagnostics; IsIngressRequest rejects it.
+// The value alone proves nothing: any LAN client can send these headers.
+// Only IsIngressRequest, which adds the Supervisor source check, may be
+// used to trust a request.
+func IngressPath(r *http.Request) (path, header string) {
+	lines := r.Header.Values(forwardedPrefixHeader)
+	for i := len(lines) - 1; i >= 0; i-- {
+		parts := strings.Split(lines[i], ",")
+		for j := len(parts) - 1; j >= 0; j-- {
+			if p := strings.TrimSpace(parts[j]); strings.HasPrefix(p, HAIngressPrefix) {
+				return p, forwardedPrefixHeader
+			}
+		}
+	}
+	if v := strings.TrimSpace(r.Header.Get(ingressPathHeader)); strings.HasPrefix(v, HAIngressPrefix) {
+		return v, ingressPathHeader
+	}
+	if v := r.Header.Get(forwardedPrefixHeader); v != "" {
+		return v, forwardedPrefixHeader
+	}
+	if v := r.Header.Get(ingressPathHeader); v != "" {
+		return v, ingressPathHeader
+	}
+	return "", ""
+}
+
 // IsIngressRequest is true only for requests that genuinely arrive through
-// HA Ingress — an X-Ingress-Path header with the expected prefix AND the
-// Supervisor ingress-proxy source IP (the same trust check IsFromSupervisor
-// uses). The Supervisor-IP check is what stops a LAN client on the app's
-// exposed port from simply sending its own X-Ingress-Path header to pass
-// this.
+// HA Ingress — an ingress path (IngressPath) with the expected prefix AND
+// the Supervisor ingress-proxy source IP (the same trust check
+// IsFromSupervisor uses). The Supervisor-IP check is what stops a LAN
+// client on the app's exposed port from simply sending its own ingress
+// path header to pass this.
 func IsIngressRequest(r *http.Request) bool {
-	ingressPath := r.Header.Get("X-Ingress-Path")
+	ingressPath, _ := IngressPath(r)
 	return strings.HasPrefix(ingressPath, HAIngressPrefix) && IsFromSupervisor(r)
 }
 
@@ -254,7 +299,7 @@ func RequireToken(token string, tickets *TicketStore, kiosk *KioskKeyStore) func
 				authenticated = tickets.Consume(r.URL.Query().Get("ticket"))
 			}
 
-			// Ingress bypass: only trust X-Ingress-Path when the request
+			// Ingress bypass: only trust the ingress path header when the request
 			// genuinely originates from the HA Supervisor (see
 			// IsIngressRequest) — prevents header spoofing from external
 			// LAN clients who can also reach the exposed port.

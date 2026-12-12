@@ -160,18 +160,16 @@ func (p *Poller) RunManualSync(ctx context.Context) {
 // recordMachineReachable/recordMachineError stay in the callers, so the
 // per-machine reachability stamping is unchanged.
 //
-// #1824: a machine whose shot counter was reset (history cleared, SD card
-// formatted) reports a latest id below ids already blocklisted for it. Those
-// entries belong to the previous counter and would wedge the cursor below every
-// new shot, so this machine's whole blocklist is cleared before the cursor is
-// computed. A run that reads no shot at all and gets 404s is a machine/storage
-// failure and blocklists nothing.
+// #1824/#2315: a counter reset is handled before the cursor is computed — see
+// the two blocks below. A run that reads no shot at all and gets 404s is a
+// machine/storage failure and blocklists nothing.
 //
 // The first return value reports whether the error is one the caller should
 // stamp as a sync error: true for a fetch transport error, an Upsert failure
 // or an all-404 run (the machine/sync failed), false for a local DB error
-// (GetBlocklist, MaxNativeShotID, RemoveFromBlocklist, AppendToBlocklist,
-// prepare), which must not flip a reachable machine offline.
+// (GetBlocklist, CurrentShotEpoch, MaxNativeShotID, StoredShotAtOrBelow,
+// StartShotEpoch, RemoveFromBlocklist, AppendToBlocklist, prepare), which must
+// not flip a reachable machine offline.
 func (p *Poller) backfillShots(
 	ctx context.Context,
 	machineID, latestNative int64,
@@ -183,28 +181,24 @@ func (p *Poller) backfillShots(
 	if err != nil {
 		return false, err
 	}
+	epoch, err := p.shots.CurrentShotEpoch(machineID)
+	if err != nil {
+		return false, err
+	}
 	maxLocalID, err := p.shots.MaxNativeShotID(machineID)
 	if err != nil {
 		return false, err
 	}
 
-	// #1824: once the machine reports a latest id below the highest id this
-	// machine blocklisted, it re-issued old ids after a counter reset, so every
-	// one of its blocklist entries is stale. Clearing only the entries above
-	// latestNative would leave the cursor wedged below them, so the machine's
-	// whole blocklist goes. Other machines' entries, demo ids and out-of-range
-	// values are untouched (#1147/#1148).
-	//
-	// #1826: the local state has to prove the reset too. GaggiMate's latest is
-	// only the highest id present in its index, so permanently deleting the
-	// newest shot drops it below a blocklisted id that is still a genuine
-	// delete — and a transient 0 has nothing to sync at all. After a real reset
-	// the machine's latest sits below shots GLP already holds
-	// (maxLocalID > latestNative), or GLP never imported anything
-	// (maxLocalID == 0). Deleting the newest shot leaves maxLocalID <=
-	// latestNative, so the user's permanent deletes survive.
-	if owned, highestOwned := ownedBlocklist(machineID, blocklist); len(owned) > 0 && latestNative > 0 &&
-		highestOwned > latestNative && (maxLocalID == 0 || maxLocalID > latestNative) {
+	// #1824: a machine of which GLP holds no shot in the current counter
+	// epoch but has blocklisted ids above its latest re-issued old ids after a
+	// counter reset, so every one of its entries in this epoch is stale and
+	// would wedge the cursor. Nothing is stored that the new shots could
+	// collide with, so the entries are cleared. Other machines' entries, older
+	// epochs, demo ids and out-of-range values are untouched (#1147/#1148). A
+	// transient latest 0 is not a reset (#1826).
+	if owned, highestOwned := ownedBlocklist(machineID, epoch.Offset, blocklist); len(owned) > 0 && latestNative > 0 &&
+		highestOwned > latestNative && maxLocalID == 0 {
 		log.Printf("%s: machine shot counter reset (latest %d is below blocklisted shot %d) — clearing this machine's %d blocklist entries", logs.prefix, latestNative, highestOwned, len(owned))
 		if rerr := p.shots.RemoveFromBlocklist(owned); rerr != nil {
 			return false, rerr
@@ -212,10 +206,47 @@ func (p *Poller) backfillShots(
 		blocklist = withoutBlocklistValues(blocklist, owned)
 	}
 
-	effectiveMax := effectiveSyncMax(machineID, maxLocalID, blocklist)
+	// #2315: a machine of which GLP holds shots in this counter epoch is
+	// checked for a counter reset on every cycle before the cursor is used,
+	// also when there seems to be nothing to import: after a reset the user
+	// may have brewed as many shots as GLP holds or blocklisted. Shots go into
+	// the current epoch only after a "no reset" verdict; without a verdict
+	// nothing is imported this cycle (a delayed import, never a wrong one). A
+	// reset starts a new epoch whose shots continue after every id this epoch
+	// used, stored or blocklisted.
+	effectiveMax := effectiveSyncMax(machineID, epoch.Offset, maxLocalID, blocklist)
+	if latestNative > 0 && maxLocalID > 0 {
+		verdict, recordErr, rerr := p.counterReset(ctx, machineID, epoch, latestNative, fetch)
+		if rerr != nil {
+			return recordErr, rerr
+		}
+		switch verdict {
+		case resetUnknown:
+			log.Printf("%s: cannot tell whether the machine's shot counter was reset (latest %d, local shots up to %d) — nothing imported this cycle", logs.prefix, latestNative, maxLocalID)
+			p.noteResetVerdict(machineID, false)
+			return false, nil
+		case resetYes:
+			next, started, serr := p.startNextShotEpoch(machineID, epoch, effectiveMax)
+			if serr != nil {
+				return false, serr
+			}
+			if !started {
+				log.Printf("%s: the shot counter epoch changed during this cycle (now epoch %d) — nothing imported this cycle", logs.prefix, next.Epoch)
+				return false, nil
+			}
+			log.Printf("%s: machine shot counter reset (latest %d, local shots up to %d) — new shots continue after shot %d (epoch %d)", logs.prefix, latestNative, maxLocalID, next.Offset, next.Epoch)
+			epoch, maxLocalID = next, 0
+			effectiveMax = effectiveSyncMax(machineID, epoch.Offset, maxLocalID, blocklist)
+		}
+	}
+	p.noteResetVerdict(machineID, true)
+	if epoch.Offset+latestNative >= shots.MachineIDOffset {
+		log.Printf("%s: latest %d after offset %d leaves this machine's id range — skipped", logs.prefix, latestNative, epoch.Offset)
+		return false, nil
+	}
 
 	if effectiveMax >= latestNative {
-		owned, _ := ownedBlocklist(machineID, blocklist)
+		owned, _ := ownedBlocklist(machineID, epoch.Offset, blocklist)
 		log.Printf("%s: already up to date (latest %d, cursor %d, local shots up to %d, %d blocklisted)", logs.prefix, latestNative, effectiveMax, maxLocalID, len(owned))
 		return false, nil
 	}
@@ -274,6 +305,12 @@ func (p *Poller) backfillShots(
 		if !keep {
 			continue
 		}
+		// #2315: the loop owns the shot's identity: the machine's own number,
+		// its counter epoch and the global id they give.
+		shot["id"] = shots.ToGlobalShotID(machineID, epoch.Offset+i)
+		shot["machineId"] = machineID
+		shot["machineShotId"] = i
+		shot["shotEpoch"] = epoch.Epoch
 		// Annotations are app-owned; a machine payload must never replace them.
 		delete(shot, "annotation")
 		if uerr := p.shots.Upsert(shots.Shot(shot)); uerr != nil {
@@ -293,14 +330,225 @@ func (p *Poller) backfillShots(
 			return true, errAllShotsNotFound
 		}
 		for _, i := range notFound {
-			if aerr := p.shots.AppendToBlocklist(strconv.FormatInt(shots.ToGlobalShotID(machineID, i), 10)); aerr != nil {
+			if aerr := p.shots.AppendToBlocklist(strconv.FormatInt(shots.ToGlobalShotID(machineID, epoch.Offset+i), 10)); aerr != nil {
 				return false, aerr
 			}
 		}
 	}
 
 	log.Printf("%s complete: caught up to shot %d", logs.prefix, latestNative)
+	// The shots just read are GLP's newest copies, so the next cycle with the
+	// same latest has nothing to probe (#2315).
+	if key, ok, kerr := p.resetProbeKeyFor(machineID, epoch, latestNative); kerr == nil && ok {
+		p.resetProbe.Store(machineID, resetProbeState{key: key, noReset: true})
+	}
 	return false, nil
+}
+
+// startNextShotEpoch starts machineID's next counter epoch, whose numbers
+// continue after every number the current epoch used, stored or blocklisted
+// (effectiveMax, #2315). It is the one way an epoch starts: the automatic
+// reset in backfillShots and the user's answer to a stalled sync (#2351)
+// both call it. epoch is the epoch the caller decided on; when another call
+// started a newer one meanwhile (a double click, or a sync that found the
+// reset at the same time), nothing is started and started is false, so two
+// answers to one stall never start two epochs. A started epoch ends the
+// machine's stall.
+func (p *Poller) startNextShotEpoch(machineID int64, epoch shots.ShotEpoch, effectiveMax int64) (next shots.ShotEpoch, started bool, err error) {
+	p.epochMu.Lock()
+	defer p.epochMu.Unlock()
+	return p.startNextShotEpochLocked(machineID, epoch, effectiveMax)
+}
+
+// startNextShotEpochLocked is startNextShotEpoch's body; the caller holds
+// epochMu. The user path holds the lock across its own stall check, so no
+// request can slip in between that check and the epoch comparison below.
+func (p *Poller) startNextShotEpochLocked(machineID int64, epoch shots.ShotEpoch, effectiveMax int64) (next shots.ShotEpoch, started bool, err error) {
+	cur, err := p.shots.CurrentShotEpoch(machineID)
+	if err != nil {
+		return shots.ShotEpoch{}, false, err
+	}
+	if cur != epoch {
+		return cur, false, nil
+	}
+	next, err = p.shots.StartShotEpoch(machineID, epoch.Offset+effectiveMax)
+	if err != nil {
+		return shots.ShotEpoch{}, false, err
+	}
+	p.noteResetVerdict(machineID, true)
+	return next, true, nil
+}
+
+// resetVerdict is counterReset's answer (#2315).
+type resetVerdict int
+
+const (
+	resetUnknown resetVerdict = iota // no evidence either way: import nothing this cycle
+	resetNo                          // a machine shot matches GLP's stored copy
+	resetYes                         // the machine re-issued shot numbers
+)
+
+// resetProbeMaxReads caps the machine shots one counterReset call reads, so
+// a machine that lost many of GLP's shots (or a failing SD card, #1824) is
+// not asked for hundreds of shots on every cycle.
+const resetProbeMaxReads = 5
+
+// resetProbeKey holds everything a counter-reset verdict depends on: the
+// epoch and its offset, the machine's latest id, GLP's newest native id of
+// the epoch and GLP's stored shot at or below latest (native id, timestamp).
+// A restore or an import that changes any of them changes the key.
+type resetProbeKey struct {
+	epoch, offset, latest, maxLocal, native, storedTS int64
+}
+
+// resetProbeState is the per-machine memory of the last check: noReset is a
+// "no reset" verdict for key; otherwise below is the native id the walk over
+// GLP's stored shots resumes at on the next cycle.
+type resetProbeState struct {
+	key     resetProbeKey
+	noReset bool
+	below   int64
+}
+
+// resetProbeKeyFor builds the probe key of machineID's current state. ok is
+// false when GLP holds no shot of the epoch at or below latestNative.
+func (p *Poller) resetProbeKeyFor(machineID int64, epoch shots.ShotEpoch, latestNative int64) (resetProbeKey, bool, error) {
+	maxLocalID, err := p.shots.MaxNativeShotID(machineID)
+	if err != nil {
+		return resetProbeKey{}, false, err
+	}
+	native, storedTS, ok, err := p.shots.StoredShotAtOrBelow(machineID, epoch.Epoch, latestNative)
+	if err != nil {
+		return resetProbeKey{}, false, err
+	}
+	return resetProbeKey{epoch.Epoch, epoch.Offset, latestNative, maxLocalID, native, storedTS}, ok, nil
+}
+
+// counterReset decides whether machineID's shot counter was reset (#2315).
+// A shot's identity is its timestamp (#1162; duration and values may change
+// on a re-sync, #1609), read on both sides with shots.TimestampOf: a
+// missing, quoted or 0 timestamp cannot be compared.
+//   - Same number: GLP's stored shots at or below latestNative are probed
+//     newest first. The first machine shot that can be compared decides:
+//     the same timestamp is "no reset", another one is a reset. A 404, a
+//     malformed body or a timestamp that cannot be compared moves on to the
+//     next lower stored shot, at most resetProbeMaxReads per call; the next
+//     cycle continues below them.
+//   - By time, only when GLP holds no shot of the epoch at or below latest:
+//     a reset needs every readable machine shot 1..latest to be newer than
+//     every shot GLP holds in this epoch. One older shot means the numbers
+//     were not re-issued from 1 ("no reset"); there is nothing to import
+//     then anyway, since latest lies below GLP's shots.
+//
+// Anything else is resetUnknown. Only a "no reset" verdict is remembered;
+// a reset changes the epoch, and an unknown answer is asked again.
+// recordErr follows backfillShots: true only for a transport error.
+func (p *Poller) counterReset(
+	ctx context.Context,
+	machineID int64, epoch shots.ShotEpoch, latestNative int64,
+	fetch func(ctx context.Context, native int64) (map[string]any, int, error),
+) (verdict resetVerdict, recordErr bool, err error) {
+	key, ok, err := p.resetProbeKeyFor(machineID, epoch, latestNative)
+	if err != nil {
+		return resetUnknown, false, err
+	}
+	state := resetProbeState{key: key, below: latestNative}
+	if cached, hit := p.resetProbe.Load(machineID); hit && cached.(resetProbeState).key == key {
+		state = cached.(resetProbeState)
+		if state.noReset {
+			return resetNo, false, nil
+		}
+	}
+	if !ok {
+		verdict, recordErr, err = p.counterResetByTime(ctx, machineID, epoch, latestNative, fetch)
+	} else {
+		verdict, recordErr, err = p.counterResetBySameNumber(ctx, machineID, epoch, &state, fetch)
+	}
+	if err != nil {
+		return resetUnknown, recordErr, err
+	}
+	switch verdict {
+	case resetNo:
+		p.resetProbe.Store(machineID, resetProbeState{key: key, noReset: true})
+	case resetUnknown:
+		p.resetProbe.Store(machineID, state)
+	}
+	return verdict, false, nil
+}
+
+// counterResetBySameNumber is counterReset's same-number rule; it moves
+// state.below past every stored shot it tried.
+func (p *Poller) counterResetBySameNumber(
+	ctx context.Context,
+	machineID int64, epoch shots.ShotEpoch, state *resetProbeState,
+	fetch func(ctx context.Context, native int64) (map[string]any, int, error),
+) (resetVerdict, bool, error) {
+	for range resetProbeMaxReads {
+		native, storedTS, ok, err := p.shots.StoredShotAtOrBelow(machineID, epoch.Epoch, state.below)
+		if err != nil {
+			return resetUnknown, false, err
+		}
+		if !ok {
+			// Every stored shot was tried: start again from the top.
+			state.below = state.key.latest
+			return resetUnknown, false, nil
+		}
+		state.below = native - 1
+		if storedTS <= 0 {
+			continue
+		}
+		shot, status, ferr := fetch(ctx, native)
+		if ferr != nil {
+			if status == http.StatusNotFound || errors.Is(ferr, errMalformedShot) {
+				continue
+			}
+			return resetUnknown, true, ferr
+		}
+		if ts := shots.TimestampOf(shot); ts > 0 {
+			if ts == storedTS {
+				return resetNo, false, nil
+			}
+			return resetYes, false, nil
+		}
+	}
+	return resetUnknown, false, nil
+}
+
+// counterResetByTime is counterReset's time rule.
+func (p *Poller) counterResetByTime(
+	ctx context.Context,
+	machineID int64, epoch shots.ShotEpoch, latestNative int64,
+	fetch func(ctx context.Context, native int64) (map[string]any, int, error),
+) (resetVerdict, bool, error) {
+	newest, err := p.shots.NewestStoredTimestamp(machineID, epoch.Epoch)
+	if err != nil || newest <= 0 {
+		return resetUnknown, false, err
+	}
+	readNewer := false
+	for native := int64(1); native <= latestNative; native++ {
+		if native > resetProbeMaxReads {
+			return resetUnknown, false, nil
+		}
+		shot, status, ferr := fetch(ctx, native)
+		if ferr != nil {
+			if status == http.StatusNotFound || errors.Is(ferr, errMalformedShot) {
+				continue
+			}
+			return resetUnknown, true, ferr
+		}
+		ts := shots.TimestampOf(shot)
+		if ts <= 0 {
+			return resetUnknown, false, nil
+		}
+		if ts <= newest {
+			return resetNo, false, nil
+		}
+		readNewer = true
+	}
+	if readNewer {
+		return resetYes, false, nil
+	}
+	return resetUnknown, false, nil
 }
 
 // backfillLogs carries each sync path's existing log wording into the shared
@@ -400,11 +648,7 @@ func (p *Poller) syncDefaultMachineShotsOnce(ctx context.Context) error {
 				log.Printf("system: sync: shot %d has unparseable id %#v — skipped", native, shot["id"])
 				return false, nil
 			}
-			// #1162: store the default machine's shots under its own global id range,
-			// like every other machine's, instead of machine 1's native ids.
-			shot["id"] = shots.ToGlobalShotID(machine.ID, native)
-			shot["machineId"] = machine.ID
-			p.stampShotFirmware(machine.ID, shot)
+			p.stampShotFirmware(machine.ID, shot, native == *latestMachineID)
 			// A shot this machine already filed under machine 1 (same native id and
 			// timestamp) is moved to its new global id rather than upserted as a
 			// duplicate. The move preserves the row's stored data (image, firmware
@@ -538,17 +782,16 @@ func (p *Poller) syncGaggiuinoMachineShots(ctx context.Context, machine *machine
 			return p.fetchShot(ctx, machineURL, native)
 		},
 		func(shot map[string]any, native int64) (bool, error) {
+			if p.machineDeleted(machine.ID) {
+				return false, errMachineDeleted
+			}
 			// #1142: some firmware reports the shot id as a JSON string. An
-			// unparseable one isn't a shot we can key, so skip it — and the
-			// stored id is always this machine's global id, never the
-			// reported value (a machine reports its own native ids).
+			// unparseable one isn't a shot we can key, so skip it.
 			if _, ok := jsNumberToInt64(shot["id"]); !ok {
 				log.Printf("system: sync (%s): shot %d has unparseable id %#v — skipped", machine.Name, native, shot["id"])
 				return false, nil
 			}
-			shot["id"] = shots.ToGlobalShotID(machine.ID, native)
-			shot["machineId"] = machine.ID
-			p.stampShotFirmware(machine.ID, shot)
+			p.stampShotFirmware(machine.ID, shot, native == *latestNativeID)
 			return true, nil
 		},
 		backfillLogs{prefix: "system: sync (" + machine.Name + ")", notFoundSuffix: " on machine", invalidReason: "has invalid data"})
@@ -560,6 +803,18 @@ func (p *Poller) syncGaggiuinoMachineShots(ctx context.Context, machine *machine
 	}
 	p.syncNativeMaintenance(ctx, machine)
 	return nil
+}
+
+// errMachineDeleted stops an import whose machine was deleted while it ran
+// (#2316): the delete removed the machine's shots, and importing on would
+// leave rows no machine owns.
+var errMachineDeleted = errors.New("machine was deleted during the import")
+
+// machineDeleted reports whether the registry no longer has the machine. A
+// failed lookup is not a delete, so the import goes on.
+func (p *Poller) machineDeleted(id int64) bool {
+	m, err := p.registry.GetMachine(id)
+	return err == nil && m == nil
 }
 
 // syncGaggiMateShots pulls a GaggiMate (#952 Part B): probes reachability via
@@ -611,13 +866,10 @@ func (p *Poller) syncGaggiMateShots(ctx context.Context, machine *machines.Machi
 			return shot, status, err
 		},
 		func(shot map[string]any, native int64) (bool, error) {
-			// #1147: index.bin reports the machine's own native ids, but shots are
-			// stored under globally-unique ids (global = machineID*offset+native).
-			// Re-key and stamp the machine so a GaggiMate set as the default lands
-			// under its own machine instead of machine 1.
-			shot["id"] = shots.ToGlobalShotID(machine.ID, native)
-			shot["machineId"] = machine.ID
-			p.stampShotFirmware(machine.ID, shot)
+			if p.machineDeleted(machine.ID) {
+				return false, errMachineDeleted
+			}
+			p.stampShotFirmware(machine.ID, shot, native == latestMachineID)
 			return true, nil
 		},
 		backfillLogs{prefix: "system: gaggimate sync", invalidReason: "has no id/datapoints"})
@@ -719,46 +971,41 @@ func (p *Poller) fetchShot(ctx context.Context, machineURL string, id int64) (ma
 	return shot, resp.StatusCode, nil
 }
 
-// captureMachineVersionFromShot sniffs a firmware version out of a freshly
-// pulled shot, keyed by the machine the shot came from. It only sets the
-// version when none is cached yet (#1201).
-func (p *Poller) captureMachineVersionFromShot(machineID int64, shot map[string]any) {
-	p.state.mu.Lock()
-	defer p.state.mu.Unlock()
-	ms := p.state.machine(machineID)
-	if ms.version != nil {
-		return
-	}
+// shotFirmwareVersion returns the firmware version a shot reports itself
+// (the first non-empty of softwareVersion, firmware, buildNumber, buildDate,
+// version), or "" when it reports none.
+func shotFirmwareVersion(shot map[string]any) string {
 	for _, key := range []string{"softwareVersion", "firmware", "buildNumber", "buildDate", "version"} {
 		if v, ok := shot[key]; ok {
 			if s := jsStringify(v); s != "" {
-				ms.version = &s
-				log.Printf("system: Gaggiuino firmware (from shot, machine %d): %s", machineID, s)
-				return
+				return s
 			}
 		}
 	}
+	return ""
 }
 
-// machineVersion returns machineID's cached firmware version, nil when none
-// has been sniffed yet.
-func (p *Poller) machineVersion(machineID int64) *string {
+// stampShotFirmware stamps shot with the firmware it was pulled with
+// (#1197 point 3, #1201, #2317), keyed by the machine the shot came from. A
+// version the shot reports itself wins and refreshes machineID's cached
+// version, also while the machine stays reachable. Without one, only the
+// newest shot of a sync run (newest) gets the cached version: an older shot
+// imported in the same run may have been brewed before a firmware update, so
+// it stays unstamped rather than carrying a version it was not brewed with.
+func (p *Poller) stampShotFirmware(machineID int64, shot map[string]any, newest bool) {
 	p.state.mu.Lock()
 	defer p.state.mu.Unlock()
-	ms := p.state.machines[machineID]
-	if ms == nil {
-		return nil
+	ms := p.state.machine(machineID)
+	if v := shotFirmwareVersion(shot); v != "" {
+		if ms.version == nil || *ms.version != v {
+			ms.version = &v
+			log.Printf("system: firmware (from shot, machine %d): %s", machineID, v)
+		}
+		shot["glpFirmwareVersion"] = v
+		return
 	}
-	return ms.version
-}
-
-// stampShotFirmware stamps shot with machineID's cached firmware version
-// (#1197 point 3, #1201) so a shot carries the firmware of the machine that
-// pulled it, not another machine's.
-func (p *Poller) stampShotFirmware(machineID int64, shot map[string]any) {
-	p.captureMachineVersionFromShot(machineID, shot)
-	if ver := p.machineVersion(machineID); ver != nil {
-		shot["glpFirmwareVersion"] = *ver
+	if newest && ms.version != nil {
+		shot["glpFirmwareVersion"] = *ms.version
 	}
 }
 
@@ -808,27 +1055,29 @@ func (p *Poller) recordSyncError(machineID int64, err error) {
 	ms.lastError = &msg
 }
 
-// effectiveSyncMax returns the shot id the sync should resume after for
-// machineID: the highest native id already stored locally for that machine,
-// advanced only by blocklist entries that belong to that machine's own native
-// id range. A blocklist entry is a *global* id
+// effectiveSyncMax returns the shot id (in the counter epoch whose offset is
+// given, #2315) the sync should resume after for machineID: the highest
+// native id already stored locally for that machine, advanced only by
+// blocklist entries that belong to that machine's own native id range. A
+// blocklist entry is a *global* id
 // (machineID*shots.MachineIDOffset + nativeId), so another machine's or a
 // demo id must not advance the cursor — otherwise it would push effectiveMax
 // past every one of this machine's own ids for good (#1147, #1148). For
 // machine 1 this is exactly the old 0 < n < 10M check.
-func effectiveSyncMax(machineID, maxLocalNative int64, blocklist []string) int64 {
+func effectiveSyncMax(machineID, offset, maxLocalNative int64, blocklist []string) int64 {
 	effectiveMax := maxLocalNative
-	if _, highestOwned := ownedBlocklist(machineID, blocklist); highestOwned > effectiveMax {
+	if _, highestOwned := ownedBlocklist(machineID, offset, blocklist); highestOwned > effectiveMax {
 		effectiveMax = highestOwned
 	}
 	return effectiveMax
 }
 
 // ownedBlocklist returns the blocklist values owned by machineID's own native
-// id range plus the highest native id among them. Unparseable values, other
-// machines' ids and demo/out-of-range ids are left out — the same ownership
-// rule effectiveSyncMax applies (#1147/#1148).
-func ownedBlocklist(machineID int64, blocklist []string) ([]string, int64) {
+// id range and epoch plus the highest native id among them. Unparseable
+// values, other machines' ids, an earlier epoch's ids and demo/out-of-range
+// ids are left out — the same ownership rule effectiveSyncMax applies
+// (#1147/#1148/#2315).
+func ownedBlocklist(machineID, offset int64, blocklist []string) ([]string, int64) {
 	var values []string
 	var highest int64
 	for _, b := range blocklist {
@@ -836,7 +1085,7 @@ func ownedBlocklist(machineID int64, blocklist []string) ([]string, int64) {
 		if perr != nil {
 			continue
 		}
-		native, ok := shots.NativeShotIDIfOwned(machineID, n)
+		native, ok := shots.NativeShotIDIfOwned(machineID, offset, n)
 		if !ok {
 			continue
 		}

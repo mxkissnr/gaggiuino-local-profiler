@@ -15,6 +15,7 @@ import { getWhatsNewEntries } from '../shared/whats-new.js';
 import type { WhatsNewEntry } from '../shared/whats-new.js';
 import { whatsNewEntriesHtml } from '../components/whats-new.js';
 import { openDetailSheet } from '../components/detail-sheet.js';
+import { noMachineConfigured } from '../components/onboarding.js';
 import { enqueuePopup, initPopupQueue } from '../components/popup-queue.js';
 import { esc, html, joinHtml } from '../utils.js';
 import { getAchievements } from '../api/system.js';
@@ -92,8 +93,10 @@ export function planAchievements<T extends Stamped>(
   return { marker: Math.max(seen, newest), fresh: badges.filter(b => (_unlockedTime(b) ?? 0) > seen) };
 }
 
+// #2423: popups wait until onboarding is done (a machine has an address), so
+// a fresh install is never blocked by one before it has a machine.
 function _canShow(): boolean {
-  return document.visibilityState === 'visible' && !S.liveWasLive && !reloadBlocked();
+  return document.visibilityState === 'visible' && !S.liveWasLive && !reloadBlocked() && !noMachineConfigured(S.machines);
 }
 
 function _isBehind(key: string, marker: number): boolean {
@@ -183,11 +186,13 @@ export async function checkAchievementPopups(): Promise<void> {
       if (!items.length) { done(); return; }
       openDetailSheet({
         title: items.length === 1 ? t('popups_ach_title_one') : t('popups_ach_title_many', items.length),
-        body: html`<div class="whats-new-list" style="max-height:none">${joinHtml(items.map(b => html`
+        body: html`<div class="whats-new-list ach-unlock-list" style="max-height:none">${joinHtml(items.map(b => html`
           <div class="whats-new-entry">
             <h4 class="whats-new-version">${esc(badgeName(b) ?? '')}</h4>
             <p class="settings-card-desc">${esc(badgeDesc(b) ?? '')}</p>
           </div>`))}</div>`,
+        // #2303: a compact centred dialog on desktop, not the wide side panel.
+        dialog: true,
         onClose: done,
       });
     },

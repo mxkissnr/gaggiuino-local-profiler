@@ -2,6 +2,7 @@ package library
 
 import (
 	"errors"
+	"math"
 	"reflect"
 	"sort"
 	"time"
@@ -460,6 +461,9 @@ func decorateBeanStatus(bean Entity, doseRows []shots.AnnotatedDose, allBeans []
 	if remaining, ok := ComputeBeanRemaining(bean, doseRows, allBeans); ok {
 		out["remainingG"] = remaining
 	}
+	if frozen := frozenGrams(bean); frozen > 0 {
+		out["frozenG"] = frozen
+	}
 	statuses := SimulateBagQueue(bean, doseRows, allBeans)
 	if len(statuses) == 0 {
 		return out
@@ -496,6 +500,37 @@ func decorateBeanStatus(bean Entity, doseRows []shots.AnnotatedDose, allBeans []
 	}
 	out["bags"] = newBags
 	return out
+}
+
+// frozenGrams is the bean's stock still in the freezer (#2293): every frozen
+// portion that is not thawed, its remaining count (the portion count when no
+// count was recorded) times its weight, summed over all bags and rounded to
+// 0.1 g. A portion read straight from the database carries float64 numbers, one
+// a freeze handler just built carries int64 counts, so both are read.
+func frozenGrams(bean Entity) float64 {
+	var total float64
+	for _, rawBag := range bagsOf(bean) {
+		bag, _ := rawBag.(Entity)
+		if bag == nil {
+			continue
+		}
+		portions, _ := bag["frozenPortions"].([]any)
+		for _, rawPortion := range portions {
+			portion, _ := rawPortion.(Entity)
+			if portion == nil || msOr0(portion, "thawedAt") != 0 {
+				continue
+			}
+			count, ok := msOf(portion, "remainingCount")
+			if !ok {
+				count = msOr0(portion, "portionCount")
+			}
+			weight, _ := jsParseFloat(portion["portionWeight_g"])
+			if count > 0 && weight > 0 {
+				total += float64(count) * weight
+			}
+		}
+	}
+	return math.Round(total*10) / 10
 }
 
 // currentBag returns the bag this bean is being drawn from right now — the

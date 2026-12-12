@@ -161,53 +161,106 @@ describe('design token contrast (#811)', () => {
     }
   });
 
-  // #1021: successor to the #1019-removed "accent used as text
-  // (--accent-ink)" block above (see git blame on this file around that
-  // merge) -- redone for the 8 new THEME_PRESETS against resolveAccentInk()
-  // (components/machines-settings.ts) instead of the old per-accent
-  // [data-accent="..."] CSS selectors, which stay retired. Reads the four
-  // light surfaces straight from the already-parsed `light` VARIANTS tokens
-  // above, so this stays correct if the surface values themselves ever move.
-  describe('accent used as text (--accent-ink, #1021)', () => {
-    const lightSurfaces = VARIANTS.light;
+  // #2466: resolveAccentInk() (components/machines-settings.ts) derives the
+  // accent's text form for every accent, preset or custom, in both themes
+  // (it replaced #1021's hand-picked light-theme table). Reads the surfaces
+  // straight from the parsed tokens above, so this stays correct if the
+  // surface values themselves ever move.
+  describe('accent used as text (--accent-ink, #2466)', () => {
+    const THEMES = [['dark', false], ['light', true]] as const;
 
-    for (const p of THEME_PRESETS) {
-      it(`${p.key} ink clears ${AA}:1 on every light surface`, () => {
-        const ink = resolveAccentInk(p.key, p.a, true);
-        for (const surface of SURFACE_ROLES) {
-          const ratio = contrast(ink, token(lightSurfaces, surface));
-          expect(ratio, `${p.key} ink ${ink} (raw ${p.a}) on ${surface} (${lightSurfaces[surface]}) = ${ratio.toFixed(2)}:1`)
-            .toBeGreaterThanOrEqual(AA);
-        }
-      });
+    function presetAccent(key: string): string {
+      const preset = THEME_PRESETS.find(p => p.key === key);
+      if (preset === undefined) throw new Error(`preset not found: ${key}`);
+      return preset.a;
     }
 
-    it('is a no-op outside the light theme for every preset', () => {
-      // #1021 is scoped to the light theme only (per the issue: the dark
-      // theme keeps whatever it already had, unaudited, same as every other
-      // preset property) -- unlike --accent-text/-glow this can't also
-      // assert dark-surface readability here, because unlike the old
-      // 6-accent system (which curated a separate bright value per accent
-      // specifically for the dark theme) these 8 presets use ONE hex for
-      // both themes, and at least one (ruby-ristretto, #7f1d1d) is already
-      // low-contrast on the dark theme's own dark surfaces -- a pre-existing,
-      // out-of-scope fact this audit doesn't touch either way.
-      for (const p of THEME_PRESETS) {
-        expect(resolveAccentInk(p.key, p.a, false), `${p.key} ink should be unmodified (${p.a}) outside the light theme`).toBe(p.a);
-      }
-    });
+    // color-mix(in srgb, a p%, b) on six-digit hex, as the browser mixes it.
+    function mix(a: string, b: string, p: number): string {
+      const ch = (hex: string, i: number): number => parseInt(hex.slice(i, i + 2), 16);
+      return '#' + [1, 3, 5].map(i => Math.round(ch(a, i) * p + ch(b, i) * (1 - p)).toString(16).padStart(2, '0')).join('');
+    }
 
-    it('leaves an already-compliant preset (ruby-ristretto, mulberry-mocha) unmodified in the light theme too', () => {
+    function expectInkClears(key: string, isLight: boolean): void {
+      const tokens = VARIANTS[isLight ? 'light' : 'dark'];
+      const accentHex = presetAccent(key);
+      const ink = resolveAccentInk(accentHex, isLight);
+      for (const surface of SURFACE_ROLES) {
+        const ratio = contrast(ink, token(tokens, surface));
+        expect(ratio, `${key} ink ${ink} (raw ${accentHex}) on ${surface} (${tokens[surface]}) = ${ratio.toFixed(2)}:1`)
+          .toBeGreaterThanOrEqual(AA);
+      }
+    }
+
+    // .btn--tonal and .chip[aria-pressed="true"] (style.css): text
+    // color-mix(--accent-ink 80%, --gray-100) on color-mix(--accent 15%,
+    // transparent) over the surface; Lighthouse measured 3.01:1 here.
+    function expectTonalClears(key: string, isLight: boolean): void {
+      const tokens = VARIANTS[isLight ? 'light' : 'dark'];
+      const accentHex = presetAccent(key);
+      const text = mix(resolveAccentInk(accentHex, isLight), token(tokens, '--gray-100'), 0.8);
+      for (const surface of SURFACE_ROLES) {
+        const bg = mix(accentHex, token(tokens, surface), 0.15);
+        const ratio = contrast(text, bg);
+        expect(ratio, `${key} tonal text ${text} on ${bg} (${surface}) = ${ratio.toFixed(2)}:1`)
+          .toBeGreaterThanOrEqual(AA);
+      }
+    }
+
+    // Literal titles on purpose: the plan names these tests, and the pipeline
+    // matches them as text.
+    it('amber-americano ink clears 4.5:1 on every dark surface', () => expectInkClears('amber-americano', false));
+    it('amber-americano ink clears 4.5:1 on every light surface', () => expectInkClears('amber-americano', true));
+    it('amber-americano tonal button and pressed chip text clear 4.5:1 on every dark surface', () => expectTonalClears('amber-americano', false)); // --gray-100
+    it('amber-americano tonal button and pressed chip text clear 4.5:1 on every light surface', () => expectTonalClears('amber-americano', true)); // --gray-100
+    it('ruby-ristretto ink clears 4.5:1 on every dark surface', () => expectInkClears('ruby-ristretto', false));
+    it('ruby-ristretto ink clears 4.5:1 on every light surface', () => expectInkClears('ruby-ristretto', true));
+    it('ruby-ristretto tonal button and pressed chip text clear 4.5:1 on every dark surface', () => expectTonalClears('ruby-ristretto', false)); // --gray-100
+    it('ruby-ristretto tonal button and pressed chip text clear 4.5:1 on every light surface', () => expectTonalClears('ruby-ristretto', true)); // --gray-100
+    it('copper-cortado ink clears 4.5:1 on every dark surface', () => expectInkClears('copper-cortado', false));
+    it('copper-cortado ink clears 4.5:1 on every light surface', () => expectInkClears('copper-cortado', true));
+    it('copper-cortado tonal button and pressed chip text clear 4.5:1 on every dark surface', () => expectTonalClears('copper-cortado', false)); // --gray-100
+    it('copper-cortado tonal button and pressed chip text clear 4.5:1 on every light surface', () => expectTonalClears('copper-cortado', true)); // --gray-100
+    it('twilight-turkish ink clears 4.5:1 on every dark surface', () => expectInkClears('twilight-turkish', false));
+    it('twilight-turkish ink clears 4.5:1 on every light surface', () => expectInkClears('twilight-turkish', true));
+    it('twilight-turkish tonal button and pressed chip text clear 4.5:1 on every dark surface', () => expectTonalClears('twilight-turkish', false)); // --gray-100
+    it('twilight-turkish tonal button and pressed chip text clear 4.5:1 on every light surface', () => expectTonalClears('twilight-turkish', true)); // --gray-100
+    it('marbled-macchiato ink clears 4.5:1 on every dark surface', () => expectInkClears('marbled-macchiato', false));
+    it('marbled-macchiato ink clears 4.5:1 on every light surface', () => expectInkClears('marbled-macchiato', true));
+    it('marbled-macchiato tonal button and pressed chip text clear 4.5:1 on every dark surface', () => expectTonalClears('marbled-macchiato', false)); // --gray-100
+    it('marbled-macchiato tonal button and pressed chip text clear 4.5:1 on every light surface', () => expectTonalClears('marbled-macchiato', true)); // --gray-100
+    it('ember-espresso ink clears 4.5:1 on every dark surface', () => expectInkClears('ember-espresso', false));
+    it('ember-espresso ink clears 4.5:1 on every light surface', () => expectInkClears('ember-espresso', true));
+    it('ember-espresso tonal button and pressed chip text clear 4.5:1 on every dark surface', () => expectTonalClears('ember-espresso', false)); // --gray-100
+    it('ember-espresso tonal button and pressed chip text clear 4.5:1 on every light surface', () => expectTonalClears('ember-espresso', true)); // --gray-100
+    it('mulberry-mocha ink clears 4.5:1 on every dark surface', () => expectInkClears('mulberry-mocha', false));
+    it('mulberry-mocha ink clears 4.5:1 on every light surface', () => expectInkClears('mulberry-mocha', true));
+    it('mulberry-mocha tonal button and pressed chip text clear 4.5:1 on every dark surface', () => expectTonalClears('mulberry-mocha', false)); // --gray-100
+    it('mulberry-mocha tonal button and pressed chip text clear 4.5:1 on every light surface', () => expectTonalClears('mulberry-mocha', true)); // --gray-100
+    it('frosty-flat-white ink clears 4.5:1 on every dark surface', () => expectInkClears('frosty-flat-white', false));
+    it('frosty-flat-white ink clears 4.5:1 on every light surface', () => expectInkClears('frosty-flat-white', true));
+    it('frosty-flat-white tonal button and pressed chip text clear 4.5:1 on every dark surface', () => expectTonalClears('frosty-flat-white', false)); // --gray-100
+    it('frosty-flat-white tonal button and pressed chip text clear 4.5:1 on every light surface', () => expectTonalClears('frosty-flat-white', true)); // --gray-100
+
+    it('leaves an accent that already clears the floor unchanged', () => {
+      // amber in dark stays #f59e0b; ruby and mulberry in light stay raw.
+      expect(presetAccent('amber-americano')).toBe('#f59e0b');
+      expect(resolveAccentInk('#f59e0b', false)).toBe('#f59e0b');
       for (const key of ['ruby-ristretto', 'mulberry-mocha']) {
-        const preset = THEME_PRESETS.find(p => p.key === key);
-        if (preset === undefined) throw new Error(`preset not found: ${key}`);
-        expect(resolveAccentInk(key, preset.a, true)).toBe(preset.a);
+        expect(resolveAccentInk(presetAccent(key), true)).toBe(presetAccent(key));
       }
     });
 
-    it('falls back to the raw accent hex for a preset key with no override entry (unaudited/custom)', () => {
-      expect(resolveAccentInk('not-a-real-preset', '#123456', true)).toBe('#123456');
-      expect(resolveAccentInk(null, '#123456', true)).toBe('#123456');
+    it('derives a readable ink for a custom machine colour in both themes', () => {
+      for (const [name, isLight] of THEMES) {
+        for (const custom of ['#1a1a80', '#ffff00', '#000000', '#ffffff']) {
+          const ink = resolveAccentInk(custom, isLight);
+          for (const surface of SURFACE_ROLES) {
+            expect(contrast(ink, token(VARIANTS[name], surface)), `${custom} -> ${ink} on ${name} ${surface}`)
+              .toBeGreaterThanOrEqual(AA);
+          }
+        }
+      }
     });
   });
 });

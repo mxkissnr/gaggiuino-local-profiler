@@ -2,7 +2,7 @@
 // these cases mirror grindscale_test.go so the two cannot drift (#1961).
 import { describe, it, expect } from 'vitest';
 import {
-  parseGrindScale, scaleForGrinder, inGrindRange, snapGrind, grindOnTarget,
+  parseGrindScale, scaleForGrinder, inGrindRange, snapGrind,
   grindValues, numericGrind, normalizeGrindInput, prefillGrind, GRIND_REFERENCE_SPAN,
   parseGrind, formatGrind, grindPosition, storedGrindScale,
 } from '../public-src/grind-scale.js';
@@ -81,22 +81,6 @@ describe('inGrindRange', () => {
     expect(inGrindRange(STEPLESS_09, 9)).toBe(true);
     expect(inGrindRange(STEPLESS_09, -0.1)).toBe(false);
     expect(inGrindRange(STEPLESS_09, 9.1)).toBe(false);
-  });
-});
-
-describe('grindOnTarget', () => {
-  it('uses the old fixed 0.6 without a scale', () => {
-    expect(grindOnTarget(null, 0.59)).toBe(true);
-    expect(grindOnTarget(null, 0.6)).toBe(false);
-  });
-
-  it('scales the tolerance with the dial', () => {
-    // 1.2 * 0.1 = 0.12 beats 0.6 * 9 / 50 = 0.108.
-    expect(grindOnTarget(STEPLESS_09, 0.11)).toBe(true);
-    expect(grindOnTarget(STEPLESS_09, 0.13)).toBe(false);
-    // 1.2 * 1 = 1.2 beats 0.6 * 60 / 50 = 0.72.
-    expect(grindOnTarget(STEPPED_60, 1.19)).toBe(true);
-    expect(grindOnTarget(STEPPED_60, 1.21)).toBe(false);
   });
 });
 

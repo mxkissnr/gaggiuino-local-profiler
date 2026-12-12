@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// #2166: the share card request carries the verdict the shot page shows, and
-// only the fields that are actually set.
+// #2166, #2327: the share card request carries only the look and the
+// language — the server computes the compared shot, the delta and the vs line.
 const g = globalThis as unknown as Record<string, unknown>;
 g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 g.navigator ??= { language: 'en-US' };
@@ -12,7 +12,7 @@ beforeEach(() => {
   g.fetch = fetchMock;
 });
 
-const { getShotCard } = await import('../public-src/api/shots.js');
+const { getShotCard, getShotAdvice } = await import('../public-src/api/shots.js');
 
 function sentUrl(): string {
   return fetchMock.mock.calls[0]?.[0] as string;
@@ -29,35 +29,27 @@ describe('share card request (#2166)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('adds the verdict fields that are set', async () => {
-    await getShotCard(3, {
-      format: 'story', accent: '#5b21b6', theme: 'light', lang: 'de',
-      verdict: 'Shot ran long (55 s) – grind coarser',
-      verdictType: 'coarser',
-      delta: -11,
-      vs: 'vs shot 306',
+  it('never sends verdict, delta or vs (#2327: the server computes them)', async () => {
+    await getShotCard(3, { format: 'story', accent: '#5b21b6', theme: 'light', lang: 'de' });
+    expect([...sentParams().keys()]).toEqual(['format', 'accent', 'theme', 'lang']);
+  });
+});
+
+// #2311: the shot page reads its verdict and comparison from this route.
+describe('shot advice request (#2311)', () => {
+  it('getShotAdvice asks for the advice in the UI language', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true, json: () => Promise.resolve({ verdict: null, comparative: null }),
     });
-    const params = sentParams();
-    expect(params.get('verdict')).toBe('Shot ran long (55 s) – grind coarser');
-    expect(params.get('verdictType')).toBe('coarser');
-    expect(params.get('delta')).toBe('-11');
-    expect(params.get('vs')).toBe('vs shot 306');
+    await getShotAdvice(7, 'de');
+    expect(sentUrl()).toBe('api/shots/7/advice?lang=de');
+    expect(sentParams().get('lang')).toBe('de');
+    expect([...sentParams().keys()]).toEqual(['lang']);
   });
 
-  it('keeps a zero delta and drops empty text', async () => {
-    await getShotCard(3, {
-      format: 'square', accent: 'amber-americano', theme: 'dark', lang: 'en',
-      verdict: '', vs: '', delta: 0,
-    });
-    const params = sentParams();
-    expect(params.get('delta')).toBe('0');
-    expect(params.has('verdict')).toBe(false);
-    expect(params.has('vs')).toBe(false);
-    expect(params.has('verdictType')).toBe(false);
-  });
-
-  it('drops a null delta', async () => {
-    await getShotCard(3, { format: 'square', accent: 'amber-americano', theme: 'dark', lang: 'en', delta: null });
-    expect(sentParams().has('delta')).toBe(false);
+  it('passes a regional language tag through for the server to normalise', async () => {
+    await getShotAdvice(7, 'de-DE');
+    expect(sentUrl()).toBe('api/shots/7/advice?lang=de-DE');
+    expect(sentParams().get('lang')).toBe('de-DE');
   });
 });

@@ -3,6 +3,7 @@ package system
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"strings"
 	"sync"
@@ -120,6 +121,10 @@ type LiveData struct {
 	// when machine control is unsupported, its setting is off, or the machine
 	// is unreachable.
 	MachineControl *machines.ControlState `json:"machineControl"`
+
+	// #2247: the machine this payload describes. Always sent; a client that
+	// reads a payload without it treats it as the default machine's.
+	MachineID int64 `json:"machineId"`
 }
 
 // pollGlobalState holds package-level polling state (as opposed to the
@@ -135,17 +140,25 @@ type pollGlobalState struct {
 	// and cached firmware version. Lazily populated by machine().
 	machines      map[int64]*machinePollState
 	isPollRunning bool
-	liveAccum     *liveAccumState
-	liveSeq       int
-	// #902: steam/flush live sessions, same hard-single-machine slot
-	// pattern as liveAccum/liveSeq above.
-	steamAccum *modeAccumState
-	steamSeq   int
-	flushAccum *modeAccumState
-	flushSeq   int
-	// #983: descale live sessions, same hard-single-machine slot pattern.
-	descaleAccum *modeAccumState
-	descaleSeq   int
+	// liveSlots are the default machine's live-session and ready-by slots;
+	// every other machine keeps its own in others (#2247).
+	liveSlots
+	others map[int64]*otherLive
+	// readyByFor is the machine id the default slots' ready-by pair was set
+	// for (#2247). The default slots outlive a default-machine change, a
+	// pending target must not: HandleDefaultMachineChange hands it back to
+	// that machine's own slots.
+	readyByFor int64
+
+	// defaultRunFor is the machine id the default loop's current preheat run
+	// was opened for (#2256), 0 when that loop has no open run of its own.
+	// stopLivePolling closes that run, not the run of whatever machine is the
+	// default by then: after a default-machine change the registry already
+	// names the new default, and the old default's run would stay open until
+	// that machine's next switch-on. It is cleared when the run is closed and
+	// when the loop starts without opening one, so a stale id can never end
+	// another machine's run.
+	defaultRunFor int64
 
 	// Manual-sync (POST /api/sync) progress. lastManualSync backs the 30s
 	// cooldown; lastSyncTime/lastSyncError are reported by GET /api/status.
@@ -164,6 +177,25 @@ type pollGlobalState struct {
 	// machine, so a slow backfill on one machine never blocks another's.
 	// Lazy-initialized: nil until the first sync.
 	otherSyncInFlight map[int64]bool
+}
+
+// liveSlots is one machine's live-session and ready-by state (#2247): the
+// brew/steam/flush/descale accumulators with their sequence counters, the
+// pending ready-by pair and the preheat-ready push latch. The default machine
+// keeps its slots embedded in pollGlobalState, every other machine its own in
+// pollGlobalState.others, so two machines never share a counter. Guarded by
+// pollGlobalState.mu.
+type liveSlots struct {
+	liveAccum *liveAccumState
+	liveSeq   int
+	// #902: steam/flush live sessions, same slot pattern as liveAccum/liveSeq.
+	steamAccum *modeAccumState
+	steamSeq   int
+	flushAccum *modeAccumState
+	flushSeq   int
+	// #983: descale live sessions, same slot pattern.
+	descaleAccum *modeAccumState
+	descaleSeq   int
 
 	readyByTargetAt   *int64
 	plannedSwitchOnAt *int64
@@ -173,6 +205,102 @@ type pollGlobalState struct {
 	// while a fresh switch-on re-arms it. Cleared on machine-off, like the run
 	// it identifies.
 	preheatNotifiedFor int64
+}
+
+// otherLive is a non-default machine's live state (#2247): its own slots and
+// its own RuntimeState, created on first use by otherLocked. pollRunning is
+// its single-tick guard, the counterpart of pollGlobalState.isPollRunning.
+type otherLive struct {
+	liveSlots
+	runtime     *RuntimeState
+	pollRunning bool
+}
+
+// otherLocked returns non-default machine id's live state, creating it on
+// demand. Caller holds p.state.mu.
+func (s *pollGlobalState) otherLocked(id int64) *otherLive {
+	if s.others == nil {
+		s.others = map[int64]*otherLive{}
+	}
+	o := s.others[id]
+	if o == nil {
+		o = &otherLive{runtime: NewRuntimeState()}
+		s.others[id] = o
+	}
+	return o
+}
+
+// slotsLocked returns t's live slots. Caller holds p.state.mu.
+func (s *pollGlobalState) slotsLocked(t liveTarget) *liveSlots {
+	if t.isDefault {
+		return &s.liveSlots
+	}
+	return &s.otherLocked(t.id).liveSlots
+}
+
+// liveTarget names the machine a live or preheat operation is about (#2247):
+// its id, whether it is the default machine (whose state stays in the
+// original single slots and Poller.runtime) and its HA switch entity.
+type liveTarget struct {
+	id           int64
+	isDefault    bool
+	switchEntity string
+}
+
+func targetOf(m *machines.Machine) liveTarget {
+	return liveTarget{id: m.ID, isDefault: m.IsDefault, switchEntity: switchEntityOf(m)}
+}
+
+// scope is the sse.Event.MachineID t's pushes carry: 0 (every subscriber,
+// exactly as before #2247) for the default machine, its id otherwise (only
+// the subscribers watching it).
+func (t liveTarget) scope() int64 {
+	if t.isDefault {
+		return 0
+	}
+	return t.id
+}
+
+// machineLogTag names a machine in a log line (#2254), in one form for every
+// live-polling, preheat, standby, power and post-brew sync line:
+// `machine <id> "<name>"`, or `machine <id>` when the name is unknown.
+func machineLogTag(id int64, name string) string {
+	if name == "" {
+		return fmt.Sprintf("machine %d", id)
+	}
+	return fmt.Sprintf("machine %d %q", id, name)
+}
+
+// machineTag is machineLogTag for a machine known only by its id: the name
+// comes from the registry, a machine that no longer exists is logged without
+// one.
+func (p *Poller) machineTag(id int64) string {
+	name := ""
+	if m, err := p.registry.GetMachine(id); err == nil && m != nil {
+		name = m.Name
+	}
+	return machineLogTag(id, name)
+}
+
+// defaultTarget resolves the configured default machine, with id 0 when the
+// registry has none.
+func (p *Poller) defaultTarget() liveTarget {
+	m, err := p.registry.GetDefaultMachine()
+	if err != nil || m == nil {
+		return liveTarget{isDefault: true}
+	}
+	return targetOf(m)
+}
+
+// runtimeFor returns t's RuntimeState: Poller.runtime for the default
+// machine, the machine's own one otherwise.
+func (p *Poller) runtimeFor(t liveTarget) *RuntimeState {
+	if t.isDefault {
+		return p.runtime
+	}
+	p.state.mu.Lock()
+	defer p.state.mu.Unlock()
+	return p.state.otherLocked(t.id).runtime
 }
 
 // machinePollState is one machine's slice of the former default-only poll
@@ -200,6 +328,36 @@ type machinePollState struct {
 	// or when live polling stops. nil when the machine has no machine control,
 	// the opt-in setting is off, or it is unreachable.
 	control *machines.ControlState
+	// #2296: live-poll failure bookkeeping. lastPollError is the redacted
+	// error the poller last logged, so a machine that keeps failing the same
+	// way logs one line instead of one per tick; failStreak counts failed
+	// polls in a row and nextPollAfter (unix ms) is the earliest time the
+	// poll loop asks the machine again. markReachableLocked resets all three.
+	lastPollError string
+	failStreak    int
+	nextPollAfter int64
+	// syncUndecided counts the sync cycles in a row whose counter-reset
+	// check gave no verdict (#2351); from syncStallCycles on the machine's
+	// sync is stalled. Not reset on reconnect: it describes the sync, not
+	// the connection.
+	syncUndecided int
+}
+
+// pollBackoffSteps is the wait after the n-th failed live poll in a row
+// (#2296); every failure after the last step waits the last step.
+var pollBackoffSteps = [...]time.Duration{
+	time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 15 * time.Second, 30 * time.Second,
+}
+
+// pollBackoff returns the wait after failStreak failed live polls in a row.
+func pollBackoff(failStreak int) time.Duration {
+	if failStreak < 1 {
+		return 0
+	}
+	if failStreak > len(pollBackoffSteps) {
+		return pollBackoffSteps[len(pollBackoffSteps)-1]
+	}
+	return pollBackoffSteps[failStreak-1]
 }
 
 // machine returns id's poll state, creating it on demand. Caller holds
@@ -233,6 +391,9 @@ func markReachableLocked(m *machinePollState, now int64) {
 	m.reachable = &reachable
 	m.lastError = nil
 	m.lastSuccess = &now
+	m.lastPollError = ""
+	m.failStreak = 0
+	m.nextPollAfter = 0
 }
 
 // maybeFetchFirmwareName reads a Gaggiuino's user-chosen machine name from its
@@ -307,6 +468,9 @@ type Poller struct {
 	// lock, see preheatHistoryStore's doc comment.
 	preheatHist preheatHistoryStore
 
+	// leases are the REST watch leases (#2253, watch_lease.go), own lock.
+	leases watchLeaseStore
+
 	// shots is the sync-target Repository, wired via SetShotsRepo (sync.go)
 	// rather than NewPoller so the existing NewPoller call sites stay
 	// unchanged. nil until cmd/server sets it — RunManualSync no-ops then.
@@ -324,6 +488,14 @@ type Poller struct {
 	// on every cycle. sync.Map because several machines sync concurrently
 	// (sync_triggers.go); see syncNativeMaintenance (maintenance_sync.go).
 	serviceLogUnsupportedLogged sync.Map
+	// resetProbe remembers, per machine id, the last counter-reset check (a
+	// resetProbeState, sync.go): a "no reset" verdict, so an unchanged state
+	// is not downloaded again every cycle, or where the walk over GLP's
+	// stored shots resumes (#2315).
+	resetProbe sync.Map
+	// epochMu serialises starting a counter epoch (startNextShotEpoch,
+	// sync.go), so two answers to one stalled sync start one epoch (#2351).
+	epochMu sync.Mutex
 
 	// profilesRepo is the offline-profile-editor local cache/outbox, wired
 	// via SetProfilesRepo (profile_sync.go) — same rationale as shots
@@ -343,6 +515,9 @@ type Poller struct {
 	liveMu     sync.Mutex
 	liveTicker *time.Ticker
 	liveStop   chan struct{}
+	// #2247: stop channels of the non-default machines polled right now,
+	// guarded by liveMu.
+	otherLoops map[int64]chan struct{}
 
 	// lifeCtx is Start()'s context — the parent for every auto-sync
 	// goroutine (sync_triggers.go) so they die with the poller. nil until
@@ -398,6 +573,9 @@ type MachinePollStatus struct {
 	LastError       *string
 	FirmwareVersion *string
 	FirmwareName    *string
+	// SyncStalled is true while the machine's sync has given no counter-reset
+	// verdict for syncStallCycles cycles in a row (#2351).
+	SyncStalled bool
 }
 
 // defaultMachineID resolves the configured default machine's id, or 0 when
@@ -436,7 +614,7 @@ func (p *Poller) MachineStatus(id int64) MachinePollStatus {
 	if ms == nil {
 		return MachinePollStatus{}
 	}
-	return MachinePollStatus{Reachable: ms.reachable, LastError: ms.lastError, FirmwareVersion: ms.version, FirmwareName: ms.firmwareName}
+	return MachinePollStatus{Reachable: ms.reachable, LastError: ms.lastError, FirmwareVersion: ms.version, FirmwareName: ms.firmwareName, SyncStalled: ms.syncUndecided >= syncStallCycles}
 }
 
 // MachineKnownOffline reports whether machine id can be treated as known
@@ -473,6 +651,7 @@ func (p *Poller) MachineKnownOffline(id int64) bool {
 // startLivePolling/stopLivePolling-driven).
 func (p *Poller) Start(ctx context.Context) {
 	p.lifeCtx = ctx
+	p.hub.SetWatchListener(p.reconcileOtherPolling)
 	p.loadPreheatState()
 	if err := p.checkAndApplyMachinePower(ctx); err != nil {
 		log.Printf("system: machine power check failed on startup: %v", err)
@@ -504,6 +683,7 @@ func (p *Poller) Start(ctx context.Context) {
 	httputil.SafeGo("system: live poll shutdown watcher", func() {
 		<-ctx.Done()
 		p.stopLivePolling()
+		p.stopAllOtherLivePolling()
 	})
 }
 
@@ -536,6 +716,8 @@ func (p *Poller) runTicker(ctx context.Context, interval time.Duration, fn func(
 // started for an entity-configured-but-tokenless install, for the entire
 // process lifetime.
 func (p *Poller) checkAndApplyMachinePower(ctx context.Context) error {
+	// #2247: every return path also handles the other machines' switches.
+	defer p.applyOtherMachinePower(ctx)
 	machine, err := p.registry.GetDefaultMachine()
 	if err != nil {
 		return err
@@ -560,13 +742,13 @@ func (p *Poller) checkAndApplyMachinePower(ctx context.Context) error {
 	}
 	p.runtime.SetMachineOn(*isOn)
 	if *isOn {
-		log.Printf("system: machine on -- live polling resumed")
+		log.Printf("system: %s: machine on -- live polling resumed", machineLogTag(machine.ID, machine.Name))
 		p.startLivePolling()
 		// #1153: pull right after the machine comes on instead of waiting for the
 		// next interval.
 		p.scheduleSyncSoonAfterPowerOn()
 	} else {
-		log.Printf("system: machine off -- live polling paused")
+		log.Printf("system: %s: machine off -- live polling paused", machineLogTag(machine.ID, machine.Name))
 		p.stopLivePolling()
 		p.state.mu.Lock()
 		p.state.preheatNotifiedFor = 0
@@ -581,26 +763,40 @@ func (p *Poller) livePollActive() bool {
 	return p.liveTicker != nil
 }
 
-// endPreheatSession ends the current preheat session: stamps the switch-off
+// endPreheatSession ends t's current preheat session: stamps the switch-off
 // time, closes the open preheat run, clears the stability flag and the temp
 // history, then persists. Shared by stopLivePolling and applyStandbyTransition
 // so both end a session the same way.
-func (p *Poller) endPreheatSession(now int64) {
-	p.runtime.SetSwitchOffAt(&now)
-	p.closePreheatRun(now)
-	p.runtime.SetStabilityReady(false)
-	p.runtime.ClearTempHistory()
+func (p *Poller) endPreheatSession(t liveTarget, now int64) {
+	rt := p.runtimeFor(t)
+	rt.SetSwitchOffAt(&now)
+	p.closePreheatRun(t.id, now)
+	if t.isDefault {
+		// The default loop's run is closed: forget its id, so a later
+		// stopLivePolling cannot close another machine's run with it (#2256).
+		p.state.mu.Lock()
+		p.state.defaultRunFor = 0
+		p.state.mu.Unlock()
+	}
+	rt.SetStabilityReady(false)
+	rt.ClearTempHistory()
 	p.savePreheatState()
 }
 
-// beginPreheatSession starts a fresh preheat session at now: stamps the
-// switch-on time, opens a new preheat run, clears the temp history and
+// beginPreheatSession starts a fresh preheat session for t at now: stamps
+// the switch-on time, opens a new preheat run, clears the temp history and
 // persists. Shared by startLivePolling and applyStandbyTransition's
 // leave-standby path.
-func (p *Poller) beginPreheatSession(now int64) {
-	p.runtime.SetSwitchOnAt(&now)
-	p.openPreheatRun(now)
-	p.runtime.ClearTempHistory()
+func (p *Poller) beginPreheatSession(t liveTarget, now int64) {
+	rt := p.runtimeFor(t)
+	rt.SetSwitchOnAt(&now)
+	p.openPreheatRun(t.id, now)
+	if t.isDefault {
+		p.state.mu.Lock()
+		p.state.defaultRunFor = t.id
+		p.state.mu.Unlock()
+	}
+	rt.ClearTempHistory()
 	p.savePreheatState()
 }
 
@@ -612,13 +808,17 @@ func (p *Poller) startLivePolling() {
 		return
 	}
 	now := time.Now().UnixMilli()
+	def := p.defaultTarget()
 	snap := p.runtime.Get()
+	p.state.mu.Lock()
+	p.state.defaultRunFor = 0
+	p.state.mu.Unlock()
 	if snap.SwitchOnAt == nil || !p.runtime.IsStillWarm(now) {
-		p.beginPreheatSession(now)
+		p.beginPreheatSession(def, now)
 	} else {
 		p.runtime.ClearTempHistory()
 	}
-	log.Printf("system: live polling started")
+	log.Printf("system: %s: live polling started", p.machineTag(def.id))
 	ticker := time.NewTicker(pollInterval)
 	stop := make(chan struct{})
 	p.liveTicker = ticker
@@ -658,6 +858,8 @@ func (p *Poller) stopLivePolling() {
 		close(p.liveStop)
 		p.liveTicker = nil
 		p.state.mu.Lock()
+		runFor := p.state.defaultRunFor
+		p.state.defaultRunFor = 0
 		p.state.liveAccum = nil
 		// #902/#983: a powered-off machine can't be mid-steam/flush/descale
 		// either.
@@ -671,8 +873,13 @@ func (p *Poller) stopLivePolling() {
 		p.state.mu.Unlock()
 		// #1498: a switched-off machine is not in standby.
 		p.runtime.SetStandby(false)
-		p.endPreheatSession(time.Now().UnixMilli())
-		log.Printf("system: live polling stopped")
+		// #2256: close the run the default loop opened, which belongs to the
+		// previous default when this runs for a default-machine change.
+		if runFor == 0 {
+			runFor = defaultID
+		}
+		p.endPreheatSession(liveTarget{id: runFor, isDefault: true}, time.Now().UnixMilli())
+		log.Printf("system: %s: live polling stopped", p.machineTag(runFor))
 	}
 	p.liveMu.Unlock()
 
@@ -680,7 +887,7 @@ func (p *Poller) stopLivePolling() {
 	p.emitLiveSnapshot()
 }
 
-// applyStandbyTransition reconciles the runtime's standby flag with the
+// applyStandbyTransition reconciles t's runtime standby flag with the
 // adapter's latest status (#1498). GaggiMate reports m == 0 (standby) while
 // still reachable, so live polling keeps running in standby; this flag is what
 // tells buildPreheatResponse the machine is off and restarts the preheat clock
@@ -692,18 +899,19 @@ func (p *Poller) stopLivePolling() {
 // The bookkeeping runs under liveMu and is skipped when live polling is not
 // active, so a late transition cannot open a run after stopLivePolling ended
 // the session. The SSE event is published after releasing the lock.
-func (p *Poller) applyStandbyTransition(now int64, standby bool) {
+func (p *Poller) applyStandbyTransition(t liveTarget, now int64, standby bool) {
 	p.liveMu.Lock()
-	if p.liveTicker == nil {
+	if !p.livePollActiveLocked(t) {
 		p.liveMu.Unlock()
 		return
 	}
-	snap := p.runtime.Get()
+	rt := p.runtimeFor(t)
+	snap := rt.Get()
 	if standby == snap.Standby {
 		p.liveMu.Unlock()
 		return
 	}
-	p.runtime.SetStandby(standby)
+	rt.SetStandby(standby)
 	if standby {
 		// End the running preheat, drop the stale stability flag and the temp
 		// window, so a later wake-up cannot report stabilityReady from the
@@ -711,20 +919,31 @@ func (p *Poller) applyStandbyTransition(now int64, standby bool) {
 		// run's samples.
 		// A session opened while the machine was already in standby has no
 		// samples yet; drop it rather than finalising an empty one-second run.
-		p.discardEmptyPreheatRun()
-		p.endPreheatSession(now)
+		p.discardEmptyPreheatRun(t.id)
+		p.endPreheatSession(t, now)
 		// The session is over and the machine is off, so drop the switch-on time
 		// too: a later poll error clears the standby flag, and without this
 		// buildPreheatResponse would count down the ended session's stale clock.
-		p.runtime.SetSwitchOnAt(nil)
+		rt.SetSwitchOnAt(nil)
 		p.savePreheatState()
-		log.Printf("system: machine standby -- preheat clock held")
+		log.Printf("system: %s: machine standby -- preheat clock held", p.machineTag(t.id))
 	} else {
-		p.beginPreheatSession(now)
-		log.Printf("system: machine left standby -- preheat session started")
+		p.beginPreheatSession(t, now)
+		log.Printf("system: %s: machine left standby -- preheat session started", p.machineTag(t.id))
 	}
 	p.liveMu.Unlock()
-	p.hub.Publish(sse.Event{Type: sse.EventPreheatUpdate, Data: p.buildPreheatResponse()})
+	p.publishPreheat(t)
+}
+
+// livePollActiveLocked reports whether t's live polling is running: the
+// default loop for the default machine, the machine's own loop otherwise
+// (#2247). Caller holds p.liveMu.
+func (p *Poller) livePollActiveLocked(t liveTarget) bool {
+	if t.isDefault {
+		return p.liveTicker != nil
+	}
+	_, ok := p.otherLoops[t.id]
+	return ok
 }
 
 // HandleDefaultMachineChange drops the previous default's live state when the
@@ -738,7 +957,15 @@ func (p *Poller) applyStandbyTransition(now int64, standby bool) {
 // polling kept running for an off machine, so its later switch-on found the
 // ticker already running and never started a session. Wired from the
 // set-default handler through machines.Handlers.SetOnDefaultChanged.
+//
+// #2247: the new default's own other-machine loop stops first and its state
+// is dropped (the default loop and slots take over); every pending ready-by
+// target stays with its machine. The power check at the end also lets the old
+// default be polled as another machine when it is watched or switched on.
 func (p *Poller) HandleDefaultMachineChange() {
+	newDef := p.defaultTarget()
+	p.stopOtherLivePolling(liveTarget{id: newDef.id})
+	p.handOverDefaultSlots(newDef.id)
 	p.stopLivePolling()
 	p.runtime.SetSwitchOnAt(nil)
 	p.runtime.SetMachineOn(false)
@@ -771,4 +998,204 @@ func (p *Poller) pollTick() {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	p.pollViaGaggiuinoStatus(ctx)
+}
+
+// handOverDefaultSlots keeps every pending ready-by target with its own
+// machine across a default-machine change (#2247): the previous default's
+// pair moves from the default slots into that machine's own slots, the new
+// default's pair moves from its own slots into the default slots, and the new
+// default's other-machine state is dropped. Persisted by the caller.
+func (p *Poller) handOverDefaultSlots(newDefaultID int64) {
+	p.state.mu.Lock()
+	defer p.state.mu.Unlock()
+	var nextAt, nextPlanned *int64
+	if o := p.state.others[newDefaultID]; o != nil {
+		nextAt, nextPlanned = o.readyByTargetAt, o.plannedSwitchOnAt
+		delete(p.state.others, newDefaultID)
+	}
+	prevID := p.state.readyByFor
+	if prevID == newDefaultID {
+		return
+	}
+	at, planned := p.state.readyByTargetAt, p.state.plannedSwitchOnAt
+	p.state.readyByTargetAt, p.state.plannedSwitchOnAt = nextAt, nextPlanned
+	p.state.readyByFor = newDefaultID
+	// An unstamped pair (prevID 0) has no machine to go back to; dropping it
+	// never switches the wrong machine on.
+	if at != nil && prevID != 0 {
+		o := p.state.otherLocked(prevID)
+		o.readyByTargetAt, o.plannedSwitchOnAt = at, planned
+	}
+}
+
+// reconcileOtherPolling starts or stops every non-default machine's live
+// loop (#2247): a machine is polled while it is enabled and configured and
+// either its own HA switch reads on (when it has one and HA is configured) or
+// at least one connection watches it or a REST read holds a watch lease on it
+// (#2253). Nothing else polls another machine, so
+// a machine nobody needs gets no request. Safe to call from any goroutine;
+// start and stop are idempotent.
+func (p *Poller) reconcileOtherPolling() {
+	list, err := p.registry.ListMachines()
+	if err != nil {
+		return
+	}
+	watched := p.hub.WatchedMachines()
+	leased := p.leasedMachines()
+	haOn := p.ha.Enabled()
+	known := map[int64]bool{}
+	for i := range list {
+		m := &list[i]
+		if m.IsDefault {
+			continue
+		}
+		known[m.ID] = true
+		t := targetOf(m)
+		need := watched[m.ID] || leased[m.ID]
+		if t.switchEntity != "" && haOn {
+			need = p.runtimeFor(t).Get().MachineOn
+		}
+		if need && m.Enabled && strings.TrimSpace(m.Host) != "" {
+			p.startOtherLivePolling(m)
+		} else {
+			p.stopOtherLivePolling(t)
+		}
+	}
+	// A deleted machine's loop stops too.
+	p.liveMu.Lock()
+	var gone []int64
+	for id := range p.otherLoops {
+		if !known[id] {
+			gone = append(gone, id)
+		}
+	}
+	p.liveMu.Unlock()
+	for _, id := range gone {
+		p.stopOtherLivePolling(liveTarget{id: id})
+	}
+}
+
+// startOtherLivePolling starts machine m's own 1s live loop unless it runs.
+func (p *Poller) startOtherLivePolling(m *machines.Machine) {
+	t := targetOf(m)
+	p.liveMu.Lock()
+	if _, ok := p.otherLoops[m.ID]; ok {
+		p.liveMu.Unlock()
+		return
+	}
+	if p.otherLoops == nil {
+		p.otherLoops = map[int64]chan struct{}{}
+	}
+	stop := make(chan struct{})
+	p.otherLoops[m.ID] = stop
+	now := time.Now().UnixMilli()
+	rt := p.runtimeFor(t)
+	if rt.Get().SwitchOnAt == nil || !rt.IsStillWarm(now) {
+		p.beginPreheatSession(t, now)
+	} else {
+		rt.ClearTempHistory()
+	}
+	p.liveMu.Unlock()
+	log.Printf("system: %s: live polling started", machineLogTag(m.ID, m.Name))
+
+	id := m.ID
+	httputil.SafeGo("system: other machine live poll loop", func() {
+		ticker := time.NewTicker(pollInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				p.pollOtherTick(id)
+			case <-stop:
+				return
+			}
+		}
+	})
+	p.publishPreheat(t)
+}
+
+// pollOtherTick is one tick of a non-default machine's loop, with that
+// machine's own single-tick guard. The machine is re-read every tick, so a
+// host or switch edit applies at once; a machine that became the default
+// is left to the default loop.
+func (p *Poller) pollOtherTick(id int64) {
+	m, err := p.registry.ResolveMachine(&id)
+	if err != nil || m == nil || m.IsDefault {
+		return
+	}
+	p.state.mu.Lock()
+	o := p.state.otherLocked(id)
+	if o.pollRunning {
+		p.state.mu.Unlock()
+		return
+	}
+	o.pollRunning = true
+	p.state.mu.Unlock()
+	defer func() {
+		p.state.mu.Lock()
+		p.state.otherLocked(id).pollRunning = false
+		p.state.mu.Unlock()
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	p.pollMachine(ctx, m)
+}
+
+// stopOtherLivePolling stops a non-default machine's loop: ends its preheat
+// session, drops its running accumulators and pushes its final state to its
+// watchers. No-op when the machine is not polled.
+func (p *Poller) stopOtherLivePolling(t liveTarget) {
+	p.liveMu.Lock()
+	stop, ok := p.otherLoops[t.id]
+	if !ok {
+		p.liveMu.Unlock()
+		return
+	}
+	close(stop)
+	delete(p.otherLoops, t.id)
+	p.state.mu.Lock()
+	sl := p.state.slotsLocked(t)
+	sl.liveAccum, sl.steamAccum, sl.flushAccum, sl.descaleAccum = nil, nil, nil, nil
+	p.state.machine(t.id).control = nil
+	p.state.mu.Unlock()
+	p.runtimeFor(t).SetStandby(false)
+	p.endPreheatSession(t, time.Now().UnixMilli())
+	p.liveMu.Unlock()
+	log.Printf("system: %s: live polling stopped", p.machineTag(t.id))
+	p.publishPreheat(t)
+	p.emitLiveSnapshotFor(t)
+}
+
+// stopAllOtherLivePolling stops every non-default machine's loop (shutdown).
+func (p *Poller) stopAllOtherLivePolling() {
+	p.liveMu.Lock()
+	ids := make([]int64, 0, len(p.otherLoops))
+	for id := range p.otherLoops {
+		ids = append(ids, id)
+	}
+	p.liveMu.Unlock()
+	for _, id := range ids {
+		p.stopOtherLivePolling(liveTarget{id: id})
+	}
+}
+
+// applyOtherMachinePower reads every other machine's own HA switch (#2247),
+// stores on/off in that machine's runtime and re-evaluates which machines
+// are polled. Without HA every machine stays switch-less (watch only).
+func (p *Poller) applyOtherMachinePower(ctx context.Context) {
+	if p.ha.Enabled() {
+		if list, err := p.registry.ListMachines(); err == nil {
+			for i := range list {
+				m := &list[i]
+				t := targetOf(m)
+				if m.IsDefault || t.switchEntity == "" {
+					continue
+				}
+				if isOn := p.ha.GetSwitchState(ctx, t.switchEntity); isOn != nil {
+					p.runtimeFor(t).SetMachineOn(*isOn)
+				}
+			}
+		}
+	}
+	p.reconcileOtherPolling()
 }

@@ -63,6 +63,9 @@ func TestIngress_JSONShape_IngressRequest(t *testing.T) {
 	if got.XIngressPath != testIngressPath {
 		t.Errorf("x_ingress_path = %q, want %q", got.XIngressPath, testIngressPath)
 	}
+	if got.IngressHeader != "X-Ingress-Path" {
+		t.Errorf("ingress_header = %q, want X-Ingress-Path (the only header sent)", got.IngressHeader)
+	}
 	if got.ComputedExternalBase != testIngressPath {
 		t.Errorf("computed_external_base = %q, want %q", got.ComputedExternalBase, testIngressPath)
 	}
@@ -85,19 +88,119 @@ func TestIngress_JSONShape_IngressRequest(t *testing.T) {
 
 func TestPathPrefixVerdict(t *testing.T) {
 	cases := []struct {
-		name, path, want string
+		name, path, header, want string
 	}{
-		{"empty", "", "warn"},
-		{"classic hex token", "/api/hassio_ingress/0123456789abcdef", "ok"},
-		{"url-safe token (newer HA)", "/api/hassio_ingress/aB3-_xYz.9", "ok"},
-		{"wrong prefix", "/app/373fc166_glp_go_preview", "warn"},
+		{"empty", "", "", "warn"},
+		{"classic hex token", "/api/hassio_ingress/0123456789abcdef", "X-Ingress-Path", "ok"},
+		{"url-safe token (newer HA)", "/api/hassio_ingress/aB3-_xYz.9", "X-Forwarded-Prefix", "ok"},
+		{"wrong prefix", "/app/373fc166_glp_go_preview", "X-Ingress-Path", "warn"},
+		{"wrong prefix in X-Forwarded-Prefix", "/app/373fc166_glp_go_preview", "X-Forwarded-Prefix", "warn"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := pathPrefixVerdict(c.path).Status; got != c.want {
-				t.Errorf("pathPrefixVerdict(%q).Status = %q, want %q", c.path, got, c.want)
+			got := pathPrefixVerdict(c.path, c.header)
+			if got.Status != c.want {
+				t.Errorf("pathPrefixVerdict(%q, %q).Status = %q, want %q", c.path, c.header, got.Status, c.want)
+			}
+			if c.header != "" && !strings.Contains(got.Message, c.header) {
+				t.Errorf("pathPrefixVerdict(%q, %q).Message = %q, want it to name the header", c.path, c.header, got.Message)
 			}
 		})
+	}
+}
+
+// TestIngress_JSONShape_ForwardedPrefixOnly is the HA 2027.12+ request
+// (#2334): only X-Forwarded-Prefix, no X-Ingress-Path.
+func TestIngress_JSONShape_ForwardedPrefixOnly(t *testing.T) {
+	mux := ingressMux(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/debug/ingress?format=json", nil)
+	req.RemoteAddr = "172.30.32.2:41000"
+	req.Header.Set("X-Forwarded-Prefix", testIngressPath)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	var got ingressReport
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal report: %v; body=%s", err, rec.Body.String())
+	}
+	if !got.IsIngressRequest {
+		t.Error("is_ingress_request = false, want true for a Supervisor-IP + X-Forwarded-Prefix request")
+	}
+	if got.AuthResult != "ingress-bypass" {
+		t.Errorf("auth_result = %q, want ingress-bypass", got.AuthResult)
+	}
+	if got.IngressHeader != "X-Forwarded-Prefix" {
+		t.Errorf("ingress_header = %q, want X-Forwarded-Prefix", got.IngressHeader)
+	}
+	if got.XForwardedPrefix != testIngressPath {
+		t.Errorf("x_forwarded_prefix = %q, want %q", got.XForwardedPrefix, testIngressPath)
+	}
+	if got.XIngressPath != "" {
+		t.Errorf("x_ingress_path = %q, want empty", got.XIngressPath)
+	}
+	if got.ComputedExternalBase != testIngressPath {
+		t.Errorf("computed_external_base = %q, want %q", got.ComputedExternalBase, testIngressPath)
+	}
+	if got.Verdicts.PathPrefix.Status != "ok" {
+		t.Errorf("verdicts.path_prefix.status = %q, want ok", got.Verdicts.PathPrefix.Status)
+	}
+}
+
+// TestIngress_JSONShape_BothHeadersUseOneValue is the HA 2026.12 request
+// (#2334): both headers with the same path. The report reads the path once
+// (from X-Forwarded-Prefix) and never applies it twice.
+func TestIngress_JSONShape_BothHeadersUseOneValue(t *testing.T) {
+	mux := ingressMux(t)
+
+	req := ingressRequest("/api/debug/ingress?format=json")
+	req.Header.Set("X-Forwarded-Prefix", testIngressPath)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	var got ingressReport
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal report: %v; body=%s", err, rec.Body.String())
+	}
+	if got.IngressHeader != "X-Forwarded-Prefix" {
+		t.Errorf("ingress_header = %q, want X-Forwarded-Prefix", got.IngressHeader)
+	}
+	if got.ComputedExternalBase != testIngressPath {
+		t.Errorf("computed_external_base = %q, want %q (the path once, not twice)", got.ComputedExternalBase, testIngressPath)
+	}
+	if strings.Count(got.SSEProbeHint, "/api/hassio_ingress/") != 1 {
+		t.Errorf("sse_probe_hint = %q, want the ingress path exactly once", got.SSEProbeHint)
+	}
+}
+
+// TestIngress_ProbeHintIgnoresPrefixOutsideIngress proves the SSE probe hint
+// never takes the prefix from a request that is not a genuine ingress request:
+// a bare-port request from a LAN client with a made-up prefix stays on the
+// plain path (#2334).
+func TestIngress_ProbeHintIgnoresPrefixOutsideIngress(t *testing.T) {
+	mux := ingressMux(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/debug/ingress?format=json", nil)
+	req.RemoteAddr = "192.168.1.50:1234"
+	req.Header.Set("X-Forwarded-Prefix", "/evil")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	var got ingressReport
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal report: %v; body=%s", err, rec.Body.String())
+	}
+	if strings.Contains(got.SSEProbeHint, "/evil") {
+		t.Errorf("sse_probe_hint = %q, want it to ignore a prefix outside an ingress request", got.SSEProbeHint)
 	}
 }
 
@@ -120,6 +223,9 @@ func TestIngress_JSONShape_BareRequest(t *testing.T) {
 
 	if got.IsIngressRequest {
 		t.Error("is_ingress_request = true, want false for a bare request with no X-Ingress-Path")
+	}
+	if got.IngressHeader != "" {
+		t.Errorf("ingress_header = %q, want empty without an ingress header", got.IngressHeader)
 	}
 	if got.AuthResult != "token" {
 		t.Errorf("auth_result = %q, want token", got.AuthResult)

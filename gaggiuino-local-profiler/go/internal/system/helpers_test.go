@@ -298,6 +298,19 @@ func newTestPoller(t *testing.T, fake *fakeAdapter) (*Poller, *sql.DB) {
 	return NewPoller(registry, fakeAdapterProvider{adapter: fake}, hub, haClient), sqlDB
 }
 
+// newTestPollerWithMachineID is newTestPoller plus the id of the default
+// machine it wires, so a test can key its expectations on that id instead of
+// assuming the default machine is id 1 (#2315).
+func newTestPollerWithMachineID(t *testing.T, fake *fakeAdapter) (*Poller, *sql.DB, int64) {
+	t.Helper()
+	p, sqlDB := newTestPoller(t, fake)
+	m, err := machines.NewRegistry(sqlDB).GetDefaultMachine()
+	if err != nil || m == nil {
+		t.Fatalf("GetDefaultMachine: %v", err)
+	}
+	return p, sqlDB, m.ID
+}
+
 // newTestPollerWithHA is newTestPoller with a caller-supplied ha.Client and
 // switch entity — for tests exercising checkAndApplyMachinePower/
 // checkReadyByPreheat, which need a real (fake-server-backed) HA client

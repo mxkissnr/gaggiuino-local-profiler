@@ -343,3 +343,53 @@ func TestPosition_ReadsThroughTheScaleFirst(t *testing.T) {
 		t.Error("Position(ring, Setting 8.3) read a dial setting from free text")
 	}
 }
+
+// TestOnTarget_ScaledTolerance ports the browser test of the deleted
+// grindOnTarget (public-src/grind-scale.ts): about one step, and never less
+// than the old 0.6 scaled to the dial.
+func TestOnTarget_ScaledTolerance(t *testing.T) {
+	stepless := &Scale{Type: TypeStepless, Min: 0, Max: 9, Step: 0.1}
+	// 1.2 * 0.1 = 0.12 beats 0.6 * 9 / 50 = 0.108.
+	if !stepless.OnTarget(0.11) {
+		t.Error("stepless OnTarget(0.11) = false, want true")
+	}
+	if stepless.OnTarget(0.13) {
+		t.Error("stepless OnTarget(0.13) = true, want false")
+	}
+	if !stepless.OnTarget(-0.11) {
+		t.Error("stepless OnTarget(-0.11) = false, want true")
+	}
+	stepped := &Scale{Type: TypeStepped, Min: 0, Max: 60, Step: 1}
+	// 1.2 * 1 = 1.2 beats 0.6 * 60 / 50 = 0.72.
+	if !stepped.OnTarget(1.19) {
+		t.Error("stepped OnTarget(1.19) = false, want true")
+	}
+	if stepped.OnTarget(1.21) {
+		t.Error("stepped OnTarget(1.21) = true, want false")
+	}
+}
+
+func TestFindGrinder_IDFirstNameOnlyWithoutID(t *testing.T) {
+	grinders := []map[string]any{
+		{"id": float64(5), "name": "Niche Zero", "scale": map[string]any{"type": "stepped", "min": 0.0, "max": 50.0, "step": 1.0}},
+		{"id": float64(6), "name": "Lagom"},
+	}
+	if g := FindGrinder(grinders, 5, "Lagom"); g == nil || g["name"] != "Niche Zero" {
+		t.Fatalf("FindGrinder(5, Lagom) = %v, want Niche Zero: the id wins over the name", g)
+	}
+	if g := FindGrinder(grinders, 9, "Lagom"); g != nil {
+		t.Fatalf("FindGrinder(9, Lagom) = %v, want nil: a stored id never falls back to the name", g)
+	}
+	if g := FindGrinder(grinders, 0, " lagom "); g == nil || g["name"] != "Lagom" {
+		t.Fatalf("FindGrinder(0, lagom) = %v, want Lagom", g)
+	}
+	if g := FindGrinder(grinders, 0, ""); g != nil {
+		t.Fatalf("FindGrinder(0, empty) = %v, want nil", g)
+	}
+	if ForGrinder(grinders, 5, "Old name") == nil {
+		t.Fatal("ForGrinder(5, Old name) = nil, want the scale of grinder 5 after a rename")
+	}
+	if ForGrinder(grinders, 0, "Old name") != nil {
+		t.Fatal("ForGrinder(0, Old name) != nil, want nil")
+	}
+}

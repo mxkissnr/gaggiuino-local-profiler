@@ -1,14 +1,14 @@
 import { t, tHtml } from '../../i18n.js';
 import { showToast } from '../../components/toast.js';
 import * as libraryApi from '../../api/library.js';
-import { esc, html, joinHtml, normalizeRoastLevel, freshnessOverrideFrom } from '../../utils.js';
+import { esc, html, joinHtml, normalizeRoastLevel } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { SLIDERS_ICON_SVG, TARGET_ICON_SVG, SNOWFLAKE_ICON_SVG, CLOSE_ICON_SVG, EDIT_ICON_SVG, ICON_TRASH } from '../../icons.js';
 import { applySheetFlavorHighlight, resetSheetFlavorHighlight } from '../../components/flavor-mini-wheel.js';
 import { attachSheetSwipe, attachSheetScrollState, animateSheetOut, settleSheetOut } from '../../components/sheet-swipe.js';
 import { classifyBeanBags } from './bags.js';
 import { shelfStock, beanInitials } from './shelf.js';
-import { renderBeanCard, beanFreshBadge, originDisplay } from './bean-card.js';
+import { renderBeanCard, beanFreshBadge, originDisplay, fillBestCombo, fillBeanRating } from './bean-card.js';
 import { _beanList } from './bean-shared.js';
 import { beanCompareMenuItem } from './bean-compare.js';
 import type { BeanListRow } from './bean-shared.js';
@@ -86,11 +86,13 @@ function _sheetHost(): HTMLElement | null {
 // card's header row renders.
 function _sheetBadges(b: BeanListRow): Html {
   const disabled = b.enabled === false;
-  // #1977: normalise the stored level and read the override through the shared
-  // helper, so an unknown level renders nothing and a half-set pair renders no
-  // "best for use" chip — the sheet never invents a window.
+  // #1977: normalise the stored level so an unknown level renders nothing. The
+  // server stores the "best for use" pair both-or-none (#2388 reads it as is),
+  // and a half-set pair still renders no chip — the sheet never invents a window.
   const level = normalizeRoastLevel(b.roastLevel);
-  const best = freshnessOverrideFrom(b);
+  const best = typeof b.bestFromDays === 'number' && typeof b.bestUntilDays === 'number'
+    ? { from: b.bestFromDays, until: b.bestUntilDays }
+    : null;
   return html`${beanFreshBadge(b)}
     ${b.roastType ? html`<span class="badge">${esc(t('roast_type_' + b.roastType))}</span>` : esc('')}
     ${level ? html`<span class="badge">${esc(t('roast_level_' + level.replace(/-/g, '_')))}</span>` : esc('')}
@@ -241,6 +243,8 @@ export function renderBeanSheet(enter = false): void {
       ${_sheetPrimary(bean)}
       <div class="lib-sheet-body">${renderBeanCard(bean, beans)}</div>
     </section>`;
+  void fillBestCombo(host, bean);
+  void fillBeanRating(host, bean);
   if (openForms) restoreOpenSheetForms(openForms, formId => document.getElementById(formId));
   host.classList?.add('open');
   // Re-apply an aroma highlight that was active before this rebuild (the fresh

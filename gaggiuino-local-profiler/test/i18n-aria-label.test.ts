@@ -44,10 +44,17 @@ describe('applyTranslations() localizes aria-label from data-i18n-aria-label (#1
         expect(attrs['topbar_machine_icon_title']?.['aria-label']).toBe('Machine status');
     });
 
+    it('keeps the machine readout out of the status button (#2450)', () => {
+        const button = indexHtml.match(/<button[^>]*\bid="topbarMachineBtn"[^>]*>([\s\S]*?)<\/button>/);
+        expect(button?.[1]).toBe('');
+        expect(indexHtml).toContain('<span id="topbarMachineIcon" class="topbar-machine-icon" aria-hidden="true"></span>');
+        expect(indexHtml).not.toMatch(/<button[^>]*\bid="topbarMachineIcon"/);
+    });
+
     it('opts the shot-list and machine-status buttons into aria-label translation', () => {
         const expected: [string, string][] = [
             ['mobileDrawerBtn', 'sidebar_drawer_open'],
-            ['topbarMachineIcon', 'topbar_machine_icon_title'],
+            ['topbarMachineBtn', 'topbar_machine_icon_title'],
         ];
         for (const [id, key] of expected) {
             const tag = indexHtml.match(new RegExp(`<button[^>]*\\bid="${id}"[^>]*>`))?.[0] ?? '';

@@ -1,83 +1,73 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 
-// #1853 part 2: the freshness badge tooltip hard-coded "7-21". It now reads the
-// configured peak window, so the badge can no longer disagree with the
-// Settings -> "Bean freshness" card.
+// #1853 part 2: the freshness badge tooltip hard-coded "7-21". It names the
+// bean's peak window, so the badge can no longer disagree with the Settings ->
+// "Bean freshness" card. #2388: the library serves the age, the band and the
+// resolved windows (Go library freshness rule, tested in freshness_test.go);
+// the badge only renders them.
 
 type LibraryModule = typeof import('../public-src/views/library/bean-card.js');
 type BeanRow = Parameters<LibraryModule['beanFreshBadge']>[0];
+type Freshness = NonNullable<BeanRow['freshness']>;
 
 // bean-card pulls in state/index.ts and i18n.ts, which read localStorage and
 // navigator at module load - stub those two only, same approach as
 // bean-mix-learning.test.ts. `document` is deliberately left undefined so the
 // module-level pointerdown listener in bags.ts guards itself out.
-const store = new Map<string, string>();
 function stub(name: string, value: unknown): void {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-stub('localStorage', {
-  getItem: (k: string) => store.get(k) ?? null,
-  setItem: (k: string, v: string) => { store.set(k, String(v)); },
-  removeItem: (k: string) => { store.delete(k); },
-});
+stub('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 stub('navigator', { language: 'en' });
 stub('window', { calcShotScore: () => null, getShotData: () => ({}) });
 
 const { S } = await import('../public-src/state/index.js');
+const { t } = await import('../public-src/i18n.js');
 const { beanFreshBadge } = await import('../public-src/views/library/bean-card.js');
 
+const DEFAULT_WINDOWS = { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 };
 const CUSTOM_WINDOWS = { degasUntil: 2, peakFrom: 10, peakUntil: 25, fadingUntil: 40 };
 
-function setWindows(value: unknown): void {
-  store.set('glp_ui_prefs', JSON.stringify({ bean_freshness: value }));
+function served(over: Partial<Freshness> = {}): Freshness {
+  return { ageDays: 12, state: 'peak', windows: DEFAULT_WINDOWS, source: 'global', level: null, ...over };
 }
 
-// The roast date is derived from a fixed day offset rather than a literal so
-// the badge's day count never drifts with the clock.
-function beanAgedDays(days: number, extra: Partial<BeanRow> = {}): BeanRow {
-  const roast = new Date(Date.now() - days * 86400000);
-  const iso = `${roast.getFullYear()}-${String(roast.getMonth() + 1).padStart(2, '0')}-${String(roast.getDate()).padStart(2, '0')}`;
+function bean(freshness: Freshness | undefined, extra: Partial<BeanRow> = {}): BeanRow {
   return {
     id: 1,
     name: 'Test Bean',
     stock_g: 250,
     remainingG: 240,
-    bags: [{ id: 7, roastDate: iso, stock_g: 250, consumedG: 10, remainingG: 240, current: true }],
+    bags: [{ id: 7, roastDate: '2026-01-01', stock_g: 250, consumedG: 10, remainingG: 240, current: true }],
+    ...(freshness ? { freshness } : {}),
     ...extra,
   };
 }
 
-function badgeTitle(bean: BeanRow = beanAgedDays(12)): string {
-  const markup = beanFreshBadge(bean);
-  const match = /title="([^"]*)"/.exec(markup);
+function badgeTitle(b: BeanRow = bean(served())): string {
+  const match = /title="([^"]*)"/.exec(beanFreshBadge(b));
   expect(match, 'no title attribute rendered').not.toBeNull();
   return match?.[1] ?? '';
 }
 
-function badgeClass(bean: BeanRow): string {
-  const match = /class="(badge[^"]*)"/.exec(beanFreshBadge(bean));
+function badgeClass(b: BeanRow): string {
+  const match = /class="(badge[^"]*)"/.exec(beanFreshBadge(b));
   return match?.[1] ?? '';
 }
 
 beforeEach(() => {
-  store.clear();
   S.currentLang = 'en';
 });
 
-describe('freshness tooltip follows the configured windows (#1853)', () => {
-  it('names the default peak window when nothing is configured', () => {
+describe('freshness tooltip follows the served windows (#1853)', () => {
+  it('names the served peak window', () => {
     expect(badgeTitle()).toContain('7–21');
-  });
-
-  it('names the stored peak window instead of the hard-coded one', () => {
-    setWindows(CUSTOM_WINDOWS);
-    const title = badgeTitle();
+    const title = badgeTitle(bean(served({ windows: CUSTOM_WINDOWS })));
     expect(title).toContain('10–25');
     expect(title).not.toContain('7–21');
   });
 
   it("keeps every language's own wording around the two bounds", () => {
-    setWindows(CUSTOM_WINDOWS);
     const expected: Record<string, string> = {
       de: 'Optimum: 10–25 Tage',
       en: 'optimal: 10–25 days',
@@ -88,7 +78,7 @@ describe('freshness tooltip follows the configured windows (#1853)', () => {
     };
     for (const [lang, phrase] of Object.entries(expected)) {
       S.currentLang = lang;
-      expect(badgeTitle(), lang).toContain(phrase);
+      expect(badgeTitle(bean(served({ windows: CUSTOM_WINDOWS }))), lang).toContain(phrase);
     }
   });
 
@@ -100,34 +90,30 @@ describe('freshness tooltip follows the configured windows (#1853)', () => {
   });
 });
 
-// #1977: the bean card follows the same per-bean resolution as the shot badge
-// and tracker — roast level first, then an optional "best for use" override.
-describe('freshness tooltip follows the bean roast level (#1977)', () => {
-  it('uses the bean\'s level window and names the level', () => {
-    const bean = beanAgedDays(12, { roastLevel: 'light' });
-    const title = badgeTitle(bean);
-    // light defaults to 21–45, not the global 7–21
+describe('freshness badge renders the served band and source (#1977, #2388)', () => {
+  it('names the roast level of a level window', () => {
+    const title = badgeTitle(bean(served({ state: 'degassing', source: 'level', level: 'light', windows: { degasUntil: 14, peakFrom: 21, peakUntil: 45, fadingUntil: 70 } })));
     expect(title).toContain('21–45');
     expect(title).toContain('Light');
   });
 
-  it('changing the level changes the badge band at the same age', () => {
-    // Day 12 is still degassing for a light roast (degas until 14, peak from
-    // 21) but already peak under the global window (7–21).
-    expect(badgeClass(beanAgedDays(12, { roastLevel: 'light' }))).toBe('badge');
-    expect(badgeClass(beanAgedDays(12))).toBe('badge badge--ok');
-  });
-
-  it('lets a per-bean override replace the peak window and names it custom', () => {
-    const bean = beanAgedDays(12, { roastLevel: 'light', bestFromDays: 8, bestUntilDays: 10 });
-    const title = badgeTitle(bean);
+  it('names a custom window', () => {
+    const title = badgeTitle(bean(served({ source: 'custom', level: 'light', windows: { degasUntil: 7, peakFrom: 8, peakUntil: 10, fadingUntil: 70 } })));
     expect(title).toContain('8–10');
     expect(title).toContain('custom window');
   });
 
-  it('ignores a lone override bound', () => {
-    const bean = beanAgedDays(12, { roastLevel: 'light', bestFromDays: 8 });
-    expect(badgeTitle(bean)).toContain('21–45');
-    expect(badgeTitle(bean)).not.toContain('custom window');
+  it('colours the badge by the served band', () => {
+    expect(badgeClass(bean(served({ state: 'degassing' })))).toBe('badge');
+    expect(badgeClass(bean(served({ state: 'almost' })))).toBe('badge badge--warn');
+    expect(badgeClass(bean(served({ state: 'peak' })))).toBe('badge badge--ok');
+    expect(badgeClass(bean(served({ state: 'fading' })))).toBe('badge badge--warn');
+    expect(badgeClass(bean(served({ state: 'old' })))).toBe('badge badge--err');
+  });
+
+  it('shows the served age, and no badge without a served freshness or with the stock used up', () => {
+    expect(String(beanFreshBadge(bean(served({ ageDays: 12 }))))).toContain(`>${t('freshness_badge', 12)}</span>`);
+    expect(String(beanFreshBadge(bean(undefined)))).toBe('');
+    expect(String(beanFreshBadge(bean(served(), { remainingG: 0 })))).toBe('');
   });
 });

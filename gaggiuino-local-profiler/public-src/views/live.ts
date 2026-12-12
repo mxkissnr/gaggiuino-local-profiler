@@ -4,14 +4,16 @@ import { S } from '../state/index.js';
 import * as chartRegistry from '../state/charts.js';
 import * as timerRegistry from '../state/timers.js';
 import { t, tHtml } from '../i18n.js';
-import { isApiPortBlocked } from '../api/transport.js';
+import { isApiPortBlocked, isTokenRateLimited } from '../api/transport.js';
 import { getPreheat, getLiveData } from '../api/system.js';
-import { annotateShot } from '../api/shots.js';
-import type { Bean, MachineControlState, ShotAnnotation } from '../api/types.js';
-import { mapToXY, formatTimeLabel, chartColors, mapShotDatapoints, formatDate, html, esc, joinHtml, detectPhases } from '../utils.js';
+import { setWatchedMachine } from '../sse.js';
+import { annotateShot, getShotAdvice } from '../api/shots.js';
+import type { ShotAdvice } from '../api/shots.js';
+import type { Bean, MachineControlState, ShotAnnotation, ShotMetrics } from '../api/types.js';
+import { mapToXY, formatTimeLabel, chartColors, mapShotDatapoints, formatDate, html, esc, joinHtml, scoreClass } from '../utils.js';
 import { quickRatingHtml } from '../components/quick-rating.js';
 import type { ShotDatapoints, ShotSeries } from '../utils.js';
-import { getShotCurve } from '../shot-curves.js';
+import { getShotCurve, getShotMetrics } from '../shot-curves.js';
 import { machineIconAnimatedSvg, setMachineIconMode, updateMachineIconBrewReadout,
          resolveMachineIconState, MACHINE_ICON_LIVE_CLASS } from '../machine-icon.js';
 import { getDefaultMachineId } from '../components/machines-settings.js';
@@ -23,7 +25,8 @@ import { renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange,
 import { safeLocalStorage } from '../storage.js';
 import { beanLabel } from '../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../shared/bean-mix.js';
-import { defaultGrinderName, suggestGrindDoseForBean } from './shots/grind.js';
+import { defaultGrinderName, tasteTagOf } from './shots/grind.js';
+import { getGrindSuggestion } from '../api/library.js';
 import { checkGrindField, getGrindFieldValue as grindFieldValue, grindSelectId,
          refreshGrindField, renderGrindField, tidyGrindField } from './shots/grind-field.js';
 
@@ -47,6 +50,8 @@ interface LiveDatapoints {
 }
 
 interface LiveMessage {
+  // #2247: the machine this payload describes; absent = the default machine.
+  machineId?: number;
   isLive?: boolean;
   profileName?: string;
   seq?: number;
@@ -75,6 +80,8 @@ interface LiveMessage {
 // GET /api/preheat — the fields updatePreheatWidget() reads. `ready`/`remaining`
 // are always present in the payload, hence required.
 interface PreheatData {
+  // #2247: the machine this payload describes; absent = the default machine.
+  machineId?: number;
   ready: boolean;
   remaining: number;
   pct?: number;
@@ -112,17 +119,35 @@ interface LiveShotAnnotation {
   score?: number | null;
 }
 
-// Multi-machine live gating (#325, #341) — shot sync now covers every
-// registered machine, but real-time live status/brew-detection is
-// still hardcoded to the default machine only — deferred, not built yet.
-// 'all' and a not-yet-loaded activeMachineId both count as "assume default
-// machine" so single-machine installs (the vast majority) are unaffected.
-function _isActiveMachineLiveCapable(): boolean {
+// #2247: which machine the Live tab shows. 'default' stands for the default
+// machine ('all', no machine list yet, or the default machine selected);
+// otherwise the selected non-default machine's id.
+type LiveMachineKey = number | 'default';
+
+function _shownMachineKey(): LiveMachineKey {
   const active = S.activeMachineId;
-  if (active == null || active === 'all') return true;
-  const defaultId = getDefaultMachineId();
-  return defaultId == null || active === defaultId;
+  const def = getDefaultMachineId();
+  if (typeof active !== 'number' || def == null || active === def) return 'default';
+  return active;
 }
+
+// A payload without machineId (demo frames, older servers) is the default
+// machine's.
+function _payloadMachineKey(machineId: number | undefined): LiveMachineKey {
+  const def = getDefaultMachineId();
+  if (machineId === undefined || def == null || machineId === def) return 'default';
+  return machineId;
+}
+
+// The ?machineId to request and watch: none for the default machine.
+function _shownMachineParam(): number | undefined {
+  const key = _shownMachineKey();
+  return key === 'default' ? undefined : key;
+}
+
+// The key connectLiveStream last opened the view for, so a machine switch
+// can drop the previous machine's remembered payloads.
+let _liveShownKey: LiveMachineKey | null = null;
 
 // #1120 review: whether the live session last observed was a brew. The live
 // payload reports a brew via msg.isLive (poll.go's liveAccum, brew-only) and
@@ -134,11 +159,45 @@ function _isActiveMachineLiveCapable(): boolean {
 // recorded mode isn't blocked).
 let _liveSessionIsBrew: boolean | null = null;
 
+// #2270: how often the Live view looks for the shot a brew produced, 4 s
+// apart (4, 8 and 12 s after the brew end), before it gives up silently.
+const LIVE_SHOT_LOOKUPS = 3;
+
 // #2226: the shot the quick rating strip under the finished curve belongs to,
 // null = no strip. Set once the finished brew's shot has synced, cleared by
 // Later/Done and when the next brew starts. A shot id, never a machine scalar,
 // so a machine switch cannot point it at another machine's shot.
 let _quickRateShotId: number | null = null;
+
+// #2428: the server's grind verdict for the strip's shot. Asked again when
+// the shot, the language or the shot's taste tag changes (the tag refines
+// the verdict). verdict undefined = not loaded yet for this shot; null =
+// the server has none. While a new answer loads, the last one of the same
+// shot stays on screen.
+let _quickRateVerdict: { key: string; shotId: number; verdict: ShotAdvice['verdict'] | undefined } | null = null;
+
+type LiveVerdictShot = { id: number; score?: unknown; annotation?: unknown };
+
+function _quickRateVerdictKey(shot: LiveVerdictShot): string {
+  return `${shot.id}|${S.currentLang}|${tasteTagOf(shot.annotation as { tasteTag?: unknown } | null | undefined) ?? ''}`;
+}
+
+/** #2428: the shot's score (served on its row) and the server's verdict line, above the stars. */
+function _liveShotVerdictHtml(shot: LiveVerdictShot) {
+  const score = typeof shot.score === 'number' ? shot.score : null;
+  const cached = _quickRateVerdict;
+  const verdict = cached && cached.shotId === shot.id ? cached.verdict : undefined;
+  const title = verdict === undefined
+    ? html``
+    : html`<h2 class="analytics-verdict-title">${esc(verdict?.text || t('verdict_no_data'))}</h2>`;
+  return html`<div class="analytics-verdict-head live-shot-verdict">
+    <div class="analytics-verdict-text">${title}</div>
+    <div class="analytics-verdict-score">
+      <span class="analytics-verdict-score-num${score !== null ? esc(` ${scoreClass(score)}`) : html``}">${esc(score !== null ? String(score) : '–')}</span>
+      <span class="analytics-verdict-score-lbl">${esc(t('sort_score'))}</span>
+    </div>
+  </div>`;
+}
 
 /** Draws the live quick rating strip from the shot list, or hides it. */
 export function renderLiveQuickRating(): void {
@@ -150,7 +209,20 @@ export function renderLiveQuickRating(): void {
     host.style.display = 'none';
     return;
   }
-  host.innerHTML = quickRatingHtml(shot, true);
+  // #2428: fetch the verdict when the shot, language or taste tag changed;
+  // the answer redraws the strip unless a newer question was asked meanwhile.
+  const key = _quickRateVerdictKey(shot);
+  if (_quickRateVerdict?.key !== key) {
+    const cached = _quickRateVerdict;
+    const keep = cached && cached.shotId === shot.id ? cached.verdict : undefined;
+    _quickRateVerdict = { key, shotId: shot.id, verdict: keep };
+    void getShotAdvice(shot.id, S.currentLang).then(advice => {
+      if (_quickRateVerdict?.key !== key) return;
+      _quickRateVerdict = { key, shotId: shot.id, verdict: advice?.verdict ?? null };
+      renderLiveQuickRating();
+    });
+  }
+  host.innerHTML = html`${_liveShotVerdictHtml(shot)}${quickRatingHtml(shot, true)}`;
   host.style.display = '';
 }
 
@@ -193,6 +265,18 @@ function _saveLiveSetupDraft(draft: LiveSetupDraft): void {
   }
   // #2153: the Live tab's next-shot rows show the draft.
   renderLiveSetupSummary(draft);
+}
+
+// #2329: the server's prefill for the live setup draft; applied only while the
+// draft still names that bean and has no grinder or setting of its own.
+async function _applyServedPrefill(beanId: number | null, coffee: string | undefined): Promise<void> {
+  const p = (await getGrindSuggestion({ beanId, bean: coffee ?? null }).catch(() => null))?.prefill;
+  const d = _loadLiveSetupDraft();
+  if (!p || d.beanId !== beanId || d.grinder || d.grindSetting) return;
+  d.grinder = p.grinder;
+  d.grindSetting = p.grindSetting;
+  _saveLiveSetupDraft(d);
+  renderLiveShotSetupPanel();
 }
 
 // ── Next shot rows (#2153) ────────────────────────────────────────────────
@@ -277,9 +361,7 @@ export function renderLiveShotSetupPanel(): void {
     // default grinder's own history.
     if (!d.grinder && !d.grindSetting && d.beanId != null) {
       if (defaultGrinderName(S.coffeeLibrary)) {
-        const s = suggestGrindDoseForBean(d.coffee, S.coffeeLibrary, S.shots, { beanId: d.beanId });
-        d.grinder = s.grinder;
-        d.grindSetting = String(s.grindSetting);
+        void _applyServedPrefill(d.beanId, d.coffee); // #2329: the server picks the setting
       } else {
         const bean = (S.coffeeLibrary?.beans || []).find((b): b is Bean => b.id === d.beanId);
         const known = bean?.knownGrindSettings?.[0];
@@ -445,7 +527,7 @@ async function _applyRefShotById(shotId: number): Promise<void> {
   const series = mapShotDatapoints(dp);
   _applyRefDatasets(series);
   // #2153: the phase bar follows the reference shot's phases.
-  _setRefPhases(refPhaseRanges(dp, series));
+  _setRefPhases(refPhaseRanges(dp, series, getShotMetrics(shotId)));
 }
 
 function _applyRefDatasets(d: ShotSeries): void {
@@ -457,7 +539,28 @@ function _applyRefDatasets(d: ShotSeries): void {
   if (ds5) ds5.data = d.flow;
   if (ds6) ds6.data = d.weight;
   if (ds7) ds7.data = d.temp;
+  _fitRightAxis(liveChart);
   liveChart.update('none');
+}
+
+// #2308: the right axis (weight and temperature) covers every curve drawn
+// on it, the live ones and the reference's, so a hotter reference never
+// runs off the top. 100 while nothing is drawn on it.
+export function liveRightAxisMax(datasets: readonly { yAxisID?: string | undefined; data: readonly unknown[] }[]): number {
+  let max = 0;
+  for (const ds of datasets) {
+    if (ds.yAxisID !== 'y1') continue;
+    for (const p of ds.data) {
+      const y = (p as { y?: unknown } | null)?.y;
+      if (typeof y === 'number' && y > max) max = y;
+    }
+  }
+  return max > 0 ? Math.ceil(max + 5) : 100;
+}
+
+function _fitRightAxis(chart: Chart<'line'>): void {
+  const y1 = chart.options.scales?.y1;
+  if (y1) y1.max = liveRightAxisMax(chart.data.datasets);
 }
 
 // ── Phase bar (#2153) ─────────────────────────────────────────────────────
@@ -477,15 +580,16 @@ export interface LivePhase {
 let _refPhases: LivePhase[] = [];
 let _phaseIdx = -2; // -2: not painted yet, -1: hidden
 
-export function refPhaseRanges(dp: ShotDatapoints, series: ShotSeries = mapShotDatapoints(dp)): LivePhase[] {
+export function refPhaseRanges(dp: ShotDatapoints, series: ShotSeries = mapShotDatapoints(dp), metrics: Pick<ShotMetrics, 'preinfusionS'> | null = null): LivePhase[] {
   const end = series.rawTimes.at(-1) ?? 0;
   const recorded = buildRecordedGmPhaseRanges(dp.phaseTransitions, end);
   if (recorded.length) return recorded.map(r => ({ name: r.name, t0: r.t0, t1: r.t1 }));
-  const split = detectPhases(series.pressure.map(p => p.x), series.pressure.map(p => p.y));
-  if (!split) return [];
+  // #2312: otherwise the preinfusion split the server computed for the shot.
+  const pre = metrics?.preinfusionS;
+  if (pre == null) return [];
   return [
-    { name: t('phase_preinfusion'), t0: 0, t1: split.preinfusion },
-    { name: t('phase_extraction'), t0: split.preinfusion, t1: end },
+    { name: t('phase_preinfusion'), t0: 0, t1: pre },
+    { name: t('phase_extraction'), t0: pre, t1: end },
   ];
 }
 
@@ -628,6 +732,7 @@ export function clearReferenceShot(): void {
       const ds = liveChart.data.datasets[i];
       if (ds) ds.data = [];
     });
+    _fitRightAxis(liveChart);
     liveChart.update('none');
   }
   renderRefChip();
@@ -651,39 +756,28 @@ function _showRunning(on: boolean): void {
 }
 
 export function connectLiveStream(): void {
-  const banner  = document.getElementById('liveMachineUnavailableBanner');
   const content = document.getElementById('live-content');
-  const idle    = document.getElementById('live-idle');
   const refBar  = document.getElementById('live-ref-bar');
-  if (!_isActiveMachineLiveCapable()) {
-    disconnectLiveStream();
-    if (banner)  banner.style.display  = '';
-    if (content) content.style.display = 'none';
-    // #1449: handleLiveData() (SSE-driven) still carries the default
-    // machine's readings while a non-default machine is selected -- hide the
-    // idle panel and reference bar along with the live content so they don't
-    // keep showing another machine's numbers.
-    if (idle)    idle.style.display    = 'none';
-    if (refBar)  refBar.style.display  = 'none';
-    // #2153: the chart, the figures and the next-shot rows sit outside
-    // #live-content; they hide with it.
-    _setDisplay(['liveChartArea', 'liveFigures', 'live-shot-setup'], 'none');
-    setLiveBadge('error', t('live_machine_unavailable'));
-    return;
-  }
-  if (banner)  banner.style.display  = 'none';
   if (content) content.style.display = '';
   if (refBar)  refBar.style.display  = '';
   // #2153: the chart area must be visible before initLiveChart() sizes
   // the canvas; handleLiveData() hides it again for the idle state.
   _setDisplay(['liveChartArea', 'live-shot-setup'], '');
-  disconnectLiveStream();
+  _stopLiveTimers();
   initLiveChart();
   renderLiveShotSetupPanel();
   setLiveBadge('connecting');
   S.liveLastSeq = -1;
   S.liveWasLive = false;
   _liveSessionIsBrew = null;
+  const key = _shownMachineKey();
+  if (_liveShownKey !== key) {
+    _liveShownKey = key;
+    _lastLiveMsg = null;
+    _lastPreheat = null;
+    dismissLiveQuickRating();
+  }
+  setWatchedMachine(_shownMachineParam() ?? null);
   void fetchLiveData();
   void fetchPreheatData();
   // #736 review: SSE push (handleLiveSnapshotEvent/handlePreheatUpdateEvent,
@@ -703,10 +797,14 @@ export function connectLiveStream(): void {
 }
 
 export async function fetchPreheatData(): Promise<void> {
+  // #2247: a response that arrives after a machine switch is dropped.
+  const key = _shownMachineKey();
   try {
-    const r = await getPreheat();
+    const r = await getPreheat(_shownMachineParam());
     if (!r.ok) return;
-    updatePreheatWidget(await r.json() as PreheatData);
+    const d = await r.json() as PreheatData;
+    if (key !== _shownMachineKey()) return;
+    updatePreheatWidget(d);
   } catch { /* ignore */ }
 }
 
@@ -794,15 +892,21 @@ export function updatePreheatWidget(d: PreheatData): void {
 }
 
 export async function fetchLiveData(): Promise<void> {
+  // #2247: a response that arrives after a machine switch is dropped.
+  const key = _shownMachineKey();
   try {
-    const r = await getLiveData();
+    const r = await getLiveData(_shownMachineParam());
     if (!r.ok) {
       // #807: same reasoning as the Shots view -- a bare "HTTP 401" in the
       // Live badge says nothing about the deliberately-closed direct port.
-      setLiveBadge('error', isApiPortBlocked(r.status) ? t('api_port_closed_badge') : `HTTP ${r.status}`);
+      // #2396: a token refused with 429 at boot gets its own short label.
+      const tokenLabel = isApiPortBlocked(r.status) ? t('api_port_closed_badge')
+        : isTokenRateLimited(r.status) ? t('token_rate_limited_title') : null;
+      setLiveBadge('error', tokenLabel ?? `HTTP ${r.status}`);
       return;
     }
     const msg = await r.json() as LiveMessage;
+    if (key !== _shownMachineKey()) return;
 
     // First successful response — mark as ready
     const statusEl = document.getElementById('live-status-text');
@@ -819,16 +923,23 @@ export async function fetchLiveData(): Promise<void> {
     // indefinitely. Route through the same unreachable path as the explicit
     // msg.machineReachable === false branch below so this failure mode
     // clears the panel exactly like the other two already do.
-    handleLiveData({ machineReachable: false, datapoints: {} });
+    if (key === _shownMachineKey()) handleLiveData({ machineReachable: false, datapoints: {} });
   }
 }
 
-export function disconnectLiveStream(): void {
+function _stopLiveTimers(): void {
   timerRegistry.dispose('livePollInterval');
   timerRegistry.dispose('preheatPollInterval');
   timerRegistry.dispose('liveTimerTick');
   chartRegistry.dispose('liveChart');
   S.liveBrewStartWall = null;
+}
+
+export function disconnectLiveStream(): void {
+  _stopLiveTimers();
+  // #2247: leaving the Live tab ends the watch, so the backend stops polling
+  // a non-default machine nobody looks at.
+  setWatchedMachine(null);
 }
 
 // #2096: the live status is a shared status badge; the state picks its
@@ -934,12 +1045,16 @@ function stopElapsedTimer(elId: string | null, finalElapsedSec: number | null): 
 // (connectEvents()/onEvent()), independent of whichever view is currently
 // open. Both payloads are already the identical shape their REST
 // counterparts (GET /api/live/data, GET /api/preheat) return -- so these
-// are thin passthroughs, not adapters.
+// are thin passthroughs, not adapters. #2247: the stream also carries the
+// machine this tab watches; a payload of another machine than the shown one
+// is dropped here.
 export function handleLiveSnapshotEvent(payload: LiveMessage): void {
+  if (_payloadMachineKey(payload.machineId) !== _shownMachineKey()) return;
   handleLiveData(payload);
 }
 
 export function handlePreheatUpdateEvent(payload: PreheatData): void {
+  if (_payloadMachineKey(payload.machineId) !== _shownMachineKey()) return;
   updatePreheatWidget(payload);
 }
 
@@ -1013,32 +1128,39 @@ function handleLiveTransitions(msg: LiveMessage): void {
   // even if S.liveWasLive was somehow set.
   if (S.liveWasLive && !msg.isLive && _liveSessionIsBrew !== false && msg.seq !== S.liveLastSeq) {
     S.liveLastSeq = msg.seq!;
-    const machineId = S.activeMachineId;
+    // #2247: the shown machine's real id ('all' shows the default machine).
+    const machineId = typeof S.activeMachineId === 'number' ? S.activeMachineId : getDefaultMachineId();
     const priorNewestId = S.shots.reduce((max, s) => (s.machineId === machineId && s.id > max ? s.id : max), 0);
-    setTimeout(() => { void (async () => {
-      if (window.loadData) await window.loadData();
-      const newest = S.shots
-        .filter(s => s.machineId === machineId && s.id > priorNewestId)
-        .sort((a, b) => b.id - a.id)[0];
-      if (newest) {
+    const lookForShot = (attempt: number): void => {
+      setTimeout(() => { void (async () => {
+        if (window.loadData) await window.loadData();
+        const newest = S.shots
+          .filter(s => s.machineId === machineId && s.id > priorNewestId)
+          .sort((a, b) => b.id - a.id)[0];
+        if (!newest) {
+          // #2270: the import can take longer than 4 s; look again unless
+          // the next brew already started.
+          if (attempt < LIVE_SHOT_LOOKUPS && !S.liveWasLive) lookForShot(attempt + 1);
+          return;
+        }
         void _applyLiveSetupToShot(newest.id);
         // #2226: offer the quick rating for the shot this brew produced,
         // unless the next brew already started during the sync wait.
         if (!S.liveWasLive) {
           _quickRateShotId = newest.id;
+          // #2428: a newly imported shot always asks for its verdict.
+          _quickRateVerdict = null;
           renderLiveQuickRating();
         }
-      }
-    })(); }, 4000);
+      })(); }, 4000);
+    };
+    lookForShot(1);
   }
   S.liveWasLive = msg.isLive;
 }
 
 export function handleLiveData(msg: LiveMessage): void {
   handleLiveTransitions(msg);
-  // #1449: while a non-default machine is selected, the backend still pushes
-  // the default machine's readings -- don't render them under the banner.
-  if (!_isActiveMachineLiveCapable()) return;
   const dp: LiveDatapoints = msg.datapoints || {};
   const times   = dp.timeInShot  || [];
   const lastIdx = times.length - 1;
@@ -1254,9 +1376,7 @@ export function handleLiveData(msg: LiveMessage): void {
     if (scales) {
       scales.x!.max  = Math.max(maxTime + 5, 30);
 
-      const maxTemp = dp.temperature?.length
-        ? dp.temperature.reduce((m, v) => v > m ? v : m, 0) / 10 : 0;
-      scales.y1!.max = Math.ceil(maxTemp + 5) || 100;
+      _fitRightAxis(liveChart);
     }
 
     liveChart.update('none');

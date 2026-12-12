@@ -15,6 +15,17 @@ type FetchFn = (url: string, opts?: RequestInit) => Promise<Response>;
 export const apiFetch: FetchFn = (url, opts) =>
   opts === undefined ? _apiFetch(url) : _apiFetch(url, opts);
 
+// #2277: a rejected request keeps the body's `code` next to its message, a
+// rule a form shows at a field (e.g. "brew_temp_range"); "" when the body
+// carries none.
+export class ApiError extends Error {
+  readonly code: string;
+  constructor(message: string, code = '') {
+    super(message);
+    this.code = code;
+  }
+}
+
 // apiFetchJson is the read-side companion to apiFetch: it runs a request
 // through the facade above, parses the JSON body as T, and rejects on a
 // non-ok status. Callers already treat a rejection as "no data" (every one
@@ -30,11 +41,13 @@ export async function apiFetchJson<T>(url: string, opts: RequestInit = {}): Prom
   const r = await apiFetch(url, opts);
   if (!r.ok) {
     let message = `HTTP ${r.status}`;
+    let code = '';
     try {
-      const body = await r.json() as { error?: unknown } | null;
+      const body = await r.json() as { error?: unknown; code?: unknown } | null;
       if (body && typeof body.error === 'string') message = body.error;
+      if (body && typeof body.code === 'string') code = body.code;
     } catch { /* non-JSON body — keep the HTTP <status> message */ }
-    throw new Error(message);
+    throw new ApiError(message, code);
   }
   return (await r.json()) as T;
 }

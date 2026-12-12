@@ -1,6 +1,7 @@
 package shots
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/grindscale"
@@ -259,5 +260,187 @@ func TestComputeComparativeGrindAdvice_MixedShotIsNotASibling(t *testing.T) {
 	}
 	if advice.SampleCount != 1 {
 		t.Errorf("SampleCount = %d, want 1 (the mix is not a sibling)", advice.SampleCount)
+	}
+}
+
+// TestComparativeAdvice_ZeroPointReset: siblings on both sides of a
+// zero-point reset compare on today's zero point (#2311). The sibling at 20
+// was ground before a reset that moved the zero point by +2, so it reads as
+// 22, the viewed shot's own setting: no change needed.
+func TestComparativeAdvice_ZeroPointReset(t *testing.T) {
+	SetGrindNormalizerSource(func(_ int64, grinder string) func(float64, int64) float64 {
+		return func(position float64, shotUnixSec int64) float64 {
+			if shotUnixSec < 2000 {
+				return position + 2
+			}
+			return position
+		}
+	})
+	t.Cleanup(func() { SetGrindNormalizerSource(nil) })
+
+	shot := comparableShot(1, "Kenya AA", "Niche Zero", "22", 18, "Espresso")
+	shot["timestamp"] = int64(3000)
+	before := comparableShot(2, "Kenya AA", "Niche Zero", "20", 18, "Espresso")
+	before["timestamp"] = int64(1000)
+	advice := ComputeComparativeGrindAdvice(shot, []Shot{shot, before})
+	if advice == nil {
+		t.Fatal("expected advice")
+	}
+	if advice.Type != "ok" || advice.BestGrindSetting != 22 {
+		t.Fatalf("advice = %s at best %v, want ok at 22", advice.Type, advice.BestGrindSetting)
+	}
+	if len(advice.Siblings) != 1 || advice.Siblings[0].Grind != "22" {
+		t.Fatalf("siblings = %+v, want one at grind 22", advice.Siblings)
+	}
+}
+
+// TestComparativeAdvice_SiblingsRankedBestFirst: the ranked siblings carry
+// id, grind label and score, best score first, the newer shot first on a tie.
+func TestComparativeAdvice_SiblingsRankedBestFirst(t *testing.T) {
+	m := newComparativeMatch(comparableShot(1, "Kenya AA", "Niche Zero", "20", 18, "Espresso"))
+	if m == nil {
+		t.Fatal("newComparativeMatch returned nil")
+	}
+	advice := m.advice([]comparableSibling{
+		{shotID: 2, grind: 18, score: 70},
+		{shotID: 3, grind: 20, score: 90},
+		{shotID: 4, grind: 22.5, score: 70},
+	}, "en")
+	want := []ComparativeSibling{
+		{ShotID: 3, Grind: "20", Score: 90},
+		{ShotID: 4, Grind: "22.5", Score: 70},
+		{ShotID: 2, Grind: "18", Score: 70},
+	}
+	if advice == nil || !reflect.DeepEqual(advice.Siblings, want) {
+		t.Fatalf("siblings = %+v, want %+v", advice, want)
+	}
+}
+
+// TestGrindDirection_NoScaleBoundary ports the "old fixed 0.6 without a scale"
+// case of the deleted browser grindOnTarget (public-src/grind-scale.ts): a
+// difference under 0.6 is on target, 0.6 exactly is not.
+func TestGrindDirection_NoScaleBoundary(t *testing.T) {
+	if got := grindDirection(0.59); got != "" {
+		t.Errorf("grindDirection(0.59) = %q, want on target", got)
+	}
+	if got := grindDirection(-0.59); got != "" {
+		t.Errorf("grindDirection(-0.59) = %q, want on target", got)
+	}
+	if got := grindDirection(0.6); got != "finer" {
+		t.Errorf("grindDirection(0.6) = %q, want finer", got)
+	}
+	if got := grindDirection(-0.6); got != "coarser" {
+		t.Errorf("grindDirection(-0.6) = %q, want coarser", got)
+	}
+}
+
+// scoredShotData is a shot's table data that scores 100 (fullScoreShot's own
+// datapoints), so a hand-inserted sibling comes back with a non-nil score.
+func scoredShotData() map[string]any {
+	return map[string]any{"datapoints": fullScoreShot(300)["datapoints"]}
+}
+
+// TestGetComparativeGrindAdvice_NoExtractionReturnsNil pins finding 1: a shot
+// that extracted nothing gets no comparative advice (#2248), even though its
+// siblings score. Service.GetComparativeGrindAdvice is what the page and MCP
+// get_shot read, so the rule lives there too, not only in ShotGrindAdvice.
+func TestGetComparativeGrindAdvice_NoExtractionReturnsNil(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	svc := NewService(repo)
+
+	ann := func(grind string) map[string]any {
+		return map[string]any{"coffee": "Kenya AA", "grinder": "Niche Zero", "grindSetting": grind, "dose": 18.0}
+	}
+	dur := int64(300)
+	insertShot(t, sqlDB, 2, 1000, &dur, "Espresso", scoredShotData(), ann("20"))
+	insertShot(t, sqlDB, 3, 2000, &dur, "Espresso", scoredShotData(), ann("20"))
+
+	zero := make([]any, 20)
+	times := make([]any, 20)
+	for i := range zero {
+		zero[i] = 0.0
+		times[i] = float64(i) * 10
+	}
+	insertShot(t, sqlDB, 1, 3000, &dur, "Espresso", map[string]any{"datapoints": map[string]any{
+		"pressure":   zero,
+		"pumpFlow":   zero,
+		"timeInShot": times,
+	}}, ann("22"))
+
+	shot, err := svc.GetByID(1)
+	if err != nil || shot == nil {
+		t.Fatalf("GetByID(1) = %v, %v", shot, err)
+	}
+	if got, err := svc.GetComparativeGrindAdvice(shot, "en"); err != nil || got != nil {
+		t.Fatalf("advice = %+v, %v; want nil, nil", got, err)
+	}
+}
+
+// TestComparativeLabel_RoundsWithoutScale pins finding 5: without a grinder
+// scale the label is the shifted grind rounded to two decimals, not the raw
+// float (20 - 42.3 + 44.1 prints as 21.800000000000004).
+func TestComparativeLabel_RoundsWithoutScale(t *testing.T) {
+	SetGrinderScaleSource(nil)
+	t.Cleanup(func() { SetGrinderScaleSource(nil) })
+
+	m := newComparativeMatch(comparableShot(1, "Kenya AA", "Niche Zero", "22", 18, "Espresso"))
+	if m == nil {
+		t.Fatal("newComparativeMatch returned nil")
+	}
+	if got := m.label(20 - 42.3 + 44.1); got != 21.8 {
+		t.Errorf("label(20-42.3+44.1) = %v (%T), want 21.8", got, got)
+	}
+	// A whole setting keeps its plain-number shape, still a float64.
+	if got := m.label(8); got != float64(8) {
+		t.Errorf("label(8) = %v (%T), want 8 (float64)", got, got)
+	}
+}
+
+// TestComparativeSibling_CarriesTimestampAndDuration pins finding 2: each
+// ranked sibling carries its own shot's timestamp and duration, so the page
+// can label a thumb whose shot is not in the loaded, paged list.
+func TestComparativeSibling_CarriesTimestampAndDuration(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	svc := NewService(repo)
+
+	ann := func(grind string) map[string]any {
+		return map[string]any{"coffee": "Kenya AA", "grinder": "Niche Zero", "grindSetting": grind, "dose": 18.0}
+	}
+	dur := int64(250)
+	insertShot(t, sqlDB, 2, 1000, &dur, "Espresso", scoredShotData(), ann("20"))
+	insertShot(t, sqlDB, 1, 2000, &dur, "Espresso", scoredShotData(), ann("22"))
+
+	shot, err := svc.GetByID(1)
+	if err != nil || shot == nil {
+		t.Fatalf("GetByID(1) = %v, %v", shot, err)
+	}
+	advice, err := svc.GetComparativeGrindAdvice(shot, "en")
+	if err != nil {
+		t.Fatalf("GetComparativeGrindAdvice: %v", err)
+	}
+	if advice == nil || len(advice.Siblings) != 1 {
+		t.Fatalf("advice = %+v, want one sibling", advice)
+	}
+	if sib := advice.Siblings[0]; sib.ShotID != 2 || sib.Timestamp != 1000 || sib.Duration != 250 {
+		t.Errorf("sibling = %+v, want shot 2 at ts 1000, 250 tenths", sib)
+	}
+}
+
+// TestComparativeAdvice_RenamedGrinderMatchesByID (#2328): a sibling stored
+// under the grinder's old name still compares when both shots carry the same
+// grinder id, and a grinder with the same name but another id never does.
+func TestComparativeAdvice_RenamedGrinderMatchesByID(t *testing.T) {
+	shot := comparableShot(1, "Kenya AA", "Niche Zero", "20", 18, "Espresso")
+	shot["annotation"].(map[string]any)["grinderId"] = float64(5)
+	renamed := comparableShot(2, "Kenya AA", "Niche", "20", 18, "Espresso")
+	renamed["annotation"].(map[string]any)["grinderId"] = float64(5)
+	other := comparableShot(3, "Kenya AA", "Niche Zero", "20", 18, "Espresso")
+	other["annotation"].(map[string]any)["grinderId"] = float64(6)
+	advice := ComputeComparativeGrindAdvice(shot, []Shot{shot, renamed, other})
+	if advice == nil {
+		t.Fatal("expected advice from the renamed sibling")
+	}
+	if advice.SampleCount != 1 {
+		t.Fatalf("SampleCount = %d, want 1 (only the same grinder id)", advice.SampleCount)
 	}
 }

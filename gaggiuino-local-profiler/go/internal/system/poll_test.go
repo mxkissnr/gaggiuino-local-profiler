@@ -1,16 +1,24 @@
 package system
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/ha"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines/proto"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/sse"
 )
 
 // TestPollViaGaggiuinoStatus_MachineReachable is the #655 regression test:
@@ -529,7 +537,7 @@ func TestPollViaGaggiuinoStatus_StandbySkipsPreheatSampling(t *testing.T) {
 	// Deliberately open a run and flag standby without the transition's close,
 	// so the sampling gate is what this test exercises (not the closed run).
 	onAt := time.Now().UnixMilli() - 60_000
-	p.openPreheatRun(onAt)
+	p.openPreheatRun(1, onAt)
 	p.runtime.SetStandby(true)
 
 	st := okStatus(t, `{"waterLevel":80,"upTime":1234}`, 35.0, 0, 0, 0, false, "", 0)
@@ -603,11 +611,11 @@ func TestPollViaGaggiuinoStatus_StandbyThenErrorKeepsNoStaleCountdown(t *testing
 
 	now := time.Now().UnixMilli()
 	p.runtime.SetStandby(true) // the machine was in standby
-	p.applyStandbyTransition(now, false)
+	p.applyStandbyTransition(p.defaultTarget(), now, false)
 	if p.runtime.Get().SwitchOnAt == nil {
 		t.Fatal("precondition: waking should stamp a switch-on time")
 	}
-	p.applyStandbyTransition(now+12_000, true) // 12s later the machine sleeps
+	p.applyStandbyTransition(p.defaultTarget(), now+12_000, true) // 12s later the machine sleeps
 
 	// Unreachable: pollViaGaggiuinoStatus's error path clears the standby flag.
 	fake.setStatus(machinesStatusZero(), errBoom)
@@ -913,5 +921,620 @@ func TestSteamAccumulator_CapsAtMaxLiveAccumPoints(t *testing.T) {
 		if len(series) != maxLiveAccumPoints {
 			t.Errorf("%s series length = %d, want exactly %d", name, len(series), maxLiveAccumPoints)
 		}
+	}
+}
+
+// perMachineAdapters hands every machine its own fake adapter (#2247), so a
+// test can drive two machines' readings independently.
+type perMachineAdapters map[int64]*fakeAdapter
+
+func (a perMachineAdapters) GetAdapter(m *machines.Machine) (machines.Adapter, error) {
+	if f, ok := a[m.ID]; ok {
+		return f, nil
+	}
+	return nil, errBoom
+}
+
+// newTwoMachinePoller wires a Poller around the default machine and a second
+// Gaggiuino, each answered by its own fake adapter.
+func newTwoMachinePoller(t *testing.T) (p *Poller, def, other *machines.Machine, defFake, otherFake *fakeAdapter) {
+	t.Helper()
+	registry := machines.NewRegistry(newTestDB(t))
+	if err := registry.EnsureDefaultMachine(); err != nil {
+		t.Fatalf("EnsureDefaultMachine: %v", err)
+	}
+	host := "fake-machine.invalid"
+	if _, err := registry.UpdateMachine(1, machines.MachineInput{Host: &host}, nil); err != nil {
+		t.Fatalf("UpdateMachine: %v", err)
+	}
+	def, err := registry.GetDefaultMachine()
+	if err != nil || def == nil {
+		t.Fatalf("GetDefaultMachine: %v", err)
+	}
+	other = addOtherMachine(t, registry, "Second", "gaggiuino", "second-machine.invalid", true)
+	defFake, otherFake = &fakeAdapter{}, &fakeAdapter{}
+	p = NewPoller(registry, perMachineAdapters{def.ID: defFake, other.ID: otherFake}, newHubForTest(), newDisabledHAClient())
+	return p, def, other, defFake, otherFake
+}
+
+// TestPollMachine_TwoMachinesKeepOwnLiveState (#2247): two machines brewing
+// at once each keep their own accumulator, sequence counter and readings.
+func TestPollMachine_TwoMachinesKeepOwnLiveState(t *testing.T) {
+	p, def, other, defFake, otherFake := newTwoMachinePoller(t)
+	ctx := context.Background()
+	defFake.setStatus(okStatus(t, `{}`, 93, 94, 9, 5, true, "Default Profile", 1), nil)
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 6, 20, true, "Other Profile", 2), nil)
+	p.pollMachine(ctx, def)
+	p.pollMachine(ctx, other)
+	p.pollMachine(ctx, def)
+
+	d := p.buildLiveDataResponseFor(targetOf(def))
+	o := p.buildLiveDataResponseFor(targetOf(other))
+	if !d.IsLive || d.ProfileName != "Default Profile" || d.Datapoints == nil || len(d.Datapoints.TimeInShot) != 2 || d.MachineID != def.ID {
+		t.Fatalf("default machine live data = %+v, want its own brew with 2 samples", d)
+	}
+	if !o.IsLive || o.ProfileName != "Other Profile" || o.Datapoints == nil || len(o.Datapoints.TimeInShot) != 1 || o.MachineID != other.ID {
+		t.Fatalf("other machine live data = %+v, want its own brew with 1 sample", o)
+	}
+	if o.Datapoints.ShotWeight[0] != 200 || *o.Temperature != 91 || *d.Temperature != 93 {
+		t.Errorf("readings mixed up: other weight %d temp %v, default temp %v", o.Datapoints.ShotWeight[0], *o.Temperature, *d.Temperature)
+	}
+
+	// The other machine's shot ends while the default machine keeps brewing.
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 0, 20, false, "Other Profile", 2), nil)
+	p.pollMachine(ctx, other)
+	o = p.buildLiveDataResponseFor(targetOf(other))
+	d = p.LiveData()
+	if o.IsLive || o.Seq != 1 {
+		t.Errorf("other machine after its shot: isLive=%v seq=%d, want false and 1", o.IsLive, o.Seq)
+	}
+	if !d.IsLive || d.Seq != 0 || d.MachineID != def.ID {
+		t.Errorf("default machine after the other's shot: isLive=%v seq=%d machineId=%d, want still brewing, seq 0", d.IsLive, d.Seq, d.MachineID)
+	}
+}
+
+// TestPollMachine_OtherMachineSnapshotIsScoped (#2247): a plain subscriber,
+// which is what glp-integration is, receives the default machine's snapshot
+// and never another machine's.
+func TestPollMachine_OtherMachineSnapshotIsScoped(t *testing.T) {
+	p, def, other, defFake, otherFake := newTwoMachinePoller(t)
+	ctx := context.Background()
+	defFake.setStatus(okStatus(t, `{}`, 93, 94, 0, 0, false, "Default Profile", 1), nil)
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 0, 0, false, "Other Profile", 2), nil)
+	sub, cancel := p.hub.Subscribe()
+	defer cancel()
+
+	p.pollMachine(ctx, other)
+	p.pollMachine(ctx, def)
+
+	select {
+	case ev := <-sub:
+		ld, ok := ev.Data.(LiveData)
+		if ev.Type != sse.EventLiveSnapshot || ev.MachineID != 0 || !ok || ld.MachineID != def.ID {
+			t.Fatalf("first event = %+v, want the default machine's unscoped live-snapshot", ev)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for the default machine's snapshot")
+	}
+	select {
+	case ev := <-sub:
+		t.Errorf("unexpected extra event %+v (the other machine's snapshot must stay scoped)", ev)
+	default:
+	}
+}
+
+// TestBuildPreheatResponse_CarriesMachineID (#2247): the preheat status names
+// the machine it describes.
+func TestBuildPreheatResponse_CarriesMachineID(t *testing.T) {
+	p, def, other, _, _ := newTwoMachinePoller(t)
+	if got := p.buildPreheatResponse().MachineID; got != def.ID {
+		t.Errorf("default preheat machineId = %d, want %d", got, def.ID)
+	}
+	if got := p.buildPreheatResponseFor(targetOf(other)).MachineID; got != other.ID {
+		t.Errorf("other preheat machineId = %d, want %d", got, other.ID)
+	}
+}
+
+// useTempPreheatFiles points the preheat state and history files at a
+// throwaway directory: starting or stopping a loop persists both.
+func useTempPreheatFiles(t *testing.T) {
+	t.Helper()
+	useTempPreheatStateFile(t)
+	orig := preheatHistoryFile
+	preheatHistoryFile = filepath.Join(t.TempDir(), "preheat_history.json")
+	t.Cleanup(func() { preheatHistoryFile = orig })
+}
+
+// otherLoopActive reports whether machine m's own live loop runs.
+func otherLoopActive(p *Poller, m *machines.Machine) bool {
+	p.liveMu.Lock()
+	defer p.liveMu.Unlock()
+	return p.livePollActiveLocked(targetOf(m))
+}
+
+// TestReconcileOtherPolling_WatchStartsAndStops (#2247): a connection that
+// watches a non-default machine starts that machine's own loop, and the loop
+// and its preheat run end when the connection closes.
+func TestReconcileOtherPolling_WatchStartsAndStops(t *testing.T) {
+	useTempPreheatFiles(t)
+	p, _, other, _, otherFake := newTwoMachinePoller(t)
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 0, 0, false, "Other Profile", 2), nil)
+	p.hub.SetWatchListener(p.reconcileOtherPolling)
+	t.Cleanup(p.stopAllOtherLivePolling)
+	srv := httptest.NewServer(&sse.Handler{Hub: p.hub})
+	t.Cleanup(srv.Close)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/api/events?machineId=%d", srv.URL, other.ID), nil)
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp.Body.Close()
+
+	waitFor(t, 2*time.Second, func() bool { return otherLoopActive(p, other) })
+	cancel()
+	waitFor(t, 2*time.Second, func() bool { return !otherLoopActive(p, other) })
+	p.preheatHist.mu.Lock()
+	open := p.preheatHist.open[other.ID]
+	p.preheatHist.mu.Unlock()
+	if open != nil {
+		t.Errorf("the other machine's preheat run is still open after its watcher left: %+v", open)
+	}
+}
+
+// TestReconcileOtherPolling_UnwatchedMachineIsNotPolled (#2247): nobody
+// watches the other machine and it has no switch, so it gets no loop and no
+// live state.
+func TestReconcileOtherPolling_UnwatchedMachineIsNotPolled(t *testing.T) {
+	useTempPreheatFiles(t)
+	p, _, other, _, _ := newTwoMachinePoller(t)
+	p.reconcileOtherPolling()
+	p.liveMu.Lock()
+	loops := len(p.otherLoops)
+	p.liveMu.Unlock()
+	if loops != 0 {
+		t.Errorf("%d other-machine loops run, want none", loops)
+	}
+	p.state.mu.Lock()
+	_, has := p.state.others[other.ID]
+	p.state.mu.Unlock()
+	if has {
+		t.Error("the unwatched machine got live state")
+	}
+}
+
+// TestApplyOtherMachinePower_SwitchOnStartsPolling (#2247): a non-default
+// machine whose own HA switch reads on is polled without a watcher, and its
+// loop stops once the switch reads off.
+func TestApplyOtherMachinePower_SwitchOnStartsPolling(t *testing.T) {
+	useTempPreheatFiles(t)
+	var state atomic.Value
+	state.Store("on")
+	haSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/states/switch.second") {
+			fmt.Fprintf(w, `{"state":%q}`, state.Load())
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(haSrv.Close)
+	t.Setenv("SUPERVISOR_TOKEN", "")
+	t.Setenv("GLP_HA_URL", haSrv.URL)
+	t.Setenv("GLP_HA_TOKEN", "test-token")
+	p := newTestPollerWithHA(t, &fakeAdapter{}, newTestDB(t), ha.NewClientFromEnv(), "")
+	t.Cleanup(p.stopAllOtherLivePolling)
+	other := addOtherMachine(t, p.registry, "Second", "gaggiuino", "second-machine.invalid", true)
+	sw := "switch.second"
+	other, err := p.registry.UpdateMachine(other.ID, machines.MachineInput{SwitchEntity: &sw}, nil)
+	if err != nil {
+		t.Fatalf("UpdateMachine: %v", err)
+	}
+	ctx := context.Background()
+
+	p.applyOtherMachinePower(ctx)
+	if !otherLoopActive(p, other) {
+		t.Fatal("switched-on other machine is not polled")
+	}
+	state.Store("off")
+	p.applyOtherMachinePower(ctx)
+	if otherLoopActive(p, other) {
+		t.Error("other machine still polled after its switch read off")
+	}
+}
+
+// TestHandleDefaultMachineChange_DropsNewDefaultsOtherLoop (#2247): the
+// machine that becomes the default leaves its own loop and state behind; the
+// default loop takes over.
+func TestHandleDefaultMachineChange_DropsNewDefaultsOtherLoop(t *testing.T) {
+	useTempPreheatFiles(t)
+	p, _, other, _, otherFake := newTwoMachinePoller(t)
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 0, 0, false, "Other Profile", 2), nil)
+	t.Cleanup(p.stopLivePolling)
+	t.Cleanup(p.stopAllOtherLivePolling)
+	p.startOtherLivePolling(other)
+	if _, err := p.registry.SetDefaultMachine(other.ID); err != nil {
+		t.Fatalf("SetDefaultMachine: %v", err)
+	}
+
+	p.HandleDefaultMachineChange()
+
+	if otherLoopActive(p, &machines.Machine{ID: other.ID}) {
+		t.Error("the new default still runs its other-machine loop")
+	}
+	p.state.mu.Lock()
+	_, has := p.state.others[other.ID]
+	p.state.mu.Unlock()
+	if has {
+		t.Error("the new default still has other-machine state")
+	}
+	if !p.livePollActive() {
+		t.Error("the default loop did not take over the new default")
+	}
+}
+
+// TestHandleDefaultMachineChange_ReadyByStaysWithItsMachine (#2247): a
+// default change neither moves a pending ready-by target to another machine
+// nor drops it; each target stays with the machine it was set for.
+func TestHandleDefaultMachineChange_ReadyByStaysWithItsMachine(t *testing.T) {
+	useTempPreheatFiles(t)
+	p, def, other, _, _ := newTwoMachinePoller(t)
+	t.Cleanup(p.stopLivePolling)
+	t.Cleanup(p.stopAllOtherLivePolling)
+	defAt := time.Now().Add(2 * time.Hour).UnixMilli()
+	otherAt := time.Now().Add(3 * time.Hour).UnixMilli()
+	p.SetReadyByTarget(targetOf(def), &defAt)
+	p.SetReadyByTarget(targetOf(other), &otherAt)
+	if _, err := p.registry.SetDefaultMachine(other.ID); err != nil {
+		t.Fatalf("SetDefaultMachine: %v", err)
+	}
+
+	p.HandleDefaultMachineChange()
+
+	oldDef, err := p.registry.ResolveMachine(&def.ID)
+	if err != nil || oldDef == nil || oldDef.IsDefault {
+		t.Fatalf("ResolveMachine(old default) = %+v, %v", oldDef, err)
+	}
+	newDef, err := p.registry.ResolveMachine(&other.ID)
+	if err != nil || newDef == nil || !newDef.IsDefault {
+		t.Fatalf("ResolveMachine(new default) = %+v, %v", newDef, err)
+	}
+	if got := p.buildPreheatResponseFor(targetOf(newDef)).ReadyByTargetAt; got == nil || *got != otherAt {
+		t.Errorf("new default's readyByTargetAt = %v, want its own %d", got, otherAt)
+	}
+	if got := p.buildPreheatResponseFor(targetOf(oldDef)).ReadyByTargetAt; got == nil || *got != defAt {
+		t.Errorf("old default's readyByTargetAt = %v, want its own %d", got, defAt)
+	}
+	found := false
+	for _, rt := range p.readyByTargets() {
+		if rt.id == def.ID && !rt.isDefault {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("readyByTargets() misses the old default's pending target")
+	}
+}
+
+// TestLeaseWatch_RenewalKeepsMachinePolled (#2253): a renewed REST watch
+// lease outlives its first expiry, and the machine's loop stops once the
+// renewed lease runs out.
+func TestLeaseWatch_RenewalKeepsMachinePolled(t *testing.T) {
+	useTempPreheatFiles(t)
+	p, _, other, _, otherFake := newTwoMachinePoller(t)
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 0, 0, false, "Other Profile", 2), nil)
+	t.Cleanup(p.stopAllOtherLivePolling)
+	orig := restWatchLease
+	restWatchLease = 500 * time.Millisecond
+	t.Cleanup(func() { restWatchLease = orig })
+
+	p.leaseWatch(targetOf(other))
+	if !otherLoopActive(p, other) {
+		t.Fatal("a watch lease did not start polling the machine")
+	}
+	time.Sleep(300 * time.Millisecond)
+	p.leaseWatch(targetOf(other))
+	time.Sleep(300 * time.Millisecond)
+	if !otherLoopActive(p, other) {
+		t.Fatal("machine no longer polled after its first expiry although the lease was renewed")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for otherLoopActive(p, other) {
+		if time.Now().After(deadline) {
+			t.Fatal("machine still polled after the renewed lease ran out")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestLeaseWatch_DefaultMachineTakesNoLease (#2253): reading the default
+// machine records no lease and starts no other-machine loop.
+func TestLeaseWatch_DefaultMachineTakesNoLease(t *testing.T) {
+	p, def, _, _, _ := newTwoMachinePoller(t)
+	p.leaseWatch(targetOf(def))
+	if got := p.leasedMachines(); len(got) != 0 {
+		t.Errorf("leasedMachines() = %v, want none for the default machine", got)
+	}
+	p.liveMu.Lock()
+	n := len(p.otherLoops)
+	p.liveMu.Unlock()
+	if n != 0 {
+		t.Errorf("%d other-machine loops running, want none", n)
+	}
+}
+
+// TestHandleDefaultMachineChange_ClosesOldDefaultsPreheatRun (#2256): the old
+// default's open preheat run ends at the default change instead of staying
+// open until that machine's next switch-on, and the new default gets its own
+// fresh run.
+func TestHandleDefaultMachineChange_ClosesOldDefaultsPreheatRun(t *testing.T) {
+	useTempPreheatFiles(t)
+	p, def, other, defFake, otherFake := newTwoMachinePoller(t)
+	defFake.setStatus(okStatus(t, `{}`, 93, 94, 0, 0, false, "Default Profile", 1), nil)
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 0, 0, false, "Other Profile", 2), nil)
+	t.Cleanup(p.stopLivePolling)
+	t.Cleanup(p.stopAllOtherLivePolling)
+	p.startLivePolling()
+	p.preheatHist.mu.Lock()
+	opened := p.preheatHist.open[def.ID] != nil
+	p.preheatHist.mu.Unlock()
+	if !opened {
+		t.Fatal("startLivePolling opened no preheat run for the default machine")
+	}
+	if _, err := p.registry.SetDefaultMachine(other.ID); err != nil {
+		t.Fatalf("SetDefaultMachine: %v", err)
+	}
+	before := time.Now().UnixMilli()
+
+	p.HandleDefaultMachineChange()
+	after := time.Now().UnixMilli()
+
+	p.preheatHist.mu.Lock()
+	_, stillOpen := p.preheatHist.open[def.ID]
+	var closed []PreheatRun
+	for _, r := range p.preheatHist.runs {
+		if r.MachineID == def.ID {
+			closed = append(closed, r)
+		}
+	}
+	p.preheatHist.mu.Unlock()
+	if stillOpen {
+		t.Error("the old default's preheat run is still open after the default change")
+	}
+	if len(closed) != 1 || closed[0].SwitchOffAt == nil || *closed[0].SwitchOffAt < before || *closed[0].SwitchOffAt > after {
+		t.Fatalf("old default's closed runs = %+v, want one run switched off at the change (%d..%d)", closed, before, after)
+	}
+
+	hist := p.PreheatHistory()
+	if len(hist) != 1 || hist[0].MachineID != other.ID || hist[0].SwitchOffAt != nil {
+		t.Errorf("new default's history = %+v, want only its own fresh open run", hist)
+	}
+}
+
+// TestDefaultChange_NoStalePreheatRunID (#2256): the id of the default loop's
+// run is consumed when the run closes and cleared when the loop starts without
+// opening one, so a later stopLivePolling can never end another machine's run.
+func TestDefaultChange_NoStalePreheatRunID(t *testing.T) {
+	useTempPreheatFiles(t)
+	haClient := fakeHA(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/states/switch.a":
+			fmt.Fprint(w, `{"state":"on"}`)
+		case "/api/states/switch.b":
+			fmt.Fprint(w, `{"state":"off"}`)
+		default:
+			t.Errorf("unexpected HA call: %s %s", r.Method, r.URL.Path)
+		}
+	})
+	p, def, other, defFake, otherFake := newTwoMachinePoller(t)
+	p.ha = haClient
+	swA, swB := "switch.a", "switch.b"
+	if _, err := p.registry.UpdateMachine(def.ID, machines.MachineInput{SwitchEntity: &swA}, nil); err != nil {
+		t.Fatalf("UpdateMachine(%d): %v", def.ID, err)
+	}
+	other, err := p.registry.UpdateMachine(other.ID, machines.MachineInput{SwitchEntity: &swB}, nil)
+	if err != nil {
+		t.Fatalf("UpdateMachine(%d): %v", other.ID, err)
+	}
+	defFake.setStatus(okStatus(t, `{}`, 93, 94, 0, 0, false, "Default Profile", 1), nil)
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 0, 0, false, "Other Profile", 2), nil)
+	t.Cleanup(p.stopLivePolling)
+	t.Cleanup(p.stopAllOtherLivePolling)
+	runFor := func() int64 {
+		p.state.mu.Lock()
+		defer p.state.mu.Unlock()
+		return p.state.defaultRunFor
+	}
+	oldRunOpen := func() bool {
+		p.preheatHist.mu.Lock()
+		defer p.preheatHist.mu.Unlock()
+		return p.preheatHist.open[def.ID] != nil
+	}
+
+	p.startLivePolling()
+	if got := runFor(); got != def.ID {
+		t.Fatalf("defaultRunFor after the default loop started = %d, want %d", got, def.ID)
+	}
+
+	// The new default's switch is off: the default loop and its session stop.
+	if _, err := p.registry.SetDefaultMachine(other.ID); err != nil {
+		t.Fatalf("SetDefaultMachine(%d): %v", other.ID, err)
+	}
+	p.HandleDefaultMachineChange()
+	if got := runFor(); got != 0 {
+		t.Errorf("defaultRunFor after the default change = %d, want 0 (the run is closed)", got)
+	}
+	// The old default is still on, its own loop opens a fresh run.
+	if !oldRunOpen() {
+		t.Fatal("the old default's other-machine loop opened no fresh preheat run")
+	}
+
+	// The new default's loop starts on a warm runtime, so it opens no session:
+	// no run id may be left behind from the previous default.
+	now := time.Now().UnixMilli()
+	p.runtime.SetSwitchOnAt(&now)
+	p.runtime.SetMachineOn(true)
+	p.startLivePolling()
+	if got := runFor(); got != 0 {
+		t.Fatalf("defaultRunFor after a session-less loop start = %d, want 0", got)
+	}
+	p.stopLivePolling()
+	if !oldRunOpen() {
+		t.Error("stopLivePolling closed the old default's own run with a stale run id")
+	}
+
+	// A second default change, back to the old default, still closes the right
+	// runs and starts a fresh default session.
+	if _, err := p.registry.SetDefaultMachine(def.ID); err != nil {
+		t.Fatalf("SetDefaultMachine(%d): %v", def.ID, err)
+	}
+	p.HandleDefaultMachineChange()
+	if got := runFor(); got != def.ID {
+		t.Errorf("defaultRunFor after the second default change = %d, want %d", got, def.ID)
+	}
+	if !oldRunOpen() {
+		t.Error("the default machine has no open preheat run after the second default change")
+	}
+}
+
+// captureLog sends the standard logger to a buffer for the rest of the test.
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(prev) })
+	return &buf
+}
+
+// TestLogLines_PollerNamesTheMachine (#2254): the live poller's log lines
+// name the machine as `machine <id> "<name>"`; a machine that no longer
+// exists is named by its id alone.
+func TestLogLines_PollerNamesTheMachine(t *testing.T) {
+	buf := captureLog(t)
+	p, _, other, _, otherFake := newTwoMachinePoller(t)
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 6, 20, true, "Other Profile", 2), nil)
+
+	p.pollMachine(context.Background(), other)
+
+	want := fmt.Sprintf(`system: machine %d "Second": brew started: profile Other Profile`, other.ID)
+	if !strings.Contains(buf.String(), want) {
+		t.Errorf("log = %q, want a line containing %q", buf.String(), want)
+	}
+	if got := p.machineTag(9999); got != "machine 9999" {
+		t.Errorf("machineTag(unknown) = %q, want %q", got, "machine 9999")
+	}
+}
+
+// TestLogLines_ReadyBySwitchOnNamesTheMachine (#2254): the power automation's
+// ready-by switch-on line names the machine it switched on.
+func TestLogLines_ReadyBySwitchOnNamesTheMachine(t *testing.T) {
+	buf := captureLog(t)
+	p, _, _, other, _ := newTwoMachineHAHandlers(t, "", "switch.second")
+	target := time.Now().Add(time.Minute).UnixMilli()
+	p.SetReadyByTarget(targetOf(other), &target)
+
+	p.checkReadyByPreheatFor(context.Background(), targetOf(other))
+
+	want := fmt.Sprintf(`system: machine %d "Second": ready-by preheat: switch switch.second -> turn_on`, other.ID)
+	if !strings.Contains(buf.String(), want) {
+		t.Errorf("log = %q, want a line containing %q", buf.String(), want)
+	}
+}
+
+// endPollBackoff lets the next poll of machine id run at once, as if its
+// #2296 backoff wait had run out.
+func endPollBackoff(p *Poller, id int64) {
+	p.state.mu.Lock()
+	p.state.machine(id).nextPollAfter = 0
+	p.state.mu.Unlock()
+}
+
+// TestPollMachine_UnreachableLogsOncePerOutage (#2296): a machine that keeps
+// failing the same way logs one error line per outage, a new error text logs
+// again, and the first good poll logs one recovery line.
+func TestPollMachine_UnreachableLogsOncePerOutage(t *testing.T) {
+	buf := captureLog(t)
+	p, _, other, _, otherFake := newTwoMachinePoller(t)
+	ctx := context.Background()
+	waitOver := func() { endPollBackoff(p, other.ID) }
+	errLines := func() int { return strings.Count(buf.String(), "live poll error") }
+
+	otherFake.setStatus(machines.Status{}, fmt.Errorf("dial tcp: lookup second-machine.invalid: no such host"))
+	for i := 0; i < 3; i++ {
+		waitOver()
+		p.pollMachine(ctx, other)
+	}
+	if got := errLines(); got != 1 {
+		t.Fatalf("error lines after 3 identical failures = %d, want 1; log = %q", got, buf.String())
+	}
+
+	otherFake.setStatus(machines.Status{}, fmt.Errorf("dial tcp: connect: connection refused"))
+	waitOver()
+	p.pollMachine(ctx, other)
+	if got := errLines(); got != 2 {
+		t.Fatalf("error lines after a new error text = %d, want 2", got)
+	}
+
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 0, 0, false, "Other Profile", 2), nil)
+	waitOver()
+	p.pollMachine(ctx, other)
+	want := fmt.Sprintf(`system: machine %d "Second": live poll recovered`, other.ID)
+	if strings.Count(buf.String(), want) != 1 {
+		t.Fatalf("log = %q, want one line %q", buf.String(), want)
+	}
+
+	otherFake.setStatus(machines.Status{}, fmt.Errorf("dial tcp: connect: connection refused"))
+	p.pollMachine(ctx, other)
+	if got := errLines(); got != 3 {
+		t.Fatalf("error lines after the next outage = %d, want 3 (same text, new outage)", got)
+	}
+}
+
+// TestPollMachine_BackoffSkipsTicksAndResets (#2296): after a failed poll the
+// machine is not asked again until its backoff wait has run out, the wait
+// grows 1, 2, 4, 8, 15, 30 s, and a good poll resets it.
+func TestPollMachine_BackoffSkipsTicksAndResets(t *testing.T) {
+	for streak, want := range map[int]time.Duration{
+		0: 0, 1: time.Second, 2: 2 * time.Second, 3: 4 * time.Second,
+		4: 8 * time.Second, 5: 15 * time.Second, 6: 30 * time.Second, 9: 30 * time.Second,
+	} {
+		if got := pollBackoff(streak); got != want {
+			t.Errorf("pollBackoff(%d) = %v, want %v", streak, got, want)
+		}
+	}
+
+	p, _, other, _, otherFake := newTwoMachinePoller(t)
+	ctx := context.Background()
+	state := func() (reachable *bool, streak int, next int64) {
+		p.state.mu.Lock()
+		defer p.state.mu.Unlock()
+		ms := p.state.machine(other.ID)
+		return ms.reachable, ms.failStreak, ms.nextPollAfter
+	}
+
+	otherFake.setStatus(machines.Status{}, fmt.Errorf("dial tcp: connect: connection refused"))
+	before := time.Now().UnixMilli()
+	p.pollMachine(ctx, other)
+	if _, streak, next := state(); streak != 1 || next < before+1000 || next > time.Now().UnixMilli()+1000 {
+		t.Fatalf("after one failure: streak %d next %d, want 1 and about now+1s", streak, next)
+	}
+
+	// The machine answers again, but the backoff wait is still running: the
+	// tick is skipped and the machine stays unreachable.
+	otherFake.setStatus(okStatus(t, `{}`, 91, 92, 0, 0, false, "Other Profile", 2), nil)
+	p.pollMachine(ctx, other)
+	if reachable, streak, _ := state(); reachable == nil || *reachable || streak != 1 {
+		t.Fatalf("tick inside the backoff wait: reachable %v streak %d, want false and 1 (skipped)", reachable, streak)
+	}
+
+	endPollBackoff(p, other.ID)
+	p.pollMachine(ctx, other)
+	if reachable, streak, next := state(); reachable == nil || !*reachable || streak != 0 || next != 0 {
+		t.Fatalf("after a good poll: reachable %v streak %d next %d, want true, 0, 0", reachable, streak, next)
 	}
 }

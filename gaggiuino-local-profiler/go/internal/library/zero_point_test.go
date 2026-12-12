@@ -246,3 +246,75 @@ func TestDeleteZeroPointEntry(t *testing.T) {
 		t.Fatalf("delete on unknown grinder status = %d, want 404; body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+// zeroPointGrinders is a Niche Zero whose zero point was 42 from 1000 ms and
+// is 44 after a cleaning reset at 2000 ms, plus a DF64 that never tracked one.
+func zeroPointGrinders() []Entity {
+	return []Entity{
+		{"name": "Niche Zero", "zeroPointHistory": []any{
+			Entity{"zeroPoint": 44.0, "since": int64(2000)},
+			Entity{"zeroPoint": 42.0, "since": int64(1000)},
+		}},
+		{"name": "DF64"},
+	}
+}
+
+// TestGrindNormalizer_KeepsTheOffsetAcrossAReset: ground at 20 on zero point
+// 42 reads as 22 once the zero point is 44 (shot at 1.5 s, in seconds 1).
+func TestGrindNormalizer_KeepsTheOffsetAcrossAReset(t *testing.T) {
+	toNow := GrindNormalizer(zeroPointGrinders(), 0, "Niche Zero")
+	if toNow == nil {
+		t.Fatal("GrindNormalizer = nil, want a mapping")
+	}
+	if got := toNow(20, 1); got != 22 {
+		t.Fatalf("toNow(20, 1 s) = %v, want 22", got)
+	}
+	if got := toNow(20, 3); got != 20 {
+		t.Fatalf("toNow(20, 3 s) = %v, want 20 (already on the current zero point)", got)
+	}
+}
+
+// TestGrindNormalizer_BeforeTheFirstZeroPoint: a shot older than the first
+// entry counts as taken on that first zero point, so it moves like the shots
+// after it instead of staying raw (the old frontend rule mixed both scales).
+func TestGrindNormalizer_BeforeTheFirstZeroPoint(t *testing.T) {
+	toNow := GrindNormalizer(zeroPointGrinders(), 0, "Niche Zero")
+	if got := toNow(20, 0); got != 22 {
+		t.Fatalf("toNow(20, 0 s) = %v, want 22", got)
+	}
+}
+
+// TestGrindNormalizer_NilWithoutHistoryOrGrinder: no mapping for a grinder
+// without a zero point, an unknown or an empty name.
+func TestGrindNormalizer_NilWithoutHistoryOrGrinder(t *testing.T) {
+	for _, name := range []string{"DF64", "Some Other Grinder", "", "  "} {
+		if GrindNormalizer(zeroPointGrinders(), 0, name) != nil {
+			t.Errorf("GrindNormalizer(%q) != nil, want nil", name)
+		}
+	}
+}
+
+// TestGrindNormalizer_MatchesNamesCaseInsensitively: trimmed, any case.
+func TestGrindNormalizer_MatchesNamesCaseInsensitively(t *testing.T) {
+	toNow := GrindNormalizer(zeroPointGrinders(), 0, "  niche zero  ")
+	if toNow == nil || toNow(20, 1) != 22 {
+		t.Fatal("GrindNormalizer did not match the grinder case-insensitively")
+	}
+}
+
+func TestGrindNormalizer_ByIDAfterRename(t *testing.T) {
+	grinders := []Entity{{"id": float64(5), "name": "Niche Zero", "zeroPointHistory": []any{
+		Entity{"zeroPoint": 2.0, "since": int64(1000)},
+		Entity{"zeroPoint": 5.0, "since": int64(2_000_000)},
+	}}}
+	toNow := GrindNormalizer(grinders, 5, "Niche")
+	if toNow == nil {
+		t.Fatal("GrindNormalizer(5, Niche) = nil, want grinder 5's mapping under its old name")
+	}
+	if got := toNow(10, 1500); got != 13 {
+		t.Fatalf("toNow(10, 1500) = %v, want 13 (zero point 2 then, 5 now)", got)
+	}
+	if GrindNormalizer(grinders, 9, "Niche Zero") != nil {
+		t.Fatal("GrindNormalizer(9, Niche Zero) != nil, want nil for a deleted grinder's id")
+	}
+}

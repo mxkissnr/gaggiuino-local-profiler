@@ -30,7 +30,7 @@
 // a longer preinfusion (more time to saturate evenly before pressure
 // builds), a lower target ramp pressure, and a lower brew temperature
 // (porous pucks extract faster, so a lower temp avoids over-extraction).
-import { parseBrewRatio } from './shared/score.js';
+import { parseBrewRatio } from './utils.js';
 
 /** One phase of the suggested profile (phaseSchema-shaped). */
 export interface ProfileSuggestionPhase {

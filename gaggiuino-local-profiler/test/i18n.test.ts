@@ -75,6 +75,8 @@ const NEW_KEYS = [
     'profile_dialin_symptom_prompt', 'profile_dialin_symptom_sour',
     'profile_dialin_symptom_bitter', 'profile_dialin_symptom_balanced',
     'taste_tag_thin',
+    // #2270: the Live strip's "Open shot" button, the strip's only new label.
+    'quick_rating_open',
 ];
 
 describe('i18n language files', () => {
@@ -255,6 +257,11 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
     }
     const sources = sourceFiles(SRC_ROOT).map(path => readFileSync(path, 'utf8')).join('\n');
 
+    // #2320: Go picks the facts and names their sentence keys, so those keys
+    // are referenced from facts.go rather than from public-src.
+    const factsSource = readFileSync(join(__dirname, '../go/internal/analytics/facts.go'), 'utf8');
+    const SERVER_KEYS = new Set(Object.keys(en).filter(key => factsSource.includes(`"${key}"`)));
+
     // Keys the code builds at runtime, e.g. t(`ach_${id}_n`). Every key with
     // one of these prefixes counts as used; each prefix must still occur in
     // the code, so the list cannot outlive the construction it stands for.
@@ -264,6 +271,55 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
         'profile_dialin_symptom_', 'theme_preset_',
     ];
 
+    it('no source writes a day unit next to a number outside the dictionaries (#2300)', () => {
+        const hits = sources.split('\n').filter(line => /\$\{(?:[^{}]|\{[^{}]*\})*\} ?d\b/.test(line));
+        expect(hits).toEqual([]);
+    });
+
+    it('German writes the day unit as a word (#2300)', () => {
+        const age = de.bag_frozen_portion_age as ((d: number) => string) | undefined;
+        const fresh = de.freshness_badge as ((d: number) => string) | undefined;
+        const best = de.bean_best_badge as ((from: number, until: number) => string) | undefined;
+        expect(age?.(1)).toBe('effektives Alter 1 Tag');
+        expect(age?.(12)).toBe('effektives Alter 12 Tage');
+        expect(fresh?.(1)).toBe('1 Tag');
+        expect(fresh?.(9)).toBe('9 Tage');
+        expect(best?.(3, 21)).toBe('optimal 3–21 Tage');
+        expect([de.analytics_range_7, de.analytics_range_30, de.analytics_range_90]).toEqual(['7 Tage', '30 Tage', '90 Tage']);
+    });
+
+    it('the reference clear button says what it removes (#2308)', () => {
+        const words = { de: 'Referenz entfernen', en: 'Remove reference', es: 'Quitar referencia', fr: 'Retirer la référence', it: 'Rimuovi riferimento', nl: 'Referentie verwijderen' };
+        for (const [name, dict] of Object.entries(LANGS)) {
+            expect(dict.ref_clear, name).toContain(words[name as keyof typeof words]);
+        }
+    });
+
+    // #2424: the bean shelf names the period with the same phrase the toolbar
+    // shows, so every language carries the key and takes exactly one
+    // parameter; all time keeps analytics_no_beans, which stays defined.
+    it('the empty bean shelf names the period in every language (#2424)', () => {
+        const englishLine = en.analytics_no_beans_in as (period: string) => string;
+        const englishPeriod = en.analytics_period_days as (n: number) => string;
+        expect(englishLine(englishPeriod(30))).toBe('No shots with a bean in the last 30 days.');
+        for (const [name, dict] of Object.entries(LANGS)) {
+            const line = dict.analytics_no_beans_in as ((period: string) => string) | undefined;
+            const period = dict.analytics_period_days as ((n: number) => string) | undefined;
+            expect(typeof line, `${name} defines analytics_no_beans_in`).toBe('function');
+            expect(line?.length, `${name} takes one placeholder`).toBe(1);
+            expect(line?.(period?.(30) ?? ''), `${name} names the period`).toContain(period?.(30) ?? '');
+            expect(dict.analytics_no_beans, `${name} keeps the all-time line`).toBeTruthy();
+        }
+        // The period phrase already carries its article ("gli ultimi 30
+        // giorni", "tutto il periodo"), so the Italian lines use "durante":
+        // "in gli" is wrong and "negli ${period}" would double the article.
+        const italianLine = itLang.analytics_no_beans_in as (period: string) => string;
+        const italianSub = itLang.analytics_verdict_sub as (n: number, period: string) => string;
+        const italianPeriod = itLang.analytics_period_days as (n: number) => string;
+        expect(italianLine(italianPeriod(30))).toBe('Nessuno shot con un caffè durante gli ultimi 30 giorni.');
+        expect(italianSub(12, italianPeriod(30))).toBe('12 shot durante gli ultimi 30 giorni');
+    });
+
     it('every language defines exactly the English key set', () => {
         const base = new Set(Object.keys(en));
         for (const [name, dict] of Object.entries(LANGS)) {
@@ -272,6 +328,20 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
             const extra = [...keys].filter(k => !base.has(k));
             expect(missing, `${name} is missing keys`).toEqual([]);
             expect(extra, `${name} has keys English lacks`).toEqual([]);
+        }
+    });
+
+    // #2359: the Notifications card's three device keys ship together with
+    // their markup in one slice, so a key only in the dictionaries (or only in
+    // the markup) breaks here rather than at runtime.
+    it('defines the notify device keys in every dictionary and references them by data-i18n (#2359)', () => {
+        const notifyHtml = readFileSync(join(SRC_ROOT, 'index.html'), 'utf8');
+        for (const key of ['settings_notify_target', 'settings_notify_target_none', 'settings_notify_target_hint']) {
+            for (const [name, dict] of Object.entries(LANGS)) {
+                expect(dict, `${name}.js missing ${key}`).toHaveProperty(key);
+                expect(dict[key], `${name}.js ${key} is empty`).toBeTruthy();
+            }
+            expect(notifyHtml.split(`data-i18n="${key}"`).length - 1, `index.html references ${key} once`).toBe(1);
         }
     });
 
@@ -286,9 +356,17 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
     it('every key is referenced somewhere', () => {
         const unused = Object.keys(en).filter(key => {
             if (DYNAMIC_PREFIXES.some(prefix => key.startsWith(prefix))) return false;
+            if (SERVER_KEYS.has(key)) return false;
             return !new RegExp(`['"\`]${key}['"\`]`).test(sources);
         });
         expect(unused, 'keys no code or markup references').toEqual([]);
+    });
+
+    it('every fact key Go names exists in the dictionaries (#2320)', () => {
+        const named = [...factsSource.matchAll(/"analytics_fact_[a-z0-9_]+"/g)]
+            .map(m => m[0].slice(1, -1));
+        expect(named.length).toBeGreaterThan(0);
+        expect(named.filter(key => !(key in en)).sort()).toEqual([]);
     });
 
     it('every dynamic key prefix is still built in the code', () => {
@@ -328,6 +406,10 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
         expect(offenders).toEqual([]);
     });
 });
+
+function occurrences(haystack: string, needle: string): number {
+    return haystack.split(needle).length - 1;
+}
 
 describe('index.html i18n wiring', () => {
     const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -398,6 +480,18 @@ describe('index.html i18n wiring', () => {
         expect(html).toMatch(/<select id="devScoreModel"/);
         expect(html).toMatch(/<p[^>]*data-i18n="settings_devtools_score_model_desc"/);
         expect(html).toMatch(/<label for="devBlindRating"[^>]*data-i18n="settings_devtools_blind_rating"/);
+    });
+    // #2359: markup shape of the Notifications card's device block. The
+    // "sent to" label must be its own element because applyTranslations() sets
+    // textContent, which would otherwise drop the sibling name span; the name
+    // slot is filled by the card script, the two lines start hidden and only
+    // the script reveals one of them.
+    it('keeps the notify device label out of the filled name span (#2359)', () => {
+        expect(html).toMatch(/<span data-i18n="settings_notify_target">[^<]*<\/span> <span id="notifySettingsTarget"><\/span>/);
+        expect(occurrences(html, 'id="notifySettingsTargetRow"')).toBe(1);
+        expect(occurrences(html, 'id="notifySettingsNoTarget"')).toBe(1);
+        expect(html).toMatch(/id="notifySettingsTargetRow" hidden/);
+        expect(html).toMatch(/id="notifySettingsNoTarget"[^>]*hidden/);
     });
 });
 

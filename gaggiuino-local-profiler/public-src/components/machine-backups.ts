@@ -9,7 +9,7 @@
 import { S } from '../state/index.js';
 import { t, tHtml } from '../i18n.js';
 import { localeFor } from '../constants.js';
-import { esc, formatDate, html, joinHtml, shareOrDownloadBlob } from '../utils.js';
+import { esc, formatDate, html, joinHtml, relativeTime, shareOrDownloadBlob } from '../utils.js';
 import type { Html } from '../utils.js';
 import { openDetailSheet } from './detail-sheet.js';
 import { showToast } from './toast.js';
@@ -245,15 +245,6 @@ export function splitBackups(
 
 function formatBackupDate(ms: number, locale: string): string {
   return formatDate(ms, locale, 'long', true);
-}
-
-export function relativeTime(ms: number, nowMs: number, locale: string): string {
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
-  const minutes = Math.round((ms - nowMs) / 60000);
-  if (Math.abs(minutes) < 60) return rtf.format(minutes, 'minute');
-  const hours = Math.round(minutes / 60);
-  if (Math.abs(hours) < 48) return rtf.format(hours, 'hour');
-  return rtf.format(Math.round(hours / 24), 'day');
 }
 
 /** The server's own `error` text never reaches the UI; only a code is translated. */

@@ -65,6 +65,9 @@ export type HydratedShot = Omit<components['schemas']['HydratedShot'], 'datapoin
   previousShot?: HydratedShot | null;
 };
 
+/** A shot's derived figures (#2312), served by GET /api/shots/{id} and its previousShot. */
+export type ShotMetrics = components['schemas']['ShotMetrics'];
+
 /**
  * The shot-row fields the topbar's coffee-history panel reads from
  * `S.allShots` (#1351): the metadata projection plus the joined annotation.
@@ -94,6 +97,10 @@ export type MenuItem = components['schemas']['MenuItem'];
 export type OrdersSettings = components['schemas']['OrdersSettings'];
 /** Map of haUserId → notify service name ("notify.mobile_app_phone"). */
 export type NotifyMapping = components['schemas']['NotifyMapping'];
+/** GET/PUT /api/notify/settings (#2359): the Notifications card's values, served while orders are off too. */
+export type NotifySettings = components['schemas']['NotifySettings'];
+/** PUT /api/notify/settings body: only the keys being changed. */
+export type NotifySettingsUpdate = components['schemas']['NotifySettingsUpdate'];
 
 /**
  * POST /api/orders/settings body — a partial update: the backend only writes
@@ -179,6 +186,8 @@ export type FirmwareProgress = components['schemas']['FirmwareProgress'];
 
 /** POST/PUT /api/machines body — the fields the Settings machine form sends. */
 export type MachineSaveInput = components['schemas']['MachineSaveInput'];
+/** GET /api/machines/{id}/delete-preview: what a machine delete removes (#2316). */
+export type MachineDeletePreview = components['schemas']['MachineDeletePreview'];
 
 /** GET/POST /api/machine/control/settings — the opt-in machine-control toggle (#1324). */
 export type MachineControlSettings = components['schemas']['MachineControlSettings'];

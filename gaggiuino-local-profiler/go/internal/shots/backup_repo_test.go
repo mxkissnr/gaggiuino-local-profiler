@@ -349,3 +349,133 @@ func TestRestoreShots_DuplicateBlocklistEntries(t *testing.T) {
 		t.Fatalf("blocklist = %v; want exactly {a, b}", bl)
 	}
 }
+
+// TestRestoreShots_RebuildsShotEpochs covers #2315's restore half: the wipe
+// clears shot_epochs, and the restored epoch > 0 shots rebuild each machine's
+// epoch offsets from their stored native ids (offset = GLP number - native id).
+func TestRestoreShots_RebuildsShotEpochs(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+
+	if _, err := sqlDB.Exec(`INSERT INTO shot_epochs (machine_id, epoch, id_offset) VALUES (3, 1, 50)`); err != nil {
+		t.Fatalf("pre-inserting shot_epochs: %v", err)
+	}
+
+	err := repo.RestoreShots(RestoreInput{
+		Shots: func(yield func(Shot) error) error {
+			if err := yield(Shot{"id": float64(5), "timestamp": float64(5000)}); err != nil {
+				return err
+			}
+			return yield(Shot{
+				"id": float64(205), "timestamp": float64(9000),
+				"machineShotId": float64(5), "shotEpoch": float64(1),
+			})
+		},
+	})
+	if err != nil {
+		t.Fatalf("RestoreShots: %v", err)
+	}
+
+	rows, err := sqlDB.Query(`SELECT machine_id, epoch, id_offset FROM shot_epochs ORDER BY machine_id, epoch`)
+	if err != nil {
+		t.Fatalf("reading shot_epochs: %v", err)
+	}
+	defer rows.Close()
+	type epochRow struct{ machineID, epoch, offset int64 }
+	var got []epochRow
+	for rows.Next() {
+		var r epochRow
+		if err := rows.Scan(&r.machineID, &r.epoch, &r.offset); err != nil {
+			t.Fatalf("scanning shot_epochs: %v", err)
+		}
+		got = append(got, r)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("reading shot_epochs: %v", err)
+	}
+	want := []epochRow{{1, 1, 200}}
+	if len(got) != len(want) {
+		t.Fatalf("shot_epochs = %#v, want %#v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("shot_epochs = %#v, want %#v", got, want)
+		}
+	}
+
+	shot, err := repo.FindByID(205)
+	if err != nil {
+		t.Fatalf("FindByID(205): %v", err)
+	}
+	if shot == nil {
+		t.Fatalf("shot 205 missing after restore")
+	}
+	if shot["machineShotId"] != int64(5) || shot["shotEpoch"] != int64(1) {
+		t.Fatalf("shot 205 machineShotId/shotEpoch = %#v/%#v, want 5/1", shot["machineShotId"], shot["shotEpoch"])
+	}
+
+	plain, err := repo.FindByID(5)
+	if err != nil {
+		t.Fatalf("FindByID(5): %v", err)
+	}
+	if plain == nil {
+		t.Fatalf("shot 5 missing after restore")
+	}
+	if _, ok := plain["machineShotId"]; ok {
+		t.Fatalf("epoch-0 shot 5 has machineShotId = %#v", plain["machineShotId"])
+	}
+}
+
+// TestRestoreShots_OldBackupShotIsEpochZero restores a pre-#2315 export (the
+// shot carries nativeId, no machineShotId/shotEpoch): it must land in epoch 0
+// with the derived native id, leave shot_epochs empty, and keep nativeId out of
+// the stored data blob (it is a column, not free-form data).
+func TestRestoreShots_OldBackupShotIsEpochZero(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+
+	err := repo.RestoreShots(RestoreInput{
+		Shots: func(yield func(Shot) error) error {
+			return yield(Shot{
+				"id": float64(20_000_007), "machineId": float64(2),
+				"nativeId": float64(7), "timestamp": float64(1),
+			})
+		},
+	})
+	if err != nil {
+		t.Fatalf("RestoreShots: %v", err)
+	}
+
+	var nativeID, epoch int64
+	if err := sqlDB.QueryRow(`SELECT native_id, epoch FROM shots WHERE id = 20_000_007`).Scan(&nativeID, &epoch); err != nil {
+		t.Fatalf("reading native_id/epoch: %v", err)
+	}
+	if nativeID != 7 || epoch != 0 {
+		t.Fatalf("stored native_id/epoch = %d/%d, want 7/0", nativeID, epoch)
+	}
+
+	var n int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM shot_epochs`).Scan(&n); err != nil {
+		t.Fatalf("counting shot_epochs: %v", err)
+	}
+	if n != 0 {
+		t.Fatalf("shot_epochs has %d rows, want 0", n)
+	}
+
+	var blobNativeID any
+	if err := sqlDB.QueryRow(`SELECT json_extract(data, '$.nativeId') FROM shots WHERE id = 20_000_007`).Scan(&blobNativeID); err != nil {
+		t.Fatalf("reading blob nativeId: %v", err)
+	}
+	if blobNativeID != nil {
+		t.Fatalf("nativeId leaked into the data blob: %#v", blobNativeID)
+	}
+
+	shot, err := repo.FindByID(20_000_007)
+	if err != nil {
+		t.Fatalf("FindByID(20_000_007): %v", err)
+	}
+	if shot == nil {
+		t.Fatalf("shot 20_000_007 missing after restore")
+	}
+	if shot["nativeId"] != int64(7) {
+		t.Fatalf("nativeId = %#v, want 7", shot["nativeId"])
+	}
+}

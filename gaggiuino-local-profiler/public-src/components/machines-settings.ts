@@ -17,13 +17,15 @@ import { migrateLegacyAccent } from '../theme.js';
 import { machineIconSvg, machineIconMiniSvg } from '../machine-icon.js';
 import { renderTopbarMachineIcon } from './topbar-machine-icon.js';
 import { confirmDialog } from './confirm-dialog.js';
+import { clearFieldInvalid, markFieldInvalid } from './field-error.js';
 import { confirmUpdateWithoutBackup, machineBackupsButtonHtml, openMachineBackups } from './machine-backups.js';
 import { openDetailSheet, requestCloseDetailSheet } from './detail-sheet.js';
 import { esc as escapeHtml, html, joinHtml, safeHttpUrl } from '../utils.js';
 import type { Html } from '../utils.js';
 import type { MachineRecord } from '../state/index.js';
-import type { FirmwareProgress, FirmwareVersion, MachineSaveInput } from '../api/types.js';
+import type { FirmwareProgress, FirmwareVersion, MachineDeletePreview, MachineSaveInput } from '../api/types.js';
 import { safeLocalStorage } from '../storage.js';
+import { applySyncStallNotice } from './sync-stall.js';
 
 // The edit form's theme selection (a preset key, or custom {a,b} stops), the
 // theme preset shape resolveTheme()/getThemePreset() hand back, and the
@@ -156,40 +158,67 @@ function relativeLuminance({ r, g, b }: { r: number; g: number; b: number }): nu
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
-// #1021: --accent-ink light-theme overrides for the 8 THEME_PRESETS, picked
-// by the same hand-audit method #811 used for the old 6-accent set (see
-// git history on style.css around that PR): darken the raw preset hex
-// (`p.a`, the same stop applyActiveMachineAccentTheme() below uses for
-// --accent) along its own hue to the first value that clears the WCAG AA
-// 4.5:1 floor against the darkest of the four light-theme surfaces
-// (--raised, #e6e6e3 — the lowest-luminance of --gray-950/900/800/--raised,
-// so clearing it guarantees clearing the other three too). Only presets
-// that actually fail as raw hex get an entry here; ruby-ristretto (8.01:1
-// on --raised) and mulberry-mocha (7.18:1) already clear the floor
-// unmodified and are absent deliberately, not by oversight — see
-// test/theme-contrast.test.ts.
-const LIGHT_ACCENT_INK_OVERRIDES: Record<string, string> = {
-  'amber-americano':   '#905c06',
-  'copper-cortado':    '#975730',
-  'twilight-turkish':  '#06708a',
-  'marbled-macchiato': '#905c06',
-  'ember-espresso':    '#b73e1a',
-  'frosty-flat-white': '#0f736b',
-};
+// #2466: the surface accent text is hardest to read on, per theme: the
+// lightest dark surface and the darkest light surface (--raised in both,
+// public-src/tokens.css). A colour that clears 4.5:1 there clears it on
+// every other surface of that theme; test/theme-contrast.test.ts reads the
+// surfaces from tokens.css and checks every preset against all of them.
+const INK_SURFACE = { dark: { r: 0x23, g: 0x26, b: 0x29 }, light: { r: 0xe6, g: 0xe6, b: 0xe3 } } as const;
+const INK_MIN_CONTRAST = 4.5;
 
-// Pure lookup (no DOM) so test/theme-contrast.test.ts can assert the table
-// above against the four light surfaces directly, the same way it already
-// asserts the base token scale straight from style.css. `presetKey` is
-// whichever THEME_PRESETS key is actually driving the current accent (see
-// applyActiveMachineAccentTheme() below) — null for a fully custom
-// per-machine {a,b} theme, which this audit doesn't cover (the old #811
-// audit never covered arbitrary custom hex either, only the named
-// accents). Dark theme, an unaudited/custom key, or a preset that already
-// clears the floor raw all fall back to `accentHex` itself, i.e. the same
-// var(--accent) alias --accent-ink used everywhere before this audit.
-export function resolveAccentInk(presetKey: string | null, accentHex: string, isLightTheme: boolean): string {
-  if (!isLightTheme || !presetKey) return accentHex;
-  return LIGHT_ACCENT_INK_OVERRIDES[presetKey] || accentHex;
+function contrastRatio(a: { r: number; g: number; b: number }, b: { r: number; g: number; b: number }): number {
+  const x = relativeLuminance(a);
+  const y = relativeLuminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+function rgbToHsl({ r, g, b }: { r: number; g: number; b: number }): [number, number, number] {
+  const [rn, gn, bn] = [r / 255, g / 255, b / 255];
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === rn ? (gn - bn) / d + (gn < bn ? 6 : 0) : max === gn ? (bn - rn) / d + 2 : (rn - gn) / d + 4;
+  return [h / 6, s, l];
+}
+
+function hslToRgb(h: number, s: number, l: number): { r: number; g: number; b: number } {
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const channel = (t: number): number => {
+    const u = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+    const v = u < 1 / 6 ? p + (q - p) * 6 * u : u < 1 / 2 ? q : u < 2 / 3 ? p + (q - p) * (2 / 3 - u) * 6 : p;
+    return Math.round(v * 255);
+  };
+  return { r: channel(h + 1 / 3), g: channel(h), b: channel(h - 1 / 3) };
+}
+
+const toHex = ({ r, g, b }: { r: number; g: number; b: number }): string =>
+  '#' + [r, g, b].map(c => c.toString(16).padStart(2, '0')).join('');
+
+// --accent-ink: the accent used as TEXT (chips, tonal and quiet buttons,
+// links). The fill (--accent) stays exactly the configured colour; the ink
+// moves along the accent's own hue (HSL lightness, 1 % steps) until it
+// clears 4.5:1 on the theme's hardest surface: lighter in the dark theme,
+// darker in the light theme. An accent that already clears it is returned
+// unchanged. One rule for every preset and every custom machine colour
+// (#2466; replaces #1021's hand-picked light-theme table).
+export function resolveAccentInk(accentHex: string, isLightTheme: boolean): string {
+  const rgb = hexToRgb(accentHex);
+  if (!rgb) return accentHex;
+  const surface = isLightTheme ? INK_SURFACE.light : INK_SURFACE.dark;
+  const [h, s, l0] = rgbToHsl(rgb);
+  const step = isLightTheme ? -0.01 : 0.01;
+  let l = l0;
+  let ink = rgb;
+  // Ends at the latest on black (light) or white (dark), which clear both surfaces.
+  while (contrastRatio(ink, surface) < INK_MIN_CONTRAST && (isLightTheme ? l > 0 : l < 1)) {
+    l = Math.min(1, Math.max(0, l + step));
+    ink = hslToRgb(h, s, l);
+  }
+  return toHex(ink);
 }
 
 // #604/#1019: reconciles the ACTIVE machine's per-machine colour theme
@@ -217,11 +246,8 @@ export function resolveAccentInk(presetKey: string | null, accentHex: string, is
 // --accent-glow doesn't need the same rigor (it's a low-alpha background
 // wash, not text-on-fill contrast) — a flat 15% alpha of the first stop
 // matches every existing preset's own glow convention (see style.css).
-// --accent-ink (#1021) is the odd one out: unlike --accent-text/-glow it
-// CAN'T be derived mathematically from the accent colour itself, because it
-// is that colour used as text on a near-white light-theme surface, not
-// paired with a #000/#fff/low-alpha counterpart — hence the hand-audited
-// LIGHT_ACCENT_INK_OVERRIDES table above instead of a formula here.
+// --accent-ink comes from resolveAccentInk() above (#2466): the accent moved
+// along its own hue until it is readable as text in the current theme.
 export function applyActiveMachineAccentTheme(): void {
   const root = document.documentElement;
   // Some test doubles for `document` (and, in principle, any non-browser
@@ -249,14 +275,9 @@ export function applyActiveMachineAccentTheme(): void {
   const darkest = luminances.length ? Math.min(...luminances) : null;
   if (darkest != null) root.style.setProperty('--accent-text', darkest > 0.179 ? '#000' : '#fff');
   if (rgbA) root.style.setProperty('--accent-glow', `rgba(${rgbA.r},${rgbA.g},${rgbA.b},.15)`);
-  // #1021: the active machine's own theme, when it's a preset, carries its
-  // key straight through; when the machine has no theme of its own we fall
-  // back to the user's persisted Farbschema pick (savedKey, always a valid
-  // preset key). A fully custom per-machine {a,b} theme has no preset key
-  // at all -- resolveAccentInk() treats that the same as an unaudited one.
-  const activePresetKey = machineThemeRaw ? (machineThemeRaw.preset || null) : savedKey;
+  // #2466: the text form of the accent, readable in the current theme.
   const isLightTheme = root.dataset?.theme === 'light';
-  root.style.setProperty('--accent-ink', resolveAccentInk(activePresetKey, resolved.a, isLightTheme));
+  root.style.setProperty('--accent-ink', resolveAccentInk(resolved.a, isLightTheme));
   // The "disabled" dimmed styling + explainer note are only for when the
   // ACTIVE MACHINE's own theme is actually overriding the picker below --
   // when we fell back to the user's own pick above, that picker still
@@ -265,7 +286,16 @@ export function applyActiveMachineAccentTheme(): void {
   if (noteEl) noteEl.style.display = machineTheme ? '' : 'none';
 }
 
-export async function loadMachines(): Promise<void> {
+// #2284: page load asks for the machine list from several places at once;
+// concurrent calls join one request. A call after it finished loads again.
+let _machinesLoad: Promise<void> | null = null;
+
+export function loadMachines(): Promise<void> {
+  _machinesLoad ??= _loadMachines().finally(() => { _machinesLoad = null; });
+  return _machinesLoad;
+}
+
+async function _loadMachines(): Promise<void> {
   const list = document.getElementById('machinesList');
   if (list && list.innerHTML === '') list.innerHTML = html`<div class="loading-state">${tHtml('please_wait')}</div>`;
   try {
@@ -356,12 +386,14 @@ export function switchActiveMachine(rawValue: string): void {
 // machines first finish loading.
 export function applyActiveMachineChange(): void {
   S.shots = filterShotsByMachine(S.allShots || [], S.activeMachineId);
-  if (window.renderSidebar) window.renderSidebar();
   if (S.shots.length && !S.shots.some(s => s.id === S.primaryShotId)) {
     const last = S.shots.at(-1);
     if (last) S.primaryShotId = last.id;
     S.compareShotId = null;
   }
+  // #2451: the sidebar render ends in syncRoute, so it runs once the shown
+  // shot is chosen; before, the address kept the previous machine's shot.
+  if (window.renderSidebar) window.renderSidebar();
   if (window.updateView) window.updateView();
   if (S.currentMode === 'analytics' && window.initAnalytics) window.initAnalytics();
   // #1759: the Live reference-shot dropdown is built from S.shots, so a
@@ -419,8 +451,10 @@ export function renderMachinesList(): void {
     row.querySelector('.machine-row-main')?.addEventListener('click', () => openMachineForm(m));
     if (isGaggiuino) {
       row.querySelector<HTMLElement>('.machine-row-firmware-update')?.addEventListener('click', () => toggleMachineFirmwarePanel(row));
-      void loadFirmwareStatus(m.id, row);
+      void loadFirmwareStatus(m.id, row, m.host ?? '');
     }
+    // #2351: a re-render keeps the stalled-sync notice the last status poll asked for.
+    applySyncStallNotice(row, m.id);
     list.appendChild(row);
   });
 }
@@ -545,7 +579,30 @@ function syncGaggiuinoOnlyRowsVisibility(): void {
   if (channelRow) channelRow.style.display = show ? '' : 'none';
 }
 
+// #2280: the label the type select shows for a type ("Gaggiuino",
+// "GaggiMate"), which is also that type's default machine name.
+function machineTypeLabel(type: string): string {
+  const options = (document.getElementById('machineFormType') as HTMLSelectElement | null)?.options;
+  if (!options) return '';
+  for (const option of Array.from(options)) {
+    if (option.value === type) return (option.textContent ?? '').trim();
+  }
+  return '';
+}
+
+// #2280: a name the user has not changed (empty, or still one of the type
+// labels) follows the selected type; a name the user typed stays.
+function syncNameWithType(): void {
+  const nameInput = document.getElementById('machineFormName') as HTMLInputElement | null;
+  const select = document.getElementById('machineFormType') as HTMLSelectElement | null;
+  if (!nameInput || !select?.options) return;
+  const current = nameInput.value.trim();
+  const defaults = Array.from(select.options, option => (option.textContent ?? '').trim());
+  if (current === '' || defaults.includes(current)) nameInput.value = machineTypeLabel(select.value);
+}
+
 export function onMachineTypeChange(): void {
+  syncNameWithType();
   syncWaterSensorRowVisibility();
   syncGaggiuinoOnlyRowsVisibility();
 }
@@ -728,12 +785,23 @@ function stopAllFirmwarePolls(): void {
   _firmwarePolls.clear();
 }
 
-async function loadFirmwareStatus(machineId: number, row: HTMLElement): Promise<void> {
-  try {
-    renderFirmwareRow(machineId, row, await machinesApi.getFirmwareVersion(machineId));
-  } catch {
-    renderFirmwareRow(machineId, row, null);
+// #2284/#2432: renderMachinesList() runs several times during page load. Rows
+// of the same machine share one firmware check while it runs and for
+// FIRMWARE_REUSE_MS after it settled; a changed host or `fresh` asks again.
+export const FIRMWARE_REUSE_MS = 60_000;
+const _firmwareFetches = new Map<number, { host: string; request: Promise<FirmwareVersion | null> }>();
+
+async function loadFirmwareStatus(machineId: number, row: HTMLElement, host: string, fresh = false): Promise<void> {
+  let entry = _firmwareFetches.get(machineId);
+  if (!entry || fresh || entry.host !== host) {
+    const created = { host, request: machinesApi.getFirmwareVersion(machineId).catch(() => null) };
+    _firmwareFetches.set(machineId, created);
+    void created.request.then(() => {
+      setTimeout(() => { if (_firmwareFetches.get(machineId) === created) _firmwareFetches.delete(machineId); }, FIRMWARE_REUSE_MS);
+    });
+    entry = created;
   }
+  renderFirmwareRow(machineId, row, await entry.request);
 }
 
 // Updates the row's firmware status in place: a neutral badge while checking,
@@ -924,7 +992,7 @@ function finishFirmwarePolling(
     }
     // The banner stays gone until the status reload says an update is
     // available again, so it can never offer a second start in between.
-    setTimeout(() => void loadFirmwareStatus(machineId, row), FIRMWARE_STATUS_RELOAD_DELAY_MS);
+    setTimeout(() => void loadFirmwareStatus(machineId, row, ((S.machines || []) as MachineView[]).find(m => m.id === machineId)?.host ?? '', true), FIRMWARE_STATUS_RELOAD_DELAY_MS);
     return;
   }
   setFirmwareUpdateBusy(row, false);
@@ -1056,7 +1124,7 @@ export function wireMachineDialogActions(root: HTMLElement, m: MachineView): voi
   });
   root.querySelector<HTMLElement>('.machine-delete-btn')?.addEventListener('click', () => {
     foldMenu();
-    void deleteMachine(m.id, m.isDefault);
+    void deleteMachine(m.id, m.name ?? '');
   });
 }
 
@@ -1072,7 +1140,11 @@ export function openMachineForm(machine?: MachineView | null, opts: { inline?: b
   (document.getElementById('machineFormId') as HTMLInputElement).value = String(machine?.id || '');
   (document.getElementById('machineFormName') as HTMLInputElement).value = machine?.name || '';
   (document.getElementById('machineFormType') as HTMLSelectElement).value = machine?.type || 'gaggiuino';
+  // #2280: a new machine starts with its type's default name.
+  if (!machine?.name) syncNameWithType();
   (document.getElementById('machineFormHost') as HTMLInputElement).value = machine?.host || '';
+  clearFieldInvalid(document.getElementById('machineFormName'));
+  clearFieldInvalid(document.getElementById('machineFormHost'));
   (document.getElementById('machineFormSwitch') as HTMLInputElement).value = machine?.switchEntity || '';
   (document.getElementById('machineFormWaterSensor') as HTMLInputElement).checked = machine?.hasWaterSensor || false;
   (document.getElementById('machineFormTestResult') as HTMLElement).textContent = '';
@@ -1081,7 +1153,9 @@ export function openMachineForm(machine?: MachineView | null, opts: { inline?: b
   syncWaterSensorRowVisibility();
   syncGaggiuinoOnlyRowsVisibility();
   _machineSystemSettings = null;
-  if (machine?.id && machine.type === 'gaggiuino') {
+  // #2422: a machine without host (the seeded default of a fresh install)
+  // cannot answer its settings; asking would only log a 502.
+  if (machine?.id && machine.type === 'gaggiuino' && machine.host) {
     void loadReleaseChannel(machine.id);
   }
   if (!opts.inline) {
@@ -1137,13 +1211,19 @@ function themeForSave(theme: ThemeSelection | null): NonNullable<MachineSaveInpu
   return out;
 }
 
+// #2279: Go refuses a blank name or host with a code; the form shows that
+// answer at the field it names instead of in the result line.
+const MACHINE_FIELD_ERRORS: Record<string, { field: string; key: string }> = {
+  name_required: { field: 'machineFormName', key: 'settings_machine_name_required' },
+  host_required: { field: 'machineFormHost', key: 'settings_machine_host_required' },
+};
+
 // #727: shared by saveMachineForm() and testMachineForm() so the
 // payload-building/fetch logic (and the SSRF-guard error surfacing from
 // #336) lives in exactly one place. Returns the saved machine's id on
 // success (the form field's existing value when editing, the server's
-// newly-assigned id when creating), or null on failure/validation no-op —
-// callers that need to distinguish "failed" from "nothing to save" can
-// inspect the DOM themselves, neither existing caller needs to.
+// newly-assigned id when creating), or null when the save failed; the form
+// then already shows why (#2279: Go's name/host verdict at the field).
 //
 // #731: no machine save starts a shot-history sync, the poller's regular
 // sync picks the machine up -- so both callers save the same way.
@@ -1158,8 +1238,15 @@ async function _saveMachine(): Promise<string | number | null> {
     theme: themeForSave(_selectedTheme),
     hasWaterSensor: type === 'gaggimate' ? ((document.getElementById('machineFormWaterSensor') as HTMLInputElement | null)?.checked || false) : false,
   };
-  if (!payload.name || !payload.host) return null;
   const resultEl = document.getElementById('machineFormTestResult');
+  // #2448: a blank name or host is refused by Go anyway (#2279), so the form
+  // marks the field at once instead of sending a request known to fail.
+  const missing = !payload.name ? MACHINE_FIELD_ERRORS.name_required : !payload.host ? MACHINE_FIELD_ERRORS.host_required : undefined;
+  if (missing) {
+    if (resultEl) resultEl.textContent = '';
+    markFieldInvalid(document.getElementById(missing.field), t(missing.key));
+    return null;
+  }
   const r = await machinesApi.saveMachine(id || null, payload);
   if (r.ok) {
     const data = await r.json().catch(() => ({})) as { error?: string; id?: number; reachable?: boolean };
@@ -1168,7 +1255,13 @@ async function _saveMachine(): Promise<string | number | null> {
   // #336: used to fail silently here (no visible error at all), which made
   // the SSRF-guard-blocks-LAN-hosts bug far harder to diagnose than it
   // needed to be — always surface the server's actual error now.
-  const data = await r.json().catch(() => ({})) as { error?: string; id?: number; reachable?: boolean };
+  const data = await r.json().catch(() => ({})) as { error?: string; code?: string };
+  const fieldError = data.code ? MACHINE_FIELD_ERRORS[data.code] : undefined;
+  if (fieldError) {
+    if (resultEl) resultEl.textContent = '';
+    markFieldInvalid(document.getElementById(fieldError.field), t(fieldError.key));
+    return null;
+  }
   if (resultEl) resultEl.textContent = t('settings_machine_save_error', data.error || r.status);
   return null;
 }
@@ -1225,20 +1318,35 @@ export async function setDefaultMachine(id: number): Promise<void> {
   if (r.ok) void loadMachines();
 }
 
-// #753: deleting the current default is more consequential (reassigns
-// activeMachineId/theme fallout for whoever was viewing it) than a regular
-// non-default machine, so it gets its own, more explicit confirmation text.
-// Both cases can still be rejected by the backend (still-default after a
-// stale read, or the last remaining machine) -- that error is surfaced via
-// showToast rather than silently doing nothing, same as the sync-failed
-// toast pattern in components/status.ts.
-export async function deleteMachine(id: number, isDefault?: boolean): Promise<void> {
-  const confirmKey = isDefault ? 'settings_machine_delete_default_confirm' : 'settings_machine_delete_confirm';
-  if (!await confirmDialog(t(confirmKey), { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
+// #753/#2316: a machine delete removes the machine's data, so the confirm
+// names what goes (the counts the server's preview reports). The backend can
+// still refuse (the default machine, or the last remaining one) -- that
+// refusal is surfaced via showToast rather than silently doing nothing, same
+// as the sync-failed toast pattern in components/status.ts. A refusal answers
+// with a code; the text is ours, never the server's English message.
+const DELETE_REFUSED_KEYS: Record<string, string> = {
+  default_machine: 'settings_machine_delete_default_blocked',
+  last_machine: 'settings_machine_delete_last_blocked',
+};
+
+async function showDeleteRefusal(r: Response): Promise<void> {
+  const body = await r.json().catch(() => ({})) as { code?: string };
+  const key = (body.code && DELETE_REFUSED_KEYS[body.code]) || 'settings_machine_delete_failed';
+  if (window.showToast) window.showToast(t(key));
+}
+
+// #2316: deleting a machine deletes all of its data. The server counts what
+// goes (and refuses the default or only machine); the dialog names it, so
+// nothing is deleted unseen.
+export async function deleteMachine(id: number, name: string): Promise<void> {
+  const preview = await machinesApi.getMachineDeletePreview(id);
+  if (!preview.ok) { await showDeleteRefusal(preview); return; }
+  const c = await preview.json() as MachineDeletePreview;
+  const message = t('settings_machine_delete_data_confirm', name, c.shots, c.maintenanceLog, c.profiles, c.orders);
+  if (!await confirmDialog(message, { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
   const r = await machinesApi.deleteMachine(id);
-  if (r.ok) { closeMachineForm(); void loadMachines(); return; }
-  const body = await r.json().catch(() => ({})) as { error?: string };
-  if (window.showToast) window.showToast(body.error || t('settings_machine_delete_failed'));
+  if (r.ok) { closeMachineForm(); void loadMachines(); void window.loadData?.(); return; }
+  await showDeleteRefusal(r);
 }
 
 // #729: saves first (create or update, same as saveMachineForm()) so a

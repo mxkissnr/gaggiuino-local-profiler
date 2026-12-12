@@ -51,6 +51,9 @@ interface FakeDoc {
   getElementById: (id: string) => FakeEl;
   querySelector: (selector: string) => FakeEl | null;
   querySelectorAll: (selector: string) => FakeEl[];
+  keydown: ((e: KeyboardEvent) => void)[];
+  addEventListener: (type: string, fn: (e: KeyboardEvent) => void) => void;
+  removeEventListener: (type: string, fn: (e: KeyboardEvent) => void) => void;
 }
 
 class FakeEl {
@@ -104,8 +107,16 @@ function makeDocument(): FakeDoc {
     getElementById: (id: string) => (els[id] ??= makeElement({ id })),
     querySelector: (selector: string) => bySelector[selector] ?? new FakeEl(),
     querySelectorAll: (selector: string) => (selector === '.backup-section-cb' ? doc.checkboxes : []),
+    // #2358: the dialog's Escape handler (attachDialogKeyboard) lands here.
+    keydown: [],
+    addEventListener: (type, fn) => { if (type === 'keydown') doc.keydown.push(fn); },
+    removeEventListener: (type, fn) => { if (type === 'keydown') doc.keydown = doc.keydown.filter(f => f !== fn); },
   };
   return doc;
+}
+
+function pressEscape(): void {
+  for (const fn of [...doc.keydown]) fn({ key: 'Escape', preventDefault: () => {} } as unknown as KeyboardEvent);
 }
 
 function uploadResult(body: unknown): ApiUploadResult {
@@ -243,6 +254,76 @@ describe('backup modal header close (#2141)', () => {
     expect(close.onclick).toBe(doc.getElementById('backupModalCancelBtn').onclick);
     close.onclick?.();
     expect(input.value).toBe('');
+  });
+});
+
+// #2358: Escape is the same answer as Cancel: no close while a transfer runs
+// (Cancel is disabled then), a close again once it ended or failed.
+describe('backup modal Escape during a transfer (#2358)', () => {
+  it('Escape does not close the dialog while an export runs', async () => {
+    let resolveBlob: (v: ApiFetchToBlobResult) => void = () => {};
+    transport.apiFetchToBlob.mockImplementation(() => new Promise<ApiFetchToBlobResult>(res => { resolveBlob = res; }));
+    openBackupExportModal();
+    expect(doc.keydown).toHaveLength(1);
+    doc.getElementById('backupModalConfirmBtn').onclick?.();
+    await flushPromises();
+
+    pressEscape();
+    expect(doc.keydown).toHaveLength(1);
+    expect(doc.getElementById('backupModalCancelBtn').disabled).toBe(true);
+    expect(doc.getElementById('backupModalProgress').style.display).toBe('');
+
+    resolveBlob({ ok: true, status: 200, blob: new Blob(['x']) });
+    await flushPromises();
+    expect(doc.keydown).toHaveLength(0);
+  });
+
+  it('Escape does not close the dialog while a restore runs', async () => {
+    transport.apiFetch.mockResolvedValue(
+      { ok: true, status: 200, json: () => Promise.resolve({ preview: { sectionsPresent: ['shots'] } }) } as unknown as Response,
+    );
+    let resolveUpload: (v: ApiUploadResult) => void = () => {};
+    transport.apiUpload.mockImplementation(() => new Promise<ApiUploadResult>(res => { resolveUpload = res; }));
+    const bytes = new Uint8Array([0x50, 0x4B, 0x03, 0x04, 0, 0, 0, 0]);
+    const input = { files: [{ arrayBuffer: () => Promise.resolve(bytes.buffer) }], value: 'backup.zip' };
+    await openBackupRestoreModal(input as unknown as HTMLInputElement);
+    await flushPromises();
+    expect(doc.keydown).toHaveLength(1);
+    doc.getElementById('backupModalConfirmBtn').onclick?.();
+    await flushPromises();
+
+    pressEscape();
+    expect(doc.keydown).toHaveLength(1);
+    expect(doc.getElementById('backupModalCancelBtn').disabled).toBe(true);
+    expect(input.value).toBe('backup.zip');
+
+    resolveUpload(uploadResult({ ok: true, shots: 2 }));
+    await flushPromises();
+    expect(doc.keydown).toHaveLength(0);
+  });
+
+  it('Escape closes the dialog when no transfer runs', () => {
+    openBackupExportModal();
+    expect(doc.keydown).toHaveLength(1);
+    expect(doc.getElementById('backupModalCancelBtn').disabled).toBe(false);
+    pressEscape();
+    expect(doc.keydown).toHaveLength(0);
+  });
+
+  it('Escape closes the dialog again after a failed export', async () => {
+    let resolveBlob: (v: ApiFetchToBlobResult) => void = () => {};
+    transport.apiFetchToBlob.mockImplementation(() => new Promise<ApiFetchToBlobResult>(res => { resolveBlob = res; }));
+    openBackupExportModal();
+    expect(doc.keydown).toHaveLength(1);
+    doc.getElementById('backupModalConfirmBtn').onclick?.();
+    await flushPromises();
+    resolveBlob({ ok: false, status: 500, errorText: '{"error":"disk full"}' });
+    await flushPromises();
+    expect(doc.getElementById('backupModalCancelBtn').disabled).toBe(false);
+    expect(doc.getElementById('backupModalProgress').style.display).toBe('none');
+
+    pressEscape();
+    expect(doc.keydown).toHaveLength(0);
   });
 });
 

@@ -40,11 +40,15 @@ const REQUEST_TIMEOUT_MS = 15000;
 
 // Cap the ids a single {id} path is expanded to, so a large restored backup
 // cannot turn phase B into hundreds of requests — the shot-card endpoint is
-// rate-limited to 30/min (#999) and the list is unbounded.
+// rate-limited to 30/min (#999) and the list is unbounded. The advice route is
+// capped as well, because six languages per shot would exceed the app-wide
+// request backstop; older shots show the page's "no verdict yet" text in the
+// demo.
 const MAX_IDS_PER_PATH = 20;
 
 // Path templates exempt from that cap: the JSON shot detail is small and the
-// demo needs every shot, while the ~220 KB binary card/image endpoints stay capped.
+// demo needs every shot, while the ~220 KB binary card/image endpoints stay
+// capped.
 const UNCAPPED_PARAM_PATHS = new Set(['/api/shots/{id}']);
 
 // OpenAPI GET operations deliberately not fetched in phase B, each with the
@@ -548,6 +552,7 @@ interface ParamPathSource {
 
 const PARAM_PATH_SOURCES: readonly ParamPathSource[] = [
     { match: /^\/api\/shots\/\{id\}$/, kind: 'shots' },
+    { match: /^\/api\/shots\/\{id\}\/advice$/, kind: 'shots' },
     { match: /^\/api\/shots\/\{id\}\/card$/, kind: 'shots' },
     { match: /^\/api\/shots\/\{id\}\/image$/, kind: 'shots' },
     { match: /^\/api\/library\/bean\/\{id\}\/image$/, kind: 'beans' },
@@ -563,9 +568,11 @@ const PARAM_PATH_SOURCES: readonly ParamPathSource[] = [
 // public-src/api/system.ts, and demo/sw/sw-core.ts deliberately looks fixtures
 // up by exact key, so a query-less fallback there would serve one language's
 // badges for every language; the fix therefore stays in the recorder. Values
-// are query strings with the leading "?".
+// are query strings with the leading "?". Entries may be path templates, not
+// just bare paths: each expanded path gets every variant.
 export const QUERY_VARIANTS: ReadonlyMap<string, readonly string[]> = new Map([
     ['/api/achievements', ['?lang=en', '?lang=de', '?lang=es', '?lang=fr', '?lang=it', '?lang=nl']],
+    ['/api/shots/{id}/advice', ['?lang=en', '?lang=de', '?lang=es', '?lang=fr', '?lang=it', '?lang=nl']],
 ]);
 
 function idsFromEntry(entry: RecordedEntry | null, pick: (body: unknown) => FixtureId[]): FixtureId[] {
@@ -602,7 +609,23 @@ function expandIds(kind: IdKind): FixtureId[] {
     return idsFromEntry(recordedGet(source.listPath), source.pick);
 }
 
-async function tryFetch(baseUrl: string, apiToken: string, urlPath: string): Promise<RecordedEntry | null> {
+// A 429 means the recorder itself tripped the app-wide request backstop, so the
+// response must never become a fixture. Retry-After is in seconds; a missing or
+// unparsable value falls back to a minute, and the wait is clamped to 1..65 s so
+// an absurd header cannot stall the run.
+export function retryAfterMs(header: string | null): number {
+    const text = (header ?? '').trim();
+    if (!text) return 60000;
+    const seconds = Number(text);
+    if (!Number.isFinite(seconds)) return 60000;
+    return Math.min(Math.max(seconds * 1000, 1000), 65000);
+}
+
+interface FetchOutcome extends RecordedEntry {
+    retryAfter: string | null;
+}
+
+async function fetchWithTimeout(baseUrl: string, apiToken: string, urlPath: string): Promise<FetchOutcome> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
@@ -614,12 +637,31 @@ async function tryFetch(baseUrl: string, apiToken: string, urlPath: string): Pro
             status: response.status,
             contentType: response.headers.get('content-type') || '',
             body: Buffer.from(await response.arrayBuffer()),
+            retryAfter: response.headers.get('retry-after'),
         };
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function tryFetch(baseUrl: string, apiToken: string, urlPath: string): Promise<RecordedEntry | null> {
+    try {
+        let outcome = await fetchWithTimeout(baseUrl, apiToken, urlPath);
+        if (outcome.status === 429) {
+            await new Promise<void>(resolve => {
+                setTimeout(resolve, retryAfterMs(outcome.retryAfter));
+            });
+            outcome = await fetchWithTimeout(baseUrl, apiToken, urlPath);
+            if (outcome.status === 429) {
+                console.warn(`demo-fixtures: GET ${urlPath} rate-limited, not recorded`);
+                return null;
+            }
+        }
+        const { status, contentType, body } = outcome;
+        return { status, contentType, body };
     } catch (err) {
         console.warn(`demo-fixtures: GET ${urlPath} failed: ${(err as Error).message}`);
         return null;
-    } finally {
-        clearTimeout(timer);
     }
 }
 
@@ -676,8 +718,11 @@ async function recordPhaseB(baseUrl: string, apiToken: string, getPaths: readonl
     for (const template of getPaths) {
         if (OPENAPI_GET_SKIP.has(template)) continue;
         const hasParam = /\{[^}]+\}/.test(template);
-        const variants = (QUERY_VARIANTS.get(template) ?? []).map(query => `${template}${query}`);
-        const concretes = hasParam ? expandParamPaths(template) : [template, ...variants];
+        const queries = QUERY_VARIANTS.get(template) ?? [];
+        const bases = hasParam ? expandParamPaths(template) : [template];
+        const concretes = hasParam && queries.length > 0
+            ? bases.flatMap(base => queries.map(query => `${base}${query}`))
+            : [...bases, ...bases.flatMap(base => queries.map(query => `${base}${query}`))];
         for (const concrete of concretes) {
             if (recorded.has(fixtureKey('GET', concrete))) continue;
             const entry = await tryFetch(baseUrl, apiToken, concrete);

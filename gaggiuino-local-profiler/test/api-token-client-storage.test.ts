@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // api/transport.ts/state.js's import chain touches localStorage/navigator at module
 // load time — stub the minimum browser globals so the module graph can be
@@ -19,7 +19,8 @@ g.localStorage = {
 g.navigator ??= { language: 'en-US' };
 
 const { S } = await import('../public-src/state/index.js');
-const { initToken, apiFetch } = await import('../public-src/api/transport.js');
+const { initToken, apiFetch, isTokenRateLimited, TOKEN_RETRY_DELAY_MS } =
+  await import('../public-src/api/transport.js');
 
 // Snapshot the calls made while the modules above were *imported* (i.e.
 // state/index.ts's module-level `glpToken: ...` initializer) before beforeEach
@@ -33,6 +34,10 @@ beforeEach(() => {
   _store.clear();
   S.glpToken = '';
   vi.unstubAllGlobals();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('GLP API token — client-side storage (#522, CodeQL js/clear-text-storage-of-sensitive-data)', () => {
@@ -89,5 +94,81 @@ describe('GLP API token — client-side storage (#522, CodeQL js/clear-text-stor
       headers: { 'X-GLP-Token': 'in-memory-token' },
     });
     expect(localStorageCalls.filter(c => c[1] === 'glp_token')).toEqual([]);
+  });
+});
+
+// #2396: GET /api/token is limited to 10 requests per minute per IP on the
+// direct port and answers 429 without Retry-After. initToken() retries such a
+// refusal exactly once after TOKEN_RETRY_DELAY_MS and remembers a second one,
+// which isTokenRateLimited() reports so the views can explain it.
+describe('GLP API token: rate-limited boot (#2396)', () => {
+  it('retries a 429 once after the delay and boots with the token', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 429 })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ apiToken: 'retry-token' }) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const p = initToken();
+    await vi.advanceTimersByTimeAsync(TOKEN_RETRY_DELAY_MS - 1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await p;
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(S.glpToken).toBe('retry-token');
+    expect(isTokenRateLimited(401)).toBe(false);
+  });
+
+  it('gives up after one retry and reports the rate limit', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 429 })
+      .mockResolvedValueOnce({ ok: false, status: 429 });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const p = initToken();
+    await vi.advanceTimersByTimeAsync(TOKEN_RETRY_DELAY_MS);
+    await p;
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(TOKEN_RETRY_DELAY_MS);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    expect(S.glpToken).toBe('');
+    expect(isTokenRateLimited(401)).toBe(true);
+    expect(isTokenRateLimited()).toBe(true);
+    expect(isTokenRateLimited(500)).toBe(false);
+  });
+
+  it('does not retry a 403 from a closed direct port', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 403 });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await initToken();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(isTokenRateLimited(401)).toBe(false);
+  });
+
+  it('a later successful token fetch clears the rate-limited state', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 429 })
+      .mockResolvedValueOnce({ ok: false, status: 429 });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const p = initToken();
+    await vi.advanceTimersByTimeAsync(TOKEN_RETRY_DELAY_MS);
+    await p;
+    expect(isTokenRateLimited(401)).toBe(true);
+
+    vi.useRealTimers();
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ apiToken: 'later-token' }) });
+    await initToken();
+
+    expect(S.glpToken).toBe('later-token');
+    expect(isTokenRateLimited(401)).toBe(false);
   });
 });

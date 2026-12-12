@@ -16,6 +16,7 @@ import { syncTopbarMachineIconFallback } from './topbar-machine-icon.js';
 import { applyDevScoreSettings } from './dev-score-settings.js';
 import { showToast } from './toast.js';
 import { confirmDialog } from './confirm-dialog.js';
+import { noteSyncStalls } from './sync-stall.js';
 
 // /api/status and /api/switch responses are plain fetch Responses, so their
 // parsed bodies are named here rather than left as `any`.
@@ -29,6 +30,9 @@ interface StatusMachineEntry {
   name?: string;
   isDefault?: boolean;
   firmwareName?: string | null;
+  // #2351: the machine's sync found no counter-reset verdict for several
+  // cycles in a row; Settings → Machines shows a notice at its row.
+  syncStalled?: boolean;
 }
 
 // Shape of the /api/status body this module reads (Response.json() is `any`,
@@ -76,9 +80,12 @@ let knownShotCount: number | null = null;
 // tick. So while a call is in flight, the latest requested machine id is
 // remembered and exactly one rerun is started when the in-flight call finishes
 // (several calls during one flight collapse into that single rerun).
-let _statusUpdateInFlight = false;
 let _pendingMachineId: string | number | null | undefined;
 let _rerunPending = false;
+// #2284: the call in flight and the machine id it asked for. A second call
+// for the same machine (page load asks from several places) joins it.
+let _inFlight: Promise<void> | null = null;
+let _inFlightMachineId: string | number | null | undefined;
 
 // #464: an explicit machineId scopes the status-dot/hostname fields below to
 // that machine (see go/internal/system's /api/status). #1605: an argument-less
@@ -88,14 +95,29 @@ let _rerunPending = false;
 // with the default machine's (#464 regression). 'all'/null keep the unscoped
 // call, mirroring the same convention views/live.ts and views/maintenance.ts
 // already use for the 'all' switcher value.
-export async function updateStatus(machineId?: string | number | null): Promise<void> {
+// #2284: a call for the machine already in flight joins that call.
+export function updateStatus(machineId?: string | number | null): Promise<void> {
   if (machineId === undefined) machineId = S.activeMachineId;
-  if (_statusUpdateInFlight) {
+  if (_inFlight) {
+    if (machineId === _inFlightMachineId && !_rerunPending) return _inFlight;
     _pendingMachineId = machineId;
     _rerunPending = true;
-    return;
+    return Promise.resolve();
   }
-  _statusUpdateInFlight = true;
+  _inFlightMachineId = machineId;
+  _inFlight = _runStatusUpdate(machineId).finally(() => {
+    _inFlight = null;
+    if (_rerunPending) {
+      _rerunPending = false;
+      const rerunMachineId = _pendingMachineId;
+      _pendingMachineId = undefined;
+      void updateStatus(rerunMachineId);
+    }
+  });
+  return _inFlight;
+}
+
+async function _runStatusUpdate(machineId: string | number | null): Promise<void> {
   try {
     const [statusRes, switchRes] = await Promise.all([
       getStatus(machineId),
@@ -134,6 +156,13 @@ export async function updateStatus(machineId?: string | number | null): Promise<
     updateApiPortClosedBanner();
     const railDot = document.getElementById('railStatusDot');
     const timeEl = document.getElementById('syncTime') as HTMLElement;
+    // #2269: lastSync, machineOn and machineOnSince describe the default
+    // machine only, so the sync text is hidden while another machine is
+    // selected ('all'/null show the default machine).
+    const selectedId = machineId != null && machineId !== 'all' ? String(machineId) : null;
+    const selected = selectedId ? (s.machines ?? []).find(m => String(m.id) === selectedId) : undefined;
+    const showsDefault = !selected || !!selected.isDefault;
+    timeEl.hidden = !showsDefault;
     // #681: while the machine is on, show how long it's been on instead of
     // the last shot-sync clock time -- machineOnSince is the same
     // runtime.switchOnAt the backend already tracks for its elapsed-time
@@ -141,12 +170,12 @@ export async function updateStatus(machineId?: string | number | null): Promise<
     // to the previous last-sync display whenever the machine is off (or on
     // a GLP version too old to send these fields, since they're only new
     // additive fields on this response).
-    if (s.machineOn && s.machineOnSince) {
+    if (showsDefault && s.machineOn && s.machineOnSince) {
       const totalMin = Math.max(0, Math.floor((Date.now() - s.machineOnSince) / 60000));
       const h = Math.floor(totalMin / 60);
       const m = totalMin % 60;
       timeEl.textContent = h > 0 ? t('machine_on_duration_hours', h, m) : t('machine_on_duration', m);
-    } else if (s.lastSync) {
+    } else if (showsDefault && s.lastSync) {
       timeEl.textContent = new Date(s.lastSync)
         .toLocaleTimeString(localeFor(S.currentLang), { hour: '2-digit', minute: '2-digit' });
     }
@@ -168,7 +197,7 @@ export async function updateStatus(machineId?: string | number | null): Promise<
     // copy is gone.
     // #2079: the sync time stays readable as the dot's tooltip when the bar
     // compacts it away -- time first, the reachability/error text after it.
-    const dotTip = [timeEl.textContent?.trim(), dotTitle].filter(Boolean).join(' · ');
+    const dotTip = [showsDefault ? timeEl.textContent?.trim() : '', dotTitle].filter(Boolean).join(' · ');
     if (railDot) { railDot.className = dotClass; railDot.title = dotTip; }
     // #837: the topbar's ambient machine icon mirrors the same reachability
     // signal as its SSE-less fallback — a no-op whenever SSE is already
@@ -185,6 +214,7 @@ export async function updateStatus(machineId?: string | number | null): Promise<
     // to the hostname. The machines[] entries (unlike machineHostname) need no
     // auth token, so a name still renders on an unauthenticated response.
     const machineEntries = s.machines ?? [];
+    noteSyncStalls(machineEntries);
     const displayNameFor = (targetId?: string | number | null): string | null => {
       const wanted = targetId != null && targetId !== 'all' ? String(targetId) : null;
       const scoped = wanted ? machineEntries.find(m => String(m.id) === wanted) : undefined;
@@ -202,12 +232,11 @@ export async function updateStatus(machineId?: string | number | null): Promise<
         ? `${subtitleName} · ${s.machineVersion}`
         : subtitleName;
     }
-    // #447: railMachineName (topbar) is the active/default machine, not
-    // the viewed shot's machine — it must always reflect the default machine,
-    // unlike machineSubtitle above. Since mobile opens straight into shot
-    // detail (#431), S.primaryShotId is almost always set, so bundling this
-    // into the same guard left it permanently blank on mobile.
-    const railName = displayNameFor(null);
+    // #2269: railMachineName (topbar) names the selected machine ('all'/null:
+    // the default one), like the status dot next to it. Written on every
+    // call, unlike machineSubtitle above, since mobile opens straight into
+    // shot detail (#431).
+    const railName = displayNameFor(machineId);
     const railNameEl = document.getElementById('railMachineName');
     if (railNameEl && railName) railNameEl.textContent = railName;
     if (s.glpVersion) {
@@ -235,6 +264,7 @@ export async function updateStatus(machineId?: string | number | null): Promise<
     // and blind-rating controls (ids from the slice that adds their markup),
     // and applies the blind-rating class on every build.
     applyDevScoreSettings(!!s.devBuild, s.scoreModels);
+    S.ordersFeature = s.ordersFeature === true;
     const ordersBtn = document.getElementById('btnOrders');
     if (ordersBtn) ordersBtn.style.display = s.ordersFeature ? '' : 'none';
     // Bottom nav "Mehr" sheet (#403, mobile) mirrors the same feature gate.
@@ -244,18 +274,6 @@ export async function updateStatus(machineId?: string | number | null): Promise<
     if (switchRes?.ok) updatePowerButton(await switchRes.json() as SwitchPayload);
     else updatePowerButton({ configured: false });
   } catch { /* ignore */ }
-  // Single-flight guard (#734/#1605): the reset below runs on every path. If a
-  // call arrived while this one was in flight, rerun exactly once with the last
-  // machine id it asked for.
-  finally {
-    _statusUpdateInFlight = false;
-    if (_rerunPending) {
-      _rerunPending = false;
-      const rerunMachineId = _pendingMachineId;
-      _pendingMachineId = undefined;
-      void updateStatus(rerunMachineId);
-    }
-  }
 }
 
 // #722: the devToolsCard button's click handler -- deliberately goes through

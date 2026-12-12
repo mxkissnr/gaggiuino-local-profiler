@@ -215,6 +215,33 @@ func TestGrinderTasks_UnknownGrinderCountsForNone(t *testing.T) {
 	}
 }
 
+// TestTasks_DateUnknownShotNotCountedAfterAService (#2278): a shot stamped
+// before 2020 (machine clock not set; the beta test saw timestamp 16) can
+// never lie after a task's last date, so neither a machine task nor a
+// grinder task counts it.
+func TestTasks_DateUnknownShotNotCountedAfterAService(t *testing.T) {
+	_, repo, libRepo, sqlDB := newTestHandlers(t)
+	shotsRepo := shots.NewRepository(sqlDB)
+
+	if err := libRepo.SaveLibrary(library.Library{
+		Grinders: []library.Entity{{"id": int64(1), "name": "Niche Zero"}},
+	}); err != nil {
+		t.Fatalf("SaveLibrary: %v", err)
+	}
+	for _, key := range []string{"backflush", "grinder_1"} {
+		if err := repo.SaveTask(1, key, Task{"lastDate": "2026-01-01"}); err != nil {
+			t.Fatalf("SaveTask %s: %v", key, err)
+		}
+	}
+
+	ann := map[string]any{"grinder": "Niche Zero", "dose": 18.0}
+	insertGrinderShot(t, sqlDB, shotsRepo, 1, time.Unix(16, 0), 1, ann)
+	insertGrinderShot(t, sqlDB, shotsRepo, 2, time.Date(2026, 1, 2, 8, 0, 0, 0, time.UTC), 1, ann)
+
+	wantShotsSince(t, taskStat(t, repo, shotsRepo, "backflush"), "backflush", 1)
+	wantShotsSince(t, taskStat(t, repo, shotsRepo, "grinder_1"), "grinder_1", 1)
+}
+
 // TestGrinderTasks_RespectsLastDateTrashAndAllMachines: the grinder fold keeps
 // the old since-date and trash rules, and still counts every machine because a
 // grinder is shared equipment.

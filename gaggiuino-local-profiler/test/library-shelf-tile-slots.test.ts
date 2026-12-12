@@ -67,6 +67,7 @@ describe('shelf tile subgrid slots (#1460)', () => {
       id: 9,
       name: 'Red Brick',
       roaster: 'Square Mile',
+      frozenG: 40,
       bags: [{
         id: 1, stock_g: 250, consumedG: 100, remainingG: 100, current: true,
         frozenPortions: [{ id: 1, frozenAt: 1, portionCount: 4, portionWeight_g: 20, remainingCount: 2 }],
@@ -86,6 +87,35 @@ describe('shelf tile subgrid slots (#1460)', () => {
     expect(kids.every(t => t === 'span')).toBe(true);
     // roaster, stock bar, stock line and frozen line become empty placeholders.
     expect((tile.match(/lib-shelf-slot/g) ?? []).length).toBe(4);
+  });
+
+  // #2293: every bag is used up and only frozen portions are left.
+  it('gives a frozen-only bean the stock bar and a 0 g line in the same slots', () => {
+    const b = bean({
+      id: 11,
+      name: 'Frozen Only',
+      roaster: 'Square Mile',
+      remainingG: 0,
+      frozenG: 18.5,
+      bags: [{ id: 1, stock_g: 250, consumedG: 250, remainingG: 0, current: false }],
+    });
+    const tile = renderShelfTile(b, { muted: false });
+    const kids = topLevelChildTags(tile);
+    expect(kids).toHaveLength(6);
+    expect(tile).not.toContain('lib-shelf-slot');
+    expect(tile).toContain('<span class="lib-shelf-bar"><span class="lib-shelf-bar-fill low" style="width:0%"></span></span>');
+    expect(tile).toContain('<span class="lib-shelf-stock-line">0 g</span>');
+    expect(tile).toMatch(/<span class="lib-shelf-frozen-line">.*18\.5 g<\/span>/s);
+  });
+
+  // #2292: the sort must not look like the filter chips next to it.
+  it('styles the shelf sort as the shared dropdown, not as a chip', () => {
+    const shared = CSS.match(/\.dialin-bean-select, \.lib-shelf-sort\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(shared).toContain('min-height: var(--ctl-height)');
+    expect(shared).toContain('border-radius: var(--radius-ctl)');
+    expect(shared).toContain('appearance: none');
+    expect(CSS).toMatch(/\.lib-shelf-sort-label\s*\{[^}]*color: var\(--gray-400\)/);
+    expect(CSS).not.toMatch(/\.lib-shelf-sort\s*\{\s*min-height:44px/);
   });
 
   it('keeps the shelf tile on subgrid rows in the stylesheet', () => {

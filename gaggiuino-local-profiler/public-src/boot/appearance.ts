@@ -6,9 +6,11 @@ import { S } from '../state/index.js';
 import { setLang } from '../i18n.js';
 import { onThemeChange, applyChartTheme } from '../utils.js';
 import { THEME_STORAGE_KEY, applyTheme, migrateLegacyAccent } from '../theme.js';
-import { applyActiveMachineAccentTheme, renderAccentSwatches } from '../components/machines-settings.js';
+import { applyActiveMachineAccentTheme, renderAccentSwatches, renderMachineSwitcher } from '../components/machines-settings.js';
+import { renderShotDefaultsSettingsCard } from '../components/shot-defaults-settings.js';
 import { safeLocalStorage } from '../storage.js';
 import { renderHomeCountrySelect, wireHomeCountrySetting } from './home-country.js';
+import { renderBottomNavSettings } from '../components/bottom-nav.js';
 
 // Theme picker — called by the #themeToggleGroup wiring below.
 function setTheme(theme: string): void {
@@ -61,6 +63,18 @@ export function wireAppearance(): void {
   });
   const langSelect = document.getElementById('settingsLang') as HTMLSelectElement | null;
   // #2210: the Home country select names its countries in the UI language.
-  if (langSelect) langSelect.addEventListener('change', () => { setLang(langSelect.value); renderHomeCountrySelect(); });
+  // #2286: the mobile nav editor's switch and arrow names carry the destination name, so rebuild it too.
+  // #2465: the topbar machine switcher ("All machines") and the shot logging
+  // defaults dropdowns ("no default", also the Coffee row's value) are built
+  // with t() as well.
+  if (langSelect) {
+    langSelect.addEventListener('change', () => {
+      setLang(langSelect.value);
+      renderHomeCountrySelect();
+      renderBottomNavSettings();
+      renderMachineSwitcher();
+      renderShotDefaultsSettingsCard();
+    });
+  }
   wireHomeCountrySetting();
 }

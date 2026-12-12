@@ -26,6 +26,10 @@ func TestBackfillShots_Direct(t *testing.T) {
 	_, err := p.backfillShots(context.Background(), 2, 5,
 		func(_ context.Context, native int64) (map[string]any, int, error) {
 			switch native {
+			case 2:
+				// #2315: before importing, the counter-reset probe reads the
+				// stored shot 2 and finds the same timestamp.
+				return map[string]any{"id": native, "timestamp": int64(2000), "datapoints": []any{}}, http.StatusOK, nil
 			case 3:
 				return map[string]any{"id": native, "datapoints": []any{}}, http.StatusOK, nil
 			case 4:

@@ -1,15 +1,14 @@
 // #1954 slice 5: the Shot logging defaults card's Grinder field is a dropdown
 // over the library, and it drives the library's single default-grinder flag
 // instead of storing a name. These tests pin both halves: changing the setting
-// changes what a new shot and the bean suggestion use, and a name saved before
-// the flag existed is migrated once without ever being lost silently.
+// changes what a new shot uses, and a name saved before the flag existed is
+// never lost silently. Since #2379 the server turns such a name into the flag
+// (Go library.LinkGrinderNames), so this card only displays it.
 //
 // Same fake-DOM + module-mock convention as test/write-failures-surface.test.ts;
-// only the two API calls are replaced, so the real _applyShotDefaults() and
-// suggestGrindDoseForBean() run.
+// only the two API calls are replaced, so the real _applyShotDefaults() runs.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { CoffeeLibrary } from '../public-src/state/index.js';
-import type { GrindShot } from '../public-src/views/shots/grind.js';
 
 // vitest's node environment has no browser globals; stub them through a loose
 // view of globalThis so the minimal fakes need not satisfy the full
@@ -54,27 +53,15 @@ const { S } = await import('../public-src/state/index.js');
 const { renderShotDefaultsSettingsCard, saveShotDefaultsSettings } =
   await import('../public-src/components/shot-defaults-settings.js');
 const { _applyShotDefaults } = await import('../public-src/views/shots/annotation.js');
-const { suggestGrindDoseForBean } = await import('../public-src/views/shots/grind.js');
 
-// The migration runs behind two API calls and a re-render, so a render's
-// writes are only observable after the microtask queue has drained.
+// A save runs behind two API calls and a re-render, so its writes are only
+// observable after the microtask queue has drained.
 async function flush(): Promise<void> {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 }
 
 function library(grinders: { id: number; name: string; isDefault?: boolean }[]): CoffeeLibrary {
   return { beans: [{ id: 1, name: 'Bean A' }], grinders };
-}
-
-// One shot on Old only: with no default grinder the suggestion follows it, and
-// with New flagged it must not borrow Old's grind setting.
-const beanShots: GrindShot[] = [
-  { timestamp: 100, score: 90, annotation: { coffee: 'Bean A', grinder: 'Old', grindSetting: '12', dose: '18' } },
-];
-
-// Called exactly as the app calls it, off S.coffeeLibrary.
-function suggestion(): string {
-  return suggestGrindDoseForBean('Bean A', S.coffeeLibrary, beanShots).grinder;
 }
 
 function savedDefaults(grinder = ''): Record<string, unknown> {
@@ -119,7 +106,6 @@ afterEach(() => { vi.useRealTimers(); });
 describe('default grinder in shot defaults (#1954)', () => {
   it('changing the setting changes the new shot and the bean suggestion', async () => {
     expect(_applyShotDefaults({})?.grinder).toBe('');
-    expect(suggestion()).toBe('Old');
 
     grinderSelect().value = '2';
     await saveShotDefaultsSettings();
@@ -128,7 +114,6 @@ describe('default grinder in shot defaults (#1954)', () => {
     expect(mocks.saveGrinder).toHaveBeenCalledWith(2, { isDefault: true });
     expect(mocks.saveShotDefaults).toHaveBeenCalledWith(expect.objectContaining({ grinder: '' }));
     expect(_applyShotDefaults({})?.grinder).toBe('New');
-    expect(suggestion()).toBe('New');
 
     mocks.saveGrinder.mockClear();
     grinderSelect().value = '';
@@ -137,7 +122,6 @@ describe('default grinder in shot defaults (#1954)', () => {
 
     expect(mocks.saveGrinder).toHaveBeenCalledWith(2, { isDefault: false });
     expect(_applyShotDefaults({})?.grinder).toBe('');
-    expect(suggestion()).toBe('Old');
   });
 
   it('switching from one default to another leaves only the new row flagged', async () => {
@@ -217,88 +201,19 @@ describe('default grinder in shot defaults (#1954)', () => {
     expect(mocks.saveShotDefaults).toHaveBeenCalledWith(expect.objectContaining({ grinder: 'K6' }));
   });
 
-  it('migrates a saved name that matches a library grinder once', async () => {
+  // #2379: the server turns an old saved name into the flag (Go
+  // LinkGrinderNames); the card matches no names and writes nothing on render.
+  it('shows a saved name a library grinder carries as the legacy option and writes nothing', async () => {
     S.shotDefaults = savedDefaults('  oLd  ');
 
     renderShotDefaultsSettingsCard();
     await flush();
 
-    expect(mocks.saveGrinder).toHaveBeenCalledWith(1, { isDefault: true });
-    expect(mocks.saveGrinder).toHaveBeenCalledTimes(1);
-    expect(mocks.saveShotDefaults).toHaveBeenCalledWith({
-      drinkType: 'espresso', coffee: 'Bean A', beanId: 1, basketId: 3, puckScreenId: 5, grinder: '', dose: 18.5,
-    });
-    expect(S.shotDefaults?.grinder).toBe('');
-    expect(grinderRows().find(r => r.id === 1)?.isDefault).toBe(true);
-
-    mocks.saveGrinder.mockClear();
-    mocks.saveShotDefaults.mockClear();
-    renderShotDefaultsSettingsCard();
-    await flush();
-
+    expect(grinderSelect().innerHTML).toContain('<option value="legacy" selected>oLd</option>');
+    expect(grinderSelect().innerHTML).toContain('<option value="1">Old</option>');
     expect(mocks.saveGrinder).not.toHaveBeenCalled();
     expect(mocks.saveShotDefaults).not.toHaveBeenCalled();
-  });
-
-  it('does not migrate when a grinder is already flagged', async () => {
-    S.coffeeLibrary = library([{ id: 1, name: 'Old' }, { id: 2, name: 'New', isDefault: true }]);
-    S.shotDefaults = savedDefaults('Old');
-
-    renderShotDefaultsSettingsCard();
-    await flush();
-
-    expect(mocks.saveGrinder).not.toHaveBeenCalled();
-    expect(mocks.saveShotDefaults).not.toHaveBeenCalled();
-  });
-
-  it('does not migrate while the library has no grinders', async () => {
-    S.coffeeLibrary = library([]);
-    S.shotDefaults = savedDefaults('Old');
-
-    renderShotDefaultsSettingsCard();
-    await flush();
-
-    expect(mocks.saveGrinder).not.toHaveBeenCalled();
-    expect(S.shotDefaults?.grinder).toBe('Old');
-  });
-
-  it('does not migrate an empty saved name', async () => {
-    renderShotDefaultsSettingsCard();
-    await flush();
-
-    expect(mocks.saveGrinder).not.toHaveBeenCalled();
-    expect(mocks.saveShotDefaults).not.toHaveBeenCalled();
-  });
-
-  it('does not flag the grinder again after the migration and a switch to none', async () => {
-    S.shotDefaults = savedDefaults('Old');
-    renderShotDefaultsSettingsCard();
-    await flush();
-    expect(grinderRows().find(r => r.id === 1)?.isDefault).toBe(true);
-
-    grinderSelect().value = '';
-    await saveShotDefaultsSettings();
-    await flush();
-    expect(mocks.saveGrinder).toHaveBeenLastCalledWith(1, { isDefault: false });
-    const writes = mocks.saveGrinder.mock.calls.length;
-
-    renderShotDefaultsSettingsCard();
-    await flush();
-
-    expect(mocks.saveGrinder.mock.calls.length).toBe(writes);
     expect(grinderRows().find(r => r.id === 1)?.isDefault).toBeUndefined();
-  });
-
-  it('a failed migration write leaves the saved name and the flags alone', async () => {
-    mocks.saveGrinder.mockResolvedValue(null);
-    S.shotDefaults = savedDefaults('Old');
-
-    renderShotDefaultsSettingsCard();
-    await flush();
-
-    expect(S.shotDefaults?.grinder).toBe('Old');
-    expect(grinderRows().find(r => r.id === 1)?.isDefault).toBeUndefined();
-    expect(mocks.saveShotDefaults).not.toHaveBeenCalled();
   });
 });
 

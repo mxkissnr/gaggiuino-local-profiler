@@ -36,12 +36,13 @@ interface FakeStatusElement {
   title: string;
   style: Record<string, string>;
   disabled: boolean;
+  hidden?: boolean;
 }
 
 function makeFakeDocument() {
   const registry = new Map<string, FakeStatusElement>();
   function makeElement(): FakeStatusElement {
-    return { className: '', textContent: '', title: '', style: {}, disabled: false };
+    return { className: '', textContent: '', title: '', style: {}, disabled: false, hidden: false };
   }
   return {
     getElementById: (id: string): FakeStatusElement => registry.get(id)!,
@@ -125,9 +126,9 @@ describe('updateStatus(machineId) — #464', () => {
   });
 
   // #1454: the scoped response's machines[] entries drive the topbar name. The
-  // subtitle follows the requested machineId, the rail stays on the default
-  // entry (#447), and the firmware name wins over the GLP name.
-  it('shows the requested machine\'s firmware name in the subtitle and the default name on the rail', async () => {
+  // subtitle follows the requested machineId, the rail follows it too (#2269),
+  // and the firmware name wins over the GLP name.
+  it('shows the requested machine firmware name in the subtitle and on the rail', async () => {
     statusPayload = {
       lastSync: '2026-01-01T00:00:00.000Z',
       machineHostname: 'kitchen.local',
@@ -141,6 +142,28 @@ describe('updateStatus(machineId) — #464', () => {
     await updateStatus(7);
 
     expect(doc.getElementById('machineSubtitle').textContent).toBe('GC-07 · 1.2.3');
+    expect(doc.getElementById('railMachineName').textContent).toBe('GC-07');
+  });
+
+  // #2269: lastSync and the machine-on duration describe the default machine
+  // only, so the topbar sync text is hidden while another machine is selected.
+  it('hides the sync time while a non-default machine is selected (#2269)', async () => {
+    statusPayload = {
+      lastSync: '2026-01-01T00:00:00.000Z',
+      machineHostname: 'kitchen.local',
+      machines: [
+        { id: 1, name: 'Kitchen', isDefault: true },
+        { id: 7, name: 'Second' },
+      ],
+    };
+
+    await updateStatus(7);
+    expect(doc.getElementById('syncTime').hidden).toBe(true);
+    expect(doc.getElementById('railMachineName').textContent).toBe('Second');
+
+    await updateStatus(1);
+    expect(doc.getElementById('syncTime').hidden).toBe(false);
+    expect(doc.getElementById('syncTime').textContent.length).toBeGreaterThan(0);
     expect(doc.getElementById('railMachineName').textContent).toBe('Kitchen');
   });
 

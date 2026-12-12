@@ -34,9 +34,11 @@ export interface ShotRow extends ShotMeta {
   score?: number | null;
   image?: string | null;
   glpFirmwareVersion?: string | null;
-  trashedAt?: number;
+  daysLeft?: number;
   hasChartData?: boolean;
   usedBeanTarget?: boolean;
+  // #2278: GET /api/shots marks a shot stamped before 2020 (machine clock not set).
+  dateUnknown?: boolean;
   datapoints?: ShotDatapoints;
   annotation?: ShotAnnotationData | null;
 }

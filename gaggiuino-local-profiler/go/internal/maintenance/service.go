@@ -2,8 +2,12 @@ package maintenance
 
 import (
 	"errors"
+	"fmt"
+	"log"
 	"math"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
@@ -49,10 +53,16 @@ func MarkTaskDone(repo *Repository, shotsRepo *shots.Repository, libRepo *librar
 	// task intact.
 	save := Task{"lastDate": lastDate}
 	resetPausedTime(t, save)
+	// Count before saving: a failed count must not leave a task marked done
+	// without its log entry (#2318).
+	shotCount, err := ShotCountFor(shotsRepo, task, machineID)
+	if err != nil {
+		return nil, err
+	}
 	if err := repo.SaveTask(machineID, task, save); err != nil {
 		return nil, err
 	}
-	if _, err := repo.AddMaintenanceLogEntry(task, notes, machineHostname(registry), ShotCountFor(shotsRepo, task, machineID), machineID, time.Now()); err != nil {
+	if _, err := repo.AddMaintenanceLogEntry(task, notes, machineHostname(registry), shotCount, machineID, time.Now()); err != nil {
 		return nil, err
 	}
 	// The task is saved: run the host's task-done hook (#2138, a GaggiMate
@@ -60,6 +70,12 @@ func MarkTaskDone(repo *Repository, shotsRepo *shots.Repository, libRepo *librar
 	repo.notifyTaskDone(machineID, task)
 	return ComputeMaintenanceStats(shotsRepo, libRepo, maint, machineID)
 }
+
+// autoSyncNote is the notes text of every log entry ApplyMachineServiceLog
+// writes. The maintenance view matches it to show the entry as auto-synced,
+// and the db package's DedupeAutoSyncedMaintenanceLog matches it in SQL, so
+// it must not change.
+const autoSyncNote = "Auto-synced from machine"
 
 // ApplyMachineServiceLog applies one machine-recorded service event (#1639) to
 // a maintenance task: task must be "descaling" or "backflush", and at is the
@@ -70,6 +86,11 @@ func MarkTaskDone(repo *Repository, shotsRepo *shots.Repository, libRepo *librar
 // only when that is later than the stored lastDate — so a newer manual "done"
 // is never overwritten and lastDate never moves backwards. Returns whether
 // the task was marked done.
+//
+// The firmware stamps lastBackflushTimestamp anew for every backflush cycle
+// of one cleaning session, so several newer stamps can arrive with no shot
+// in between (#2271). Each still advances lastDate and machineSyncedAt, but
+// the log keeps one auto-sync entry per machine, task and shot count.
 func ApplyMachineServiceLog(repo *Repository, shotsRepo *shots.Repository, registry *machines.Registry, machineID int64, task string, at time.Time) (bool, error) {
 	if task != "descaling" && task != "backflush" {
 		return false, ErrUnknownTask
@@ -93,6 +114,7 @@ func ApplyMachineServiceLog(repo *Repository, shotsRepo *shots.Repository, regis
 	}
 
 	save := Task{"machineSyncedAt": atMs}
+	var shotCount int64
 	marked := false
 	if lastDate, _ := t["lastDate"].(string); lastDate == "" {
 		marked = true
@@ -102,13 +124,24 @@ func ApplyMachineServiceLog(repo *Repository, shotsRepo *shots.Repository, regis
 	if marked {
 		save["lastDate"] = at.Format("2006-01-02T15:04:05.000Z")
 		resetPausedTime(t, save)
+		// Count before saving, so a failed count leaves the task untouched
+		// and the next sync retries the event (#2318).
+		if shotCount, err = ShotCountFor(shotsRepo, task, machineID); err != nil {
+			return false, err
+		}
 	}
 	if err := repo.SaveTask(machineID, task, save); err != nil {
 		return false, err
 	}
 	if marked {
-		if _, err := repo.AddMaintenanceLogEntry(task, "Auto-synced from machine", machineHostname(registry), ShotCountFor(shotsRepo, task, machineID), machineID, at); err != nil {
+		logged, err := repo.hasAutoSyncEntry(machineID, task, shotCount)
+		if err != nil {
 			return false, err
+		}
+		if !logged {
+			if _, err := repo.AddMaintenanceLogEntry(task, autoSyncNote, machineHostname(registry), shotCount, machineID, at); err != nil {
+				return false, err
+			}
 		}
 	}
 	return marked, nil
@@ -161,9 +194,13 @@ func ComputeMaintenanceStats(shotsRepo *shots.Repository, libRepo *library.Repos
 	result := make(map[string]Stat, len(maint))
 	for key, task := range maint {
 		var lastTs int64
+		lastDateValid := false
 		if lastDate, _ := task["lastDate"].(string); lastDate != "" {
 			if t, err := parseJSDate(lastDate); err == nil {
 				lastTs = t
+				lastDateValid = true
+			} else {
+				logInvalidLastDate(machineID, key, lastDate)
 			}
 		}
 		var daysSince any
@@ -177,10 +214,10 @@ func ComputeMaintenanceStats(shotsRepo *shots.Repository, libRepo *library.Repos
 		var shotsSince int
 		var gramsSince float64
 		if strings.HasPrefix(key, "grinder_") {
-			shotsSince, gramsSince = library.GrinderUsesSince(grinderUses, lastTs, grinderMatcher(task, grinderCount))
+			shotsSince, gramsSince = library.GrinderUsesSince(grinderUses, lastTs, grinderMatcher(key, task, grinderCount))
 		} else {
 			shotList := scopedShots
-			if isGlobalMaintenanceTask(key) {
+			if IsGlobalTask(key) {
 				shotList = globalShots
 			}
 			for _, ts := range shotList {
@@ -193,31 +230,22 @@ func ComputeMaintenanceStats(shotsRepo *shots.Repository, libRepo *library.Repos
 		thresholdShots, hasShots := jsPositiveInt(task["threshold_shots"])
 		thresholdDays, hasDays := jsPositiveInt(task["threshold_days"])
 		thresholdG, hasG := jsPositiveInt(task["threshold_g"])
+		// Progress is the highest share over every configured threshold
+		// (#2318): a gram threshold counts next to shots and days.
 		var pct float64
-		switch {
-		case hasShots && hasDays:
-			shotsPct := float64(shotsSince) / float64(thresholdShots)
-			var daysPct float64
-			if daysSince != nil {
-				daysPct = float64(daysSince.(int64)) / float64(thresholdDays)
-			}
-			pct = shotsPct
-			if daysPct > pct {
-				pct = daysPct
-			}
-		case hasShots:
-			pct = float64(shotsSince) / float64(thresholdShots)
-		case hasDays:
-			if daysSince != nil {
-				pct = float64(daysSince.(int64)) / float64(thresholdDays)
-			}
-		case hasG:
-			pct = gramsSince / float64(thresholdG)
+		if hasShots {
+			pct = max(pct, float64(shotsSince)/float64(thresholdShots))
+		}
+		if hasDays && daysSince != nil {
+			pct = max(pct, float64(daysSince.(int64))/float64(thresholdDays))
+		}
+		if hasG {
+			pct = max(pct, gramsSince/float64(thresholdG))
 		}
 
+		// An unparseable lastDate counts as never done (#2318, logged above).
 		status := "never"
-		lastDate, hasLastDate := task["lastDate"].(string)
-		if hasLastDate && lastDate != "" {
+		if lastDateValid {
 			switch {
 			case pct >= 1:
 				status = "due"
@@ -242,12 +270,28 @@ func ComputeMaintenanceStats(shotsRepo *shots.Repository, libRepo *library.Repos
 		stat["shotsSince"] = shotsSince
 		stat["pct"] = pct
 		stat["status"] = status
+		// #2353: Go decides which tasks are shared equipment; the dashboard
+		// only reads this flag for its tiles and "shared" tag.
+		stat["global"] = IsGlobalTask(key)
 		if strings.HasPrefix(key, "grinder_") {
 			stat["gramsSince"] = int64(math.Round(gramsSince))
 		}
 		result[key] = stat
 	}
 	return result, nil
+}
+
+// loggedInvalidLastDates remembers which unparseable lastDate values were
+// already logged, so a stats read every few seconds logs each one once.
+var loggedInvalidLastDates sync.Map
+
+// logInvalidLastDate logs a task whose lastDate cannot be parsed (#2318);
+// ComputeMaintenanceStats then treats the task as never done.
+func logInvalidLastDate(machineID int64, key, lastDate string) {
+	if _, seen := loggedInvalidLastDates.LoadOrStore(fmt.Sprintf("%d|%s|%s", machineID, key, lastDate), true); seen {
+		return
+	}
+	log.Printf("maintenance: task %s (machine %d) has an unreadable last date %q, treated as never done", key, machineID, lastDate)
 }
 
 // hasGrinderTask reports whether maint holds at least one grinder_* task.
@@ -260,19 +304,21 @@ func hasGrinderTask(maint map[string]Task) bool {
 	return false
 }
 
-// grinderMatcher decides which annotated grinder names count for a grinder_*
-// task. With one grinder in the library every shot is that grinder's, which
-// also covers the shots that name no grinder at all. With several, only a shot
-// naming this grinder counts.
-func grinderMatcher(task Task, grinderCount int) func(string) bool {
+// grinderMatcher decides which shots count for a grinder_* task. With one
+// grinder in the library every shot is that grinder's, which also covers the
+// shots that name no grinder at all. With several, only a shot that matches
+// this grinder counts. A shot that stores a grinder id counts by that id
+// (#2328).
+func grinderMatcher(key string, task Task, grinderCount int) func(shots.GrinderUse) bool {
 	if grinderCount == 1 {
-		return func(string) bool { return true }
+		return func(shots.GrinderUse) bool { return true }
 	}
 	name, _ := task["grinderName"].(string)
-	if name == "" {
-		return func(string) bool { return false }
+	id, _ := strconv.ParseInt(strings.TrimPrefix(key, "grinder_"), 10, 64)
+	if name == "" && id <= 0 {
+		return func(shots.GrinderUse) bool { return false }
 	}
-	return library.GrinderNamed(name)
+	return library.GrinderMatch(id, name)
 }
 
 // parseJSDate parses lastDate's two string shapes: a full ISO timestamp
@@ -412,7 +458,7 @@ func ComputeAllMachinesMaintenance(repo *Repository, shotsRepo *shots.Repository
 		}
 		tasks := map[string]Stat{}
 		for key, val := range stats {
-			if !isGlobalMaintenanceTask(key) {
+			if !IsGlobalTask(key) {
 				tasks[key] = val
 			}
 		}
@@ -433,7 +479,7 @@ func ComputeAllMachinesMaintenance(repo *Repository, shotsRepo *shots.Repository
 	}
 	global := map[string]Stat{}
 	for key, val := range referenceStats {
-		if isGlobalMaintenanceTask(key) {
+		if IsGlobalTask(key) {
 			global[key] = val
 		}
 	}

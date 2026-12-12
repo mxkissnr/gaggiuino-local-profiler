@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/grindscale"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/img"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
@@ -78,10 +79,11 @@ func parseJSDate(s string) (ms int64, ok bool) {
 }
 
 // ComputeGrinderWearStats returns shots/grams ground on this grinder since
-// its last burr swap (or purchase), matched by annotated grinder name,
-// case-insensitive. shotsRepo is internal/shots' Repository — the shots
-// domain doesn't expose a Service for this cross-domain read, so this package
-// talks to its Repository directly rather than through a Service.
+// its last burr swap (or purchase), matched by the shot's grinder id, else by
+// its annotated grinder name, case-insensitive. shotsRepo is internal/shots'
+// Repository — the shots domain doesn't expose a Service for this
+// cross-domain read, so this package talks to its Repository directly rather
+// than through a Service.
 func ComputeGrinderWearStats(shotsRepo *shots.Repository, grinder Entity) (shotsSinceBurrs int, gramsSinceBurrs float64, err error) {
 	uses, err := shotsRepo.GrinderUses()
 	if err != nil {
@@ -94,9 +96,9 @@ func ComputeGrinderWearStats(shotsRepo *shots.Repository, grinder Entity) (shots
 // GrinderUsesSince counts the uses after sinceMs whose grinder matches and sums
 // their doses, unrounded. It is the one fold over GrinderUse rows: burr wear and
 // the maintenance task counters differ only in their since date and matcher.
-func GrinderUsesSince(uses []shots.GrinderUse, sinceMs int64, match func(grinder string) bool) (count int, grams float64) {
+func GrinderUsesSince(uses []shots.GrinderUse, sinceMs int64, match func(u shots.GrinderUse) bool) (count int, grams float64) {
 	for _, u := range uses {
-		if !match(u.Grinder) || u.Timestamp*1000 <= sinceMs {
+		if !match(u) || u.Timestamp*1000 <= sinceMs {
 			continue
 		}
 		count++
@@ -107,10 +109,16 @@ func GrinderUsesSince(uses []shots.GrinderUse, sinceMs int64, match func(grinder
 	return count, grams
 }
 
-// GrinderNamed matches an annotated grinder by name, ignoring case.
-func GrinderNamed(name string) func(grinder string) bool {
+// GrinderMatch matches a shot's grinder use to the library grinder id/name
+// (#2328): by id when the shot stores one, else by name, ignoring case.
+func GrinderMatch(id int64, name string) func(u shots.GrinderUse) bool {
 	name = lowerOrEmpty(name)
-	return func(grinder string) bool { return lowerOrEmpty(grinder) == name }
+	return func(u shots.GrinderUse) bool {
+		if u.GrinderID > 0 {
+			return u.GrinderID == id
+		}
+		return lowerOrEmpty(u.Grinder) == name
+	}
 }
 
 // ComputeGrinderWearFromUses folds one grinder's burr wear over the
@@ -136,7 +144,8 @@ func ComputeGrinderWearFromUses(uses []shots.GrinderUse, grinder Entity) (shotsS
 		return 0, 0
 	}
 
-	shotsSinceBurrs, grams := GrinderUsesSince(uses, resetTs, GrinderNamed(name))
+	id, _ := idOf(grinder, "id")
+	shotsSinceBurrs, grams := GrinderUsesSince(uses, resetTs, GrinderMatch(id, name))
 	return shotsSinceBurrs, roundTo1(grams)
 }
 
@@ -156,26 +165,31 @@ func lowerOrEmpty(s string) string {
 }
 
 // UpsertKnownGrindSetting remembers the winning (grinder, grindSetting) combo
-// for a bean, newest first, capped at 10 (#310, Guided Dial-In). Returns
-// (bean, false) when beanID doesn't match any bean.
+// for a bean, newest first, capped at 10 (#310, Guided Dial-In). When a
+// library grinder carries the name, the entry stores that grinder's id next to
+// the name (#2379, server-owned like a shot's grinderId), and it replaces the
+// bean's entry for the same grinder: by id, else by name ignoring case.
+// Returns (bean, false) when beanID doesn't match any bean.
 func UpsertKnownGrindSetting(lib *Library, beanID int64, grinder, grindSetting string) (Entity, bool) {
+	g := grindscale.FindGrinder(lib.Grinders, 0, grinder)
 	for i, bean := range lib.Beans {
 		id, ok := idOf(bean, "id")
 		if !ok || id != beanID {
 			continue
 		}
 		existing, _ := bean["knownGrindSettings"].([]any)
-		key := lowerOrEmpty(grinder)
 		filtered := make([]any, 0, len(existing))
 		for _, e := range existing {
 			em, _ := e.(Entity)
-			g, _ := em["grinder"].(string)
-			if lowerOrEmpty(g) == key {
+			if onGrinder(em, g, grinder) {
 				continue
 			}
 			filtered = append(filtered, e)
 		}
 		entry := Entity{"grinder": grinder, "grindSetting": grindSetting, "updatedAt": time.Now().UnixMilli()}
+		if gid, ok := grindscale.GrinderID(g); ok {
+			entry["grinderId"] = float64(gid)
+		}
 		updated := append([]any{entry}, filtered...)
 		if len(updated) > 10 {
 			updated = updated[:10]

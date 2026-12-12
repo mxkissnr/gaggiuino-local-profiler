@@ -30,8 +30,11 @@ vi.mock('../public-src/api/system.js', () => ({
 }));
 
 const annotateShotMock = vi.fn((..._args: unknown[]) => Promise.resolve({ ok: true }));
+// #2428: the live strip asks for the shot's verdict once the shot is there.
+const getShotAdviceMock = vi.fn((..._args: unknown[]) => Promise.resolve(null as unknown));
 vi.mock('../public-src/api/shots.js', () => ({
   annotateShot: (...args: unknown[]) => annotateShotMock(...args) as unknown,
+  getShotAdvice: (...args: unknown[]) => getShotAdviceMock(...args) as unknown,
 }));
 
 // #1613: autoApplyRefShot() -> _applyRefShotById() -> getShotCurve(); mocked so
@@ -41,6 +44,8 @@ vi.mock('../public-src/api/shots.js', () => ({
 const getShotCurveMock = vi.fn((..._args: unknown[]) => Promise.resolve({}));
 vi.mock('../public-src/shot-curves.js', () => ({
   getShotCurve: (...args: unknown[]) => getShotCurveMock(...args) as unknown,
+  // #2312: the reference phases read the served metrics of the same shot.
+  getShotMetrics: () => null,
 }));
 
 vi.mock('../public-src/views/shots/annotation.js', () => ({
@@ -54,7 +59,7 @@ vi.mock('../public-src/views/shots/annotation.js', () => ({
 }));
 
 const { S } = await import('../public-src/state/index.js');
-const { fetchLiveData, handleLiveSnapshotEvent, dismissLiveQuickRating } = await import('../public-src/views/live.js');
+const { fetchLiveData, handleLiveSnapshotEvent, dismissLiveQuickRating, renderLiveQuickRating } = await import('../public-src/views/live.js');
 
 // The DOM stand-in these tests touch: only the members the live view reads
 // off each element.
@@ -354,6 +359,8 @@ describe('quick rating strip after a brew (#2226)', () => {
     vi.useFakeTimers();
     getLiveDataMock.mockReset();
     annotateShotMock.mockClear();
+    getShotAdviceMock.mockReset();
+    getShotAdviceMock.mockImplementation(() => Promise.resolve(null));
     g.document = makeFakeDocument();
 
     draftStore = {};
@@ -421,5 +428,134 @@ describe('quick rating strip after a brew (#2226)', () => {
 
     dismissLiveQuickRating();
     expect(host().style.display).toBe('none');
+  });
+
+  // #2270: a slow import finishes after the 4 s look. The Live view looks
+  // again at 8 and 12 s, and stops after three tries without a shot.
+  it('shows the strip when the shot arrives on the second look (#2270)', async () => {
+    draftStore[draftKey(1)] = JSON.stringify({ grinder: 'Niche Zero' });
+    let loadDataCalls = 0;
+    window.loadData = () => {
+      loadDataCalls += 1;
+      S.shots = loadDataCalls >= 2
+        ? [
+          { id: 10, machineId: 1, timestamp: 0, annotation: {} },
+          { id: 12, machineId: 1, timestamp: 0, annotation: {} },
+        ]
+        : [{ id: 10, machineId: 1, timestamp: 0, annotation: {} }];
+      return Promise.resolve();
+    };
+    getLiveDataMock.mockReturnValue(liveDataResponse({ isLive: false, seq: 1, profileName: null }));
+    await fetchLiveData();
+
+    // First look, 4 s after the brew end: the import has not landed yet.
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(loadDataCalls).toBe(1);
+    expect(host().innerHTML ?? '').not.toContain('data-shot-id="12"');
+    expect(annotateShotMock).not.toHaveBeenCalled();
+
+    // Second look, 8 s: the shot is there, so the strip shows and stops looking.
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(loadDataCalls).toBe(2);
+    expect(host().innerHTML ?? '').toContain('data-shot-id="12"');
+    expect(annotateShotMock.mock.calls[0]?.[0]).toBe(12);
+
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(loadDataCalls).toBe(2);
+  });
+
+  it('stops looking after three tries (#2270)', async () => {
+    const loadData = vi.fn(() => Promise.resolve());
+    window.loadData = loadData;
+    getLiveDataMock.mockReturnValue(liveDataResponse({ isLive: false, seq: 1, profileName: null }));
+    await fetchLiveData();
+
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(loadData).toHaveBeenCalledTimes(3);
+    expect(host().innerHTML ?? '').not.toContain('data-shot-id');
+    expect(annotateShotMock).not.toHaveBeenCalled();
+
+    // No fourth look, ever.
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(loadData).toHaveBeenCalledTimes(3);
+  });
+
+  it('a new brew stops the lookups of the finished one (#2270)', async () => {
+    window.loadData = () => Promise.resolve();
+    getLiveDataMock.mockReturnValue(liveDataResponse({ isLive: false, seq: 1, profileName: null }));
+    await fetchLiveData();
+
+    // The next brew starts before the second look fires.
+    await vi.advanceTimersByTimeAsync(4000);
+    getLiveDataMock.mockReturnValue(liveDataResponse({ isLive: true, seq: 2, profileName: null }));
+    await fetchLiveData();
+
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(annotateShotMock).not.toHaveBeenCalled();
+  });
+
+  // #2428: the server's score and grind verdict head the strip.
+  it("shows the shot's score and the server's verdict above the strip (#2428)", async () => {
+    getShotAdviceMock.mockImplementation(() => Promise.resolve({
+      verdict: { type: 'finer', icon: 'finer', text: 'Grind finer' }, comparative: null, compare: null,
+    }));
+
+    await triggerBrewEnd({
+      newShotsAfterSync: [
+        { id: 10, machineId: 1, timestamp: 0, annotation: {} },
+        { id: 12, machineId: 1, timestamp: 0, annotation: {}, score: 82 },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(getShotAdviceMock).toHaveBeenCalledWith(12, 'en');
+    const markup = host().innerHTML ?? '';
+    expect(markup).toContain('live-shot-verdict');
+    expect(markup).toContain('>82<');
+    expect(markup).toContain('score-');
+    expect(markup).toContain('Grind finer');
+    expect(markup.indexOf('live-shot-verdict')).toBeLessThan(markup.indexOf('data-shot-id="12"'));
+  });
+
+  it("shows a dash and the no-verdict text when the server has neither (#2428)", async () => {
+    await triggerBrewEnd({
+      newShotsAfterSync: [
+        { id: 10, machineId: 1, timestamp: 0, annotation: {} },
+        { id: 12, machineId: 1, timestamp: 0, annotation: {} },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    const markup = host().innerHTML ?? '';
+    expect(markup).toContain('>\u2013<');
+    expect(markup).toContain('Not enough data yet for a verdict.');
+  });
+
+  it("asks for the verdict again after a taste tag (#2428)", async () => {
+    getShotAdviceMock.mockImplementation(() => Promise.resolve({
+      verdict: { type: 'finer', icon: 'finer', text: 'Grind finer' }, comparative: null, compare: null,
+    }));
+
+    await triggerBrewEnd({
+      newShotsAfterSync: [
+        { id: 10, machineId: 1, timestamp: 0, annotation: {} },
+        { id: 12, machineId: 1, timestamp: 0, annotation: {}, score: 82 },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getShotAdviceMock).toHaveBeenCalledTimes(1);
+
+    const row = S.shots.find(s => s.id === 12);
+    row!.annotation = { tasteTag: 'sour' };
+    renderLiveQuickRating();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(getShotAdviceMock).toHaveBeenCalledTimes(2);
+    expect(getShotAdviceMock.mock.calls[0]?.[0]).toBe(12);
+    expect(getShotAdviceMock.mock.calls[1]?.[0]).toBe(12);
+
+    renderLiveQuickRating();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getShotAdviceMock).toHaveBeenCalledTimes(2);
   });
 });

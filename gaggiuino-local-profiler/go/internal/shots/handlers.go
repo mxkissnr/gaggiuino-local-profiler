@@ -94,6 +94,8 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/profile-time-targets", h.putProfileTimeTarget)
 	mux.HandleFunc("GET /api/shots/{id}", h.getShot)
 	mux.HandleFunc("GET /api/shots/{id}/card", h.getCard)
+	mux.HandleFunc("GET /api/shots/{id}/advice", h.getAdvice)
+	mux.HandleFunc("POST /api/dialin/next-grind", h.dialinNextGrind)
 	mux.HandleFunc("GET /api/shots/{id}/chart.png", h.getChartPNG)
 	mux.HandleFunc("POST /api/shots/{id}/annotate", h.annotate)
 	mux.HandleFunc("POST /api/shots/{id}/trash", h.trash)
@@ -116,6 +118,25 @@ func withScore(shot Shot, detail ScoreDetail) Shot {
 	return out
 }
 
+// withScoreHints adds the two score facts the shot page reads (#2310):
+// pressureNote, why the pressure part of a sub-5-bar shot was scored against
+// the profile's own target ("profile") or left out ("omitted"), else null; and
+// noExtraction, whether nothing was extracted. noExtraction follows the same
+// ScoreDetail that produced the served score (#2330): it is true only when that
+// score is null and the no-extraction rule holds, so a score model that scores
+// such a shot never shows a score and "nothing extracted" together. Only GET
+// /api/shots/{id} and its previousShot carry them; /shots.json keeps its shape
+// for the HA integration.
+func withScoreHints(out Shot, detail ScoreDetail) Shot {
+	if detail.PressureNote == "" {
+		out["pressureNote"] = nil
+	} else {
+		out["pressureNote"] = detail.PressureNote
+	}
+	out["noExtraction"] = detail.Score == nil && noExtraction(extractScoreSeries(out["datapoints"]))
+	return out
+}
+
 // withTimeTarget adds the shot's resolved profile time window (#1504), or
 // null. Never used by /shots.json, whose shape is fixed for the HA
 // integration.
@@ -124,6 +145,43 @@ func withTimeTarget(out Shot, t *TimeTarget) Shot {
 		out["timeTarget"] = nil
 	} else {
 		out["timeTarget"] = map[string]any{"minS": t.MinS, "maxS": t.MaxS}
+	}
+	return out
+}
+
+// withMetrics adds the shot's derived figures (#2312) from ComputeShotMetrics,
+// the one Go rule for dose, yield (shotYield), ratio, extraction yield,
+// phases, channeling and the Process figures; the shot page only formats
+// them. A figure the shot has no data for is null. Only GET /api/shots/{id}
+// and its previousShot carry it; /shots.json keeps its shape for the HA
+// integration.
+func withMetrics(out Shot, m ShotMetrics) Shot {
+	opt := func(has bool, v float64) any {
+		if !has {
+			return nil
+		}
+		return v
+	}
+	var band any
+	if m.HasEY {
+		band = eyBand(m.EY)
+	}
+	out["metrics"] = map[string]any{
+		"doseG":             opt(m.HasDose, m.DoseG),
+		"yieldG":            opt(m.HasYield, m.YieldG),
+		"ratio":             opt(m.HasRatio, m.Ratio),
+		"eyPct":             opt(m.HasEY, m.EY),
+		"eyBand":            band,
+		"preinfusionS":      opt(m.HasPhases, m.PreinfusionSecs),
+		"extractionS":       opt(m.HasPhases, m.ExtractionSecs),
+		"channeling":        m.Channeling,
+		"avgPressureBar":    opt(m.HasAvgPressure, m.AvgPressureBar),
+		"avgFlowMlS":        opt(m.HasAvgFlow, m.AvgFlowMlS),
+		"avgTempC":          opt(m.HasTemp, m.AvgTempC),
+		"sdTempC":           opt(m.HasTemp, m.SdTempC),
+		"targetPressureBar": opt(m.HasTargetPressure, m.TargetPressureBar),
+		"targetFlowMlS":     opt(m.HasTargetFlow, m.TargetFlowMlS),
+		"targetTempC":       opt(m.HasTargetTemp, m.TargetTempC),
 	}
 	return out
 }
@@ -227,7 +285,7 @@ func listLimit(v string) int {
 
 // listShotsPage serves GET /api/shots (#957): a keyset-paginated,
 // newest-first list of shot METADATA — every hydrated-shot field except the
-// `datapoints` curve blob, plus score/usedBeanTarget/hasChartData. Unlike
+// `datapoints` curve blob, plus score/usedBeanTarget/hasChartData/aborted/dateUnknown. Unlike
 // /shots.json (full dump, kept byte-for-byte for the HA integration) no
 // response here carries the full-history curve payload, and no request
 // decodes more than one page of datapoints.
@@ -273,14 +331,23 @@ func (h *Handlers) listShotsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	now := time.Now()
 	shotsOut := make([]Shot, len(page.Rows))
 	for i, row := range page.Rows {
 		out := row.Shot.clone()
 		stripDatapoints(out)
+		// Trash rows: when the shot was trashed and how many days remain
+		// until the purge, so the client only prints them (#2268).
+		if row.TrashedAt != nil {
+			out["trashedAt"] = *row.TrashedAt
+			out["daysLeft"] = trashDaysLeft(*row.TrashedAt, now)
+		}
 		out["score"] = row.Score
 		out["usedBeanTarget"] = row.UsedBeanTarget
 		out["hasChartData"] = row.HasChartData
 		out["tempStabilityDev"] = row.TempStabilityDev
+		out["aborted"] = isAbortedShot(row.Shot)
+		out["dateUnknown"] = row.Shot.DateUnknown()
 		shotsOut[i] = withTimeTarget(out, row.TimeTarget)
 	}
 
@@ -385,7 +452,7 @@ func (h *Handlers) getShot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	previous, err := h.service.GetPreviousByProfile(shot)
+	previous, _, err := h.service.GetPreviousComparable(shot)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Internal server error")
 		return
@@ -393,14 +460,76 @@ func (h *Handlers) getShot(w http.ResponseWriter, r *http.Request) {
 
 	detail := h.service.DetailScorer()
 	shotDetail := detail(shot)
-	resp := withTimeTarget(withScore(shot, shotDetail), shotDetail.TimeTarget)
+	resp := withMetrics(withScoreHints(withTimeTarget(withScore(shot, shotDetail), shotDetail.TimeTarget), shotDetail), ComputeShotMetrics(shot))
 	if previous != nil {
 		prevDetail := detail(previous)
 		resp["previousShotId"] = previous["id"]
-		resp["previousShot"] = withTimeTarget(withScore(previous, prevDetail), prevDetail.TimeTarget)
+		resp["previousShot"] = withMetrics(withScoreHints(withTimeTarget(withScore(previous, prevDetail), prevDetail.TimeTarget), prevDetail), ComputeShotMetrics(previous))
 	} else {
 		resp["previousShotId"] = nil
 		resp["previousShot"] = nil
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// getAdvice serves GET /api/shots/{id}/advice (#2311): the shot's own grind
+// verdict (ShotGrindAdvice) and its comparative advice against the machine's
+// comparable shots, phrased in ?lang= (English for anything unknown). The
+// shot page renders both as served; nothing is cached. The response is
+// marked no-cache so neither a proxy nor an HTTP cache can serve a stale
+// verdict after a taste tag, a grind edit or a language switch.
+func (h *Handlers) getAdvice(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "Invalid shot ID")
+		return
+	}
+	shot, err := h.service.GetByID(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Internal server error")
+		return
+	}
+	if shot == nil {
+		writeError(w, http.StatusNotFound, "Shot not found")
+		return
+	}
+	lang := r.URL.Query().Get("lang")
+	resp := map[string]any{"verdict": nil, "comparative": nil, "compare": nil}
+	detail := h.service.DetailScorer()
+	if a := ShotGrindAdvice(shot, detail(shot).TimeTarget, lang); a != nil {
+		resp["verdict"] = map[string]any{"type": a.Type, "icon": a.Icon, "text": a.Text}
+	}
+	// #2327: the earlier shot the page compares this one with (ghost curve,
+	// Process deltas, score delta chip and its line).
+	cmp, err := h.service.GetComparison(shot, detail)
+	if err != nil {
+		log.Printf("shots: comparison for shot %d failed: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "Internal server error")
+		return
+	}
+	if cmp != nil {
+		resp["compare"] = map[string]any{
+			"shotId": cmp.ShotID, "shotNumber": cmp.ShotNumber, "sameBean": cmp.SameBean, "scoreDelta": cmp.ScoreDelta,
+		}
+	}
+	comp, err := h.service.GetComparativeGrindAdvice(shot, lang)
+	if err != nil {
+		log.Printf("shots: comparative advice for shot %d failed: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "Internal server error")
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-cache")
+	if comp != nil {
+		siblings := make([]map[string]any, len(comp.Siblings))
+		for i, s := range comp.Siblings {
+			siblings[i] = map[string]any{
+				"shotId": s.ShotID, "grind": s.Grind, "score": s.Score,
+				"timestamp": s.Timestamp, "duration": s.Duration,
+			}
+		}
+		resp["comparative"] = map[string]any{
+			"type": comp.Type, "text": comp.Text, "sampleCount": comp.SampleCount, "siblings": siblings,
+		}
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -440,9 +569,20 @@ func (h *Handlers) getCard(w http.ResponseWriter, r *http.Request) {
 	accent := r.URL.Query().Get("accent")
 	theme := r.URL.Query().Get("theme")
 	lang := r.URL.Query().Get("lang")
-	verdict := parseCardVerdict(r.URL.Query())
+	// #2327: the score change and the compared-shot line come from the
+	// server's comparison. Older cached frontends still send delta and vs
+	// in the query; they are ignored, like verdict and verdictType (#2311).
+	detail := h.service.DetailScorer()
+	shotDetail := detail(shot)
+	cmp, err := h.service.GetComparison(shot, detail)
+	if err != nil {
+		log.Printf("shots: comparison for share card of shot %d failed: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "Internal server error")
+		return
+	}
+	verdict := shotCardVerdict(shot, shotDetail.TimeTarget, lang, cmp)
 
-	png, err := renderShareCard(shot, h.service.ComputeScore(shot), format, accent, theme, lang, verdict, h.card)
+	png, err := renderShareCard(shot, shotDetail.Score, format, accent, theme, lang, verdict, h.card)
 	if err != nil {
 		log.Printf("shots: share-card render for shot %d failed: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "Internal server error")
@@ -524,8 +664,9 @@ func SetAnnotationSavedHook(fn func(shotID int64)) {
 // booked back and the new one booked out, via the hook PatchAnnotation runs
 // under its lock.
 //
-// The response carries the merged annotation and the shot's recomputed score
-// (null when there is too little data to score); ok is kept for existing
+// The response carries the merged annotation, the shot's recomputed score
+// (null when there is too little data to score) and usedBeanTarget, whether
+// that score used the bean's own target (#2310); ok is kept for existing
 // callers. A failed score lookup leaves the saved annotation in place and must
 // not turn the response into a 500.
 //
@@ -566,10 +707,12 @@ func (h *Handlers) annotate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var score *int
+	usedBeanTarget := false
 	if shot, gerr := h.service.GetByID(id); gerr == nil && shot != nil {
-		score = h.service.ComputeScore(shot)
+		d := h.service.ComputeScoreDetail(shot)
+		score, usedBeanTarget = d.Score, d.UsedBeanTarget
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "annotation": ann, "score": score})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "annotation": ann, "score": score, "usedBeanTarget": usedBeanTarget})
 	if hook := annotationSavedHook.Load(); hook != nil {
 		httputil.SafeGo("shots: low-stock notification", func() { (*hook)(id) })
 	}
@@ -927,4 +1070,44 @@ func (h *Handlers) deleteImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "shot": updated})
+}
+
+// dialinNextGrindRequest is POST /api/dialin/next-grind's body (#2372): the
+// session's grinder, its time window (null for the default) and its rounds,
+// oldest first.
+type dialinNextGrindRequest struct {
+	Grinder string             `json:"grinder"`
+	Band    *DialinBand        `json:"band"`
+	Rounds  []DialinRoundInput `json:"rounds"`
+}
+
+// dialinMaxRequestRounds bounds one request; the wizard ends a session after
+// six rounds.
+const dialinMaxRequestRounds = 50
+
+// dialinNextGrind serves POST /api/dialin/next-grind — the Dial-In wizard's
+// next grind (#2372). The wizard renders the answer; it decides nothing.
+func (h *Handlers) dialinNextGrind(w http.ResponseWriter, r *http.Request) {
+	body, ok := httputil.DecodeJSONBody[dialinNextGrindRequest](w, r, jsonBodyLimit)
+	if !ok {
+		return
+	}
+	if len(body.Rounds) > dialinMaxRequestRounds {
+		writeError(w, http.StatusBadRequest, "Too many rounds")
+		return
+	}
+	for _, rd := range body.Rounds {
+		if rd.ShotID <= 0 {
+			writeError(w, http.StatusBadRequest, "Invalid shot ID")
+			return
+		}
+	}
+	out, err := h.service.DialinNextGrind(body.Grinder, body.Band, body.Rounds)
+	if err != nil {
+		log.Printf("shots: dial-in next grind failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "Internal server error")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
 }

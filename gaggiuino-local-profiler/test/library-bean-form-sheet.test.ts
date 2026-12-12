@@ -13,10 +13,19 @@ g.localStorage ??= { getItem: () => null, setItem: () => {} };
 
 // saveBeanAddBag() drives saveBeanInternal, which calls into the library API;
 // mocking it keeps the test off the network and lets it return a canned bean.
-const mocks = vi.hoisted(() => ({ saveBean: vi.fn(), updateBeanBag: vi.fn(), toast: vi.fn() }));
+// getFreshness stands in for GET /api/library/freshness (#2388): it answers a
+// level's built-in peak window, light 21–45 and dark 8–18.
+const mocks = vi.hoisted(() => ({
+  saveBean: vi.fn(), updateBeanBag: vi.fn(), toast: vi.fn(),
+  getFreshness: vi.fn((q: { level?: string | null }) => {
+    const peak = q.level === 'light' ? { peakFrom: 21, peakUntil: 45 } : { peakFrom: 8, peakUntil: 18 };
+    const windows = { degasUntil: 5, ...peak, fadingUntil: 70 };
+    return Promise.resolve({ state: null, windows, defaults: windows, source: 'level', level: q.level ?? null });
+  }),
+}));
 vi.mock('../public-src/api/library.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../public-src/api/library.js')>();
-  return { ...actual, saveBean: mocks.saveBean, updateBeanBag: mocks.updateBeanBag };
+  return { ...actual, saveBean: mocks.saveBean, updateBeanBag: mocks.updateBeanBag, getFreshness: mocks.getFreshness };
 });
 vi.mock('../public-src/components/toast.js', () => ({ showToast: mocks.toast }));
 
@@ -788,7 +797,7 @@ describe('rejected save shows an error (#1761)', () => {
 // window. The window is both-or-none and ascending; the hint shows what the
 // chosen level will do when the window is left empty.
 describe('roast level and best for use (#1977)', () => {
-  it('prefills the level and the optional window, and hints with the level suggestion', () => {
+  it('prefills the level and the optional window, and hints with the level suggestion', async () => {
     setupHome();
     const bean = addBean();
     bean.roastLevel = 'light';
@@ -799,7 +808,10 @@ describe('roast level and best for use (#1977)', () => {
     expect(doc.getElementById('beanFormRoastLevel')!.value).toBe('light');
     expect(doc.getElementById('beanFormBestFrom')!.value).toBe('8');
     expect(doc.getElementById('beanFormBestUntil')!.value).toBe('12');
-    // Light's built-in peak window (21–45) is what leaving the fields empty means.
+    // Light's built-in peak window (21–45), as the server resolves it, is what
+    // leaving the fields empty means.
+    await vi.waitFor(() => expect(doc.getElementById('beanFormBestHint')!.textContent).toContain('45'));
+    expect(mocks.getFreshness).toHaveBeenCalledWith({ level: 'light' });
     const hint = doc.getElementById('beanFormBestHint')!.textContent;
     expect(hint).toContain('21');
     expect(hint).toContain('45');
@@ -824,14 +836,16 @@ describe('roast level and best for use (#1977)', () => {
     expect(payload.bestUntilDays).toBe(10);
   });
 
-  it('updates the hint when the roast level changes in the form', () => {
+  it('updates the hint when the roast level changes in the form', async () => {
     const { form } = setupHome();
     library.openBeanForm(addBean());
     doc.getElementById('beanFormRoastLevel')!.value = 'dark';
 
     form.dispatch('change', { target: { id: 'beanFormRoastLevel' } });
 
-    // Dark's built-in peak window, read from the Settings card's current set.
+    // Dark's peak window, as the server resolves the Settings card's set.
+    await vi.waitFor(() => expect(doc.getElementById('beanFormBestHint')!.textContent).toContain('18'));
+    expect(mocks.getFreshness).toHaveBeenCalledWith({ level: 'dark' });
     const hint = doc.getElementById('beanFormBestHint')!.textContent;
     expect(hint).toContain('8');
     expect(hint).toContain('18');
@@ -884,6 +898,135 @@ describe('roast level and best for use (#1977)', () => {
     // The form stays open with the user's input intact.
     expect(doc.body.querySelector('#beanFormSheet')?.classList.contains('open')).toBe(true);
     expect(doc.getElementById('beanFormBestFrom')!.value).toBe('12');
+  });
+});
+
+// #2277: a rejected bean save that names a field is marked there instead of
+// in a toast; #2307: the rare fields stay folded unless the bean uses one.
+describe('bean values Go refuses are marked at the field (#2277) and rare fields fold (#2307)', () => {
+  // ApiError is imported per test, inside the module registry the test's
+  // vi.resetModules() rebuilt: a top-level import would be another instance
+  // and `instanceof` in the form would miss it.
+  async function apiError(message: string, code?: string): Promise<Error> {
+    const { ApiError } = await import('../public-src/api/fetch.js');
+    return code === undefined ? new ApiError(message) : new ApiError(message, code);
+  }
+
+  const fold = (): boolean | undefined =>
+    (doc.getElementById('beanFormMore') as unknown as { open?: boolean }).open;
+
+  it('create: marks the brew temperature with its range and shows no toast', async () => {
+    setupHome();
+    mocks.saveBean.mockRejectedValue(await apiError('invalid brewTempC', 'brew_temp_range'));
+    library.openBeanForm();
+    doc.getElementById('beanFormName')!.value = 'Hot Bean';
+    const temp = doc.getElementById('beanFormBrewTemp')!;
+    temp.setAttribute('min', '80');
+    temp.setAttribute('max', '100');
+    temp.value = '120';
+
+    await library.saveBeanAddBag();
+
+    expect(temp.getAttribute('aria-invalid')).toBe('true');
+    expect(doc.getElementById('beanFormBrewTempError')!.textContent).toBe('Enter a value from 80 to 100.');
+    // Autosave would repeat a toast on every change, so the answer stays at the field.
+    expect(showToast).not.toHaveBeenCalled();
+    // The form keeps the user's input and stays open.
+    expect(doc.body.querySelector('#beanFormSheet')?.classList.contains('open')).toBe(true);
+    expect(temp.value).toBe('120');
+  });
+
+  it('edit: a refused ratio is marked at the field and the bean row stays as it was', async () => {
+    setupHome();
+    const bean = addBean();
+    mocks.saveBean.mockRejectedValue(await apiError('invalid brewRatio', 'brew_ratio_format'));
+    library.openBeanForm(bean);
+    doc.getElementById('beanFormBrewRatio')!.value = 'abc';
+
+    await library.saveBean();
+
+    const ratio = doc.getElementById('beanFormBrewRatio')!;
+    expect(ratio.getAttribute('aria-invalid')).toBe('true');
+    expect(doc.getElementById('beanFormBrewRatioError')!.textContent).toBe('Enter the ratio as 1:N, for example 1:2.2.');
+    expect(showToast).not.toHaveBeenCalled();
+    expect(ratio.value).toBe('abc');
+    // A rejected edit leaves the row in the list untouched.
+    expect(S.coffeeLibrary.beans).toHaveLength(1);
+    expect(S.coffeeLibrary.beans[0]?.name).toBe('Yirgacheffe Chelelektu');
+    expect(doc.body.querySelector('#beanFormSheet')?.classList.contains('open')).toBe(true);
+  });
+
+  it('an error without a field code still shows the toast', async () => {
+    setupHome();
+    mocks.saveBean.mockRejectedValue(await apiError('boom'));
+    library.openBeanForm();
+    doc.getElementById('beanFormName')!.value = 'Boom Bean';
+
+    await library.saveBeanAddBag();
+
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(showToast.mock.calls[0]?.[0]).toContain('boom');
+  });
+
+  it('reopening the form clears the last field mark', async () => {
+    setupHome();
+    mocks.saveBean.mockRejectedValue(await apiError('invalid brewTempC', 'brew_temp_range'));
+    library.openBeanForm();
+    doc.getElementById('beanFormName')!.value = 'Hot Bean';
+    const temp = doc.getElementById('beanFormBrewTemp')!;
+    temp.setAttribute('min', '80');
+    temp.setAttribute('max', '100');
+    temp.value = '120';
+
+    await library.saveBeanAddBag();
+    expect(temp.getAttribute('aria-invalid')).toBe('true');
+
+    // The next bean must not open with the previous save's error.
+    library.openBeanForm(addBean());
+
+    expect(temp.getAttribute('aria-invalid')).toBeNull();
+    expect(doc.getElementById('beanFormBrewTempError')!.textContent).toBe('');
+  });
+
+  it('More details starts folded when creating and opens on an edit that uses a rare field', () => {
+    setupHome();
+
+    library.openBeanForm();
+    expect(fold()).toBe(false);
+
+    // An edit without a rare value also starts folded.
+    library.openBeanForm(addBean());
+    expect(fold()).toBe(false);
+
+    // Any value under the fold opens it again.
+    library.openBeanForm({ ...addBean(), brewRatio: '1:2' });
+    expect(fold()).toBe(true);
+
+    // The category counts once it is not the default.
+    library.openBeanForm({ ...addBean(), category: 'speciality' });
+    expect(fold()).toBe(true);
+  });
+
+  it('the index page folds the rare fields under More details', () => {
+    const index = readSrc('index.html');
+    const moreStart = index.indexOf('id="beanFormMore"');
+    const more = index.slice(moreStart, index.indexOf('</details>', moreStart));
+    expect(more).toContain('data-i18n="bean_more_details"');
+    for (const id of [
+      'beanFormSpecies', 'beanFormCategory', 'beanFormRegion', 'beanFormBestFrom', 'beanFormAltitude',
+      'beanFormImporter', 'beanFormHarvest', 'beanFormPrice', 'beanFormProducer', 'beanFormCertification',
+      'beanFormBrewTemp', 'beanFormBrewRatio', 'beanFormBrewTime', 'beanFormBrewNotes',
+    ]) {
+      expect(more, id).toContain(`id="${id}"`);
+    }
+    // The common fields stay above the fold.
+    const core = index.slice(index.indexOf('id="beanAddForm"'), moreStart);
+    for (const id of [
+      'beanFormName', 'beanFormRoaster', 'beanFormRoastDate', 'beanFormOrigin',
+      'beanFormRoastLevel', 'beanFormFlavorInput', 'beanFormDecaf',
+    ]) {
+      expect(core, id).toContain(`id="${id}"`);
+    }
   });
 });
 

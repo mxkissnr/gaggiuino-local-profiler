@@ -1,6 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { installBootStubs, stub } from './helpers/boot-stub-dom.js';
 
+// #2329: the annotation bean handler and quickClone now take their prefill
+// from the server, so the library API call is mocked here.
+vi.mock('../public-src/api/library.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../public-src/api/library.js')>()),
+  getGrindSuggestion: vi.fn(),
+}));
+
 // annotation.ts (and with it annotation-mix.ts) pulls in state/index.ts, which
 // reads localStorage/navigator at module load — same stubbing approach as
 // test/annotation-basket-puckscreen-save.test.ts. The panel also builds its
@@ -167,7 +174,15 @@ const apiModule = await import('../public-src/api/transport.js');
 const fetchSpy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValue({ ok: false } as Response);
 const { scheduleAutoSave, flushAutoSave, quickClone } = await import('../public-src/views/shots/annotation.js');
 const { wireAnnotationPanel } = await import('../public-src/boot/annotation.js');
+const { getGrindSuggestion } = await import('../public-src/api/library.js');
+const grindSuggestion = vi.mocked(getGrindSuggestion);
 const mix = await import('../public-src/views/shots/annotation-mix.js');
+
+const EMPTY_PREFILL = { grinder: '', grindSetting: '', dose: '' };
+
+function serve(prefill = EMPTY_PREFILL, recent = EMPTY_PREFILL): void {
+  grindSuggestion.mockResolvedValue({ combos: [], prefill, recent, startGrind: null });
+}
 
 interface MixPayloadPart { beanId: number | null; coffee: string; grams: number }
 interface AnnotationPayload {
@@ -176,6 +191,10 @@ interface AnnotationPayload {
   dose: number | null;
   beanMix: MixPayloadPart[] | null;
 }
+
+// The served answer lands in a microtask, so a test that asserts on the
+// handler's result has to let that promise chain finish.
+const settle = (): Promise<void> => new Promise<void>(resolve => { setTimeout(resolve, 0); });
 
 function savedPayload(): AnnotationPayload {
   const call = fetchSpy.mock.calls[0];
@@ -196,6 +215,8 @@ function twoBeans(a: number, b: number): void {
 
 beforeEach(() => {
   fetchSpy.mockClear();
+  grindSuggestion.mockReset();
+  serve();
   els = {};
   for (const id of PAYLOAD_FIELDS) els[id] = makeEl();
   els.annMixRows = makeMixContainer((id, node) => { els[id] = node; });
@@ -531,10 +552,11 @@ describe('bean mix rows (#1837)', () => {
     expect(el('annDose').value).toBe('18');
   });
 
-  it('leaves the dose alone when the primary bean changes during a mix', () => {
+  it('leaves the dose alone when the primary bean changes during a mix', async () => {
     twoBeans(10, 8);
     // Bean C has a dose of its own in its history, so the panel's bean handler
     // would overwrite the mix's sum with 20 were it not for the guard.
+    serve({ grinder: '', grindSetting: '', dose: '20' });
     S.shots = [
       { id: 1, timestamp: 1700000000, annotation: {} },
       { id: 2, timestamp: 1700000100, annotation: { coffee: 'Bean C', beanId: 13, dose: 20 } },
@@ -544,13 +566,15 @@ describe('bean mix rows (#1837)', () => {
 
     wireAnnotationPanel();
     fire(el('annCoffee'), 'change');
+    await settle();
 
     // Still the mix's own sum (10 g + 8 g), not the 20 g suggested for Bean C.
     expect(el('annDose').value).toBe('18');
     expect(el('annDose').readOnly).toBe(true);
   });
 
-  it('still fills the dose from the bean suggestion outside a mix', () => {
+  it('still fills the dose from the bean suggestion outside a mix', async () => {
+    serve({ grinder: '', grindSetting: '', dose: '18' });
     mix.resetBeanMix();
     S.shots = [
       { id: 1, timestamp: 1700000000, annotation: { coffee: 'Bean A', beanId: 11, dose: 18 } },
@@ -561,12 +585,13 @@ describe('bean mix rows (#1837)', () => {
 
     wireAnnotationPanel();
     fire(el('annCoffee'), 'change');
+    await settle();
 
     expect(el('annDose').value).toBe('18');
     expect(el('annDose').readOnly).toBe(false);
   });
 
-  it('quick-clone resets the mix to a single bean', () => {
+  it('quick-clone resets the mix to a single bean', async () => {
     S.shots = [
       { id: 1, timestamp: 1700000000, annotation: { coffee: 'Bean A', beanId: 11 } },
       { id: 2, timestamp: 1700000100, annotation: {} },
@@ -581,7 +606,7 @@ describe('bean mix rows (#1837)', () => {
     });
     expect(mix.mixRowCount()).toBe(2);
 
-    quickClone();
+    await quickClone();
     expect(mix.mixRowCount()).toBe(1);
     flushAutoSave();
   });
@@ -591,37 +616,43 @@ describe('bean mix rows (#1837)', () => {
 // that grinder and its own setting for the bean. Another grinder's numbers are
 // on a different scale, so a stale or copied value must not survive.
 describe('default grinder prefill (#1954)', () => {
-  it('sets the default grinder and clears the grind field on a bean change', () => {
+  it('sets the default grinder and clears the grind field on a bean change', async () => {
+    serve({ grinder: 'Grinder X', grindSetting: '', dose: '' });
     S.coffeeLibrary.grinders = [{ id: 1, name: 'Grinder X', isDefault: true }];
     el('annGrindSetting').value = '18';
     el('annCoffee').value = 'Bean A';
 
     wireAnnotationPanel();
     fire(el('annCoffee'), 'change');
+    await settle();
 
     expect(el('annGrinder').value).toBe('Grinder X');
     expect(el('annGrindSetting').value).toBe('');
   });
 
-  it('keeps the grind field value on a bean change without a default', () => {
+  it('keeps the grind field value on a bean change without a default', async () => {
     el('annGrindSetting').value = '18';
     el('annCoffee').value = 'Bean A';
 
     wireAnnotationPanel();
     fire(el('annCoffee'), 'change');
+    await settle();
 
     expect(el('annGrindSetting').value).toBe('18');
   });
 
-  it('leaves the grind setting empty on a clone when the previous shot used another grinder', () => {
+  it('leaves the grind setting empty on a clone when the previous shot used another grinder', async () => {
     S.coffeeLibrary.grinders = [{ id: 1, name: 'Grinder X', isDefault: true }];
     S.shots = [
       { id: 1, timestamp: 1700000000, annotation: { coffee: 'Bean A', beanId: 11, grinder: 'Old Grinder', grindSetting: '22', dose: 18 } },
       { id: 2, timestamp: 1700000100, annotation: {} },
     ];
     S.primaryShotId = 2;
+    // The server restricts a default grinder to its own history; the previous
+    // shot used another one, so it suggests no setting.
+    serve(EMPTY_PREFILL, { grinder: 'Grinder X', grindSetting: '', dose: '18' });
 
-    quickClone();
+    await quickClone();
 
     expect(el('annGrinder').value).toBe('Grinder X');
     expect(el('annGrindSetting').value).toBe('');
@@ -629,18 +660,44 @@ describe('default grinder prefill (#1954)', () => {
     flushAutoSave();
   });
 
-  it('still copies the previous shot\'s grind setting on a clone without a default', () => {
+  it('still copies the previous shot\'s grind setting on a clone without a default', async () => {
     S.coffeeLibrary.grinders = [{ id: 2, name: 'Old Grinder' }];
     S.shots = [
       { id: 1, timestamp: 1700000000, annotation: { coffee: 'Bean A', beanId: 11, grinder: 'Old Grinder', grindSetting: '22', dose: 18 } },
       { id: 2, timestamp: 1700000100, annotation: {} },
     ];
     S.primaryShotId = 2;
+    serve(EMPTY_PREFILL, { grinder: 'Old Grinder', grindSetting: '22', dose: '18' });
 
-    quickClone();
+    await quickClone();
 
     expect(el('annGrinder').value).toBe('Old Grinder');
     expect(el('annGrindSetting').value).toBe('22');
+    flushAutoSave();
+  });
+});
+
+// #2329: the clone takes the bean's most recent setting from the server, not
+// the best-combo prefill the annotation panel would use.
+describe('clone prefill from the served answer (#2329)', () => {
+  it('clone fills the served recent setting', async () => {
+    S.coffeeLibrary.grinders = [{ id: 2, name: 'Niche' }];
+    S.shots = [
+      { id: 1, timestamp: 1700000000, annotation: { coffee: 'Bean A', beanId: 11 } },
+      { id: 2, timestamp: 1700000100, annotation: {} },
+    ];
+    S.primaryShotId = 2;
+    // A prefill for the same bean that must NOT reach the clone: "Last" means
+    // the bean's most recent setting, not its best-scoring combo.
+    serve({ grinder: 'Other Grinder', grindSetting: '9', dose: '15' },
+          { grinder: 'Niche', grindSetting: '18', dose: '18.5' });
+
+    await quickClone();
+
+    expect(grindSuggestion).toHaveBeenCalledWith({ beanId: 11, bean: 'Bean A' });
+    expect(el('annGrinder').value).toBe('Niche');
+    expect(el('annGrindSetting').value).toBe('18');
+    expect(el('annDose').value).toBe('18.5');
     flushAutoSave();
   });
 });

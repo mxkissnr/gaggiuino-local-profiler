@@ -6,7 +6,9 @@
 // (state/index.ts) and document/sessionStorage at call time, so the browser
 // globals are stubbed the same way test/api-token-client-storage.test.ts and
 // test/dev-banner.test.ts already do under vitest's node environment.
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // vitest's node environment has no browser globals; stub them through a loose
 // view of globalThis (the same bridge test/helpers/fake-option-dom.ts uses).
@@ -23,7 +25,7 @@ g.sessionStorage = {
 
 const { S } = await import('../public-src/state/index.js');
 const { isApiPortBlocked } = await import('../public-src/api/transport.js');
-const { apiPortClosedHtml, updateApiPortClosedBanner } =
+const { apiPortClosedHtml, updateApiPortClosedBanner, tokenRateLimitedHtml, reloadPage } =
   await import('../public-src/components/api-port-notice.js');
 
 // The DOM stand-in the banner component builds against: only the members the
@@ -43,6 +45,7 @@ interface FakeNode {
 
 interface FakeDocument {
   body: { style: Record<string, unknown>; insertAdjacentElement: (position: string, el: FakeNode) => void };
+  documentElement: { style: { vars: Record<string, string>; setProperty: (k: string, v: string) => void; removeProperty: (k: string) => void } };
   getElementById: (id: string) => FakeNode | undefined;
   createElement: () => FakeNode;
 }
@@ -53,8 +56,14 @@ function makeFakeDocument(): FakeDocument {
     style: {},
     insertAdjacentElement: (_pos: string, el: FakeNode) => { registry.set(el.id as string, el); },
   };
+  const vars: Record<string, string> = {};
   return {
     body,
+    documentElement: { style: {
+      vars,
+      setProperty: (k, v) => { vars[k] = v; },
+      removeProperty: k => { delete vars[k]; },
+    } },
     getElementById: id => registry.get(id),
     createElement: () => {
       const el: FakeNode = {
@@ -120,6 +129,48 @@ describe('in-view notice (#807)', () => {
   });
 });
 
+describe('token rate-limited notice (#2396)', () => {
+  it('explains the refused token instead of a bare status code', () => {
+    S.currentLang = 'en';
+    const html = tokenRateLimitedHtml();
+    expect(html).toContain('Too many requests');
+    expect(html).toContain('reload the page');
+    expect(html).not.toContain('HTTP 401');
+    expect(html).not.toContain('expose_api_port');
+    expect(html).not.toContain('goto-settings');
+  });
+
+  it('offers a reload button wired to the reload-page action', () => {
+    S.currentLang = 'en';
+    const html = tokenRateLimitedHtml();
+    expect(html).toContain('data-action="reload-page"');
+    expect(html).toContain('type="button"');
+    expect(html).toContain('↻ Reload');
+  });
+
+  it('reloadPage() reloads the page', () => {
+    const reload = vi.fn();
+    const g2 = globalThis as unknown as Record<string, unknown>;
+    const prev = g2.location;
+    g2.location = { reload };
+    try {
+      reloadPage();
+    } finally {
+      g2.location = prev;
+    }
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes the reload-page action to reloadPage() in the click delegation', () => {
+    const src = readFileSync(
+      fileURLToPath(new URL('../public-src/boot/delegation.ts', import.meta.url)),
+      'utf8',
+    );
+    expect(src).toContain("case 'reload-page':        reloadPage(); break;");
+    expect(src).toContain("import { reloadPage } from '../components/api-port-notice.js';");
+  });
+});
+
 describe('app-wide banner (#807)', () => {
   it('appears once the status poll reports the port closed for a token-less session', () => {
     S.apiPortExposed = false;
@@ -162,6 +213,19 @@ describe('app-wide banner (#807)', () => {
     expect(doc.getElementById('glpApiPortClosedBanner')).toBeUndefined();
     updateApiPortClosedBanner();
     expect(doc.getElementById('glpApiPortClosedBanner')).toBeUndefined();
+  });
+
+  it('pushes the app down while shown instead of covering the topbar (#2456)', () => {
+    S.apiPortExposed = false;
+    updateApiPortClosedBanner();
+    expect(doc.body.style.paddingTop).toBe('34px');
+    expect(doc.documentElement.style.vars['--dev-banner-h']).toBe('34px');
+
+    S.apiPortExposed = true;
+    S.glpToken = 'token-after-reenable';
+    updateApiPortClosedBanner();
+    expect(doc.body.style.paddingTop).toBe('');
+    expect(doc.documentElement.style.vars['--dev-banner-h']).toBeUndefined();
   });
 
   it('does not stack duplicates across repeated polls', () => {

@@ -91,6 +91,9 @@ type PageRow struct {
 	// TimeTarget is the shot's resolved profile time window (#1504), nil
 	// when none is stored.
 	TimeTarget *TimeTarget
+	// TrashedAt is the trash entry's deleted_at (Unix ms), set only on
+	// trash-list rows (#2268).
+	TrashedAt *int64
 }
 
 // Page is a slice of PageRows plus the keyset state to fetch the next one.
@@ -111,7 +114,7 @@ type Page struct {
 // v3 folds the shot's duration into the fingerprint (IFNULL'd because the
 // column is nullable): duration is part of the score input, so a re-sync that
 // only changes it must miss the cache instead of serving the old score (#1609).
-const pageColumns = `s.id, s.timestamp, s.duration, s.profile_name, s.data, s.machine_id, a.data AS ann_data,
+const pageColumns = `s.id, s.timestamp, s.duration, s.profile_name, s.data, s.machine_id, a.data AS ann_data, s.native_id, s.epoch,
 	c.score, c.used_bean_target, c.fingerprint,
 	('` + scoreVersion + `:' || length(s.data) || ':' || s.timestamp || ':' || IFNULL(s.duration, 0) || ':' || IFNULL(length(a.data), 0)) AS fp`
 
@@ -186,7 +189,23 @@ func (r *Repository) findTrashedPage(cur Cursor, limit int, machineID int64, loo
 	sb.WriteString(" ORDER BY s.timestamp DESC, s.id DESC LIMIT ?")
 	args = append(args, limit+1)
 
-	return r.runPageQuery(sb.String(), args, limit, lookup)
+	page, err := r.runPageQuery(sb.String(), args, limit, lookup)
+	if err != nil || len(page.Rows) == 0 {
+		return page, err
+	}
+	// The trash holds at most trashTTL worth of entries, so reading the
+	// whole id -> deleted_at map is cheap and keeps scanPageRow's shared
+	// column list unchanged (#2268).
+	deletedAt, err := r.TrashMap()
+	if err != nil {
+		return Page{}, err
+	}
+	for i := range page.Rows {
+		if ms, ok := deletedAt[strconv.FormatInt(page.Rows[i].id, 10)]; ok {
+			page.Rows[i].TrashedAt = &ms
+		}
+	}
+	return page, nil
 }
 
 func (r *Repository) runPageQuery(query string, args []any, limit int, lookup beanLookup) (Page, error) {
@@ -372,15 +391,17 @@ type scoredCandidate struct {
 // keep accepts, each with its score resolved through the score cache — the
 // comparative-advice read (#1616), which used to hydrate and rescore the
 // machine's whole history to keep a handful of shots.
+// machineID <= 0 reads every machine (ScoredAnnotatedShots).
 //
-// keep sees a light shot: "id" and "profileName" from their columns and
-// the annotation from SQL (no curve blobs). Only the kept shots are then
+// keep sees a light shot: "id", "profileName" and "timestamp" (for the
+// grinder's zero point, #2311) from their columns and the annotation from
+// SQL (no curve blobs). Only the kept shots are then
 // hydrated, and only for their score; the match itself stays on the light
 // values.
 func (r *Repository) comparativeCandidates(machineID int64, keep func(Shot) bool, lookup beanLookup) ([]scoredCandidate, error) {
-	rows, err := r.db.Query(`SELECT s.id, s.profile_name, a.shot_id IS NOT NULL, `+hydratedAnnotationSQL+`
+	rows, err := r.db.Query(`SELECT s.id, s.profile_name, s.timestamp, a.shot_id IS NOT NULL, `+hydratedAnnotationSQL+`
 		FROM shots s LEFT JOIN annotations a ON a.shot_id = s.id
-		WHERE s.machine_id = ? AND s.id NOT IN (SELECT shot_id FROM trash)`, machineID)
+		WHERE (? <= 0 OR s.machine_id = ?) AND s.id NOT IN (SELECT shot_id FROM trash)`, machineID, machineID)
 	if err != nil {
 		return nil, fmt.Errorf("shots: listing comparative candidates: %w", err)
 	}
@@ -394,16 +415,18 @@ func (r *Repository) comparativeCandidates(machineID int64, keep func(Shot) bool
 			var (
 				id     int64
 				pn     sql.NullString
+				ts     int64
 				hasRow bool
 				ann    sql.NullString
 			)
-			if err := rows.Scan(&id, &pn, &hasRow, &ann); err != nil {
+			if err := rows.Scan(&id, &pn, &ts, &hasRow, &ann); err != nil {
 				return fmt.Errorf("shots: scanning comparative candidate: %w", err)
 			}
 			light, err := lightShot(id, pn, hasRow, ann)
 			if err != nil {
 				return err
 			}
+			light["timestamp"] = ts
 			if keep(light) {
 				ids = append(ids, id)
 				kept[id] = light
@@ -421,8 +444,34 @@ func (r *Repository) comparativeCandidates(machineID int64, keep func(Shot) bool
 	out := make([]scoredCandidate, 0, len(scored))
 	for _, row := range scored {
 		if light, ok := kept[row.id]; ok {
+			// The hydrated score row carries the duration; the light shot the
+			// match ran on does not, and the ranked sibling reports it.
+			light["duration"] = row.Shot["duration"]
 			out = append(out, scoredCandidate{light: light, score: row.Score})
 		}
+	}
+	return out, nil
+}
+
+// ScoredShot is a light shot ("id", "profileName", "timestamp", "duration",
+// "annotation") with its score through the score cache.
+type ScoredShot struct {
+	Shot  Shot
+	Score *int
+}
+
+// ScoredAnnotatedShots is comparativeCandidates over every machine: the
+// non-trashed shots keep accepts, each with its cached score. It is the bean
+// grind suggestions' read (#2329), which needs annotations and scores but no
+// curves.
+func (r *Repository) ScoredAnnotatedShots(keep func(Shot) bool) ([]ScoredShot, error) {
+	cands, err := r.comparativeCandidates(0, keep, loadBeanLookup())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ScoredShot, len(cands))
+	for i, c := range cands {
+		out[i] = ScoredShot{Shot: c.light, Score: c.score}
 	}
 	return out, nil
 }
@@ -480,17 +529,19 @@ func (r *Repository) scanPageRow(sc rowScanner, lookup beanLookup, times func(Sh
 		profileName              sql.NullString
 		data                     string
 		annData                  sql.NullString
+		nativeID                 sql.NullInt64
+		epoch                    int64
 		cachedScore              sql.NullInt64
 		cachedUBT                sql.NullBool
 		cachedFingerprint        sql.NullString
 		fingerprint              string
 	)
 	if err := sc.Scan(&id, &timestamp, &duration, &profileName, &data, &machineID,
-		&annData, &cachedScore, &cachedUBT, &cachedFingerprint, &fingerprint); err != nil {
+		&annData, &nativeID, &epoch, &cachedScore, &cachedUBT, &cachedFingerprint, &fingerprint); err != nil {
 		return PageRow{}, nil, err
 	}
 
-	shot, err := hydrateFields(id, timestamp, machineID, duration, profileName, data, annData)
+	shot, err := hydrateFields(id, timestamp, machineID, duration, profileName, data, annData, nativeID, epoch)
 	if err != nil {
 		return PageRow{}, nil, err
 	}

@@ -1,7 +1,10 @@
-// #1835 part B: the Settings → "Bean freshness" card. Saves go through
-// setUiPref(), the same store utils.ts's freshnessWindows() and the Go
-// low-stock check read, so the assertions look at the localStorage cache the
-// store writes synchronously — no network involved (the PUT is debounced).
+// #1835 part B: the Settings → "Bean freshness" card. The windows the card
+// shows and the built-in sets it resets to come from GET
+// /api/library/freshness; a window set is saved through PUT
+// /api/library/freshness (#2417), whose rule lives only in Go: the stub below
+// stores what it gets or refuses with the code a test sets. The low-stock
+// grams still go through setUiPref(), so those assertions look at the
+// localStorage cache the store writes synchronously.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const g = globalThis as unknown as Record<string, unknown>;
@@ -19,11 +22,93 @@ g.window ??= {};
 globalThis.fetch = () =>
   Promise.resolve({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
 
+interface Windows { degasUntil: number; peakFrom: number; peakUntil: number; fadingUntil: number }
+const GLOBAL_DEFAULTS: Windows = { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 };
+const LEVEL_DEFAULTS: Record<string, Windows> = {
+  'light':        { degasUntil: 14, peakFrom: 21, peakUntil: 45, fadingUntil: 70 },
+  'medium-light': { degasUntil: 10, peakFrom: 17, peakUntil: 38, fadingUntil: 58 },
+  'medium':       { degasUntil: 8,  peakFrom: 13, peakUntil: 30, fadingUntil: 48 },
+  'medium-dark':  { degasUntil: 6,  peakFrom: 10, peakUntil: 24, fadingUntil: 38 },
+  'dark':         { degasUntil: 5,  peakFrom: 8,  peakUntil: 18, fadingUntil: 30 },
+};
+
+// The server's answer: the scope's applied set (`served`, else its built-in
+// set) and the built-in set; null when the request fails.
+interface FakeServer {
+  served: Record<string, Windows>;
+  down: boolean;
+  levels: (string | null | undefined)[];
+  saves: Record<string, unknown>[];
+  resets: (string | null)[];
+  refuse: string;
+}
+const server = vi.hoisted((): FakeServer => ({ served: {}, down: false, levels: [], saves: [], resets: [], refuse: '' }));
+vi.mock('../public-src/api/library.js', () => ({
+  saveFreshness: async (body: Record<string, unknown>) => {
+    server.saves.push(body);
+    if (server.down) throw new Error('HTTP 503');
+    if (server.refuse) {
+      // Imported here so the error comes from the module instance the card,
+      // reloaded per test through vi.resetModules(), checks against.
+      const { ApiError } = await import('../public-src/api/fetch.js');
+      throw new ApiError('invalid freshness windows', server.refuse);
+    }
+    const level = typeof body.level === 'string' ? body.level : '';
+    const { degasUntil, peakFrom, peakUntil, fadingUntil } = body as unknown as Windows;
+    const windows = { degasUntil, peakFrom, peakUntil, fadingUntil };
+    server.served[level] = windows;
+    const defaults = level ? LEVEL_DEFAULTS[level]! : GLOBAL_DEFAULTS;
+    return { state: null, windows, defaults, source: level ? 'level' : 'global', level: level || null };
+  },
+  getFreshness: (q: { level?: string | null }) => {
+    server.levels.push(q.level);
+    if (server.down) return Promise.resolve(null);
+    const level = q.level ?? '';
+    const defaults = level ? LEVEL_DEFAULTS[level]! : GLOBAL_DEFAULTS;
+    return Promise.resolve({
+      state: null, windows: server.served[level] ?? defaults, defaults,
+      source: level ? 'level' : 'global', level: level || null,
+    });
+  },
+  resetFreshness: (level: string | null) => {
+    server.resets.push(level);
+    if (server.down) return Promise.reject(new Error('HTTP 503'));
+    const l = level ?? '';
+    delete server.served[l];
+    const defaults = l ? LEVEL_DEFAULTS[l]! : GLOBAL_DEFAULTS;
+    return Promise.resolve({
+      state: null, windows: defaults, defaults,
+      source: l ? 'level' : 'global', level: l || null,
+    });
+  },
+}));
+
+// #2455: the card closes its settings dialog after a save or reset.
+const sheet = vi.hoisted(() => ({ closes: 0 }));
+vi.mock('../public-src/components/detail-sheet.js', () => ({
+  requestCloseDetailSheet: () => { sheet.closes++; },
+}));
+
+// Lets the stubbed request and the card's await chain settle.
+const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+
 interface FakeInput { value: string }
 
+// The inputs carry what markFieldInvalid() touches (#2417).
 function makeFakeDocument() {
-  const els = new Map<string, FakeInput & { textContent: string; innerHTML: string; style: Record<string, string> }>();
-  const make = () => ({ value: '', textContent: '', innerHTML: '', style: {} as Record<string, string> });
+  type FakeEl = FakeInput & { textContent: string; innerHTML: string; style: Record<string, string>; attrs: Record<string, string> };
+  const els = new Map<string, FakeEl>();
+  const make = () => {
+    const attrs: Record<string, string> = {};
+    return {
+      value: '', textContent: '', innerHTML: '', style: {} as Record<string, string>, attrs,
+      setAttribute: (k: string, v: string) => { attrs[k] = v; },
+      removeAttribute: (k: string) => { delete attrs[k]; },
+      focus: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+  };
   return {
     getElementById(id: string) {
       if (!els.has(id)) els.set(id, make());
@@ -53,6 +138,12 @@ function shownValues(doc: ReturnType<typeof makeFakeDocument>): string[] {
 
 beforeEach(() => {
   store.clear();
+  server.served = {};
+  server.down = false;
+  server.levels = [];
+  server.saves = [];
+  server.resets = [];
+  server.refuse = '';
   // state/index.ts resolves S.currentLang from here at module load; pin it so
   // the error-message assertion below does not depend on the host locale.
   store.set('glp_lang', 'en');
@@ -69,73 +160,131 @@ afterEach(() => {
 });
 
 describe('bean freshness settings card (#1835)', () => {
-  it('pre-fills the fields from the stored windows and threshold', async () => {
-    store.set('glp_ui_prefs', JSON.stringify({
-      bean_freshness: { degasUntil: 2, peakFrom: 5, peakUntil: 14, fadingUntil: 28 },
-      bean_low_stock_g: 250,
-    }));
+  it('pre-fills the fields from the windows the server applies and the stored threshold', async () => {
+    store.set('glp_ui_prefs', JSON.stringify({ bean_low_stock_g: 250 }));
+    server.served[''] = { degasUntil: 2, peakFrom: 5, peakUntil: 14, fadingUntil: 28 };
     const card = await loadCard();
-    card.renderBeanFreshnessSettings();
+    await card.renderBeanFreshnessSettings();
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    expect(server.levels).toEqual([null]);
     expect(shownValues(doc)).toEqual(['2', '5', '14', '28', '250']);
-    expect(card.currentBeanFreshness()).toEqual({ degasUntil: 2, peakFrom: 5, peakUntil: 14, fadingUntil: 28, lowStockG: 250 });
+    expect(await card.loadBeanFreshness()).toEqual({
+      current: { degasUntil: 2, peakFrom: 5, peakUntil: 14, fadingUntil: 28, lowStockG: 250 },
+      defaults: { ...GLOBAL_DEFAULTS, lowStockG: 100 },
+    });
   });
 
   it('falls back to the defaults when nothing is stored', async () => {
     const card = await loadCard();
-    card.renderBeanFreshnessSettings();
+    await card.renderBeanFreshnessSettings();
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
     expect(shownValues(doc)).toEqual(['4', '7', '21', '35', '100']);
-    expect(card.currentBeanFreshness()).toEqual(card.defaultBeanFreshness());
   });
 
-  it('saves a valid set into the shared ui-prefs store', async () => {
+  it('leaves the fields alone when the server does not answer', async () => {
+    server.down = true;
     const card = await loadCard();
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
-    doc.getElementById('bfDegasUntil').value = '3';
-    doc.getElementById('bfPeakFrom').value = '6';
-    doc.getElementById('bfPeakUntil').value = '18';
-    doc.getElementById('bfFadingUntil').value = '30';
-    doc.getElementById('bfLowStock').value = '120';
-    card.saveBeanFreshnessSettings();
+    await card.renderBeanFreshnessSettings();
+    expect(shownValues(doc)).toEqual(['', '', '', '', '']);
+    expect(await card.loadBeanFreshness()).toBeNull();
+  });
 
+  function fill(doc: ReturnType<typeof makeFakeDocument>, values: string[]): void {
+    IDS.forEach((id, i) => { doc.getElementById(id).value = values[i] ?? ''; });
+  }
+
+  it('saves a valid set through the server and the grams into the ui-prefs store (#2417)', async () => {
+    const card = await loadCard();
+    const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    fill(doc, ['3', '6', '18', '30', '120']);
+    card.saveBeanFreshnessSettings();
+    await settle();
+
+    expect(server.saves).toEqual([{ level: null, degasUntil: 3, peakFrom: 6, peakUntil: 18, fadingUntil: 30 }]);
     const prefs = cachedPrefs();
-    expect(prefs.bean_freshness).toEqual({ degasUntil: 3, peakFrom: 6, peakUntil: 18, fadingUntil: 30 });
+    expect(prefs.bean_freshness).toBeUndefined();
     expect(prefs.bean_low_stock_g).toBe(120);
+    expect(shownValues(doc)).toEqual(['3', '6', '18', '30', '120']);
     expect(doc.getElementById('bfError').style.display).toBe('none');
   });
 
-  it('rejects a non-ascending set without touching the stored values', async () => {
+  it('a save or reset closes the settings dialog, a refused save keeps it (#2455)', async () => {
     const card = await loadCard();
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
-    doc.getElementById('bfDegasUntil').value = '10';
-    doc.getElementById('bfPeakFrom').value = '7';
-    doc.getElementById('bfPeakUntil').value = '21';
-    doc.getElementById('bfFadingUntil').value = '35';
-    doc.getElementById('bfLowStock').value = '100';
-    card.saveBeanFreshnessSettings();
+    (doc.getElementById('beanFreshnessCard') as unknown as { closest: (s: string) => unknown }).closest =
+      (sel: string) => (sel === '.lib-sheet' ? {} : null);
+    sheet.closes = 0;
 
-    expect(cachedPrefs().bean_freshness).toBeUndefined();
-    expect(doc.getElementById('bfError').style.display).toBe('');
-    expect(doc.getElementById('bfError').textContent).toContain('ascend');
+    fill(doc, ['4', '21', '21', '40', '100']);
+    card.saveBeanFreshnessSettings();
+    await settle();
+    expect(sheet.closes).toBe(0);
+
+    fill(doc, ['4', '8', '21', '35', '100']);
+    card.saveBeanFreshnessSettings();
+    await settle();
+    expect(sheet.closes).toBe(1);
+
+    card.resetBeanFreshnessSettings();
+    await settle();
+    expect(sheet.closes).toBe(2);
   });
 
-  it('rejects fractions, zero, an empty field and an out-of-range threshold', async () => {
-    const { parseBeanFreshnessForm } = await loadCard();
-    const base = { degasUntil: '4', peakFrom: '7', peakUntil: '21', fadingUntil: '35', lowStockG: '100' };
-    expect(parseBeanFreshnessForm(base).values).not.toBeNull();
+  it('checks the order before saving and sends nothing (#2448)', async () => {
+    const card = await loadCard();
+    const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    server.saves = [];
+    fill(doc, ['4', '21', '21', '40', '100']);
+    card.saveBeanFreshnessSettings();
+    await settle();
 
-    const bad = (over: Partial<typeof base>) => parseBeanFreshnessForm({ ...base, ...over });
-    expect(bad({ degasUntil: '4.5' }).fieldErrors.degasUntil).toBe('bf_err_days');
-    expect(bad({ peakFrom: '0' }).fieldErrors.peakFrom).toBe('bf_err_days');
-    expect(bad({ peakUntil: '' }).fieldErrors.peakUntil).toBe('bf_err_days');
-    expect(bad({ fadingUntil: '366' }).fieldErrors.fadingUntil).toBe('bf_err_days');
-    expect(bad({ lowStockG: '0' }).fieldErrors.lowStockG).toBe('bf_err_grams');
-    expect(bad({ lowStockG: '5001' }).fieldErrors.lowStockG).toBe('bf_err_grams');
-    expect(bad({ lowStockG: '2.5' }).fieldErrors.lowStockG).toBe('bf_err_grams');
-    // Equal bounds leave no room for the "almost" band, so freshnessWindows()
-    // would discard the whole set — reject it here instead of losing it silently.
-    expect(bad({ peakFrom: '4' }).orderError).toBe(true);
+    expect(server.saves).toEqual([]);
+    expect(doc.getElementById('bfError').style.display).toBe('');
+    expect(doc.getElementById('bfError').textContent).toContain('ascend');
+    expect(doc.getElementById('bfPeakUntil').attrs['aria-invalid']).toBe('true');
+    expect(doc.getElementById('bfPeakFrom').attrs['aria-invalid']).toBeUndefined();
+    expect(cachedPrefs().bean_low_stock_g).toBeUndefined();
+  });
+
+  it('marks the field the server names and shows its message (#2417)', async () => {
+    const card = await loadCard();
+    const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    fill(doc, ['4', '7', '21', '35', '100']);
+    server.refuse = 'peak_until_order';
+    card.saveBeanFreshnessSettings();
+    await settle();
+    expect(doc.getElementById('bfError').textContent).toContain('ascend');
+    expect(doc.getElementById('bfPeakUntil').attrs['aria-invalid']).toBe('true');
+
+    server.refuse = 'degas_until_range';
+    card.saveBeanFreshnessSettings();
+    await settle();
+    expect(doc.getElementById('bfError').textContent).toContain('whole days');
+    expect(doc.getElementById('bfDegasUntil').attrs['aria-invalid']).toBe('true');
+    expect(doc.getElementById('bfPeakUntil').attrs['aria-invalid']).toBeUndefined();
+  });
+
+  it('checks unreadable days and the grams before saving (#2448)', async () => {
+    const card = await loadCard();
+    const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    server.saves = [];
+    fill(doc, ['4.5', '', '21', '35', '100']);
+    card.saveBeanFreshnessSettings();
+    await settle();
+    expect(server.saves).toEqual([]);
+    expect(doc.getElementById('bfError').textContent).toContain('whole days');
+    expect(doc.getElementById('bfDegasUntil').attrs['aria-invalid']).toBe('true');
+
+    for (const grams of ['0', '5001', '2.5']) {
+      server.saves = [];
+      fill(doc, ['4', '7', '21', '35', grams]);
+      card.saveBeanFreshnessSettings();
+      await settle();
+      expect(server.saves).toEqual([]);
+      expect(doc.getElementById('bfError').textContent).toContain('grams');
+      expect(doc.getElementById('bfLowStock').attrs['aria-invalid']).toBe('true');
+    }
   });
 
   it('resets to the built-in windows and threshold', async () => {
@@ -145,26 +294,77 @@ describe('bean freshness settings card (#1835)', () => {
     }));
     const card = await loadCard();
     card.resetBeanFreshnessSettings();
+    await settle();
 
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    expect(server.resets).toEqual([null]);
+    expect(server.saves).toEqual([]);
     expect(shownValues(doc)).toEqual(['4', '7', '21', '35', '100']);
-    expect(cachedPrefs().bean_freshness).toEqual({ degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 });
-    expect(cachedPrefs().bean_low_stock_g).toBe(100);
+    expect(cachedPrefs().bean_low_stock_g ?? null).toBeNull();
   });
 
-  it('saving a new set changes what freshnessState() reports', async () => {
+  it('shows an error and keeps the fields when the reset fails (#2427)', async () => {
+    server.served[''] = { degasUntil: 2, peakFrom: 5, peakUntil: 14, fadingUntil: 28 };
+    const card = await loadCard();
+    const { t } = await import('../public-src/i18n.js');
+    const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    await card.renderBeanFreshnessSettings();
+    server.down = true;
+    card.resetBeanFreshnessSettings();
+    await settle();
+
+    expect(server.resets).toEqual([null]);
+    expect(doc.getElementById('bfError').textContent).toBe(t('autosave_failed'));
+    expect(doc.getElementById('bfError').style.display).toBe('');
+    expect(shownValues(doc)).toEqual(['2', '5', '14', '28', '100']);
+    expect(server.served).toEqual({ '': { degasUntil: 2, peakFrom: 5, peakUntil: 14, fadingUntil: 28 } });
+  });
+
+  it('reloads the library once the saved windows reached the server (#2388)', async () => {
+    const loadLibrary = vi.fn();
+    (g.window as Record<string, unknown>).loadLibrary = loadLibrary;
     const card = await loadCard();
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
-    doc.getElementById('bfDegasUntil').value = '2';
-    doc.getElementById('bfPeakFrom').value = '5';
-    doc.getElementById('bfPeakUntil').value = '14';
-    doc.getElementById('bfFadingUntil').value = '28';
-    doc.getElementById('bfLowStock').value = '100';
+    doc.getElementById('bfDegasUntil').value = '3';
+    doc.getElementById('bfPeakFrom').value = '6';
+    doc.getElementById('bfPeakUntil').value = '18';
+    doc.getElementById('bfFadingUntil').value = '30';
+    doc.getElementById('bfLowStock').value = '120';
     card.saveBeanFreshnessSettings();
 
-    const utils = await import('../public-src/utils.js');
-    expect(utils.freshnessState(3)).toBe('almost');
-    expect(utils.freshnessState(20)).toBe('fading');
+    await vi.waitFor(() => { expect(loadLibrary).toHaveBeenCalledTimes(1); });
+    delete (g.window as Record<string, unknown>).loadLibrary;
+  });
+
+  it('reloads the library after a reset, too (#2388)', async () => {
+    const loadLibrary = vi.fn();
+    (g.window as Record<string, unknown>).loadLibrary = loadLibrary;
+    const card = await loadCard();
+    card.resetBeanFreshnessSettings();
+
+    await vi.waitFor(() => { expect(loadLibrary).toHaveBeenCalledTimes(1); });
+    delete (g.window as Record<string, unknown>).loadLibrary;
+  });
+
+  it('does not reload the library while the save has not reached the server (#2388)', async () => {
+    const loadLibrary = vi.fn();
+    (g.window as Record<string, unknown>).loadLibrary = loadLibrary;
+    server.down = true;
+    const card = await loadCard();
+    const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    doc.getElementById('bfDegasUntil').value = '3';
+    doc.getElementById('bfPeakFrom').value = '6';
+    doc.getElementById('bfPeakUntil').value = '18';
+    doc.getElementById('bfFadingUntil').value = '30';
+    doc.getElementById('bfLowStock').value = '120';
+    card.saveBeanFreshnessSettings();
+    await settle();
+
+    expect(loadLibrary).not.toHaveBeenCalled();
+    // #2417: the save failed as a whole, so the card says so and keeps the grams.
+    expect(doc.getElementById('bfError').textContent).toBe('Not saved');
+    expect(cachedPrefs().bean_low_stock_g).toBeUndefined();
+    delete (g.window as Record<string, unknown>).loadLibrary;
   });
 
   it('does nothing when the card is not in the page', async () => {
@@ -172,20 +372,34 @@ describe('bean freshness settings card (#1835)', () => {
     const card = await loadCard();
     expect(() => card.renderBeanFreshnessSettings()).not.toThrow();
   });
+
+  // #2388: the Settings row reads the fields right after the reload, so the
+  // render has to resolve once the server's set is in them — otherwise the row
+  // keeps showing whatever the user typed and did not save.
+  it('resolves only after the server\'s set replaced the fields', async () => {
+    const card = await loadCard();
+    const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    doc.getElementById('bfPeakFrom').value = '9';
+    doc.getElementById('bfPeakUntil').value = '30';
+
+    await card.renderBeanFreshnessSettings();
+
+    expect(shownValues(doc)).toEqual(['4', '7', '21', '35', '100']);
+  });
 });
 
 // #1977: the card's scope picker decides which flat ui-prefs key the four day
 // fields edit, so a global set and a per-level set never overwrite each other.
 describe('bean freshness settings card per roast level (#1977)', () => {
   it('pre-fills the fields from the selected level\'s own set', async () => {
-    store.set('glp_ui_prefs', JSON.stringify({
-      bean_freshness_light: { degasUntil: 6, peakFrom: 12, peakUntil: 30, fadingUntil: 50 },
-      bean_low_stock_g: 150,
-    }));
+    store.set('glp_ui_prefs', JSON.stringify({ bean_low_stock_g: 150 }));
+    server.served.light = { degasUntil: 6, peakFrom: 12, peakUntil: 30, fadingUntil: 50 };
     const card = await loadCard();
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
     doc.getElementById('bfLevel').value = 'light';
     card.refreshBeanFreshnessScope();
+    await settle();
+    expect(server.levels).toEqual(['light']);
     expect(shownValues(doc)).toEqual(['6', '12', '30', '50', '150']);
   });
 
@@ -194,14 +408,12 @@ describe('bean freshness settings card per roast level (#1977)', () => {
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
     doc.getElementById('bfLevel').value = 'dark';
     card.refreshBeanFreshnessScope();
+    await settle();
     // dark defaults: 5 / 8 / 18 / 30
     expect(shownValues(doc)).toEqual(['5', '8', '18', '30', '100']);
   });
 
-  it('saves a per-level set under its own key, leaving the global set alone', async () => {
-    store.set('glp_ui_prefs', JSON.stringify({
-      bean_freshness: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 },
-    }));
+  it('saves a per-level set with its level, leaving the global set alone (#2417)', async () => {
     const card = await loadCard();
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
     doc.getElementById('bfLevel').value = 'medium-dark';
@@ -211,22 +423,23 @@ describe('bean freshness settings card per roast level (#1977)', () => {
     doc.getElementById('bfFadingUntil').value = '20';
     doc.getElementById('bfLowStock').value = '100';
     card.saveBeanFreshnessSettings();
+    await settle();
 
-    const prefs = cachedPrefs();
-    expect(prefs.bean_freshness_medium_dark).toEqual({ degasUntil: 2, peakFrom: 5, peakUntil: 12, fadingUntil: 20 });
-    expect(prefs.bean_freshness).toEqual({ degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 });
+    expect(server.saves).toEqual([{ level: 'medium-dark', degasUntil: 2, peakFrom: 5, peakUntil: 12, fadingUntil: 20 }]);
+    expect(server.served['']).toBeUndefined();
   });
 
   it('resets only the selected level to its built-in suggestion', async () => {
-    store.set('glp_ui_prefs', JSON.stringify({
-      bean_freshness_medium: { degasUntil: 1, peakFrom: 2, peakUntil: 3, fadingUntil: 4 },
-    }));
+    server.served.medium = { degasUntil: 1, peakFrom: 2, peakUntil: 3, fadingUntil: 4 };
     const card = await loadCard();
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
     doc.getElementById('bfLevel').value = 'medium';
     card.resetBeanFreshnessSettings();
+    await settle();
 
-    expect(cachedPrefs().bean_freshness_medium).toEqual({ degasUntil: 8, peakFrom: 13, peakUntil: 30, fadingUntil: 48 });
+    expect(server.resets.at(-1)).toBe('medium');
+    expect(server.served.medium).toBeUndefined();
+    expect(server.saves).toEqual([]);
   });
 
   it('keeps the global low-stock grams out of a level scope', async () => {
@@ -235,17 +448,20 @@ describe('bean freshness settings card per roast level (#1977)', () => {
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
     doc.getElementById('bfLevel').value = 'dark';
     card.refreshBeanFreshnessScope();
+    await settle();
     // The grams row belongs to the global set only, so it is hidden here and
     // the field still shows the user's global value underneath.
     expect(doc.getElementById('bfLowStockRow').style.display).toBe('none');
     expect(shownValues(doc)[4]).toBe('250');
 
     card.saveBeanFreshnessSettings();
+    await settle();
     expect(cachedPrefs().bean_low_stock_g).toBe(250);
 
-    // A level reset restores the level's four days without touching the grams.
+    // A level reset removes the level's stored set without touching the grams.
     card.resetBeanFreshnessSettings();
-    expect(cachedPrefs().bean_freshness_dark).toEqual({ degasUntil: 5, peakFrom: 8, peakUntil: 18, fadingUntil: 30 });
+    await settle();
+    expect(server.resets.at(-1)).toBe('dark');
     expect(cachedPrefs().bean_low_stock_g).toBe(250);
 
     doc.getElementById('bfLevel').value = '';
@@ -253,18 +469,11 @@ describe('bean freshness settings card per roast level (#1977)', () => {
     expect(doc.getElementById('bfLowStockRow').style.display).toBe('');
   });
 
-  it('changing a level\'s saved set changes the state the UI reports for that level', async () => {
-    store.set('glp_ui_prefs', JSON.stringify({
-      bean_freshness_light: { degasUntil: 2, peakFrom: 5, peakUntil: 8, fadingUntil: 12 },
-    }));
-    const card = await loadCard();
-    const utils = await import('../public-src/utils.js');
-    // Day 15 has only just left degassing under the built-in light window, but
-    // is old under the saved custom set — proving the stored value drives the
-    // badge/tracker.
-    expect(utils.freshnessState(15, 'light')).toBe('old');
-    expect(utils.freshnessState(15)).toBe('peak');
-    expect(card.freshnessPrefKey('light')).toBe('bean_freshness_light');
-    expect(card.freshnessPrefKey('')).toBe('bean_freshness');
+  // #2417: the ui-prefs key (bean_freshness, bean_freshness_<level>) is chosen
+  // in Go now, so the card builds no freshnessPrefKey; slice 1's route test
+  // covers the Go side. This guards against a TS key creeping back in.
+  it('maps a scope to its flat ui-prefs key', async () => {
+    const card = await loadCard() as unknown as Record<string, unknown>;
+    expect('freshnessPrefKey' in card).toBe(false);
   });
 });

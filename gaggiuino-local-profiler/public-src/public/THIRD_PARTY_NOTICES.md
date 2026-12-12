@@ -74,7 +74,7 @@ Converts the bundled world TopoJSON into the GeoJSON the Analytics map draws.
 - Source: https://github.com/topojson/topojson-client
 - Licence: https://github.com/topojson/topojson-client/blob/master/LICENSE
 
-### barcode-detector 3.2.4
+### barcode-detector 3.2.5
 
 Barcode scanning ponyfill used where the browser has no native BarcodeDetector.
 
@@ -83,7 +83,7 @@ Barcode scanning ponyfill used where the browser has no native BarcodeDetector.
 - Source: https://github.com/Sec-ant/barcode-detector
 - Licence: https://github.com/Sec-ant/barcode-detector/blob/main/LICENSE
 
-### zxing-wasm 3.1.6
+### zxing-wasm 3.1.8
 
 WebAssembly barcode decoder that barcode-detector runs.
 
@@ -156,7 +156,7 @@ published, with their SHA-256 checksums and provenance, in the
 
 The server binary is built from the Go standard library and the Go modules below; a module is listed when any of its packages is compiled in.
 
-### Go standard library 1.27.4
+### Go standard library 1.27.5
 
 The Go runtime and standard library compiled into the server.
 
@@ -312,14 +312,14 @@ URI templates for the MCP server library.
 - Source: https://github.com/yosida95/uritemplate
 - Licence: https://pkg.go.dev/github.com/yosida95/uritemplate/v3@v3.0.2?tab=licenses
 
-### golang.org/x/crypto v0.59.0
+### golang.org/x/crypto v0.60.0
 
 Key derivation for encrypted backups.
 
 - Copyright 2009 The Go Authors.
 - Licensed under the BSD 3-Clause License.
 - Source: https://github.com/golang/crypto
-- Licence: https://pkg.go.dev/golang.org/x/crypto@v0.59.0?tab=licenses
+- Licence: https://pkg.go.dev/golang.org/x/crypto@v0.60.0?tab=licenses
 
 ### golang.org/x/image v0.48.0
 
@@ -330,14 +330,14 @@ Image decoding, scaling and text drawing for photos, charts and the shot card; i
 - Source: https://github.com/golang/image
 - Licence: https://pkg.go.dev/golang.org/x/image@v0.48.0?tab=licenses
 
-### golang.org/x/net v0.62.0
+### golang.org/x/net v0.64.0
 
 HTML parsing for the bean-page importer.
 
 - Copyright 2009 The Go Authors.
 - Licensed under the BSD 3-Clause License.
 - Source: https://github.com/golang/net
-- Licence: https://pkg.go.dev/golang.org/x/net@v0.62.0?tab=licenses
+- Licence: https://pkg.go.dev/golang.org/x/net@v0.64.0?tab=licenses
 
 ### golang.org/x/oauth2 v0.35.0
 
@@ -423,14 +423,14 @@ Memory allocator for the SQLite runtime.
 - Source: https://gitlab.com/cznic/memory
 - Licence: https://pkg.go.dev/modernc.org/memory@v1.12.1?tab=licenses
 
-### modernc.org/sqlite v1.62.0
+### modernc.org/sqlite v1.63.0
 
 The SQLite database that stores all app data, without CGo. It contains SQLite 3.54.1, which is in the public domain.
 
 - Copyright (c) 2017 The Sqlite Authors.
 - Licensed under the BSD 3-Clause License.
 - Source: https://gitlab.com/cznic/sqlite
-- Licence: https://pkg.go.dev/modernc.org/sqlite@v1.62.0?tab=licenses
+- Licence: https://pkg.go.dev/modernc.org/sqlite@v1.63.0?tab=licenses
 
 ## Full licence texts
 

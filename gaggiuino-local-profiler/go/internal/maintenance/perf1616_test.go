@@ -12,7 +12,7 @@ import (
 )
 
 // BenchmarkGetMaintenance measures GET /api/maintenance (one machine) and
-// GET /api/maintenance?machine=all against the #1616 dataset (5,000 shots).
+// GET /api/maintenance?machineId=all against the #1616 dataset (5,000 shots).
 // Run:
 //
 //	go test ./internal/maintenance -run '^$' -bench BenchmarkGetMaintenance -benchmem
@@ -23,7 +23,7 @@ func BenchmarkGetMaintenance(b *testing.B) {
 	mux := http.NewServeMux()
 	h.RegisterRoutes(mux)
 
-	for _, path := range []string{"/api/maintenance", "/api/maintenance?machine=all"} {
+	for _, path := range []string{"/api/maintenance", "/api/maintenance?machineId=all"} {
 		b.Run(path, func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
@@ -46,8 +46,8 @@ func BenchmarkShotCountFor(b *testing.B) {
 		b.Run(task, func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				if ShotCountFor(shotsRepo, task, 1) == 0 {
-					b.Fatal("zero shots counted")
+				if n, err := ShotCountFor(shotsRepo, task, 1); err != nil || n == 0 {
+					b.Fatalf("ShotCountFor = %d, %v; want a positive count", n, err)
 				}
 			}
 		})

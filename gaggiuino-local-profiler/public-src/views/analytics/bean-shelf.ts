@@ -5,110 +5,25 @@ import { openDetailSheet } from '../../components/detail-sheet.js';
 import { shelfBagImage } from '../library/shelf.js';
 import type { ShelfBagImageBean } from '../library/shelf.js';
 import { loadBeanImageBlobUrl } from '../../bean-image.js';
-import { _beanGroup, _beans, _counterText, _pageShots } from './shared.js';
-import type { SharedBean, ShotRow } from './shared.js';
+import { _analyticsReport, _beans, _counterText, _pageFilter } from './shared.js';
+import type { SharedBean } from './shared.js';
+import type { AnalyticsReport } from '../../api/analytics.js';
 
-// One bean's aggregate for the "Beans by score" shelf (#1467) and its detail
-// sheet.
-interface BeanRankRow {
-  name: string;
-  // The most recent shot's annotation.beanId, or null when it carried none.
-  beanId: number | null;
-  shots: number;
-  avgScore: number | null;
-  best: number | null;
-  hundreds: number;
-  avgTime: number | null;
-  firstGood: number | null;
-  lastGrind: string | number | null | undefined;
-  trend: number | null;
-}
+// The row the shelf renders: the Go report's bean row (#2320).
+type ShelfRow = AnalyticsReport['beans'][number];
 
-// ── Beans by score (#1467) ──────────────────────────────────────────────────
-// One shelf of beans, sorted by average score (or shot count), each tile a
-// tap away from the bean's detail sheet. Pure aggregation kept separate from
-// rendering (unit-testable without a DOM).
-export function _computeBeanRanking(shots: ShotRow[]): BeanRankRow[] {
-  const beans = _beans();
-  const byBean = new Map<string, { label: string; beanId: number | null; shots: ShotRow[] }>();
-  for (const s of shots) {
-    const group = _beanGroup(s.annotation, beans);
-    if (!group) continue;
-    let entry = byBean.get(group.key);
-    if (!entry) { entry = { label: group.label, beanId: group.beanId, shots: [] }; byBean.set(group.key, entry); }
-    entry.shots.push(s);
-  }
-
-  const rows: BeanRankRow[] = [];
-  for (const group of byBean.values()) {
-    const beanShots = group.shots;
-    const name = group.label;
-    const sorted = [...beanShots].sort((a, b) => a.timestamp - b.timestamp);
-    const scored = sorted
-      .map(s => ({ s, sc: window.calcShotScore ? window.calcShotScore(s) : null }))
-      .filter((x): x is { s: ShotRow; sc: number } => x.sc !== null);
-    const avgScore = scored.length ? Math.round(scored.reduce((a, x) => a + x.sc, 0) / scored.length) : null;
-    const best = scored.length ? Math.max(...scored.map(x => x.sc)) : null;
-    const hundreds = scored.reduce((a, x) => a + (x.sc >= 100 ? 1 : 0), 0);
-
-    // The first shot (1-based, chronological) to reach 80 — the old dial-in
-    // figure the bean cards reported.
-    let firstGood: number | null = null;
-    if (window.calcShotScore) {
-      for (let i = 0; i < sorted.length; i++) {
-        const shot = sorted[i];
-        if (!shot) continue;
-        const sc = window.calcShotScore(shot);
-        if (sc !== null && sc >= 80) { firstGood = i + 1; break; }
-      }
-    }
-
-    // Brew time in seconds from the ×10-scaled duration, ignoring the ≤ 5 s
-    // noise of aborted shots.
-    const times = sorted.map(s => (s.duration || 0) / 10).filter(d => d > 5);
-    const avgTime = times.length ? Math.round((times.reduce((a, b) => a + b, 0) / times.length) * 10) / 10 : null;
-
-    const lastShot = sorted[sorted.length - 1];
-    const lastBeanId = lastShot?.annotation?.beanId;
-    // A resolved (id-keyed) group already knows its bean; only an unresolved
-    // group falls back to the most recent shot's beanId, as before.
-    const beanId = group.beanId ?? (typeof lastBeanId === 'number' ? lastBeanId : null);
-
-    const lastGrindShot = [...sorted].reverse().find(s => s.annotation?.grindSetting);
-    const lastGrind = lastGrindShot ? lastGrindShot.annotation!.grindSetting : null;
-
-    let trend = null;
-    if (scored.length >= 4) {
-      const last5 = scored.slice(-5);
-      const prev5 = scored.slice(Math.max(0, scored.length - 10), scored.length - 5);
-      if (prev5.length >= 2) {
-        const avg = (arr: { s: ShotRow; sc: number }[]) => arr.reduce((a, x) => a + x.sc, 0) / arr.length;
-        trend = Math.round((avg(last5) - avg(prev5)) * 10) / 10;
-      }
-    }
-
-    rows.push({ name, beanId, shots: sorted.length, avgScore, best, hundreds, avgTime, firstGood, lastGrind, trend });
-  }
-  return rows;
-}
-
-// Sort rows for the shelf. Score: descending, nulls last, ties broken by shot
-// count. Shots: descending, then the same score order.
-export function _sortBeanShelfRows(rows: BeanRankRow[], key: 'score' | 'shots'): BeanRankRow[] {
-  const scoreDesc = (a: BeanRankRow, b: BeanRankRow): number => {
-    if (a.avgScore == null && b.avgScore == null) return b.shots - a.shots;
-    if (a.avgScore == null) return 1;
-    if (b.avgScore == null) return -1;
-    return b.avgScore - a.avgScore || b.shots - a.shots;
-  };
+// Sort rows for the shelf. Score keeps the server order (the report arrives
+// sorted by average score, nulls last, then shot count); shots sorts by count
+// with a stable sort, so equal counts keep the server's score order.
+export function _sortBeanShelfRows(rows: readonly ShelfRow[], key: 'score' | 'shots'): ShelfRow[] {
   const copy = [...rows];
-  copy.sort(key === 'shots' ? (a, b) => b.shots - a.shots || scoreDesc(a, b) : scoreDesc);
+  if (key === 'shots') copy.sort((a, b) => b.shots - a.shots);
   return copy;
 }
 
-// The library bean a shelf row belongs to: by the most recent shot's beanId
-// first, else by case-insensitive name.
-function _matchLibraryBean(row: BeanRankRow): SharedBean | null {
+// The library bean a shelf row belongs to: by the row's beanId first, else by
+// case-insensitive name.
+function _matchLibraryBean(row: ShelfRow): SharedBean | null {
   const beans = _beans();
   if (row.beanId !== null) {
     const byId = beans.find(b => b.id === row.beanId);
@@ -118,7 +33,7 @@ function _matchLibraryBean(row: BeanRankRow): SharedBean | null {
   return beans.find(b => String(b.name || '').toLowerCase() === name) ?? null;
 }
 
-function _shelfImageBean(row: BeanRankRow, bean: SharedBean | null): ShelfBagImageBean {
+function _shelfImageBean(row: ShelfRow, bean: SharedBean | null): ShelfBagImageBean {
   if (!bean) return { name: row.name };
   return {
     id: typeof bean.id === 'number' ? bean.id : null,
@@ -165,7 +80,7 @@ function _loadBeanShelfThumbnails(): void {
   });
 }
 
-function _beanShelfTile(row: BeanRankRow, rank: number): Html {
+function _beanShelfTile(row: ShelfRow, rank: number): Html {
   const bean = _matchLibraryBean(row);
   const avg = row.avgScore;
   const score = avg !== null
@@ -188,11 +103,15 @@ export function buildBeanShelf(): void {
   if (!el) return;
   _watchBeanShelfColumns();
 
-  const rows = _sortBeanShelfRows(_computeBeanRanking(_pageShots()), _beanShelfSort);
+  const rows = _sortBeanShelfRows(_analyticsReport()?.beans ?? [], _beanShelfSort);
   const countEl = document.getElementById('beanShelfCount');
   if (countEl) countEl.textContent = rows.length ? _counterText(t('analytics_counter_beans', rows.length)) : '';
   if (!rows.length) {
-    el.innerHTML = html`<p class="empty-note">${tHtml('analytics_no_beans')}</p>`;
+    // #2424: rows are the period's beans only, so name the period; all time keeps the plain line.
+    const days = _pageFilter.days;
+    el.innerHTML = days === 0
+      ? html`<p class="empty-note">${tHtml('analytics_no_beans')}</p>`
+      : html`<p class="empty-note">${esc(t('analytics_no_beans_in', t('analytics_period_days', days)))}</p>`;
     return;
   }
 
@@ -227,7 +146,7 @@ export function expandBeanShelf(): void {
 // Detail sheet for one bean on the shelf: its numbers, its dial-in figure and
 // trend — and, when the bean exists in the library, a shortcut to its sheet.
 export function openBeanShelfDetail(name: string, anchor: HTMLElement | null): void {
-  const row = _computeBeanRanking(_pageShots()).find(r => r.name === name);
+  const row = (_analyticsReport()?.beans ?? []).find(r => r.name === name);
   if (!row) return;
   const bean = _matchLibraryBean(row);
   const line = (lbl: string, val: Html): Html =>

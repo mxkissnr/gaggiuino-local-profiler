@@ -138,9 +138,9 @@ func (r *Repository) MoveMisfiledShot(nativeID, timestamp, toMachineID int64) (m
 	}
 
 	res, err := tx.Exec(
-		`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) `+
-			`SELECT ?, timestamp, duration, profile_name, data, ? FROM shots WHERE id = ? AND machine_id = 1 AND timestamp = ?`,
-		newID, toMachineID, nativeID, timestamp,
+		`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id, native_id, epoch) `+
+			`SELECT ?, timestamp, duration, profile_name, data, ?, ?, 0 FROM shots WHERE id = ? AND machine_id = 1 AND timestamp = ?`,
+		newID, toMachineID, nativeID, nativeID, timestamp,
 	)
 	if err != nil {
 		tx.Rollback()
@@ -184,6 +184,28 @@ func (r *Repository) MoveMisfiledShot(nativeID, timestamp, toMachineID int64) (m
 // `deleted_at < now - 30d`). A named constant so the cutoff arithmetic and its
 // tests share one source of truth.
 const trashTTL = 30 * 24 * time.Hour
+
+// trashDaysLeft is the number of days the trash list shows before
+// PurgeExpiredTrash removes a shot trashed at deletedAtMs (Unix ms): the
+// whole days of trashTTL not yet used up, between 0 and 30 (#2268).
+func trashDaysLeft(deletedAtMs int64, now time.Time) int {
+	const day = 24 * time.Hour
+	total := int(trashTTL / day)
+	nowMs := now.UnixMilli()
+	// A future stamp (clock skew) counts as freshly trashed; both ends are
+	// checked before the narrowing so int(elapsed) cannot wrap.
+	if deletedAtMs >= nowMs {
+		return total
+	}
+	elapsed := (nowMs - deletedAtMs) / day.Milliseconds()
+	if elapsed <= 0 {
+		return total
+	}
+	if elapsed >= int64(total) {
+		return 0
+	}
+	return total - int(elapsed)
+}
 
 // PurgedShot is one shot permanently removed by PurgeExpiredTrash: its id and
 // the `image` extension its JSON blob stored ("" when it had no photo), so the

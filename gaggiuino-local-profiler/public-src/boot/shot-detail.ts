@@ -4,9 +4,9 @@
 // element only skips this step.
 // #2152: the top app bar. Compare opens a sheet; Share and the downloads are
 // menus in the shared pattern (#2165, no wiring here). The rows marked
-// data-shot-notes-open (All notes, the bean and grinder rows) open the note
-// fields in the detail sheet; the bean and grinder rows open it at their own
-// field (#2164).
+// data-shot-notes-open (All notes, the bean and grinder rows, and the yield
+// card's Add dose) open the note fields in the detail sheet; each row opens
+// it at its own field (#2164).
 
 import { quickClone, uploadShotImage, removeShotImage, openShotPhotoLightbox, switchChartTab,
          openChartFullscreen, closeChartFullscreen, switchFsTab, exportAllCSV, exportShot, exportProfile } from '../views/shots.js';
@@ -33,7 +33,7 @@ export function wireShotDetail(): void {
   document.getElementById('fsTabZeit')!.addEventListener('click', () => switchFsTab('zeit'));
   document.getElementById('fsTabPQ')!.addEventListener('click', () => switchFsTab('pq'));
   document.getElementById('closeFullscreenBtn')!.addEventListener('click', closeChartFullscreen);
-  document.getElementById('quickCloneBtn')!.addEventListener('click', quickClone);
+  document.getElementById('quickCloneBtn')!.addEventListener('click', () => { void quickClone(); });
   document.getElementById('annPhotoPickBtn')!.addEventListener('click', () => openPhotoInput(document.getElementById('annPhotoInput') as HTMLInputElement, { camera: false }));
   document.getElementById('annPhotoCameraBtn')!.addEventListener('click', () => openPhotoInput(document.getElementById('annPhotoInput') as HTMLInputElement, { camera: true }));
   showCameraButtons(['annPhotoCameraBtn']);

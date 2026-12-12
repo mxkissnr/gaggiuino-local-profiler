@@ -116,6 +116,9 @@ export interface OrdersSlice {
   _ordersEtaSelected: Record<string, number>;
   _ordersDeclineOpen: Record<string, boolean>;
   _ordersStatsOpen: boolean;
+  // #2285/#2302: GET /api/status ordersFeature (Go decides); null until the
+  // first status poll answered.
+  ordersFeature: boolean | null;
 }
 
 export interface MachinesSlice {
@@ -258,6 +261,7 @@ export const S: AppState = {
   _ordersEtaSelected: {},
   _ordersDeclineOpen: {},
   _ordersStatsOpen: false,
+  ordersFeature: null,
   machineReachable: null,
   // #735: SSE push connection state -- null = "not yet known" (treated the
   // same as false by consumers until proven true), true once EventSource

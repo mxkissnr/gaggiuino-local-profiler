@@ -14,6 +14,15 @@ const g = globalThis as unknown as Record<string, unknown>;
 g.localStorage ??= { getItem: () => null, setItem: () => {} };
 g.navigator ??= { language: 'en-US' };
 
+// #2329: with a default grinder the bean handler now takes the prefill from
+// the server, so that call is mocked here. The mock is hoisted so its identity
+// survives the per-test vi.resetModules() below.
+const grindSuggestionMock = vi.hoisted(() => vi.fn());
+vi.mock('../public-src/api/library.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../public-src/api/library.js')>()),
+  getGrindSuggestion: grindSuggestionMock,
+}));
+
 const renderBeanSelectMock = vi.fn();
 vi.mock('../public-src/views/shots/annotation.js', () => ({
   renderGrinderField: vi.fn(),
@@ -95,6 +104,8 @@ describe('renderLiveShotSetupPanel()', () => {
   // silently no-op-ing every S.activeMachineId assignment a test makes.
   beforeEach(async () => {
     renderBeanSelectMock.mockClear();
+    grindSuggestionMock.mockReset();
+    grindSuggestionMock.mockResolvedValue(null);
     draftStore = {};
     g.localStorage = {
       getItem: (key: string) => (key in draftStore ? draftStore[key] : null),
@@ -267,6 +278,15 @@ describe('renderLiveShotSetupPanel()', () => {
       beanSelect._fire('change');
     }
 
+    function servePrefill(grinder: string, grindSetting: string): void {
+      grindSuggestionMock.mockResolvedValue({
+        combos: [], prefill: { grinder, grindSetting, dose: '' }, recent: { grinder: '', grindSetting: '', dose: '' }, startGrind: null,
+      });
+    }
+
+    // The served answer lands in a microtask; give it one macrotask to land.
+    const settle = (): Promise<void> => new Promise<void>(resolve => { setTimeout(resolve, 0); });
+
     function savedDraft(): { grinder?: string; grindSetting?: string } {
       const raw = draftStore['glp_live_shot_setup_1'];
       if (raw === undefined) throw new Error('draft not persisted');
@@ -285,7 +305,7 @@ describe('renderLiveShotSetupPanel()', () => {
       expect(savedDraft()).toMatchObject({ grinder: 'Old Grinder', grindSetting: '12' });
     });
 
-    it('with a default and no history takes the default grinder and an empty setting', () => {
+    it('with a default and no history takes the default grinder and an empty setting', async () => {
       setLibrary(
         [{ name: 'Old Grinder' }, { name: 'New Grinder', isDefault: true }],
         [{
@@ -295,13 +315,15 @@ describe('renderLiveShotSetupPanel()', () => {
         }],
       );
 
+      servePrefill('New Grinder', '');
       pickBean('42', 'Bean A');
+      await settle();
 
       expect(savedDraft().grinder).toBe('New Grinder');
       expect(savedDraft().grindSetting).toBe('');
     });
 
-    it('with a default and its own known entry takes that value', () => {
+    it('with a default and its own known entry takes that value', async () => {
       setLibrary(
         [{ name: 'Old Grinder' }, { name: 'New Grinder', isDefault: true }],
         [{
@@ -314,7 +336,9 @@ describe('renderLiveShotSetupPanel()', () => {
         }],
       );
 
+      servePrefill('New Grinder', '24');
       pickBean('42', 'Bean A');
+      await settle();
 
       expect(savedDraft()).toMatchObject({ grinder: 'New Grinder', grindSetting: '24' });
     });

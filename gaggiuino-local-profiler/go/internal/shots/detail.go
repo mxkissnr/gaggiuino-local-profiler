@@ -1,10 +1,11 @@
 package shots
 
-// This file holds the shot-detail metrics math CalcShotScoreDetail (score.go)
-// does not already expose: getShotData()+calcBrewRatio() (dose->yield->ratio,
-// EY) and detectPhases() (the preinfusion/extraction split). The history-aware
-// comparative grind advice lives separately in comparative.go. The metrics
-// here do not use the library bean (#450); only the score does.
+// This file holds the shot metrics (#2312: the only implementation; the shot
+// page, dial-in wizard, live reference phases and exports render what GET
+// /api/shots/{id} serves): dose -> yield -> ratio, EY and its rating, the
+// preinfusion/extraction split, channeling and the Process figures. The
+// history-aware comparative grind advice lives separately in comparative.go.
+// The metrics here do not use the library bean (#450); only the score does.
 
 // ShotMetrics is the shot-detail page's derived recipe/duration/channeling
 // figures — a plain data struct (not pre-formatted strings), same division
@@ -14,8 +15,8 @@ package shots
 // Yield/Ratio/EY come from the shared shotYield rule (annotated totalWeight,
 // else annotated yield, else the maximum scale-weight sample) — the same rule
 // the share card uses. CalcShotScoreDetail (score.go) deliberately still
-// scores ratio/EY off the maximum scale weight alone, keeping parity with
-// public-src/shared/score.ts; see score.go.
+// scores ratio/EY off the maximum scale weight alone, so stored scores do not
+// change; see score.go.
 type ShotMetrics struct {
 	HasDose bool
 	DoseG   float64
@@ -39,6 +40,24 @@ type ShotMetrics struct {
 
 	HasAvgPressure bool
 	AvgPressureBar float64
+
+	// #2312: the shot page's Process figures. AvgTempC and SdTempC share
+	// HasTemp (mean and population standard deviation of every sample).
+	HasAvgFlow bool
+	AvgFlowMlS float64
+
+	HasTemp  bool
+	AvgTempC float64
+	SdTempC  float64
+
+	HasTargetPressure bool
+	TargetPressureBar float64
+
+	HasTargetFlow bool
+	TargetFlowMlS float64
+
+	HasTargetTemp bool
+	TargetTempC   float64
 }
 
 // avgActive returns the mean of every value above threshold, falling back to
@@ -60,6 +79,22 @@ func avgActive(vals []float64, threshold float64) (float64, bool) {
 		return sum / float64(n), true
 	}
 	return vals[len(vals)-1], true
+}
+
+// extractionMinBar is where extraction starts on the pressure curve (#2413):
+// samples below it are pre-infusion and ramp. The score judges the same
+// window.
+const extractionMinBar = 5.0
+
+// extractionPressure is the shot's one average pressure (#2413), shown in
+// the Process rows and in the grind verdict: the mean of the samples at or
+// above 5 bar, or, for a shot that never got there (a lever or blooming
+// profile, a choked grind), the mean of the samples above 1.5 bar.
+func extractionPressure(pressures []float64) (float64, bool) {
+	if v := meanAtLeast(pressures, extractionMinBar); v > 0 {
+		return v, true
+	}
+	return avgActive(pressures, 1.5)
 }
 
 // detectPhases splits (times, pressures) into preinfusion/extraction, found as
@@ -97,9 +132,9 @@ func detectPhases(times, pressures []float64) (preinfusion, extraction float64, 
 // ComputeShotMetrics: the shot's annotated totalWeight, else its annotated
 // yield (each only when > 0), else the maximum scale-weight sample — shotWeight
 // falling back to weight, with the same truthiness quirk CalcShotScoreDetail
-// (score.go) and public-src/shared/score.ts apply. score.go itself still scores
-// ratio/EY off the maximum scale weight alone, a deliberate divergence kept in
-// parity with the frontend scorer.
+// (score.go) applies. score.go itself still scores ratio/EY off the maximum
+// scale weight alone, a deliberate divergence that keeps stored scores
+// unchanged.
 func shotYield(shot Shot) (float64, bool) {
 	if shot == nil {
 		return 0, false
@@ -127,6 +162,31 @@ func shotYield(shot Shot) (float64, bool) {
 	return 0, false
 }
 
+// eyBand rates an extraction yield against the usual espresso window (#2312,
+// moved from the shot page): 18-22 % "great", 16-24 % "ok", else "bad".
+func eyBand(ey float64) string {
+	switch {
+	case ey >= 18 && ey <= 22:
+		return "great"
+	case ey >= 16 && ey <= 24:
+		return "ok"
+	}
+	return "bad"
+}
+
+// validTemps drops the exact-zero samples a failed thermocouple read or a
+// GaggiMate sample without a temperature leaves behind (#1688, #2425): a
+// brew path cannot drop 90 C in one sample, so 0 means "no reading".
+func validTemps(temps []float64) []float64 {
+	out := make([]float64, 0, len(temps))
+	for _, v := range temps {
+		if v != 0 {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // ComputeShotMetrics derives the dose/yield/ratio/EY/duration/phase metrics
 // from shot's own datapoints/annotation/duration — the same raw fields
 // CalcShotScoreDetail (score.go) already reads, so a shot with too little data
@@ -142,9 +202,28 @@ func ComputeShotMetrics(shot Shot) ShotMetrics {
 	times := divAll(floatSlice(d["timeInShot"]), 10)
 	pressures := divAll(floatSlice(d["pressure"]), 10)
 
-	if avgP, ok := avgActive(pressures, 1.5); ok {
+	if avgP, ok := extractionPressure(pressures); ok {
 		m.AvgPressureBar = avgP
 		m.HasAvgPressure = true
+	}
+
+	// #2312: the Process figures the shot page shows — flow and the flow
+	// target as active means (as pressure above), temperature as a plain mean
+	// with its spread, the pressure target as its highest value.
+	if v, ok := avgActive(divAll(floatSlice(d["pumpFlow"]), 10), 0.2); ok {
+		m.AvgFlowMlS, m.HasAvgFlow = v, true
+	}
+	if temps := validTemps(divAll(floatSlice(d["temperature"]), 10)); len(temps) > 0 {
+		m.AvgTempC, m.SdTempC, m.HasTemp = avg(temps), stddev(temps), true
+	}
+	if tp := divAll(floatSlice(d["targetPressure"]), 10); len(tp) > 0 {
+		m.TargetPressureBar, m.HasTargetPressure = maxOf(tp), true
+	}
+	if v, ok := avgActive(divAll(floatSlice(d["targetPumpFlow"]), 10), 0.2); ok {
+		m.TargetFlowMlS, m.HasTargetFlow = v, true
+	}
+	if tt := divAll(floatSlice(d["targetTemperature"]), 10); len(tt) > 0 {
+		m.TargetTempC, m.HasTargetTemp = avg(tt), true
 	}
 
 	if durationRaw, ok := toFloat(shot["duration"]); ok {

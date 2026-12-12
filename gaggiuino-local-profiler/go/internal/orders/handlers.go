@@ -77,7 +77,9 @@ func (h *Handlers) SetPreheatInfoProvider(fn PreheatInfoFunc) {
 }
 
 // RegisterRoutes registers every /api/orders* route onto mux, each wrapped
-// by the isOrdersEnabled gate that applies to the whole /api/orders subtree.
+// by the isOrdersEnabled gate that applies to the whole /api/orders subtree,
+// plus the two ungated routes this package also owns: GET /api/menu and
+// /api/notify/settings.
 func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	gate := h.withOrdersGate
 
@@ -87,6 +89,15 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	// than internal/system because this package owns the orders Repository
 	// getMenu reads from.
 	mux.HandleFunc("GET /api/menu", h.getMenu)
+
+	// #2359: the Settings -> Notifications card's route, deliberately NOT behind
+	// the gate either: preheat-ready and low-stock notifications fire whether or
+	// not orders are on, so their toggles must stay editable while every
+	// /api/orders* route answers 404 (a 404 the kiosk and the integration's
+	// order card read as "orders off"). It needs the full API token: it is not
+	// on the kiosk key's allow-list.
+	mux.HandleFunc("GET /api/notify/settings", h.getNotifySettings)
+	mux.HandleFunc("PUT /api/notify/settings", h.putNotifySettings)
 
 	mux.HandleFunc("GET /api/orders/menu", gate(h.getMenu))
 	mux.HandleFunc("POST /api/orders/menu", gate(h.postMenu))

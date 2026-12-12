@@ -120,7 +120,7 @@ func TestComparativeAdvice_DropsSiblingsOutsideTheScale(t *testing.T) {
 }
 
 func TestComparativeMatch_ReadsTheInstalledScaleSource(t *testing.T) {
-	SetGrinderScaleSource(func(grinder string) *grindscale.Scale {
+	SetGrinderScaleSource(func(_ int64, grinder string) *grindscale.Scale {
 		if grinder == "lagom" {
 			return steplessScale(0, 9, 0.1)
 		}
@@ -195,7 +195,7 @@ func ringDial(t *testing.T) *grindscale.Scale {
 // between 8.3 and 8.4, and the advice names the reading, not the position.
 func TestComparativeAdvice_DialSortsInBetweenTicks(t *testing.T) {
 	ring := ringDial(t)
-	SetGrinderScaleSource(func(string) *grindscale.Scale { return ring })
+	SetGrinderScaleSource(func(int64, string) *grindscale.Scale { return ring })
 	t.Cleanup(func() { SetGrinderScaleSource(nil) })
 
 	m := newComparativeMatch(comparableShot(1, "Kenya AA", "Lagom P64", "8.5", 18, "Espresso"))

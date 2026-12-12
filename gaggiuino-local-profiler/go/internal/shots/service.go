@@ -43,6 +43,13 @@ func (s *Service) GetAllScored(limit int) ([]PageRow, error) {
 	return s.repo.FindAllScoredExcludingTrash(limit, loadBeanLookup())
 }
 
+// EachScoredExcludingTrash streams every non-trashed shot, oldest first, with
+// its cached score (Repository.EachScoredExcludingTrash) — the statistics
+// read (#2320).
+func (s *Service) EachScoredExcludingTrash(lookup func(Shot) *Bean, fn func(shot Shot, score *int) error) error {
+	return s.repo.EachScoredExcludingTrash(lookup, fn)
+}
+
 // CountToday counts the non-trashed shots (every machine) stamped on now's
 // local calendar day, server time.
 func (s *Service) CountToday(now time.Time) (int, error) {
@@ -108,19 +115,6 @@ func (s *Service) GetTrash() ([]Shot, error) {
 	return s.repo.FindTrashed()
 }
 
-// GetPreviousByProfile returns the machine's previous shot with the same
-// profile (#402).
-func (s *Service) GetPreviousByProfile(shot Shot) (Shot, error) {
-	if shot == nil {
-		return nil, nil
-	}
-	profileName := shot.profileName()
-	if profileName == "" {
-		return nil, nil
-	}
-	return s.repo.FindPreviousByProfile(shot.id(), profileName, shot.machineID())
-}
-
 // GetComparativeGrindAdvice is the history-aware call path for the comparative
 // grind advice (#901, design pass 4 follow-up — see comparative.go's own doc
 // comment for why this needs the full shot history): compares shot against
@@ -138,6 +132,10 @@ func (s *Service) GetComparativeGrindAdvice(shot Shot, lang string) (*Comparativ
 	if shot == nil {
 		return nil, nil
 	}
+	if dp, ok := shot["datapoints"]; ok && noExtraction(extractScoreSeries(dp)) {
+		// #2248: a shot without extraction gets no grind direction, here as in ShotGrindAdvice.
+		return nil, nil
+	}
 	m := newComparativeMatch(shot)
 	if m == nil {
 		return nil, nil
@@ -152,11 +150,9 @@ func (s *Service) GetComparativeGrindAdvice(shot Shot, lang string) (*Comparativ
 	}
 	var comparable []comparableSibling
 	for _, c := range candidates {
-		g, _ := m.grindOf(c.light)
-		if c.score == nil {
-			continue
+		if sib, ok := m.sibling(c.light, c.score); ok {
+			comparable = append(comparable, sib)
 		}
-		comparable = append(comparable, comparableSibling{grind: g, score: *c.score, tasteTag: tasteTagOf(toMap(c.light["annotation"]))})
 	}
 	return m.advice(comparable, lang), nil
 }
@@ -176,8 +172,9 @@ func (e *AnnotationValidationError) Error() string {
 // serverOwnedAnnotationKeys are annotation keys clients may send but never
 // change. They are dropped from a patch before it is merged, so a client
 // payload that happens to carry one cannot overwrite the server-written
-// value (see orders' CompleteOrder, which owns orderedBy).
-var serverOwnedAnnotationKeys = map[string]bool{"orderedBy": true}
+// value (see orders' CompleteOrder, which owns orderedBy, and grinder_ref.go,
+// which derives grinderId from the grinder name, #2328).
+var serverOwnedAnnotationKeys = map[string]bool{"orderedBy": true, "grinderId": true}
 
 // annotationStockHook books the library side effects of a PatchAnnotation
 // (milk stock, frozen-portion counts, #1411). It is installed by cmd/server
@@ -214,14 +211,22 @@ func SetAnnotationStockHook(fn func(prev, next map[string]any) error) {
 //
 // The shot's bean age is derived from the library on every patch (#2025), so
 // every client of this merge stores the same definition; an age that cannot be
-// resolved leaves the merged value exactly as the patch produced it.
+// resolved leaves the merged value exactly as the patch produced it. The
+// grinderId follows the merged grinder name the same way (#2328, see
+// applyGrinderID).
 func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[string]any, error) {
 	var after func(prev, next map[string]any) error
 	if h := annotationStockHook.Load(); h != nil {
 		after = *h
 	}
 	ageOf := s.loadBeanAge(shotID)
+	grinders, haveGrinders := loadGrinders()
 	return s.repo.updateAnnotation(shotID, func(ann map[string]any) error {
+		prevGrinder, prevGrinderID := annotationStr(ann, "grinder"), AnnotationGrinderID(ann)
+		coffeeChanged := patchChangesCoffeeOnly(patch, ann)
+		if coffeeChanged {
+			delete(ann, "beanId")
+		}
 		applied := make(map[string]any, len(patch))
 		for k, v := range patch {
 			if serverOwnedAnnotationKeys[k] {
@@ -239,13 +244,65 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 		if len(issues) > 0 {
 			return &AnnotationValidationError{Issues: issues}
 		}
+		ageResolved := false
 		if ageOf != nil {
 			if days, ok := ageOf(ann); ok {
 				ann["beanAgeDays"] = float64(days)
+				ageResolved = true
 			}
+		}
+		if patchClearsBean(patch, ann) || (coffeeChanged && !ageResolved) {
+			delete(ann, "beanAgeDays")
+		}
+		if haveGrinders {
+			applyGrinderID(ann, prevGrinder, prevGrinderID, grinders)
 		}
 		return nil
 	}, after)
+}
+
+// patchChangesCoffeeOnly reports whether the patch changes the coffee name
+// (clears it, or sets a different name than the stored one) without a
+// beanId key. The name and beanId name one bean, so the stored link no
+// longer fits and goes (#2468 clear, #2471 rename); the stored bean age then
+// follows the new name or goes too. The same name, an explicit beanId (the
+// browser always sends one, null included) or a non-string coffee leave the
+// link alone. beanMix is never touched here.
+func patchChangesCoffeeOnly(patch, ann map[string]any) bool {
+	coffee, ok := patch["coffee"]
+	if !ok {
+		return false
+	}
+	if _, sendsBeanID := patch["beanId"]; sendsBeanID {
+		return false
+	}
+	name := ""
+	if coffee != nil {
+		s, isStr := coffee.(string)
+		if !isStr {
+			return false
+		}
+		name = s
+	}
+	return name == "" || name != annotationStr(ann, "coffee")
+}
+
+// patchClearsBean reports whether the patch touched the bean and the merged
+// annotation names none any more (no coffee, beanId or beanMix). The stored
+// age then describes no bean and goes (#2452); a bean that is still named but
+// left the library keeps its stored age (#1788). A patch that leaves the bean
+// keys alone never drops an age.
+func patchClearsBean(patch, ann map[string]any) bool {
+	touched := false
+	for _, k := range []string{"coffee", "beanId", "beanMix"} {
+		if _, ok := patch[k]; ok {
+			touched = true
+		}
+		if v, ok := ann[k]; ok && v != nil && v != "" {
+			return false
+		}
+	}
+	return touched
 }
 
 // SetImage sets the shot's image extension and returns the updated shot.

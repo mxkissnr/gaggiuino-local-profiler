@@ -30,6 +30,11 @@ services:
       # machine -- set the host in Settings -> Machines after first start.
       - MACHINE_URL=${MACHINE_URL:-}
 
+      # Your time zone (IANA name, e.g. Europe/Berlin). Achievements and
+      # statistics count days, weeks and hours in it; the startup log shows
+      # the zone in effect. Unset means UTC.
+      - TZ=${TZ:-Etc/UTC}
+
       # App config that the HA Supervisor app would normally set via its
       # own Configuration tab (config.yaml's `options`).
       - GLP_SYNC_INTERVAL=${GLP_SYNC_INTERVAL:-}      # minutes, default 5

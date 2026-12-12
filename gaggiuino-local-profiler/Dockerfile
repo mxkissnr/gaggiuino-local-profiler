@@ -58,7 +58,7 @@ RUN npm ci --ignore-scripts
 # downloading the newer toolchain itself — ubuntu-latest GitHub-hosted
 # runners have network access, so that degrades to a slower build rather
 # than failing.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS builder
 ARG TARGETOS
 ARG TARGETARCH
 ARG TARGETVARIANT
@@ -133,7 +133,13 @@ ENV GLP_MODELS_DIR=/data/cutout-models
 # bind-mount case, whose host-side UID isn't known at build time -- but only
 # when something under it isn't already owned by glp, so an already-correct
 # mount costs no inode writes.
-RUN apk add --no-cache wget ca-certificates su-exec \
+# Upgrade all base packages from the package index: the pinned base image can
+# lag security releases (OpenSSL CVE-2026-124709, BusyBox CVE-2026-140044 were
+# fixed in the index before a new alpine:3.24 digest existed), and the Trivy
+# gate fails on them. Renovate's digest bump makes this a no-op once the base
+# image catches up.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache wget ca-certificates su-exec \
     && adduser -D -H -u 1000 glp \
     && mkdir -p /data \
     && chown glp:glp /data

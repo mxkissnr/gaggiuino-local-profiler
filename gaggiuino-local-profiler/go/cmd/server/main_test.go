@@ -18,6 +18,23 @@ import (
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/uiprefs"
 )
 
+// TestTimeZoneLine is #2274: the startup log names the zone time.Local
+// resolved to, so a standalone install without TZ shows UTC at a glance.
+func TestTimeZoneLine(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatalf("LoadLocation(Europe/Berlin): %v", err)
+	}
+	winter := time.Date(2026, 1, 12, 12, 0, 0, 0, berlin)
+	if got, want := timeZoneLine("Europe/Berlin", winter), `local time zone: CET +01:00 (TZ="Europe/Berlin")`; got != want {
+		t.Fatalf("timeZoneLine(Berlin) = %q, want %q", got, want)
+	}
+	utc := time.Date(2026, 1, 12, 12, 0, 0, 0, time.UTC)
+	if got, want := timeZoneLine("", utc), `local time zone: UTC +00:00 (TZ="")`; got != want {
+		t.Fatalf("timeZoneLine(unset) = %q, want %q", got, want)
+	}
+}
+
 func TestGetEnvNumber(t *testing.T) {
 	const name = "GLP_TEST_RATE_LIMIT_NUMBER"
 
