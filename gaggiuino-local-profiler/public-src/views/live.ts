@@ -185,7 +185,8 @@ function _quickRateVerdictKey(shot: LiveVerdictShot): string {
 /** #2428: the shot's score (served on its row) and the server's verdict line, above the stars. */
 function _liveShotVerdictHtml(shot: LiveVerdictShot) {
   const score = typeof shot.score === 'number' ? shot.score : null;
-  const verdict = _quickRateVerdict?.shotId === shot.id ? _quickRateVerdict.verdict : undefined;
+  const cached = _quickRateVerdict;
+  const verdict = cached && cached.shotId === shot.id ? cached.verdict : undefined;
   const title = verdict === undefined
     ? html``
     : html`<h2 class="analytics-verdict-title">${esc(verdict?.text || t('verdict_no_data'))}</h2>`;
@@ -212,7 +213,8 @@ export function renderLiveQuickRating(): void {
   // the answer redraws the strip unless a newer question was asked meanwhile.
   const key = _quickRateVerdictKey(shot);
   if (_quickRateVerdict?.key !== key) {
-    const keep = _quickRateVerdict?.shotId === shot.id ? _quickRateVerdict.verdict : undefined;
+    const cached = _quickRateVerdict;
+    const keep = cached && cached.shotId === shot.id ? cached.verdict : undefined;
     _quickRateVerdict = { key, shotId: shot.id, verdict: keep };
     void getShotAdvice(shot.id, S.currentLang).then(advice => {
       if (_quickRateVerdict?.key !== key) return;
