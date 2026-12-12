@@ -199,6 +199,9 @@ beforeEach(async () => {
     grinders: [],
     baskets: [], puckScreens: [], recipes: [],
   };
+  // #2469: open another shot first. A failed save an earlier case kept for its
+  // shot ends here, and this case's first render opens its shot afresh.
+  renderAnnotationPanel({ id: 0, timestamp: 1700000000, annotation: {} });
   mix.resetBeanMix();
 });
 

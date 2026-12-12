@@ -173,6 +173,9 @@ beforeEach(() => {
     grinders: [],
     baskets: [], puckScreens: [], recipes: [],
   };
+  // #2469: open another shot first. A failed save an earlier case kept for its
+  // shot ends here, and this case's first render opens its shot afresh.
+  renderAnnotationPanel({ id: 0, timestamp: 1700000000, annotation: {} });
   mix.resetBeanMix();
 });
 
@@ -541,6 +544,40 @@ describe('panel refresh during a pending save (#2463)', () => {
     flushAutoSave();
     await drain();
     expect(lastBody()).toMatchObject({ rating: 1 });
+  });
+
+  it('notes typed offline survive a refresh and are retried after the reconnect (#2469)', async () => {
+    await openShot(25, 4);
+    el('annNotes').value = 'typed offline';
+    el('annDose').value = '18.5';
+    fetchSpy.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+
+    renderAnnotationPanel({ id: 25, timestamp: 1700000000, annotation: { rating: 4 } });
+    expect(el('annNotes').value).toBe('typed offline');
+    expect(el('annDose').value).toBe('18.5');
+
+    await retryFailedSaves();
+    await drain();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(lastBody()).toMatchObject({ notes: 'typed offline', dose: 18.5 });
+  });
+
+  it('opening another shot still ends a failed save kept for the retry (#2469)', async () => {
+    await openShot(26, 4);
+    el('annNotes').value = 'typed offline';
+    fetchSpy.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+
+    S.shots = [{ id: 27, timestamp: 1700000000, annotation: { notes: 'stored' } }];
+    S.primaryShotId = 27;
+    renderAnnotationPanel({ id: 27, timestamp: 1700000000, annotation: { notes: 'stored' } });
+    expect(el('annNotes').value).toBe('stored');
+    expect(annotationBusy()).toBe(false);
   });
 });
 
