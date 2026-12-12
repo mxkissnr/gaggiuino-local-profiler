@@ -284,6 +284,40 @@ describe('annotation grinder dropdown (#1960)', () => {
     expect(savedPayload().grinder).toBe('Rare Grinder');
   });
 
+  // #2479: global ids put every machine-2 shot above all machine-1 shots.
+  it('clones only from an earlier shot of the same machine', async () => {
+    setGrinders(['Niche Zero', 'Rare Grinder']);
+    S.shots = [
+      { id: 3, machineId: 1, timestamp: 1700000200, annotation: { coffee: 'Bean M1', grinder: 'Niche Zero', grindSetting: '10', dose: 18 } },
+      { id: 20000001, machineId: 2, timestamp: 1700000000, annotation: { coffee: 'Bean M2', grinder: 'Rare Grinder', grindSetting: '22', dose: 17 } },
+      { id: 20000002, machineId: 2, timestamp: 1700000300, annotation: {} },
+    ];
+    S.primaryShotId = 20000002;
+    serve(EMPTY_PREFILL, { grinder: 'Rare Grinder', grindSetting: '22', dose: '17' });
+
+    await quickClone();
+
+    flushAutoSave();
+    await drain();
+    expect((savedPayload() as unknown as { coffee?: string }).coffee).toBe('Bean M2');
+  });
+
+  it('copies nothing when the machine has no earlier shot', async () => {
+    setGrinders(['Niche Zero']);
+    S.shots = [
+      { id: 3, machineId: 1, timestamp: 1700000200, annotation: { coffee: 'Bean M1', grinder: 'Niche Zero', grindSetting: '10', dose: 18 } },
+      { id: 20000001, machineId: 2, timestamp: 1700000300, annotation: {} },
+    ];
+    S.primaryShotId = 20000001;
+    serve(EMPTY_PREFILL, { grinder: 'Niche Zero', grindSetting: '10', dose: '18' });
+
+    await quickClone();
+
+    flushAutoSave();
+    await drain();
+    expect(fetchSpy.mock.calls.some(c => String(c[1]?.method ?? '').toUpperCase() !== 'GET' && c[1]?.body)).toBe(false);
+  });
+
   it('shows a bean-suggested grinder outside the library under "Other…"', async () => {
     setGrinders(['Niche Zero']);
     S.shots = [
