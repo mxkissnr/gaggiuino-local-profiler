@@ -13,15 +13,19 @@ const { renderTopbarMachineIcon, handleTopbarLiveSnapshotEvent, handleTopbarPreh
 
 function makeHost() {
   const cls = new Set<string>();
+  const attrs = new Map<string, string>();
+  const svg = { setAttribute: (name: string, value: string) => { attrs.set(name, value); } };
   return {
     set className(_v: string) { cls.clear(); },
     firstChild: null as unknown,
+    firstElementChild: null as { setAttribute: (name: string, value: string) => void } | null,
+    attrs,
     classList: {
       add: (...c: string[]) => c.forEach(x => cls.add(x)),
       remove: (...c: string[]) => c.forEach(x => cls.delete(x)),
     },
     querySelector: () => null,
-    set innerHTML(_v: string) { this.firstChild = {}; },
+    set innerHTML(_v: string) { this.firstChild = {}; this.firstElementChild = svg; },
     has: (c: string) => cls.has(c),
   };
 }
@@ -76,6 +80,16 @@ describe('topbar machine icon follows the selected machine (#1201)', () => {
     state.activeMachineId = 1;
     renderTopbarMachineIcon();
     expect(el.has('is-brewing')).toBe(true);
+  });
+
+  // #2433: the decorative live readout inside the button must not be announced.
+  it('marks the animated readout aria-hidden (#2433)', () => {
+    const fresh = makeHost();
+    g.document = { getElementById: (id: string) => (id === 'topbarMachineIcon' ? fresh : null) };
+    handleTopbarLiveSnapshotEvent({ isLive: false, machineId: 1 });
+    renderTopbarMachineIcon();
+    expect(fresh.firstElementChild).not.toBe(null);
+    expect(fresh.attrs.get('aria-hidden')).toBe('true');
   });
 
   it('switching back to the default re-applies the last snapshot', () => {
