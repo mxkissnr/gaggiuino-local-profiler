@@ -99,6 +99,17 @@ export interface WizardShot {
   _trashed?: boolean;
 }
 
+// #2483: demo shots live at 900_000_000+ yet are stored under machine 1 (the
+// machine_id default), so a demo seed would push machine 1's mark into that
+// band and hide every real shot of that machine. Demo shots are excluded from
+// both the mark and the candidate scan — hiding them only from the mark would
+// make every demo shot look new and sort first.
+const DEMO_SHOT_ID_BASE = 900_000_000;
+
+function isDemoShotId(id: number): boolean {
+  return id >= DEMO_SHOT_ID_BASE;
+}
+
 // #2483: shot ids live in per-machine ranges (machine N > 1 starts at
 // N * 10_000_000), so the "seen so far" mark is kept per machine. A shot
 // without machineId counts as machine 1.
@@ -107,7 +118,7 @@ export function newestShotIdsByMachine(
 ): Record<string, number> {
   const marks: Record<string, number> = {};
   for (const sh of shots) {
-    if (typeof sh.id !== 'number') continue;
+    if (typeof sh.id !== 'number' || isDemoShotId(sh.id)) continue;
     const key = String(sh.machineId ?? 1);
     if (sh.id > (marks[key] ?? 0)) marks[key] = sh.id;
   }
@@ -139,7 +150,11 @@ export function checkForCandidate<TSession extends WizardCandidateSession>(
     ? (sh.id as number) > (marks[String(sh.machineId ?? 1)] ?? 0)
     : (sh.timestamp as number) >= since);
   const candidate = [...shots]
-    .filter(sh => !sh._trashed && isNew(sh) && !dismissed.has(sh.id as number) && !already.has(sh.id as number))
+    .filter(sh => {
+      const id = sh.id as number;
+      return !sh._trashed && typeof sh.id === 'number' && !isDemoShotId(id)
+        && isNew(sh) && !dismissed.has(id) && !already.has(id);
+    })
     .sort((a, b) => (b.id as number) - (a.id as number))[0];
   if (candidate) s.candidateShotId = candidate.id as number;
 }

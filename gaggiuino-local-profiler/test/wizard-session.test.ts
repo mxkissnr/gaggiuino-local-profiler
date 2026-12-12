@@ -198,6 +198,33 @@ describe('new shot detection by id (#2483)', () => {
       .toEqual({ '1': 5, '2': 20000002 });
   });
 
+  it('ignores demo shots when a real machine-1 shot arrives', () => {
+    const now = Math.floor(Date.now() / 1000);
+    // Demo seed, stored under machine 1 (the machine_id default).
+    S.allShots = [{ id: 900_000_001, machineId: 1, timestamp: now - 60 }];
+    const s = waitingSession();
+    startAwaitingShot(s);
+    // A real machine connected afterwards imports shots with small ids.
+    checkForCandidate(s, [
+      { id: 900_000_001, machineId: 1, timestamp: now - 60 },
+      { id: 7, machineId: 1, timestamp: now - 300 },
+    ]);
+    expect(s.candidateShotId).toBe(7);
+  });
+
+  it('does not let demo shots push a machine id mark into the demo band', () => {
+    expect(newestShotIdsByMachine([{ id: 900_000_001 }, { id: 5 }])).toEqual({ '1': 5 });
+    expect(newestShotIdsByMachine([{ id: 900_000_001 }, { id: 900_000_002 }])).toEqual({});
+  });
+
+  it('never offers a demo shot as the candidate', () => {
+    const s = waitingSession();
+    s.awaitingShotSince = 1000;
+    s.awaitingAfterIds = { '1': 5 };
+    checkForCandidate(s, [{ id: 900_000_002, machineId: 1 }]);
+    expect(s.candidateShotId).toBeNull();
+  });
+
   it('does nothing while not waiting', () => {
     const s = waitingSession();
     checkForCandidate(s, [{ id: 99 }, { id: 100, machineId: 2 }]);
