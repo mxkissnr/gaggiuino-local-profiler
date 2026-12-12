@@ -139,7 +139,11 @@ describe('bean age translations (#1788)', () => {
 });
 
 describe('bag roast date display (#2426)', () => {
-  it('shows the bag roast date in the UI language', () => {
+  beforeEach(() => {
+    library()._bagFullEditId = null;
+  });
+
+  it('shows the bag roast date in the UI language (#2426)', () => {
     const before = S.currentLang;
     S.currentLang = 'de';
     try {

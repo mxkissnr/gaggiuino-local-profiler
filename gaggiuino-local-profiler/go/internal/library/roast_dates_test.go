@@ -65,6 +65,7 @@ func TestIsoRoastDate(t *testing.T) {
 		want    bool
 	}{
 		{"two-digit year", "1.2.26", "2026-02-01", true},
+		{"day-month-year", "12.06.2026", "2026-06-12", true},
 		{"already ISO", "2026-02-01", "2026-02-01", false},
 		{"empty", "", "", false},
 		{"unreadable", "Dec 2026", "Dec 2026", false},
