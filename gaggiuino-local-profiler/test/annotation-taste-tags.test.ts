@@ -625,6 +625,28 @@ describe('failed annotation save (#2267)', () => {
     expect(JSON.parse(fetchSpy.mock.calls[2]?.[1]?.body as string)).toMatchObject({ rating: 5 });
   });
 
+  it('after the retry the panel shows the saved stars, so the next edit keeps them (#2463)', async () => {
+    S.shots = [{ id: 1, timestamp: 1700000000, annotation: { rating: 4 } }];
+    S.currentRating = 2;
+    failOffline();
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+    expect(S.currentRating).toBe(4);
+
+    fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ annotation: { rating: 2 } }) } as unknown as Response);
+    await retryFailedSaves();
+    await drain();
+    expect(S.currentRating).toBe(2);
+
+    el('annNotes').value = 'later';
+    fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ annotation: { rating: 2, notes: 'later' } }) } as unknown as Response);
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+    expect(JSON.parse(fetchSpy.mock.calls.at(-1)?.[1]?.body as string)).toMatchObject({ rating: 2, notes: 'later' });
+  });
+
   it('a failure after the shot was left only shows a toast', async () => {
     let fail: (e: Error) => void = () => {};
     fetchSpy.mockReturnValueOnce(new Promise<Response>((_, reject) => { fail = reject; }));
