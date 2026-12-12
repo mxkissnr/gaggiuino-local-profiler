@@ -348,6 +348,13 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	if err := library.LinkGrinderNames(libRepo, shotsRepo); err != nil {
 		log.Printf("grinder ids: linking remembered grind settings and the default grinder, leaving the pass for the next start: %v", err)
 	}
+	// #2426: legacy non-ISO roast dates (DD.MM.YYYY) become YYYY-MM-DD once, so
+	// the date inputs and every ISO reader see one shape.
+	if n, err := library.NormalizeRoastDates(libRepo); err != nil {
+		log.Printf("roast dates: normalising, leaving the pass for the next start: %v", err)
+	} else if n > 0 {
+		log.Printf("roast dates: rewrote %d legacy roast dates as YYYY-MM-DD", n)
+	}
 	// #1835: shared by the ui-prefs routes, the low-stock threshold read and
 	// (#2388) the served bean freshness windows.
 	uiprefsRepo := uiprefs.NewRepository(sqlDB)

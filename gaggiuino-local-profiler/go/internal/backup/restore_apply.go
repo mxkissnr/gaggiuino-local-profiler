@@ -107,6 +107,9 @@ func (h *Handlers) applyRestore(p restorePlan, shotIter func(yield func(shots.Sh
 		if err := library.LinkGrinderNames(d.LibRepo, d.ShotsRepo); err != nil {
 			log.Printf("restore: linking grinder names: %v", err)
 		}
+		if _, err := library.NormalizeRoastDates(d.LibRepo); err != nil {
+			log.Printf("restore: normalising roast dates: %v", err)
+		}
 	}
 
 	return nil
