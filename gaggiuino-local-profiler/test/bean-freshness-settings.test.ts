@@ -262,13 +262,16 @@ describe('bean freshness settings card (#1835)', () => {
 
   it('shows an error and keeps the fields when the reset fails (#2427)', async () => {
     server.served[''] = { degasUntil: 2, peakFrom: 5, peakUntil: 14, fadingUntil: 28 };
-    server.down = true;
     const card = await loadCard();
     const doc = g.document as ReturnType<typeof makeFakeDocument>;
+    await card.renderBeanFreshnessSettings();
+    server.down = true;
     card.resetBeanFreshnessSettings();
     await settle();
 
     expect(doc.getElementById('bfError').textContent).toBe('Not saved');
+    expect(doc.getElementById('bfError').style.display).toBe('');
+    expect(shownValues(doc)).toEqual(['2', '5', '14', '28', '100']);
     expect(server.served).toEqual({ '': { degasUntil: 2, peakFrom: 5, peakUntil: 14, fadingUntil: 28 } });
   });
 
