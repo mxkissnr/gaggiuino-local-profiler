@@ -14,7 +14,7 @@
 // covers that state too, so every view explains it.
 import { t, tHtml } from '../i18n.js';
 import { isApiPortBlocked, isTokenRateLimited } from '../api/transport.js';
-import { devBannerHeight, reserveTopBannerSpace } from './dev-banner.js';
+import { reserveTopBannerSpace } from './dev-banner.js';
 import { themeColor, html } from '../utils.js';
 import type { Html } from '../utils.js';
 import { CLOSE_ICON_SVG } from '../icons.js';
@@ -75,9 +75,6 @@ export function updateApiPortClosedBanner(): void {
   banner.className = 'app-banner';
   Object.assign(banner.style, {
     position: 'fixed', left: '0', right: '0', zIndex: '9995',
-    top: `${devBannerHeight()
-      + (document.getElementById('glpUpdateBanner')?.offsetHeight || 0)
-      + (document.getElementById('glpOnboardingBanner')?.offsetHeight || 0)}px`,
     // #814: was a hardcoded dark surface + light text, so these banners
   // stayed dark-on-dark chips on a light page. --raised/--gray-200 are the
   // themed equivalents of exactly those two values.

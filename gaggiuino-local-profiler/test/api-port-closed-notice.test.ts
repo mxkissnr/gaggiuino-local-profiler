@@ -27,6 +27,10 @@ const { S } = await import('../public-src/state/index.js');
 const { isApiPortBlocked } = await import('../public-src/api/transport.js');
 const { apiPortClosedHtml, updateApiPortClosedBanner, tokenRateLimitedHtml, reloadPage } =
   await import('../public-src/components/api-port-notice.js');
+const transport = await import('../public-src/api/transport.js');
+const { updateMachineBanner } = await import('../public-src/components/onboarding.js');
+const { showDevBuildBanner } = await import('../public-src/components/dev-banner.js');
+const { checkForUpdate } = await import('../public-src/components/update-check.js');
 
 // The DOM stand-in the banner component builds against: only the members the
 // component and these tests touch.
@@ -234,5 +238,50 @@ describe('app-wide banner (#807)', () => {
     const first = doc.getElementById('glpApiPortClosedBanner');
     updateApiPortClosedBanner();
     expect(doc.getElementById('glpApiPortClosedBanner')).toBe(first);
+  });
+});
+
+// #2475: every app banner pushes the app down and sits below the ones above
+// it, so none covers the topbar.
+describe('app banners stack above the topbar (#2475)', () => {
+  beforeEach(() => { S.shots = []; });
+
+  it('pushes the app down while the machine-unreachable banner is shown and not after it is dismissed', () => {
+    updateMachineBanner({ machineReachable: false, machineHostname: 'gaggia.local' });
+    const banner = doc.getElementById('glpOnboardingBanner');
+    expect(banner).toBeDefined();
+    expect(banner!.style.top).toBe('0px');
+    expect(doc.body.style.paddingTop).toBe('34px');
+    banner!.children[banner!.children.length - 1]!._listeners.click!();
+    expect(doc.getElementById('glpOnboardingBanner')).toBeUndefined();
+    expect(doc.body.style.paddingTop).toBe('');
+  });
+
+  it('stacks every banner below the ones above it and sums their heights', () => {
+    showDevBuildBanner();
+    updateMachineBanner({ machineReachable: false, machineHostname: 'gaggia.local' });
+    S.apiPortExposed = false;
+    updateApiPortClosedBanner();
+    expect(doc.getElementById('glpOnboardingBanner')!.style.top).toBe('34px');
+    expect(doc.getElementById('glpApiPortClosedBanner')!.style.top).toBe('68px');
+    expect(doc.body.style.paddingTop).toBe('102px');
+    const onboarding = doc.getElementById('glpOnboardingBanner')!;
+    onboarding.children[onboarding.children.length - 1]!._listeners.click!();
+    expect(doc.getElementById('glpApiPortClosedBanner')!.style.top).toBe('34px');
+    expect(doc.body.style.paddingTop).toBe('68px');
+  });
+
+  it('pushes the app down while the update banner is shown and not after it is closed', async () => {
+    const spy = vi.spyOn(transport, 'apiFetch').mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ update_available: true, current: '3.11.0', latest: '3.12.0', release_url: 'https://example.com/r' }),
+    } as unknown as Response);
+    await checkForUpdate();
+    spy.mockRestore();
+    const banner = doc.getElementById('glpUpdateBanner');
+    expect(banner).toBeDefined();
+    expect(doc.body.style.paddingTop).toBe('34px');
+    banner!.children[banner!.children.length - 1]!._listeners.click!();
+    expect(doc.body.style.paddingTop).toBe('');
   });
 });

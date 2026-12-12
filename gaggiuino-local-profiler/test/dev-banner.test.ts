@@ -2,7 +2,7 @@
 // dev-channel image (driven by s.devBuild from GET /api/status).
 import { describe, it, expect, beforeEach } from 'vitest';
 
-const { showDevBuildBanner, devBannerHeight } = await import('../public-src/components/dev-banner.js');
+const { showDevBuildBanner, reserveTopBannerSpace } = await import('../public-src/components/dev-banner.js');
 
 // vitest's node environment has no browser globals; stub document through a
 // loose view of globalThis (the same bridge test/helpers/fake-option-dom.ts
@@ -25,7 +25,10 @@ function makeFakeDocument() {
     insertAdjacentElement: (_pos: string, el: FakeBannerElement) => { registry.set(el.id, el); },
   };
   const documentElement = {
-    style: { setProperty: (key: string, value: string) => { rootProps[key] = value; } },
+    style: {
+      setProperty: (key: string, value: string) => { rootProps[key] = value; },
+      removeProperty: (key: string) => { delete rootProps[key]; },
+    },
   };
   return {
     body,
@@ -70,10 +73,9 @@ describe('dev-build banner (#683)', () => {
     expect(doc.getElementById('glpDevBanner')).toBe(first);
   });
 
-  it('devBannerHeight() reads the banner\'s offsetHeight once created', () => {
+  it('sits at the very top as the first banner', () => {
     showDevBuildBanner();
-    doc.getElementById('glpDevBanner').offsetHeight = 32;
-    expect(devBannerHeight()).toBe(32);
+    expect(doc.getElementById('glpDevBanner').style.top).toBe('0px');
   });
 
   // Reported by the maintainer on GLP DEV: the banner sat on top of (not above) the
@@ -91,8 +93,10 @@ describe('dev-build banner (#683)', () => {
     expect(doc.rootProps['--dev-banner-h']).toBe('34px');
   });
 
-  it('devBannerHeight() is 0 when no banner exists (real installs)', () => {
-    expect(devBannerHeight()).toBe(0);
+  it('reserves no space when no banner exists (real installs)', () => {
+    reserveTopBannerSpace();
+    expect(doc.body.style.paddingTop).toBe('');
+    expect(doc.rootProps['--dev-banner-h']).toBeUndefined();
   });
 
   // #704 follow-up: shows which dev build is actually running, so it's
