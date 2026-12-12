@@ -311,11 +311,13 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
             expect(dict.analytics_no_beans, `${name} keeps the all-time line`).toBeTruthy();
         }
         // The period phrase already carries its article ("gli ultimi 30
-        // giorni"), so the Italian line uses the plain "in" that
-        // analytics_verdict_sub uses; "negli ${period}" would double it.
+        // giorni", "tutto il periodo"), so the Italian lines use "durante":
+        // "in gli" is wrong and "negli ${period}" would double the article.
         const italianLine = itLang.analytics_no_beans_in as (period: string) => string;
+        const italianSub = itLang.analytics_verdict_sub as (n: number, period: string) => string;
         const italianPeriod = itLang.analytics_period_days as (n: number) => string;
-        expect(italianLine(italianPeriod(30))).toBe('Nessuno shot con un caffè in gli ultimi 30 giorni.');
+        expect(italianLine(italianPeriod(30))).toBe('Nessuno shot con un caffè durante gli ultimi 30 giorni.');
+        expect(italianSub(12, italianPeriod(30))).toBe('12 shot durante gli ultimi 30 giorni');
     });
 
     it('every language defines exactly the English key set', () => {
