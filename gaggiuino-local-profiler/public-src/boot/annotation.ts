@@ -6,7 +6,7 @@ import { S } from '../state/index.js';
 import type { Bean } from '../api/types.js';
 import { tHtml } from '../i18n.js';
 import { html } from '../utils.js';
-import { renderStars, scheduleAutoSave, flushAutoSave, updateDegassing, calcBeanAgeAtShot,
+import { renderStars, scheduleAutoSave, flushAutoSave, panelChoiceEdited, updateDegassing, calcBeanAgeAtShot,
          defaultGrinderName, _renderFrozenPortionPills, freshnessBeanId,
          renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange } from '../views/shots.js';
 import { getGrindSuggestion } from '../api/library.js';
@@ -34,6 +34,7 @@ export function wireAnnotationPanel(): void {
       const val = parseInt(star.dataset.val ?? '');
       S.currentRating = S.currentRating === val ? 0 : val;
       renderStars(S.currentRating);
+      panelChoiceEdited('rating');
       scheduleAutoSave();
     });
   }

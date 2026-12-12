@@ -31,6 +31,8 @@ const {
   scheduleAutoSave,
   flushAutoSave,
   quickRateShot,
+  panelChoiceEdited,
+  retryFailedSaves,
   annotationBusy,
   annotationSaveErrorText,
 } = await import('../public-src/views/shots/annotation.js');
@@ -580,6 +582,47 @@ describe('failed annotation save (#2267)', () => {
     expect(annotationBusy()).toBe(false);
     expect(errorRow().hidden).toBe(true);
     expect(S.shots[0]?.annotation).toEqual({ notes: 'new text' });
+  });
+
+  it('the retry sends the rating and tag of the failed save, not the reset panel (#2458)', async () => {
+    S.shots = [{ id: 1, timestamp: 1700000000, annotation: { rating: 4, tasteTag: 'sour' } }];
+    S.currentRating = 2;
+    el('annTasteTag').value = 'bitter';
+    failOffline();
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+    expect(S.currentRating).toBe(4);
+
+    // The reconnect retry and the Retry button both run this path.
+    fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ annotation: { rating: 2, tasteTag: 'bitter' } }) } as unknown as Response);
+    await retryFailedSaves();
+    await drain();
+    expect(JSON.parse(fetchSpy.mock.calls[1]?.[1]?.body as string)).toMatchObject({ rating: 2, tasteTag: 'bitter' });
+    expect(S.shots[0]?.annotation).toEqual({ rating: 2, tasteTag: 'bitter' });
+    expect(errorRow().hidden).toBe(true);
+  });
+
+  it('a new pick after the failed save is what the retry sends (#2458)', async () => {
+    S.shots = [{ id: 1, timestamp: 1700000000, annotation: { rating: 4 } }];
+    S.currentRating = 2;
+    failOffline();
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+
+    S.currentRating = 5;
+    panelChoiceEdited('rating');
+    failOffline();
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+    expect(JSON.parse(fetchSpy.mock.calls[1]?.[1]?.body as string)).toMatchObject({ rating: 5 });
+
+    fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ annotation: { rating: 5 } }) } as unknown as Response);
+    flushAutoSave();
+    await drain();
+    expect(JSON.parse(fetchSpy.mock.calls[2]?.[1]?.body as string)).toMatchObject({ rating: 5 });
   });
 
   it('a failure after the shot was left only shows a toast', async () => {

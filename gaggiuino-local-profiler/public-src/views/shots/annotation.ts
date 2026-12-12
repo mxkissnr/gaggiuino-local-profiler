@@ -129,6 +129,17 @@ let _saveCount = 0;
 // keep what the user entered until a save succeeds or another shot opens.
 let _unsavedShotId: number | null = null;
 
+// #2458: the stars and taste tag of that failed save. The panel shows the
+// stored values again, so a retry must send these instead of the reset form;
+// a new tap on stars or tags replaces its value.
+let _unsavedChoice: { rating?: number | null; tasteTag?: TasteTag | null } = {};
+
+// #2458: the user picked stars or a taste tag again after a failed save, so
+// the retry sends the new pick from the panel.
+export function panelChoiceEdited(field: 'rating' | 'tasteTag'): void {
+  delete _unsavedChoice[field];
+}
+
 // True while this page has an annotation change that has not reached the
 // server yet: the 1 s autosave debounce is pending, or a save request is in
 // flight. The live-sync `shot` handler's canRun defers its refresh until this
@@ -252,6 +263,7 @@ function _showSaveError(message: string): void {
 function _clearSaveError(): void {
   if (_unsavedShotId === null) return;
   _unsavedShotId = null;
+  _unsavedChoice = {};
   const row = document.getElementById('shotSaveError');
   if (row) row.hidden = true;
 }
@@ -262,10 +274,11 @@ function _clearSaveError(): void {
 // what the user entered. No queue: the next edit, a field blur, closing the
 // sheet or leaving the shot runs flushAutoSave(), which tries again. A shot
 // that is no longer open has nothing left to mark, so it gets a toast.
-function _panelSaveFailed(id: number, prev: AnnotationData | null | undefined, offline: boolean): void {
+function _panelSaveFailed(id: number, prev: AnnotationData | null | undefined, offline: boolean, payload: AnnotationPayload): void {
   const message = annotationSaveErrorText(offline);
   if (S.primaryShotId !== id) { window.showToast?.(message); return; }
   if (_autoSaveTimer === null) {
+    _unsavedChoice = { rating: payload.rating ?? null, tasteTag: payload.tasteTag ?? null };
     const savedRating = Number(prev?.rating) || 0;
     if (S.currentRating !== savedRating) { S.currentRating = savedRating; renderStars(savedRating); }
     const savedTag = tasteTagOf(prev) ?? '';
@@ -282,11 +295,15 @@ async function _performAnnotationSave(): Promise<void> {
   const shot = _shots().find(s => s.id === id);
   const prev = shot?.annotation;
   const payload = _buildAnnotationPayload(shot);
+  if (_unsavedShotId === id) {
+    if ('rating' in _unsavedChoice) payload.rating = _unsavedChoice.rating ?? null;
+    if ('tasteTag' in _unsavedChoice) payload.tasteTag = _unsavedChoice.tasteTag ?? null;
+  }
   _saveCount++;
   try {
     let r: Response;
     try { r = await annotateShot(id, payload); }
-    catch { _panelSaveFailed(id, prev, true); return; }
+    catch { _panelSaveFailed(id, prev, true, payload); return; }
     if (r.ok) {
       const saved = await r.json().catch(() => null) as AnnotateResult | null;
       const next = (saved?.annotation ?? payload) as AnnotationData;
@@ -314,7 +331,7 @@ async function _performAnnotationSave(): Promise<void> {
       if (_unsavedShotId === id) _clearSaveError();
       if (S.primaryShotId === id) _setAutoSaveStatus('saved');
     } else {
-      _panelSaveFailed(id, prev, false);
+      _panelSaveFailed(id, prev, false, payload);
     }
   } finally { _saveCount--; }
 }
@@ -374,6 +391,7 @@ export async function quickRateShot(id: number, field: 'rating' | 'tasteTag', va
   if (S.primaryShotId === id) {
     if ('rating' in patch) { S.currentRating = patch.rating ?? 0; renderStars(S.currentRating); }
     else _renderTasteTagPills(patch.tasteTag ?? '');
+    panelChoiceEdited(field);
     flushAutoSave();
   }
   setQuickRatingError(null);
@@ -520,6 +538,7 @@ export function selectTasteTag(id: string): void {
   const hidden = document.getElementById('annTasteTag') as HTMLInputElement | null;
   if (!hidden) return;
   _renderTasteTagPills(hidden.value === id ? '' : id);
+  panelChoiceEdited('tasteTag');
   scheduleAutoSave();
 }
 
