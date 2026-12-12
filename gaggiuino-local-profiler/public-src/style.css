@@ -489,8 +489,16 @@
         .topbar-machine-icon {
             display: flex; align-items: center; justify-content: center;
             flex-shrink: 0; position: relative;
+            background: transparent; border: none; padding: 0; margin: 0;
+        }
+        /* #2450: the button lies over the icon, empty and transparent, so it
+           holds no visible text beyond its accessible name. */
+        .topbar-machine-icon-wrap { position: relative; display: flex; flex-shrink: 0; }
+        .topbar-machine-hit {
+            position: absolute; inset: 0; width: 100%; height: 100%;
             background: transparent; border: none; padding: 0; margin: 0; cursor: pointer;
         }
+        .topbar-machine-hit:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
         /* #topbarMachineIcon (ID) outranks .machine-icon-live's own
            100%/100% sizing rule further below regardless of stylesheet
            order — .machine-icon-live is defined later in this file, so at
