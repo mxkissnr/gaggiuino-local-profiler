@@ -131,3 +131,16 @@ describe('bean age translations (#1788)', () => {
     }
   });
 });
+
+describe('bag roast date display (#2426)', () => {
+  it('shows the bag roast date in the UI language', () => {
+    const state = S as unknown as { currentLang: string };
+    const before = state.currentLang;
+    state.currentLang = 'de';
+    try {
+      expect(bagCard(0)).toContain('class="lib-bag-date">01.05.2024<');
+    } finally {
+      state.currentLang = before;
+    }
+  });
+});
