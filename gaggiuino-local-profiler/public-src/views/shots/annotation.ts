@@ -971,8 +971,9 @@ export async function removeShotImage(): Promise<void> {
 export function renderAnnotationPanel(shot: AnnotationShot): void {
   // #2463: a refresh of the open shot must not overwrite an edit that waits
   // for its save or is being saved; that save brings form and list in line.
+  // #2469: nor the entries of a failed save kept for the retry.
   const sameShot = shot.id === _panelShotId;
-  if (sameShot && (_autoSaveTimer !== null || _saveCount > 0)) return;
+  if (sameShot && (_autoSaveTimer !== null || _saveCount > 0 || _unsavedShotId === shot.id)) return;
   const ann = _applyShotDefaults(shot.annotation || {}) || {};
   _renderShotPhoto(shot);
   S.currentRating = ann.rating || 0;
