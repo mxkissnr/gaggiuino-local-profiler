@@ -146,7 +146,7 @@ describe('new shot detection by id (#2483)', () => {
 
   it('picks up the new shot when the machine clock is 5 minutes behind', () => {
     const now = Math.floor(Date.now() / 1000);
-    S.allShots = [{ id: 41, machineId: 1, timestamp: now - 3600 }] as typeof S.allShots;
+    S.allShots = [{ id: 41, machineId: 1, timestamp: now - 3600 }];
     const s = waitingSession();
     startAwaitingShot(s);
     checkForCandidate(s, [{ id: 41, machineId: 1, timestamp: now - 3600 }, { id: 42, machineId: 1, timestamp: now - 300 }]);
