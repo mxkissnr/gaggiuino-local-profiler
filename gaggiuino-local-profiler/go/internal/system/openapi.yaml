@@ -1206,6 +1206,8 @@ components:
         notes:         { type: string, maxLength: 1000 }
         profileName:   { type: string, maxLength: 200 }
         beanName:      { type: string, maxLength: 200 }
+        shotCount:     { type: integer, description: "Computed on read by GET /api/library (not stored): non-trashed shots whose annotation links this recipe, every machine." }
+        avgScore:      { type: number, nullable: true, description: "Computed on read by GET /api/library (not stored): mean score of the linked shots that have a score; null when none has one." }
         steps:
           type: array
           maxItems: 30
@@ -2561,7 +2563,7 @@ paths:
     get:
       tags: [Library]
       summary: Full coffee library (beans, grinders, baskets, puck screens, recipes, milks)
-      description: Grinders are enriched with a computed `wear` field on read (not stored).
+      description: Grinders are enriched with a computed `wear` field and recipes with computed `shotCount` and `avgScore` fields on read (not stored).
       responses:
         "200":
           description: Library object
