@@ -42,19 +42,20 @@ export function showDevBuildBanner(devBuild?: string | null): void {
   reserveTopBannerSpace();
 }
 
-// Other fixed banners (update-available, machine-unreachable) stack off of
-// each other's offsetHeight -- this is the topmost one, so callers computing
-// their own `top` offset should add this alongside glpUpdateBanner's height.
-export function devBannerHeight(): number {
-  return document.getElementById('glpDevBanner')?.offsetHeight || 0;
-}
+// #2475: every app banner, top to bottom. reserveTopBannerSpace() stacks
+// them (each one's `top` is the height of the banners above it) and pushes
+// the app down by all of them, so no banner ever covers the topbar.
+const TOP_BANNER_IDS = ['glpDevBanner', 'glpUpdateBanner', 'glpOnboardingBanner', 'glpApiPortClosedBanner'];
 
-// The banners that push the app down instead of covering it: this dev banner
-// and the API-port / token rate-limit banner (#2456), whose only way out may
-// be its Reload button, so it must never hide the topbar. Called whenever one
-// of them appears or goes.
+// Called whenever any app banner appears or goes (#2456, #2475).
 export function reserveTopBannerSpace(): void {
-  const h = devBannerHeight() + (document.getElementById('glpApiPortClosedBanner')?.offsetHeight || 0);
+  let h = 0;
+  for (const id of TOP_BANNER_IDS) {
+    const banner = document.getElementById(id);
+    if (!banner) continue;
+    banner.style.top = `${h}px`;
+    h += banner.offsetHeight || 0;
+  }
   // No banner: drop the inline values so the stylesheet applies unchanged.
   const px = h ? `${h}px` : '';
   document.body.style.paddingTop = px;

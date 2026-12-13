@@ -213,6 +213,56 @@ export function compareGroupsHtml(a: CompareSide, b: CompareSide): Html {
     </div>`))}</div></div>`));
 }
 
+// ── Load errors ──────────────────────────────────────────────────────────
+
+/** What a failed shots request was loading: the shot list or one shot's data. */
+export type LoadErrorSubject = 'list' | 'shot';
+
+/** The three parts of a load error message (#2476). */
+export interface LoadErrorText {
+  title: string;
+  cause: string;
+  detail: string;
+}
+
+// #2476: the error message rule for a failed shots request: what failed
+// (title), why and the way out (cause), and the HTTP status as a small
+// detail line, empty when the request got no answer at all (status null).
+// The shot list (#2464) and the shot page (#2474) both read it.
+export function loadErrorText(subject: LoadErrorSubject, status: number | null): LoadErrorText {
+  const title = t(subject === 'list' ? 'shots_load_error_title' : 'shot_load_error_title');
+  const cause = status == null ? t('conn_error')
+    : status === 429 ? t('load_error_rate_limited')
+      : status >= 500 ? t('load_error_server')
+        : t('load_error_other');
+  return { title, cause, detail: status == null ? '' : `HTTP ${status}` };
+}
+
+// #2474: the shot page while the open shot's detail request failed. The list
+// row's summary (title, date, score, duration) stays; the verdict says what
+// failed, why and the status, the Reload button retries the request, and the
+// chart and Process rows, which only the detail fills, are hidden instead of
+// showing an empty chart. `error` null ends that state. Called by updateView()
+// after it wrote the verdict, so the failed state overwrites that text.
+export function syncShotDetailError(error: { status: number | null } | null): void {
+  const retry = document.getElementById('shotDetailRetry');
+  if (retry) retry.hidden = error === null;
+  for (const id of ['shotChart', 'shotProcess']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = error ? 'none' : '';
+  }
+  if (!error) return;
+  const m = loadErrorText('shot', error.status);
+  const headline = document.getElementById('verdictHeadline');
+  if (headline) headline.textContent = m.title;
+  const subText = document.getElementById('verdictSubText');
+  if (subText) subText.textContent = m.detail ? `${m.cause} (${m.detail})` : m.cause;
+  const chip = document.getElementById('verdictDeltaChip');
+  if (chip) chip.style.display = 'none';
+  const sub = document.getElementById('shotVerdictSub');
+  if (sub) sub.hidden = false;
+}
+
 // ── Similar shots ────────────────────────────────────────────────────────
 
 export function similarShotsTitle(count: number): string {

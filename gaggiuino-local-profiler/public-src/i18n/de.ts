@@ -18,7 +18,7 @@ const de: Partial<Translations> = {
     recipe_dose_yield:'Dosis → Yield', recipe_ratio:'Ratio', recipe_bean:'Bohne', recipe_grinder:'Mühle', recipe_grinder_grind:(g,s)=>g?`${g} · Mahlgrad ${s}`:`Mahlgrad ${s}`, recipe_grind_with_baseline:(g,s,p)=>g?`${g} · Mahlgrad ${s} (zuletzt ${p})`:`Mahlgrad ${s} (zuletzt ${p})`,
     process_pressure:'Druck (Ø)', process_flow:'Pumpenfluss (Ø)', process_temp:'Temperatur (Ø ±σ)',
     process_pressure_target:'Druck (Ø / Ziel)', process_flow_target:'Pumpenfluss (Ø / Ziel)', process_temp_target:'Temperatur (Ø ±σ / Ziel)', shot_add_bean:'Bohne hinzufügen', shot_add_grinder:'Mühle hinzufügen', shot_add_dose:'Dosis hinzufügen',
-    conn_error:'Verbindungsfehler',
+    conn_error:'Keine Verbindung zur App. Prüfe das Netzwerk, dann lade neu.',
     // #812 achievements: 56 open badges. The 7 secret ones are NOT here on
     // purpose — their copy is only sent to the browser once unlocked, so it
     // cannot be spoiled by reading this bundle.
@@ -641,6 +641,11 @@ const de: Partial<Translations> = {
     api_port_closed_badge:'Direktport deaktiviert',
     token_rate_limited_title:'Zu viele Anfragen',
     token_rate_limited_desc:'Die App hat innerhalb einer Minute zu oft einen Token angefordert, zum Beispiel nach vielen Neuladevorgängen. Warte eine Minute und lade die Seite dann neu.',
+    shots_load_error_title:'Shots konnten nicht geladen werden.',
+    shot_load_error_title:'Die Daten dieses Shots konnten nicht geladen werden.',
+    load_error_rate_limited:'Die App hat zu oft Daten angefordert. Warte eine Minute, dann lade neu.',
+    load_error_server:'In der App ist ein Fehler aufgetreten. Lade neu; wenn es weiter fehlschlägt, sieh ins App-Protokoll.',
+    load_error_other:'Lade neu, um es noch einmal zu versuchen.',
     settings_devtools_title:'Entwickler-Tools', settings_devtools_desc:'Nur im GLP-DEV-Kanal — bei einer echten Installation nie verfügbar.', settings_devtools_export_db:'Rohe Datenbank herunterladen',
     settings_devtools_import_db:'Rohe Datenbank hochladen …', settings_devtools_import_db_confirm:'Dies ersetzt die komplette Datenbank durch die hochgeladene Datei. Ein Backup der aktuellen Datenbank bleibt erhalten, aber ein Neustart ist nötig, damit der Import wirksam wird. Fortfahren?', settings_devtools_import_db_done:'Import erfolgreich — App neu starten, damit sie geladen wird.', settings_devtools_import_db_failed:'Import fehlgeschlagen.', settings_devtools_export_db_failed:'Download fehlgeschlagen.', settings_devtools_score_model:'Score-Modell', settings_devtools_score_model_desc:'Welches Modell deine Shots bewertet. Ein Wechsel lädt die App neu; Stable-Builds nutzen immer classic.', settings_devtools_blind_rating:'Blind bewerten — Score und Urteil eines Shots erst nach der Sternebewertung zeigen',
     preheat_warming:'Aufheizen …',

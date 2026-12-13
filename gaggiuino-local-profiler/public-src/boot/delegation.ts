@@ -4,7 +4,7 @@
 // skips this step.
 import { toggleMonthGroup, clearBeanFilter } from '../components/sidebar.js';
 import { switchMode, goToShot } from '../components/mode.js';
-import { loadData, restoreShot, permanentDeleteShot, selectDrinkType, selectMilkType, selectFrozenPortion, selectTasteTag } from '../views/shots.js';
+import { loadData, restoreShot, permanentDeleteShot, selectDrinkType, selectMilkType, selectFrozenPortion, selectTasteTag, updateView } from '../views/shots.js';
 import { openCalendarDayDetail, setBeanShelfSort, expandBeanShelf, openBeanShelfDetail,
          setDialinProgressionBean, openFactDetail, shuffleFacts } from '../views/analytics.js';
 import { markMaintDone, saveMaintThreshold, setMaintMode, setMaintScope, deleteMaintLogEntry,
@@ -163,6 +163,8 @@ export function wireDelegation(): void {
       case 'quick-rate-dismiss': dismissLiveQuickRating(); break;
       case 'retry-annotation-save': flushAutoSave(); break;
       case 'reload-data':        void loadData(); break;
+      // #2474: the shot page's Reload when the shot's data failed to load.
+      case 'retry-shot-detail':  void updateView(); break;
       // #2396: the "Too many requests" notice (components/api-port-notice.ts).
       case 'reload-page':        reloadPage(); break;
       // #807: the "why is this empty" notices (in-view block and app-wide

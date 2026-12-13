@@ -18,7 +18,7 @@ const es: Partial<Translations> = {
     recipe_dose_yield:'Dosis → Rendimiento', recipe_ratio:'Ratio', recipe_bean:'Café', recipe_grinder:'Molino', recipe_grinder_grind:(g,s)=>g?`${g} · molturación ${s}`:`Molturación ${s}`, recipe_grind_with_baseline:(g,s,p)=>g?`${g} · molturación ${s} (última ${p})`:`Molturación ${s} (última ${p})`,
     process_pressure:'Presión (med)', process_flow:'Flujo bomba (med)', process_temp:'Temperatura (med ±σ)',
     process_pressure_target:'Presión (med / objetivo)', process_flow_target:'Flujo bomba (med / objetivo)', process_temp_target:'Temperatura (med ±σ / objetivo)', shot_add_bean:'Añadir grano', shot_add_grinder:'Añadir molino', shot_add_dose:'Añadir dosis',
-    conn_error:'Error de conexión',
+    conn_error:'No hay conexión con la app. Revisa la red y vuelve a cargar.',
     // #812 achievements: 56 open badges. The 7 secret ones are NOT here on
     // purpose — their copy is only sent to the browser once unlocked, so it
     // cannot be spoiled by reading this bundle.
@@ -652,6 +652,11 @@ const es: Partial<Translations> = {
     api_port_closed_badge:'Puerto directo desactivado',
     token_rate_limited_title:'Demasiadas solicitudes',
     token_rate_limited_desc:'La app pidió su token de acceso demasiadas veces en un minuto, por ejemplo tras muchas recargas. Espera un minuto y vuelve a cargar la página.',
+    shots_load_error_title:'No se pudieron cargar los shots.',
+    shot_load_error_title:'No se pudieron cargar los datos de este shot.',
+    load_error_rate_limited:'La app pidió datos demasiadas veces. Espera un minuto y vuelve a cargar.',
+    load_error_server:'La app tuvo un problema. Vuelve a cargar; si sigue fallando, revisa el registro de la app.',
+    load_error_other:'Vuelve a cargar para intentarlo de nuevo.',
     settings_devtools_title:'Herramientas de desarrollo', settings_devtools_desc:'Solo canal GLP DEV — nunca disponible en una instalación real.', settings_devtools_export_db:'Descargar base de datos sin procesar',
     settings_devtools_import_db:'Subir base de datos sin procesar …', settings_devtools_import_db_confirm:'Esto reemplaza toda la base de datos por el archivo subido. Se conserva una copia de seguridad de la base de datos actual, pero se requiere reiniciar para que la importación surta efecto. ¿Continuar?', settings_devtools_import_db_done:'Importación correcta — reinicia la app para cargarla.', settings_devtools_import_db_failed:'Error al importar.', settings_devtools_export_db_failed:'Error al descargar.', settings_devtools_score_model:'Modelo de puntuación', settings_devtools_score_model_desc:'Qué modelo puntúa los shots. Cambiarlo recarga la app; las versiones estables usan siempre classic.', settings_devtools_blind_rating:'Valoración a ciegas — ocultar la puntuación y el veredicto de un shot hasta que tenga estrellas',
     preheat_warming:'Calentando …',

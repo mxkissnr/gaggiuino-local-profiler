@@ -38,13 +38,18 @@ export function listShots({ limit, cursor, trash = false }: ListShotsParams): Pr
 
 /**
  * GET /api/shots/{id} — the full hydrated shot including `datapoints` and the
- * previous same-profile shot. Resolves to null when the shot isn't there (or
- * the request is otherwise rejected with a status), so the curve cache can
- * treat it as transient and retry later.
+ * previous same-profile shot, with the HTTP status kept: `shot` is null when
+ * the request was answered with an error status, so the curve cache can tell
+ * the shot page why a detail failed (#2474). A network error rejects.
  */
-export async function getShot(id: number): Promise<HydratedShot | null> {
+export async function fetchShotDetail(id: number): Promise<{ shot: HydratedShot | null; status: number }> {
   const r = await apiFetch(`api/shots/${pathSeg(id)}`);
-  return r.ok ? ((await r.json()) as HydratedShot) : null;
+  return { shot: r.ok ? ((await r.json()) as HydratedShot) : null, status: r.status };
+}
+
+/** fetchShotDetail without the status: null when the shot isn't there or the request was rejected. */
+export async function getShot(id: number): Promise<HydratedShot | null> {
+  return (await fetchShotDetail(id)).shot;
 }
 
 /** The grind advice GET /api/shots/{id}/advice serves (#2311). */

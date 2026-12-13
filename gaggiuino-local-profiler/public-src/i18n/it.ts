@@ -18,7 +18,7 @@ const it: Partial<Translations> = {
     recipe_dose_yield:'Dose → Resa', recipe_ratio:'Ratio', recipe_bean:'Caffè', recipe_grinder:'Mulino', recipe_grinder_grind:(g,s)=>g?`${g} · macinatura ${s}`:`Macinatura ${s}`, recipe_grind_with_baseline:(g,s,p)=>g?`${g} · macinatura ${s} (ultima ${p})`:`Macinatura ${s} (ultima ${p})`,
     process_pressure:'Pressione (med)', process_flow:'Flusso pompa (med)', process_temp:'Temperatura (med ±σ)',
     process_pressure_target:'Pressione (med / obiettivo)', process_flow_target:'Flusso pompa (med / obiettivo)', process_temp_target:'Temperatura (med ±σ / obiettivo)', shot_add_bean:'Aggiungi grani', shot_add_grinder:'Aggiungi macinino', shot_add_dose:'Aggiungi dose',
-    conn_error:'Errore di connessione',
+    conn_error:"Nessuna connessione all'app. Controlla la rete, poi ricarica.",
     // #812 achievements: 56 open badges. The 7 secret ones are NOT here on
     // purpose — their copy is only sent to the browser once unlocked, so it
     // cannot be spoiled by reading this bundle.
@@ -652,6 +652,11 @@ const it: Partial<Translations> = {
     api_port_closed_badge:'Porta diretta disattivata',
     token_rate_limited_title:'Troppe richieste',
     token_rate_limited_desc:'L\'app ha richiesto il token di accesso troppe volte in un minuto, ad esempio dopo molti ricaricamenti. Attendi un minuto, poi ricarica la pagina.',
+    shots_load_error_title:'Impossibile caricare gli shot.',
+    shot_load_error_title:'Impossibile caricare i dati di questo shot.',
+    load_error_rate_limited:"L'app ha richiesto dati troppo spesso. Attendi un minuto, poi ricarica.",
+    load_error_server:"L'app ha avuto un problema. Ricarica; se continua a non funzionare, controlla il log dell'app.",
+    load_error_other:'Ricarica per riprovare.',
     settings_devtools_title:'Strumenti sviluppatore', settings_devtools_desc:'Solo canale GLP DEV — mai disponibile in un\'installazione reale.', settings_devtools_export_db:'Scarica database grezzo',
     settings_devtools_import_db:'Carica database grezzo …', settings_devtools_import_db_confirm:'Questo sostituisce l\'intero database con il file caricato. Viene mantenuto un backup del database attuale, ma è necessario un riavvio per applicare l\'importazione. Continuare?', settings_devtools_import_db_done:'Importazione riuscita — riavvia l\'app per caricarla.', settings_devtools_import_db_failed:'Importazione non riuscita.', settings_devtools_export_db_failed:'Download non riuscito.', settings_devtools_score_model:'Modello di punteggio', settings_devtools_score_model_desc:'Quale modello assegna il punteggio agli shot. Cambiandolo l\'app si ricarica; le build stabili usano sempre classic.', settings_devtools_blind_rating:'Valutazione alla cieca — nascondi punteggio e verdetto di uno shot finché non ha una valutazione a stelle',
     preheat_warming:'Riscaldamento …',

@@ -18,12 +18,12 @@ import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindL
 import type { ShotLike } from './utils.js';
 import { formatTimeWindow } from '../library/profile-time-target.js';
 import { mapShotDatapoints } from '../../utils.js';
-import { ensureCurves, getRawCurve, getCachedShotData, getShotMetrics, evictCurve } from '../../shot-curves.js';
+import { ensureCurves, getRawCurve, getCachedShotData, getShotMetrics, evictCurve, getCurveError } from '../../shot-curves.js';
 import { shotHasNoExtraction, _miniShotChart } from './grind.js';
 import { renderAnnotationPanel, annotationBusy, _applyShotDefaults } from './annotation.js';
 import { markDirty }                                          from '../../live-sync.js';
 import { updatePQChart }                                      from './charts.js';
-import { renderFreshnessBadge, hideFreshnessBadge, processGroupHtml, shotSubtitleText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, tempText } from './detail-page.js';
+import { renderFreshnessBadge, hideFreshnessBadge, processGroupHtml, shotSubtitleText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, tempText, loadErrorText, syncShotDetailError } from './detail-page.js';
 import { updateMachineBanner, updateOnboardingPanel }          from '../../components/onboarding.js';
 import { GEAR_ICON_SVG, COFFEE_ICON_SVG, TARGET_ICON_SVG, LIGHTNING_ICON_SVG, SCALE_ICON_SVG, BAR_CHART_ICON_SVG } from '../../icons.js';
 import { loadShotImageBlobUrl, invalidateShotImage }          from '../../bean-image.js';
@@ -262,6 +262,13 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
   void loadAllShotMeta(token, S.shotsPageCursor, { replaceOlder: olderEntries.length > 0, fetched });
 }
 
+// #2476: what failed, why and the way out (loadErrorText), the HTTP status as
+// a small line, and the one Reload button.
+function _listLoadErrorHtml(status: number | null): Html {
+  const m = loadErrorText('list', status);
+  return html`<div class="load-error"><p class="load-error-title">${esc(m.title)}</p><p class="load-error-cause">${esc(m.cause)}</p>${m.detail ? html`<p class="load-error-detail">${esc(m.detail)}</p>` : html``}<button type="button" data-action="reload-data" class="btn btn--tonal">${tHtml('btn_reload')}</button></div>`;
+}
+
 // #2464: a failed list load shows one error state in place of the shot
 // page: what failed and the way out (Reload; Settings for a closed API port).
 // The shot header, figures and chart are hidden, so the page never shows the
@@ -274,7 +281,7 @@ function _showShotsLoadError(status: number | null): void {
     ? apiPortClosedHtml()
     : status != null && isTokenRateLimited(status)
       ? tokenRateLimitedHtml()
-      : html`<div class="loading-state" style="color:var(--err)">${status == null ? tHtml('conn_error') : tHtml('error_generic', esc(`HTTP ${status}`))}<br><button type="button" data-action="reload-data" class="btn btn--tonal" style="margin-top:var(--sp-3)">${tHtml('btn_reload')}</button></div>`;
+      : _listLoadErrorHtml(status);
   _el('shots').innerHTML = html``;
   _el('empty-state').style.display = 'none';
   _el('chart-area').style.display = 'none';
@@ -665,7 +672,13 @@ export async function updateView(): Promise<void> {
   const advicePromise = !shotB ? getShotAdvice(shotA.id, renderedLang) : Promise.resolve(null);
   await ensureCurves([shotA.id, shotB && shotB.id].filter(Boolean));
   if (token !== _updateViewToken) return;
-  const shotAdvice = await advicePromise;
+
+  // #2474: the open shot's detail request failed: the page keeps the list
+  // row's summary and says so with a Reload button (syncShotDetailError
+  // below); the advice is left out, so there is no grind verdict, no
+  // previous shot's ghost curve and no similar-shots row while it is missing.
+  const detailError = !shotB ? getCurveError(shotA.id) : null;
+  const shotAdvice = detailError ? null : await advicePromise;
   if (token !== _updateViewToken) return;
 
   // #402, #2152, #2327: the server picks the earlier shot this one is
@@ -942,6 +955,10 @@ export async function updateView(): Promise<void> {
   } else {
     verdictHeader.style.display = 'none';
   }
+
+  // #2474: after the verdict, so a failed detail overwrites its text; a
+  // loaded detail shows the chart and the Process rows again.
+  syncShotDetailError(detailError);
 
   // #2152: the comparative grind advice is the similar shots fold row: its
   // title counts the shots, its sub line is the advice, and opening it shows

@@ -60,6 +60,8 @@ func TestParseBrewRatioTarget(t *testing.T) {
 		{"", 0, false, "empty"},
 		{"not a ratio", 0, false, "freeform notes"},
 		{"2:1", 0, false, "wrong left side"},
+		{"1:0", 0, false, "zero is no target (#2486)"},
+		{"1:0.0", 0, false, "zero with decimals is no target (#2486)"},
 	}
 	for _, c := range cases {
 		got, ok := parseBrewRatioTarget(c.in)
@@ -169,6 +171,28 @@ func TestCalcShotScoreDetail_BeanRatioTargetUsed(t *testing.T) {
 	}
 	if detail.Score == nil || *detail.Score != 100 {
 		t.Errorf("score = %v, want 100 (dev=0 from bean ratio target)", detail.Score)
+	}
+}
+
+// TestCalcShotScoreDetail_ZeroBeanRatioIsNoTarget covers #2486: a bean
+// stored with "1:0" (saved before the bean API refused it, or restored from
+// a backup) scores the ratio against the generic band, exactly like a shot
+// without a bean, instead of against a target of 0.
+func TestCalcShotScoreDetail_ZeroBeanRatioIsNoTarget(t *testing.T) {
+	withoutBean := CalcShotScoreDetail(fullScoreShot(300), nil)
+	withZero := CalcShotScoreDetail(fullScoreShot(300), &Bean{BrewRatio: "1:0"})
+	if withZero.UsedBeanTarget {
+		t.Error("expected usedBeanTarget = false for a bean ratio of 1:0")
+	}
+	if withZero.Score == nil || withoutBean.Score == nil || *withZero.Score != *withoutBean.Score {
+		t.Errorf("score with a 1:0 bean = %v, want the score without a bean %v", withZero.Score, withoutBean.Score)
+	}
+	ratio := componentByName(t, withZero.Components, "ratio")
+	if ratio.Target != "generic" {
+		t.Errorf("ratio target = %q, want generic", ratio.Target)
+	}
+	if _, ok := ratio.Inputs["target_ratio"]; ok {
+		t.Errorf("ratio inputs carry a target_ratio for a 1:0 bean: %+v", ratio.Inputs)
 	}
 }
 
