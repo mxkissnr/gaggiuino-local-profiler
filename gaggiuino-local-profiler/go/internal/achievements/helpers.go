@@ -59,30 +59,6 @@ func stddev(vals []float64) float64 {
 	return math.Sqrt(acc / float64(len(vals)))
 }
 
-// detectPreinfusionSeconds returns the preinfusion duration in seconds, or
-// nil when no clear transition shows.
-func detectPreinfusionSeconds(times, pressures []float64) *float64 {
-	if len(times) == 0 || len(pressures) < 5 {
-		return nil
-	}
-	const thresh = 3.5
-	endIdx := -1
-	for i := 0; i < len(pressures) && i < len(times); i++ {
-		if times[i] >= 1 && pressures[i] >= thresh {
-			endIdx = i
-			break
-		}
-	}
-	if endIdx <= 0 {
-		return nil
-	}
-	pre := times[endIdx]
-	if pre >= 1.5 {
-		return &pre
-	}
-	return nil
-}
-
 // hasPressurePlateau reports whether some >= windowSec stretch holds pressure
 // within +/- tolerance bar.
 func hasPressurePlateau(times, pressures []float64, windowSec, tolerance float64) bool {
@@ -173,12 +149,19 @@ func hasShotPressurePlateau(shot shots.Shot) bool {
 	return hasPressurePlateau(times, pressures, pressurePlateauWindowS, pressurePlateauToleranceBar)
 }
 
-// shotPreinfusionSeconds is detectPreinfusionSeconds on one shot's curve.
+// shotPreinfusionSeconds is the preinfusion duration the shot page shows
+// (shots.DetectPhases), or nil when the curve has no split.
 func shotPreinfusionSeconds(shot shots.Shot) *float64 {
 	if cs := curveOf(shot); cs != nil {
 		return cs.preinfusionSeconds
 	}
-	return detectPreinfusionSeconds(datapointsScaled(shot, "timeInShot", 10), datapointsScaled(shot, "pressure", 10))
+	pre, _, _, ok := shots.DetectPhases(shots.NewPhaseSeries(func(key string) []float64 {
+		return datapointsScaled(shot, key, 10)
+	}))
+	if !ok {
+		return nil
+	}
+	return &pre
 }
 
 // totalYieldG sums every shot's final weight, in grams.

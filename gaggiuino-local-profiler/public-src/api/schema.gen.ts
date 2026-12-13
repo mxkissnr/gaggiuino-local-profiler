@@ -9514,7 +9514,7 @@ export interface components {
             ratio: number | null;
             /** @description Extraction yield in percent (yield x TDS / dose); null without TDS, dose or yield */
             eyPct: number | null;
-            /** @description Seconds until the pressure first reached 3.5 bar (after 1 s); null when no split was found */
+            /** @description Seconds until the soak after the fill ended */
             preinfusionS: number | null;
             /** @description Seconds from the end of preinfusion to the end of the shot */
             extractionS: number | null;

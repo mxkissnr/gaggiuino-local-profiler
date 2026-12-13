@@ -261,7 +261,7 @@ components:
         yieldG:            { type: number, nullable: true, description: Yield in grams }
         ratio:             { type: number, nullable: true, description: Yield divided by dose; null without both }
         eyPct:             { type: number, nullable: true, description: "Extraction yield in percent (yield x TDS / dose); null without TDS, dose or yield" }
-        preinfusionS:      { type: number, nullable: true, description: Seconds until the pressure first reached 3.5 bar (after 1 s); null when no split was found }
+        preinfusionS:      { type: number, nullable: true, description: Seconds until the soak after the fill ended, or, without a soak, until the pressure first reached 3.5 bar (after 1 s); null when no split was found }
         extractionS:       { type: number, nullable: true, description: Seconds from the end of preinfusion to the end of the shot }
         eyBand:            { type: string, nullable: true, enum: [great, ok, bad], description: "Extraction yield rating: 18-22 % great, 16-24 % ok, else bad; null without an extraction yield" }
         channeling:        { type: boolean, description: "Whether the pressure dropped by more than 1.5 bar within 3 s while above 5 bar" }
