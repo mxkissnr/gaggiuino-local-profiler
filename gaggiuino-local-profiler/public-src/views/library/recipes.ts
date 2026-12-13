@@ -235,9 +235,12 @@ async function _persistRecipe(): Promise<boolean> {
     lib.recipes = recipes;
     if (editId) {
       const idx = recipes.findIndex(r => r.id === editId);
-      // The save response has no read-time stats; keep the server's
-      // last values until the next library load (#2485).
-      if (idx !== -1) recipes[idx] = { ...saved, shotCount: recipes[idx].shotCount, avgScore: recipes[idx].avgScore };
+      const prev = idx !== -1 ? recipes[idx] : undefined;
+      if (prev) {
+        // The save response has no read-time stats; keep the server's
+        // last values until the next library load (#2485).
+        recipes[idx] = { ...saved, shotCount: prev.shotCount ?? 0, avgScore: prev.avgScore ?? null };
+      }
     } else {
       recipes.push(saved);
     }
