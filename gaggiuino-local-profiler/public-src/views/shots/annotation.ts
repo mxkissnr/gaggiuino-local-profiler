@@ -50,6 +50,8 @@ interface AnnotationData {
   beanAgeDays?: number | null;
   // #1957: one taste tag per shot; it only feeds the grind advice.
   tasteTag?: string | null;
+  // An assistant's saved analysis; this panel never edits or sends it.
+  analysis?: unknown;
   // #1837: 2-4 per-bean shares of the dose; absent on a single-bean shot.
   beanMix?: readonly BeanMixPartInput[] | null;
   orderedBy?: OrderedBy | null;
@@ -467,10 +469,11 @@ export async function loadShotDefaults(): Promise<void> {
 // completely untouched: a configured default must never overwrite something
 // the user already recorded. Applied fields stay fully editable afterward —
 // this only changes what the form starts out showing.
+// An assistant's saved analysis is not the user's entry, so it does not count.
 // #1954: with a default grinder a new shot opens with that grinder, the same
 // one bean selection prefills from.
 export function _applyShotDefaults(ann: AnnotationData | null | undefined): AnnotationData | null | undefined {
-  if (ann && Object.keys(ann).length > 0) return ann;
+  if (ann && Object.keys(ann).some(k => k !== 'analysis')) return ann;
   const d = S.shotDefaults as Partial<ShotDefaults> | null;
   if (!d) return ann;
   return {

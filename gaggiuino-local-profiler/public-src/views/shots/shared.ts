@@ -7,6 +7,8 @@ import type { ShotDatapoints } from '../../utils.js';
 // local aliases name them — same pattern as views/shots/utils.ts and
 // views/shots/annotation.ts.
 interface ShotAnnotationData {
+  // An assistant's saved analysis; read it through analysis.ts's analysisOf().
+  analysis?: unknown;
   rating?: number | null;
   coffee?: string | null;
   beanId?: number | null;

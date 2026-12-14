@@ -209,6 +209,8 @@ func SetAnnotationStockHook(fn func(prev, next map[string]any) error) {
 // SetAnnotationStockHook) runs once the merge is saved, in the same locked
 // save.
 //
+// An analysis is checked and dated the same way, see applyAnalysis.
+//
 // The shot's bean age is derived from the library on every patch (#2025), so
 // every client of this merge stores the same definition; an age that cannot be
 // resolved leaves the merged value exactly as the patch produced it. The
@@ -227,6 +229,7 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 		if coffeeChanged {
 			delete(ann, "beanId")
 		}
+		prevAnalysis, _ := AnalysisOf(ann)
 		applied := make(map[string]any, len(patch))
 		for k, v := range patch {
 			if serverOwnedAnnotationKeys[k] {
@@ -241,6 +244,7 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 		}
 		issues := ValidateAnnotation(applied)
 		issues = append(issues, checkTasteTag(applied)...)
+		issues = append(issues, applyAnalysis(ann, applied, prevAnalysis, time.Now())...)
 		if len(issues) > 0 {
 			return &AnnotationValidationError{Issues: issues}
 		}
