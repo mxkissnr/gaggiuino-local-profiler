@@ -164,7 +164,8 @@ func DetectPhases(s PhaseSeries) (preinfusion, extraction float64, endIdx int, o
 }
 
 // soakEnd returns the index of the first sample after the soak, or -1 without
-// one. A soak lies before the first sample at extractionMinBar (a later pause
+// one. A soak follows the fill (a pump-off lead-in before any water flowed is
+// none), lies before the first sample at extractionMinBar (a later pause
 // belongs to the extraction) and pressure reaches preinfusionEndBar again
 // after it (otherwise the shot was stopped there). The recorded targets show
 // it as a pump-off stretch; failing that, the pressure curve shows it as a
@@ -181,9 +182,10 @@ func (s PhaseSeries) soakEnd(n, firstCross int) int {
 		}
 	}
 
-	end, start := -1, -1
+	end, start, filled := -1, -1, false
 	for i := 0; i <= limit && i < n; i++ {
-		if s.pumpOff(i) {
+		filled = filled || (i < len(s.PumpFlow) && s.PumpFlow[i] >= soakMaxFlowMlS)
+		if filled && s.pumpOff(i) {
 			if start < 0 {
 				start = i
 			}

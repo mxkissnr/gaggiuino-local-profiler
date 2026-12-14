@@ -99,6 +99,48 @@ func TestDetectPhases_Soak(t *testing.T) {
 	}
 }
 
+// A pump-off lead-in before any water flowed is not a soak (#2495): GaggiMate
+// profiles can start with the pump off, and its power-driven phases record 0/0
+// targets while the flow still builds up.
+func TestDetectPhases_PumpOffLeadIn(t *testing.T) {
+	// Pump off for leadIn samples (0.5 s apart), then 1 bar/s at 2 ml/s.
+	ramp := func(leadIn int) PhaseSeries {
+		var s PhaseSeries
+		for i := range 40 {
+			var p, flow, target float64
+			if i >= leadIn {
+				p, flow, target = min(9, float64(i-leadIn)/2), 2, 9
+			}
+			s.Times = append(s.Times, float64(i)/2)
+			s.Pressure = append(s.Pressure, p)
+			s.PumpFlow = append(s.PumpFlow, flow)
+			s.TargetPressure = append(s.TargetPressure, target)
+			s.TargetPumpFlow = append(s.TargetPumpFlow, 0)
+		}
+		return s
+	}
+	// 1 s of lead-in once dropped the split, 2 s once ended preinfusion there.
+	for leadIn, want := range map[int]float64{0: 3.5, 2: 4.5, 4: 5.5} {
+		if pre, _, _, ok := DetectPhases(ramp(leadIn)); !ok || pre != want {
+			t.Errorf("%d lead-in samples: preinfusion = %v (%v), want %v", leadIn, pre, ok, want)
+		}
+	}
+
+	// The real soak after the fill still counts behind a lead-in.
+	s := soakShot()
+	zeros := make([]float64, 4)
+	for i := range s.Times {
+		s.Times[i] += 2
+	}
+	s.Times = append([]float64{0, 0.5, 1, 1.5}, s.Times...)
+	for _, series := range []*[]float64{&s.Pressure, &s.PumpFlow, &s.TargetPressure, &s.TargetPumpFlow} {
+		*series = append(append([]float64{}, zeros...), *series...)
+	}
+	if pre, _, _, ok := DetectPhases(s); !ok || pre != 22.6 {
+		t.Errorf("lead-in before a soak: preinfusion = %v (%v), want 22.6", pre, ok)
+	}
+}
+
 // The served metrics and the share card read the same split (#2495).
 func TestSoakSplit_MetricsAndCard(t *testing.T) {
 	s := soakShot()
