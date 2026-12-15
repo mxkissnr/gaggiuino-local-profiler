@@ -231,7 +231,7 @@ const curveKey = "achievementsCurve"
 // computed once while its row is streamed so the curve itself is dropped
 // (#1721). Each field is exactly what the rule's helper returns for the
 // full shot: finalWeightG, the temp_stable and pressure_flat tests, and
-// detectPreinfusionSeconds for blooming.
+// shotPreinfusionSeconds for blooming.
 type curveStats struct {
 	finalWeightG       float64
 	tempStable         bool
@@ -252,7 +252,7 @@ func newCurveStats(s shots.Shot) *curveStats {
 		finalWeightG:       finalWeightG(full),
 		tempStable:         isTempStable(full),
 		pressurePlateau:    hasPressurePlateau(times, pressures, pressurePlateauWindowS, pressurePlateauToleranceBar),
-		preinfusionSeconds: detectPreinfusionSeconds(times, pressures),
+		preinfusionSeconds: shotPreinfusionSeconds(full),
 	}
 }
 
