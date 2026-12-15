@@ -83,14 +83,12 @@ func TestDetectPhases_Soak(t *testing.T) {
 				s.Pressure[i] = max(s.Pressure[i], 2.6)
 			}
 		}, 10.8},
-		{"a fill past 5 bar still has its soak", func(s *PhaseSeries) {
+		// Known limit: after the first 5 bar sample the targets cannot tell
+		// a soak from a pause in extraction, so a fill that overshoots 5 bar
+		// keeps the first crossing (as before #2495) until recorded phases
+		// decide it.
+		{"a pause after 5 bar keeps the first crossing", func(s *PhaseSeries) {
 			s.Pressure[9], s.Pressure[10] = 6, 5.5
-		}, 20.6},
-		{"a pause between equal targets belongs to the extraction", func(s *PhaseSeries) {
-			s.Pressure[9], s.Pressure[10] = 6, 5.5
-			for i := range 10 {
-				s.TargetPressure[i] = 7.4
-			}
 		}, 10.8},
 	}
 	for _, tc := range cases {
@@ -147,10 +145,58 @@ func TestDetectPhases_PumpOffLeadIn(t *testing.T) {
 	}
 }
 
-// gaggiMateBloomShot has the shape of a GaggiMate "Medium 18g 1:2" shot from
-// the maintainer's simulator (#2495 review): a pressure fill that already
-// reaches 5 bar, a pump-off bloom, then a ramp to 9 bar.
-func gaggiMateBloomShot() PhaseSeries {
+// A pump-off pause after the first 5 bar sample is never taken for the soak,
+// whatever targets surround it (#2495 review): each of these keeps the first
+// 3.5 bar crossing at 6 s.
+func TestDetectPhases_PauseAfter5BarStaysExtraction(t *testing.T) {
+	type stage struct{ secs, bar, flow, target, targetFlow float64 }
+	build := func(stages ...stage) PhaseSeries {
+		var s PhaseSeries
+		at := 0.0
+		for _, st := range stages {
+			for range int(st.secs * 4) {
+				s.Times = append(s.Times, at)
+				s.Pressure = append(s.Pressure, st.bar)
+				s.PumpFlow = append(s.PumpFlow, st.flow)
+				s.TargetPressure = append(s.TargetPressure, st.target)
+				s.TargetPumpFlow = append(s.TargetPumpFlow, st.targetFlow)
+				at += 0.25
+			}
+		}
+		return s
+	}
+	pause := stage{2, 3, 0, 0, 0}
+	cases := []struct {
+		name string
+		s    PhaseSeries
+	}{
+		{"pulses at rising targets", build(stage{6, 3, 3, 3, 0}, stage{5, 6, 2, 6, 0}, pause,
+			stage{5, 7, 2, 7, 0}, pause, stage{10, 8, 2, 8, 0})},
+		{"a pause between two pressure stages", build(stage{6, 3, 3, 4, 0}, stage{6, 6, 2, 6, 0}, pause,
+			stage{15, 9, 2, 9, 0})},
+		{"a pause between two equal targets", build(stage{6, 3, 3, 4, 0}, stage{6, 9, 2, 9, 0}, pause,
+			stage{15, 9, 2, 9, 0})},
+		{"a pause between two flow stages", build(stage{6, 3, 3, 0, 3}, stage{6, 6, 2, 0, 2}, pause,
+			stage{15, 9, 2, 9, 0})},
+		// GaggiMate records 0/0 targets for phases driven by pump power.
+		{"a pause between two power stages", build(stage{6, 3, 3, 0, 0}, stage{6, 6, 2, 0, 0}, pause,
+			stage{15, 9, 2, 9, 0})},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if pre, _, _, ok := DetectPhases(tc.s); !ok || pre != 6 {
+				t.Errorf("preinfusion = %v (%v), want 6", pre, ok)
+			}
+		})
+	}
+}
+
+// Known limit (#2495 review): a GaggiMate "Medium 18g 1:2" shot from the
+// maintainer's simulator fills to 5 bar, blooms with the pump off, then ramps
+// to 9 bar. Its bloom lies after the first 5 bar sample, so it is not counted
+// and the first crossing (1.2 s) is too early for a split, as before #2495.
+// Recorded phases are to decide this case; update the expectation then.
+func TestDetectPhases_GaggiMateBloomAfter5BarIsNotSplit(t *testing.T) {
 	var s PhaseSeries
 	add := func(t, p, flow, tp float64) {
 		s.Times = append(s.Times, t)
@@ -174,63 +220,8 @@ func gaggiMateBloomShot() PhaseSeries {
 	for t := 12.0; t <= 30; t++ {
 		add(t, 8.9, 1.3, 9)
 	}
-	return s
-}
-
-func TestDetectPhases_GaggiMateBloomAfter5Bar(t *testing.T) {
-	s := gaggiMateBloomShot()
-	if pre, ext, _, ok := DetectPhases(s); !ok || pre != 10.5 || ext != 19.5 {
-		t.Errorf("DetectPhases = %v, %v, %v; want 10.5, 19.5", pre, ext, ok)
-	}
-
-	// The same pause between two 9 bar targets is a pause in extraction: the
-	// first crossing (1.2 s) stays, which is too early for a split.
-	for i := range 5 {
-		s.TargetPressure[i] = 9
-	}
 	if pre, _, _, ok := DetectPhases(s); ok {
-		t.Errorf("pause between equal targets: preinfusion = %v, want no split", pre)
-	}
-}
-
-// A pump-off pause later in the extraction is no soak, even when a higher
-// target follows it: only a pause that directly follows the fill is one.
-func TestDetectPhases_ExtractionPauseBeforeHigherTarget(t *testing.T) {
-	type stage struct{ secs, bar, flow, target float64 }
-	build := func(stages ...stage) PhaseSeries {
-		var s PhaseSeries
-		at := 0.0
-		for _, st := range stages {
-			for range int(st.secs * 4) {
-				s.Times = append(s.Times, at)
-				s.Pressure = append(s.Pressure, st.bar)
-				s.PumpFlow = append(s.PumpFlow, st.flow)
-				s.TargetPressure = append(s.TargetPressure, st.target)
-				s.TargetPumpFlow = append(s.TargetPumpFlow, 0)
-				at += 0.25
-			}
-		}
-		return s
-	}
-	pause := stage{2, 3, 0, 0}
-	cases := []struct {
-		name string
-		s    PhaseSeries
-		want float64
-	}{
-		{"pulses at rising targets", build(stage{6, 3, 3, 3}, stage{5, 6, 2, 6}, pause,
-			stage{5, 7, 2, 7}, pause, stage{10, 8, 2, 8}), 6},
-		{"a pause between two ramp stages", build(stage{6, 3, 3, 4}, stage{6, 6, 2, 6}, pause,
-			stage{15, 9, 2, 9}), 6},
-		{"a fill past 5 bar, its soak, then the ramp", build(stage{6, 5.5, 3, 4}, pause,
-			stage{15, 9, 2, 9}), 8},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if pre, _, _, ok := DetectPhases(tc.s); !ok || pre != tc.want {
-				t.Errorf("preinfusion = %v (%v), want %v", pre, ok, tc.want)
-			}
-		})
+		t.Errorf("preinfusion = %v, want no split until recorded phases decide it", pre)
 	}
 }
 
