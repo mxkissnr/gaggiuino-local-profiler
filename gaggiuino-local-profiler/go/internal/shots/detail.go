@@ -1,5 +1,7 @@
 package shots
 
+import "slices"
+
 // This file holds the shot metrics (#2312: the only implementation; the shot
 // page, dial-in wizard, live reference phases and exports render what GET
 // /api/shots/{id} serves): dose -> yield -> ratio, EY and its rating, the
@@ -165,11 +167,14 @@ func DetectPhases(s PhaseSeries) (preinfusion, extraction float64, endIdx int, o
 
 // soakEnd returns the index of the first sample after the soak, or -1 without
 // one. A soak follows the fill (a pump-off lead-in before any water flowed is
-// none), lies before the first sample at extractionMinBar (a later pause
-// belongs to the extraction) and pressure reaches preinfusionEndBar again
-// after it (otherwise the shot was stopped there). The recorded targets show
-// it as a pump-off stretch; failing that, the pressure curve shows it as a
-// deep dip after firstCross, which ends where pressure is back at
+// none) and pressure reaches preinfusionEndBar again after it (otherwise the
+// shot was stopped there). The recorded targets show it as a pump-off stretch,
+// the last one before the first sample at extractionMinBar; without one there,
+// the first later stretch after which the pressure target rises above every
+// target before it, so a fill that already reaches 5 bar still has its soak
+// while a pause between two equal extraction targets stays extraction.
+// Failing both, the pressure curve shows the soak as a deep dip after
+// firstCross and before extractionMinBar, which ends where pressure is back at
 // preinfusionEndBar.
 func (s PhaseSeries) soakEnd(n, firstCross int) int {
 	limit, lastHigh := n, -1
@@ -183,7 +188,7 @@ func (s PhaseSeries) soakEnd(n, firstCross int) int {
 	}
 
 	end, start, filled := -1, -1, false
-	for i := 0; i <= limit && i < n; i++ {
+	for i := 0; i < n; i++ {
 		filled = filled || (i < len(s.PumpFlow) && s.PumpFlow[i] >= soakMaxFlowMlS)
 		if filled && s.pumpOff(i) {
 			if start < 0 {
@@ -192,7 +197,11 @@ func (s PhaseSeries) soakEnd(n, firstCross int) int {
 			continue
 		}
 		if start >= 0 && s.Times[i]-s.Times[start] >= soakMinSecs && lastHigh >= i {
-			end = i
+			if i <= limit {
+				end = i
+			} else if end < 0 && s.targetRises(start, i, n) {
+				return i
+			}
 		}
 		start = -1
 	}
@@ -210,6 +219,16 @@ func (s PhaseSeries) soakEnd(n, firstCross int) int {
 		}
 	}
 	return end
+}
+
+// targetRises reports whether the pressure target somewhere from sample after
+// on is higher than every target before sample before.
+func (s PhaseSeries) targetRises(before, after, n int) bool {
+	tp := s.TargetPressure[:min(n, len(s.TargetPressure))]
+	if after >= len(tp) {
+		return false
+	}
+	return slices.Max(tp[after:]) > slices.Max(tp[:before])
 }
 
 // pumpOff reports whether sample i has both targets at 0 and next to no

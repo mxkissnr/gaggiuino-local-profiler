@@ -83,8 +83,14 @@ func TestDetectPhases_Soak(t *testing.T) {
 				s.Pressure[i] = max(s.Pressure[i], 2.6)
 			}
 		}, 10.8},
-		{"a pause after 5 bar belongs to the extraction", func(s *PhaseSeries) {
+		{"a fill past 5 bar still has its soak", func(s *PhaseSeries) {
 			s.Pressure[9], s.Pressure[10] = 6, 5.5
+		}, 20.6},
+		{"a pause between equal targets belongs to the extraction", func(s *PhaseSeries) {
+			s.Pressure[9], s.Pressure[10] = 6, 5.5
+			for i := range 10 {
+				s.TargetPressure[i] = 7.4
+			}
 		}, 10.8},
 	}
 	for _, tc := range cases {
@@ -138,6 +144,52 @@ func TestDetectPhases_PumpOffLeadIn(t *testing.T) {
 	}
 	if pre, _, _, ok := DetectPhases(s); !ok || pre != 22.6 {
 		t.Errorf("lead-in before a soak: preinfusion = %v (%v), want 22.6", pre, ok)
+	}
+}
+
+// gaggiMateBloomShot has the shape of a GaggiMate "Medium 18g 1:2" shot from
+// the maintainer's simulator (#2495 review): a pressure fill that already
+// reaches 5 bar, a pump-off bloom, then a ramp to 9 bar.
+func gaggiMateBloomShot() PhaseSeries {
+	var s PhaseSeries
+	add := func(t, p, flow, tp float64) {
+		s.Times = append(s.Times, t)
+		s.Pressure = append(s.Pressure, p)
+		s.PumpFlow = append(s.PumpFlow, flow)
+		s.TargetPressure = append(s.TargetPressure, tp)
+		s.TargetPumpFlow = append(s.TargetPumpFlow, 0)
+	}
+	add(0.2, 1.4, 0.7, 5)
+	add(0.7, 4.1, 2.1, 5)
+	add(1.2, 4.8, 2.4, 5)
+	add(2.3, 5, 2.5, 5)
+	add(2.8, 5, 2.5, 5)
+	add(3.3, 2.7, 1.4, 0)
+	add(4.3, 0.2, 0.1, 0)
+	for t := 5.3; t < 10; t += 0.5 {
+		add(t, 0, 0, 0)
+	}
+	add(10.5, 5.3, 0.8, 9)
+	add(11, 8.1, 1.2, 9)
+	for t := 12.0; t <= 30; t++ {
+		add(t, 8.9, 1.3, 9)
+	}
+	return s
+}
+
+func TestDetectPhases_GaggiMateBloomAfter5Bar(t *testing.T) {
+	s := gaggiMateBloomShot()
+	if pre, ext, _, ok := DetectPhases(s); !ok || pre != 10.5 || ext != 19.5 {
+		t.Errorf("DetectPhases = %v, %v, %v; want 10.5, 19.5", pre, ext, ok)
+	}
+
+	// The same pause between two 9 bar targets is a pause in extraction: the
+	// first crossing (1.2 s) stays, which is too early for a split.
+	for i := range 5 {
+		s.TargetPressure[i] = 9
+	}
+	if pre, _, _, ok := DetectPhases(s); ok {
+		t.Errorf("pause between equal targets: preinfusion = %v, want no split", pre)
 	}
 }
 
