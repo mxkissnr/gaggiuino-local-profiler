@@ -170,9 +170,10 @@ func DetectPhases(s PhaseSeries) (preinfusion, extraction float64, endIdx int, o
 // none) and pressure reaches preinfusionEndBar again after it (otherwise the
 // shot was stopped there). The recorded targets show it as a pump-off stretch,
 // the last one before the first sample at extractionMinBar; without one there,
-// the first later stretch after which the pressure target rises above every
-// target before it, so a fill that already reaches 5 bar still has its soak
-// while a pause between two equal extraction targets stays extraction.
+// the first later stretch that directly follows the fill and after which the
+// pressure target rises above the fill's, so a fill that already reaches 5 bar
+// still has its soak while a pause later in the extraction (between equal
+// targets, or in a pulse or stepped profile) stays extraction.
 // Failing both, the pressure curve shows the soak as a deep dip after
 // firstCross and before extractionMinBar, which ends where pressure is back at
 // preinfusionEndBar.
@@ -199,7 +200,7 @@ func (s PhaseSeries) soakEnd(n, firstCross int) int {
 		if start >= 0 && s.Times[i]-s.Times[start] >= soakMinSecs && lastHigh >= i {
 			if i <= limit {
 				end = i
-			} else if end < 0 && s.targetRises(start, i, n) {
+			} else if end < 0 && s.fillThenRise(start, i, n) {
 				return i
 			}
 		}
@@ -221,14 +222,25 @@ func (s PhaseSeries) soakEnd(n, firstCross int) int {
 	return end
 }
 
-// targetRises reports whether the pressure target somewhere from sample after
-// on is higher than every target before sample before.
-func (s PhaseSeries) targetRises(before, after, n int) bool {
+// fillThenRise reports whether only the fill ran before sample before (every
+// nonzero pressure target there is the same one) and the pressure target
+// somewhere from sample after on is higher than that fill target.
+func (s PhaseSeries) fillThenRise(before, after, n int) bool {
 	tp := s.TargetPressure[:min(n, len(s.TargetPressure))]
 	if after >= len(tp) {
 		return false
 	}
-	return slices.Max(tp[after:]) > slices.Max(tp[:before])
+	fill := 0.0
+	for _, v := range tp[:before] {
+		if v == 0 {
+			continue
+		}
+		if fill != 0 && v != fill {
+			return false
+		}
+		fill = v
+	}
+	return slices.Max(tp[after:]) > fill
 }
 
 // pumpOff reports whether sample i has both targets at 0 and next to no

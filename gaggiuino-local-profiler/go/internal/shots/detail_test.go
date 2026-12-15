@@ -193,6 +193,47 @@ func TestDetectPhases_GaggiMateBloomAfter5Bar(t *testing.T) {
 	}
 }
 
+// A pump-off pause later in the extraction is no soak, even when a higher
+// target follows it: only a pause that directly follows the fill is one.
+func TestDetectPhases_ExtractionPauseBeforeHigherTarget(t *testing.T) {
+	type stage struct{ secs, bar, flow, target float64 }
+	build := func(stages ...stage) PhaseSeries {
+		var s PhaseSeries
+		at := 0.0
+		for _, st := range stages {
+			for range int(st.secs * 4) {
+				s.Times = append(s.Times, at)
+				s.Pressure = append(s.Pressure, st.bar)
+				s.PumpFlow = append(s.PumpFlow, st.flow)
+				s.TargetPressure = append(s.TargetPressure, st.target)
+				s.TargetPumpFlow = append(s.TargetPumpFlow, 0)
+				at += 0.25
+			}
+		}
+		return s
+	}
+	pause := stage{2, 3, 0, 0}
+	cases := []struct {
+		name string
+		s    PhaseSeries
+		want float64
+	}{
+		{"pulses at rising targets", build(stage{6, 3, 3, 3}, stage{5, 6, 2, 6}, pause,
+			stage{5, 7, 2, 7}, pause, stage{10, 8, 2, 8}), 6},
+		{"a pause between two ramp stages", build(stage{6, 3, 3, 4}, stage{6, 6, 2, 6}, pause,
+			stage{15, 9, 2, 9}), 6},
+		{"a fill past 5 bar, its soak, then the ramp", build(stage{6, 5.5, 3, 4}, pause,
+			stage{15, 9, 2, 9}), 8},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if pre, _, _, ok := DetectPhases(tc.s); !ok || pre != tc.want {
+				t.Errorf("preinfusion = %v (%v), want %v", pre, ok, tc.want)
+			}
+		})
+	}
+}
+
 // The served metrics and the share card read the same split (#2495).
 func TestSoakSplit_MetricsAndCard(t *testing.T) {
 	s := soakShot()
