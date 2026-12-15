@@ -47,7 +47,7 @@ TypeScript runtime helpers used by echarts and zrender.
 - Source: https://github.com/Microsoft/tslib
 - Licence: https://github.com/Microsoft/tslib/blob/main/LICENSE.txt
 
-### chart.js 4.6.1
+### chart.js 4.6.3
 
 Chart rendering for the live shot chart and the profile editor.
 
