@@ -183,6 +183,16 @@ describe('refreshShots (#1539 slice 4)', () => {
     expect(spies.renderAnnotationPanel).toHaveBeenCalledTimes(1);
   });
 
+  it('shows an analysis saved from elsewhere on the open shot', async () => {
+    for (const id of ['shotAnalysisOpen', 'shotAnalysisMeta', 'shotAnalysisPreview']) docEl[id] = { ...makeEl(), hidden: true };
+    S.allShots = [{ id: 1, annotation: {} }] as unknown as typeof S.allShots;
+    S.primaryShotId = 1;
+    detailById.set(1, { id: 1, annotation: { analysis: { text: 'Ran fast.', source: 'Claude', savedAt: '2026-12-13T12:00:00Z' } } });
+    await refreshShots(['1']);
+    expect(docEl.shotAnalysisOpen?.hidden).toBe(false);
+    expect(docEl.shotAnalysisPreview?.textContent).toBe('Ran fast.');
+  });
+
   it('deletes the row image when the detail payload no longer has one', async () => {
     S.allShots = [{ id: 7, timestamp: 1000, image: 'old.jpg' }];
     detailById.set(7, { id: 7, annotation: {}, score: 70, usedBeanTarget: false });

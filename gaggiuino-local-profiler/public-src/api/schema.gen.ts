@@ -9394,6 +9394,18 @@ export interface components {
              * @enum {string|null}
              */
             tasteTag?: "sour" | "bitter" | "balanced" | "thin" | null;
+            /** @description An AI assistant's analysis of the shot, kept apart from the user's notes. One per shot; a new one replaces it. Feeds neither the score nor the grind advice. Send null to delete it. */
+            analysis?: {
+                /** @description Plain text */
+                text: string;
+                /** @description Who wrote it, as the assistant named itself; not verified */
+                source: string;
+                /**
+                 * Format: date-time
+                 * @description When it was saved, RFC 3339 UTC; set by the server, a sent value is ignored
+                 */
+                savedAt?: string;
+            } | null;
             /** @description Set automatically when an order is completed for this shot. */
             orderedBy?: {
                 customer?: string;

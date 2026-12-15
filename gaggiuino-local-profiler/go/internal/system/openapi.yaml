@@ -136,6 +136,18 @@ components:
         tds:          { type: number, minimum: 0.1, maximum: 30, nullable: true }
         notes:        { type: string, maxLength: 2000 }
         tasteTag:     { type: string, enum: [sour, bitter, balanced, thin, null], nullable: true, description: "How the shot tasted. Feeds the grind advice, never the score. Send null or an empty string to clear" }
+        analysis:
+          type: object
+          nullable: true
+          required: [text, source]
+          description: >
+            An AI assistant's analysis of the shot, kept apart from the user's
+            notes. One per shot; a new one replaces it. Feeds neither the score
+            nor the grind advice. Send null to delete it.
+          properties:
+            text:    { type: string, minLength: 1, maxLength: 4000, description: Plain text }
+            source:  { type: string, minLength: 1, maxLength: 100, description: "Who wrote it, as the assistant named itself; not verified" }
+            savedAt: { type: string, format: date-time, description: "When it was saved, RFC 3339 UTC; set by the server, a sent value is ignored" }
         orderedBy:
           type: object
           description: Set automatically when an order is completed for this shot.

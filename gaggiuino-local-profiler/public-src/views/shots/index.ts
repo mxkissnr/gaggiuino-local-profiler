@@ -21,6 +21,7 @@ import { mapShotDatapoints } from '../../utils.js';
 import { ensureCurves, getRawCurve, getCachedShotData, getShotMetrics, evictCurve, getCurveError } from '../../shot-curves.js';
 import { shotHasNoExtraction, _miniShotChart } from './grind.js';
 import { renderAnnotationPanel, annotationBusy, _applyShotDefaults } from './annotation.js';
+import { syncAnalysisRow } from './analysis.js';
 import { markDirty }                                          from '../../live-sync.js';
 import { updatePQChart }                                      from './charts.js';
 import { renderFreshnessBadge, hideFreshnessBadge, processGroupHtml, shotSubtitleText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, tempText, loadErrorText, syncShotDetailError } from './detail-page.js';
@@ -354,7 +355,7 @@ export async function refreshShots(ids: string[] | null): Promise<void> {
   if (!changed) return;
   renderSidebar();
   updateSidebarHighlighting();
-  if (openEntry) renderAnnotationPanel(openEntry);
+  if (openEntry) { renderAnnotationPanel(openEntry); syncAnalysisRow(openEntry.annotation); }
 }
 
 // loadAllShotMeta walks api/shots page by page (oldest direction) from
@@ -1022,6 +1023,7 @@ export async function updateView(): Promise<void> {
   const firstLine = (shotA.annotation?.notes ?? '').split('\n')[0]?.trim() ?? '';
   notesPreview.textContent = firstLine;
   notesPreview.hidden = firstLine === '';
+  syncAnalysisRow(shotA.annotation);
 
   renderAnnotationPanel(shotA);
 
