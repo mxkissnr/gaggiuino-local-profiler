@@ -35,7 +35,7 @@ import (
 // re-evaluates from the data instead.
 
 var supportedLangs = map[string]bool{
-	"de": true, "en": true, "it": true, "fr": true, "es": true, "nl": true,
+	"de": true, "en": true, "it": true, "fr": true, "es": true, "nl": true, "pt": true,
 }
 
 // Service evaluates the badge registry and serves its state.

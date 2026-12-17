@@ -143,7 +143,7 @@ describe('demo-fixtures parseOpenApiGetPaths (#1193)', () => {
 
 describe('demo-fixtures achievement query variants (#1497)', () => {
     const ACHIEVEMENTS = '/api/achievements';
-    const LANGS = ['en', 'de', 'es', 'fr', 'it', 'nl'] as const;
+    const LANGS = ['en', 'de', 'es', 'fr', 'it', 'nl', 'pt'] as const;
     const SCOPE = 'https://demo.example/gaggiuino-local-profiler/';
 
     function variantKeys(): string[] {
@@ -169,7 +169,7 @@ describe('demo-fixtures achievement query variants (#1497)', () => {
 describe('demo-fixtures shot advice query variants (#2311)', () => {
     const ADVICE = '/api/shots/{id}/advice';
     const PATH = '/api/shots/249/advice';
-    const LANGS = ['en', 'de', 'es', 'fr', 'it', 'nl'] as const;
+    const LANGS = ['en', 'de', 'es', 'fr', 'it', 'nl', 'pt'] as const;
     const SCOPE = 'https://demo.example/gaggiuino-local-profiler/';
 
     it('records one advice key per app language', () => {

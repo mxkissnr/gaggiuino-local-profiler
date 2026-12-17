@@ -120,11 +120,11 @@ func TestSecretBadgeHiddenUntilUnlocked(t *testing.T) {
 }
 
 // TestSecretsTableDecodes verifies every base64 string in secretsTable
-// decodes to non-empty valid UTF-8 for all six languages (guards the one-off
+// decodes to non-empty valid UTF-8 for all seven languages (guards the one-off
 // transcription).
 func TestSecretsTableDecodes(t *testing.T) {
 	for id := range secretsTable {
-		for _, lang := range []string{"de", "en", "it", "fr", "es", "nl"} {
+		for _, lang := range []string{"de", "en", "it", "fr", "es", "nl", "pt"} {
 			sc, ok := getSecretCopy(id, lang)
 			if !ok {
 				t.Fatalf("getSecretCopy(%q,%q) not ok", id, lang)

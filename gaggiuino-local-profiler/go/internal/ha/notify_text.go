@@ -44,6 +44,12 @@ var notifyTextCatalog = map[string]map[string]string{
 		"low_stock_title": "🫘 Boon bijna op",
 		"low_stock_body":  "%s: nog ongeveer %d g over — bijbestellen?",
 	},
+	"pt": {
+		"preheat_title":   "☕ Máquina pronta",
+		"preheat_body":    "Aquecimento concluído — pronta para extrair",
+		"low_stock_title": "🫘 Café acabando",
+		"low_stock_body":  "%s: restam só cerca de %d g — hora de comprar mais?",
+	},
 }
 
 // NotifyText returns the localized notification text for key in lang, with
