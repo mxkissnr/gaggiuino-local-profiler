@@ -177,6 +177,12 @@ describe('resolveHomeCountry (#2210)', () => {
     expect(resolveHomeCountry('FR', 'en-US')).toBe('FR');
   });
 
+  it('resolveHomeCountry: Brazil can be a home country, chosen or from the browser language', () => {
+    expect(resolveHomeCountry('BR', 'en-US')).toBe('BR');
+    expect(resolveHomeCountry(undefined, 'pt-BR')).toBe('BR');
+    expect(resolveHomeCountry('', 'pt')).toBe('BR');
+  });
+
   it('resolveHomeCountry: None gives no home', () => {
     expect(resolveHomeCountry('none', 'de-DE')).toBeNull();
   });
@@ -199,6 +205,16 @@ describe('homePointFor (#2210)', () => {
 
   it("homePointFor places the home point on the country's feature", () => {
     expect(homePointFor('DE', features)).toEqual([1, 1]);
+  });
+
+  it('homePointFor places a Brazilian home point on the Brazil feature', () => {
+    const withBrazil = [...features, {
+      id: '076',
+      properties: {},
+      geometry: { type: 'Polygon', coordinates: [[[10, 10], [10, 14], [14, 14], [14, 10], [10, 10]]] },
+    }] as unknown as Parameters<typeof homePointFor>[1];
+    expect(homePointFor('BR', withBrazil)).toEqual([12, 12]);
+    expect(homePointFor('DE', withBrazil)).toEqual([1, 1]);
   });
 
   it('homePointFor gives null without a code or a matching feature', () => {
