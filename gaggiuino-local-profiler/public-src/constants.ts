@@ -130,6 +130,7 @@ export const HOME_COUNTRY_NUM: Record<string, string> = {
   DE: '276', AT: '040', CH: '756', NL: '528', BE: '056', FR: '250', IT: '380',
   ES: '724', GB: '826', US: '840', CA: '124', AU: '036', PL: '616', SE: '752',
   DK: '208', NO: '578', FI: '246', IE: '372', PT: '620', CZ: '203',
+  BR: '076',
 };
 
 export const VARIETY_SUGGESTIONS: string[] = ['Bourbon', 'Geisha',
