@@ -49,12 +49,13 @@ You love your Gaggiuino or GaggiMate machine, but your shot data disappears into
 
 ## Features
 
-- **Multi-machine** - run Gaggiuino and GaggiMate machines side by side from one app instance, each with its own shots, live view and maintenance, while shared equipment such as the grinder stays global.
+- **Multi-machine** - run Gaggiuino and GaggiMate machines side by side from one app instance, each with its own shots, live view (which follows the machine you select) and maintenance, while shared equipment such as the grinder stays global.
 - **Shot archive & live view** - every shot is stored with pressure, flow, weight and temperature curves, and the Live tab streams the current brew, preheat state and machine status straight from the controller.
 - **Shot score & dial-in help** - an automatic 0-100 score with a plain-language verdict, grind recommendations, and a guided dial-in wizard that tunes grind against a 25-32 s extraction target, or against a target time you set per profile.
 - **Shot donations for score research** - save an anonymised file of your rated shots (curves, profile structure, ratings and scores, no names, notes, photos or times) and post it yourself on the GLP Discord to help tune the score.
 - **Quick rating** - rate a shot in two taps right after it ends, with stars and a taste tag, in the Live tab or on your newest unrated shot.
-- **Compare mode & ghost curve** - overlay any two shots by hand, or let the shot detail auto-compare against the previous shot on the same profile with delta chips and a dashed ghost curve.
+- **Shareable addresses** - every view and every shot has its own address you can bookmark, share or reload, and Back closes an open dialog before it leaves the view.
+- **Compare mode & ghost curve** - compare any two shots side by side by hand, or let the shot detail auto-compare against the previous shot on the same profile with delta chips and a dashed ghost curve.
 - **Coffee library** - beans, grinders, baskets, puck screens, recipes and frozen portions in one catalogue, with roaster URL import, barcode/QR scan and per-entity photos.
 - **Grinder scales** - give a grinder a stepped, stepless or dial scale, including dials that read in parts such as number and ticks, rotation.number.click or number plus letter, so grind advice and the guided dial-in count in your grinder's own steps.
 - **Bean shelf** - your beans stand as bag photos with a stock bar, with search, filter and sort, and empty or archived beans tidy themselves away.
@@ -71,7 +72,7 @@ You love your Gaggiuino or GaggiMate machine, but your shot data disappears into
 - **Orders & kiosk mode** - take drink orders from a tablet kiosk page with variants and notes, and watch the barista queue update on its own.
 - **Live updates across devices** - an open page picks up a change made on another device within seconds, without a reload.
 - **Exports & sharing** - export shots as `.shot` or CSV, or turn any shot into a shareable card.
-- **AI assistants via MCP** - optionally expose a built-in Model Context Protocol server so AI assistants can read your shots, beans, maintenance and analytics, with separate opt-ins for write and developer tools.
+- **AI assistants via MCP** - optionally expose a built-in Model Context Protocol server so AI assistants can read your shots, beans, maintenance and analytics, with separate opt-ins for write and developer tools. With the write tools on, an assistant can save its analysis to a shot, shown apart from your own notes.
 - **Six languages & themes** - the full UI ships in DE, EN, IT, FR, ES and NL, with light/dark/auto themes and eight accent colour schemes. Your view, filter and sort choices are synced across devices.
 
 All features in detail: [wiki: Features](https://github.com/mxkissnr/gaggiuino-local-profiler/wiki/Features).

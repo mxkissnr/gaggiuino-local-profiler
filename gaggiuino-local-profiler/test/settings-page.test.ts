@@ -24,7 +24,7 @@ interface SettingsDialogOptions {
 const reloads = vi.hoisted(() => ({
     mqtt: vi.fn<() => void>(),
     shotDefaults: vi.fn<() => void>(),
-    freshness: vi.fn<() => void>(),
+    freshness: vi.fn<() => void | Promise<void>>(),
     notify: vi.fn<() => Promise<void>>(),
     mcp: vi.fn<() => Promise<void>>(),
 }));
@@ -357,6 +357,66 @@ describe('SETTINGS_DIALOG_ROWS table (slice 5)', () => {
         await Promise.resolve();
         await Promise.resolve();
         expect(reloads.freshness).toHaveBeenCalledTimes(1);
+    });
+
+    // #2388: the row summary reads the card's fields, so closing must wait for
+    // the reload to fill them from the server — otherwise the row keeps the
+    // unsaved numbers the user typed into the dialog.
+    it('renders the row only once the reload\'s answer is in the fields', async () => {
+        // The dialog holds an unsaved edit; the reload the close triggers puts
+        // the stored set back and only then may the row be rendered.
+        const peakFrom = { value: '' };
+        const peakUntil = { value: '' };
+        let releaseReload: () => void = () => {};
+        const reloadDone = new Promise<void>(resolve => { releaseReload = resolve; });
+        reloads.freshness.mockImplementationOnce(async () => {
+            await reloadDone;
+            peakFrom.value = '7';
+            peakUntil.value = '21';
+        });
+        const card = { classList: { add: vi.fn() }, style: { display: '' } };
+        const page = { appendChild: vi.fn() };
+        const pages = new Map(['machines', 'coffee', 'notifications', 'developer', 'appearance'].map(id => [id, page] as const));
+        const listeners: Record<string, (ev: unknown) => void> = {};
+        const view = {
+            addEventListener: (type: string, fn: (ev: unknown) => void) => { listeners[type] = fn; },
+            querySelector: (sel: string) => pages.get(sel.match(/data-settings-page="([^"]+)"/)?.[1] ?? '') ?? null,
+            querySelectorAll: () => [],
+        };
+        const byId: Record<string, unknown> = {
+            'settings-view': view,
+            settingsGroups: { innerHTML: '' },
+            bfDegasUntil: { closest: () => card },
+            bfPeakFrom: peakFrom,
+            bfPeakUntil: peakUntil,
+            mqttTransportToggle: { closest: () => card },
+            sdDrinkType: { closest: () => card },
+            notifySettingsList: { closest: () => card, querySelectorAll: () => [] },
+            mcpSettingsList: { closest: () => card, querySelectorAll: () => [] },
+        };
+        const freshnessCell = { textContent: '' };
+        g.document = {
+            getElementById: (id: string) => byId[id] ?? null,
+            createElement: () => ({ className: '', innerHTML: '' }),
+            querySelector: (sel: string) => (sel === '[data-settings-value="freshness"]' ? freshnessCell : null),
+        };
+
+        wireSettingsPage();
+        // The user edits the peak window in the dialog and closes it unsaved.
+        peakFrom.value = '9';
+        peakUntil.value = '30';
+        const target = { closest: (sel: string) => (sel === '[data-settings-dialog]' ? { dataset: { settingsDialog: 'freshness' } } : null) };
+        listeners['click']?.({ target });
+        sheet.openDetailSheet.mock.calls.at(-1)?.[0].onClose?.();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(freshnessCell.textContent).toBe('');
+
+        releaseReload();
+        await reloadDone;
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(freshnessCell.textContent).toBe('7–21 days');
     });
 });
 

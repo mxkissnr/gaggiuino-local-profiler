@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -213,7 +214,7 @@ func ComputeMaintenanceStats(shotsRepo *shots.Repository, libRepo *library.Repos
 		var shotsSince int
 		var gramsSince float64
 		if strings.HasPrefix(key, "grinder_") {
-			shotsSince, gramsSince = library.GrinderUsesSince(grinderUses, lastTs, grinderMatcher(task, grinderCount))
+			shotsSince, gramsSince = library.GrinderUsesSince(grinderUses, lastTs, grinderMatcher(key, task, grinderCount))
 		} else {
 			shotList := scopedShots
 			if IsGlobalTask(key) {
@@ -303,19 +304,21 @@ func hasGrinderTask(maint map[string]Task) bool {
 	return false
 }
 
-// grinderMatcher decides which annotated grinder names count for a grinder_*
-// task. With one grinder in the library every shot is that grinder's, which
-// also covers the shots that name no grinder at all. With several, only a shot
-// naming this grinder counts.
-func grinderMatcher(task Task, grinderCount int) func(string) bool {
+// grinderMatcher decides which shots count for a grinder_* task. With one
+// grinder in the library every shot is that grinder's, which also covers the
+// shots that name no grinder at all. With several, only a shot that matches
+// this grinder counts. A shot that stores a grinder id counts by that id
+// (#2328).
+func grinderMatcher(key string, task Task, grinderCount int) func(shots.GrinderUse) bool {
 	if grinderCount == 1 {
-		return func(string) bool { return true }
+		return func(shots.GrinderUse) bool { return true }
 	}
 	name, _ := task["grinderName"].(string)
-	if name == "" {
-		return func(string) bool { return false }
+	id, _ := strconv.ParseInt(strings.TrimPrefix(key, "grinder_"), 10, 64)
+	if name == "" && id <= 0 {
+		return func(shots.GrinderUse) bool { return false }
 	}
-	return library.GrinderNamed(name)
+	return library.GrinderMatch(id, name)
 }
 
 // parseJSDate parses lastDate's two string shapes: a full ISO timestamp

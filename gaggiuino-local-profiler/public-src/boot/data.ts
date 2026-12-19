@@ -12,10 +12,11 @@ import { initLiveSync, handleDataChanged, resyncAll } from '../live-sync.js';
 import { createLiveSyncHandlers } from '../live-sync-handlers.js';
 import { updateStatus } from '../components/status.js';
 import { checkForUpdate } from '../components/update-check.js';
-import { loadData, loadDrinkMenu, loadMilkTypes } from '../views/shots.js';
-import { handleLiveSnapshotEvent, handlePreheatUpdateEvent } from '../views/live.js';
+import { loadData, loadMilkTypes } from '../views/shots.js';
+import { handleLiveSnapshotEvent, handlePreheatUpdateEvent, renderLiveQuickRating } from '../views/live.js';
+import { retryFailedSaves } from '../views/shots/annotation.js';
 import { loadLibrary, resetShelfPrefs } from '../views/library.js';
-import { loadMachines, setActiveMachine, resolveActiveMachineId, renderMachinesList } from '../components/machines-settings.js';
+import { loadMachines, setActiveMachine, resolveActiveMachineId, renderMachinesList, renderMachineSwitcher, switchActiveMachine } from '../components/machines-settings.js';
 import { openSetupWizard, shouldOpenSetupWizard } from '../views/setup-wizard.js';
 import { handleTopbarLiveSnapshotEvent, handleTopbarPreheatUpdateEvent } from '../components/topbar-machine-icon.js';
 import { loadMqttSettings, renderMqttSettingsCard } from '../components/mqtt-settings.js';
@@ -28,6 +29,8 @@ import { renderBeanFreshnessSettings } from '../components/bean-freshness-settin
 import { applyBlindRating } from '../components/dev-score-settings.js';
 import { syncHomeCountrySetting } from './home-country.js';
 import { renderApiTokenCard } from './settings.js';
+import { startRouting } from '../components/route.js';
+import { closeTopOverlay } from './back-button.js';
 import { runBootTasks } from './run-step.js';
 import { checkAchievementPopups, renderPopupSettings, startPopups } from './popups.js';
 import { startEmptyBeanOffers } from '../views/library/empty-offer.js';
@@ -50,6 +53,14 @@ function applyServerUiPrefs(includeMachine = true, keepShelfQuery = false): void
   if (activeId === undefined) return;
   const resolved = resolveActiveMachineId(activeId);
   if (resolved !== S.activeMachineId) setActiveMachine(resolved);
+}
+
+// #2408: a routed shot of another machine opens with that machine selected in
+// the topbar (every machine when it is no longer registered), the same way a
+// switch by hand does; the switcher shows the new choice.
+function showRoutedShotMachine(machineId: number): void {
+  switchActiveMachine(String(resolveActiveMachineId(machineId)));
+  renderMachineSwitcher();
 }
 
 // #1539: a maintenance refetch must not tear down an editor the user has open.
@@ -81,7 +92,7 @@ async function loadSettingsState(): Promise<void> {
   void loadMqttSettings();
   void loadMcpSettingsCard();
   void loadMachineControlSetting();
-  renderBeanFreshnessSettings();
+  void renderBeanFreshnessSettings();
   await loadShotDefaultsSettingsCard();
 }
 
@@ -128,8 +139,14 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
         }));
         // #1539 slice 3: recover refetches that failed or were missed while
         // offline -- a browser online event or an SSE reconnect resyncs every kind.
-        connectEvents(() => {}, resyncAll);
-        window.addEventListener('online', resyncAll);
+        // #2431: a failed annotation save is tried again first, so the
+        // shot refresh resyncAll() starts waits for it (annotationBusy).
+        const reconnected = (): void => {
+          void retryFailedSaves().then(renderLiveQuickRating);
+          resyncAll();
+        };
+        connectEvents(() => {}, reconnected);
+        window.addEventListener('online', reconnected);
       },
     },
     // #390 — loadMachines() calls the token-gated /api/machines; it used to
@@ -171,7 +188,6 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
     // shared preferences, and rendering it before the merge would show a fresh
     // device the defaults instead of the configured set.
     { name: 'settings', requires: ['token'], after: ['ui prefs'], run: loadSettingsState },
-    { name: 'drink menu', requires: ['token'], run: loadDrinkMenu },
     { name: 'milk types', requires: ['token'], run: loadMilkTypes },
     // #700: same class of bug as above — renderAnnotationPanel() also reads
     // S.coffeeLibrary.baskets/puckScreens (via _renderBasketSelect/
@@ -227,5 +243,9 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
     },
     // #1958: after the popups task, which initialises the queue the offer waits in.
     { name: 'empty bean offers', requires: ['popups'], run: startEmptyBeanOffers },
+    // #2275: hash routes and the Back button. After the shot list (a route can
+    // name a shot) and the status (the orders view only exists with orders on);
+    // ordering only, so a failed load still gets routing.
+    { name: 'routing', after: ['shots', 'status'], run: () => { startRouting(closeTopOverlay, showRoutedShotMachine); } },
   ]);
 }

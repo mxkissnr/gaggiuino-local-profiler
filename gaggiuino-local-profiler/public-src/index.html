@@ -148,7 +148,13 @@
         </button>
 
         <div class="topbar-machine">
-            <button type="button" id="topbarMachineIcon" class="topbar-machine-icon" data-i18n-title="topbar_machine_icon_title" title="Maschinen-Status" aria-label="Maschinen-Status" data-i18n-aria-label="topbar_machine_icon_title"></button>
+            <!-- #2450: the animated icon (with its readout) sits beside the button,
+                 not inside it, so the button's name "Machine status" is all
+                 the text it holds (WCAG 2.5.3 Label in Name). -->
+            <span class="topbar-machine-icon-wrap">
+                <span id="topbarMachineIcon" class="topbar-machine-icon" aria-hidden="true"></span>
+                <button type="button" id="topbarMachineBtn" class="topbar-machine-hit" data-i18n-title="topbar_machine_icon_title" title="Maschinen-Status" aria-label="Maschinen-Status" data-i18n-aria-label="topbar_machine_icon_title"></button>
+            </span>
             <span class="status-dot unknown" id="railStatusDot"></span>
             <span id="railMachineName" class="topbar-machine-name">–</span>
             <!-- #2056: the sync time, the power toggle and the Sync button moved here
@@ -199,6 +205,9 @@
             </div>
         </div>
 
+        <!-- #2464: a failed shot list load shows its error state here instead of the shot (views/shots/index.ts). -->
+        <div id="shotsLoadError" class="shots-load-error" role="alert" hidden></div>
+
         <!-- #2152: the shot detail in the Home Assistant page pattern: a top app bar
              (compare, share, the downloads in the overflow menu), the verdict, the
              recipe figures, the chart, Notes, Coffee and Process as grouped rows,
@@ -207,8 +216,8 @@
         <div id="chart-area">
             <div class="shot-bar">
                 <div class="shot-bar-text">
-                    <h1 id="topTitle" class="settings-bar-title">Profil-Name</h1>
-                    <p id="topSubtitle" class="settings-row-sub"><span id="machineSubtitle">gaggiuino</span><span id="shotDateUnknownBadge" class="badge" style="display:none" data-i18n="shot_date_unknown">Datum unbekannt</span><span id="freshnessBadge" class="badge" style="display:none"></span><span id="firmwareVersionBadge" class="badge" style="display:none"></span></p>
+                    <h1 id="topTitle" class="settings-bar-title"></h1>
+                    <p id="topSubtitle" class="settings-row-sub"><span id="machineSubtitle"></span><span id="shotDateUnknownBadge" class="badge" style="display:none" data-i18n="shot_date_unknown">Datum unbekannt</span><span id="freshnessBadge" class="badge" style="display:none"></span><span id="firmwareVersionBadge" class="badge" style="display:none"></span></p>
                 </div>
                 <button type="button" class="lib-sheet-iconbtn" id="shotCompareBtn" aria-haspopup="dialog" aria-label="Mit anderem Shot vergleichen" data-i18n-aria-label="shot_compare_pick" title="Mit anderem Shot vergleichen" data-i18n-title="shot_compare_pick"><svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg></button>
                 <details class="lib-sheet-more shot-share" id="shotShare">
@@ -235,6 +244,7 @@
                             <div class="analytics-verdict-text">
                                 <h2 class="analytics-verdict-title" id="verdictHeadline">-</h2>
                                 <p class="analytics-verdict-sub" id="shotVerdictSub" hidden><span class="badge shot-delta" id="verdictDeltaChip" style="display:none"></span> <span id="verdictSubText"></span></p>
+                                <button type="button" class="btn btn--tonal shot-detail-retry" id="shotDetailRetry" data-action="retry-shot-detail" data-i18n="btn_reload" hidden>Reload</button>
                             </div>
                             <div class="analytics-verdict-score">
                                 <span class="analytics-verdict-score-num" id="verdictRingVal">–</span>
@@ -260,7 +270,7 @@
                             <span class="recipe-card-sub" id="stopReasonSub"></span>
                         </div>
                     </div>
-                    <div class="shot-chart">
+                    <div class="shot-chart" id="shotChart">
                         <div class="chart-tabs tabs-scroll">
                             <button type="button" class="chip" aria-pressed="true" id="tabZeit" data-i18n-html="tab_time"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg> Zeit</button>
                             <button type="button" class="chip" aria-pressed="false" id="tabPQ" data-i18n="tab_pq">P·Q Kurve</button>
@@ -296,9 +306,15 @@
                                 </div>
                                 <div class="settings-row settings-row-static" id="shotSaveError" hidden>
                                     <div class="settings-row-text"><div class="bf-error" id="shotSaveErrorText" role="alert"></div></div>
+                                    <button type="button" class="btn btn--quiet" data-action="retry-annotation-save" data-i18n="ann_save_retry">Retry</button>
                                 </div>
                                 <button type="button" class="settings-row" id="shotNotesOpen" data-shot-notes-open aria-haspopup="dialog">
                                     <span class="settings-row-text"><span class="settings-row-title" data-i18n="shot_notes_all">Alle Notizen</span><span class="settings-row-sub" id="shotNotesPreview" hidden></span></span>
+                                    <span class="settings-chev" aria-hidden="true"></span>
+                                </button>
+                                <!-- Text an AI assistant saved over MCP; syncAnalysisRow() fills it. -->
+                                <button type="button" class="settings-row" id="shotAnalysisOpen" data-action="open-shot-analysis" aria-haspopup="dialog" hidden>
+                                    <span class="settings-row-text"><span class="settings-row-title" data-i18n="shot_analysis_title">KI-Analyse</span><span class="settings-row-sub" id="shotAnalysisMeta"></span><span class="settings-row-sub" id="shotAnalysisPreview"></span></span>
                                     <span class="settings-chev" aria-hidden="true"></span>
                                 </button>
                             </div>
@@ -323,6 +339,8 @@
                         </section>
                         <section class="shot-process" id="shotProcess"></section>
                     </div>
+                    <!-- #2276: a manual comparison, Recipe, Process and Result for shot A and shot B; updateView() fills it. -->
+                    <section class="shot-ab" id="shotAb" hidden></section>
                     <details class="settings-group shot-similar" id="grindAdviceComparative" hidden>
                         <summary class="settings-row">
                             <span class="settings-row-icon" id="grindAdviceComparativeIcon" aria-hidden="true"></span>
@@ -1453,11 +1471,11 @@
     </div>
 
     <!-- Guided Dial-In wizard modal (#310) -->
-    <div id="dialinWizardModal" class="guided-maint-overlay" style="display:none">
+    <div id="dialinWizardModal" class="guided-maint-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="dialinWizardTitle">
         <div class="guided-maint-modal dialin-wizard-modal">
             <div class="lib-sheet-bar">
                 <button type="button" class="lib-sheet-close" data-action="dialin-close" data-i18n-aria-label="lib_sheet_close" aria-label="Close"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-                <h3 class="lib-sheet-bar-title" data-i18n="dialin_wizard_title">Geführtes Einwählen</h3>
+                <h3 class="lib-sheet-bar-title" data-i18n="dialin_wizard_title" id="dialinWizardTitle">Geführtes Einwählen</h3>
             </div>
             <div id="dwBody" class="dw-body"></div>
         </div>
@@ -1642,7 +1660,7 @@
             </div>
         </div>
         <!-- Bean freshness windows and the low-stock threshold (#1835) — the
-             same two ui-prefs entries utils.ts's freshnessWindows() and the Go
+             same ui-prefs entries the Go freshness rule (#2388) and the Go
              low-stock check read, so this card is the only place they are
              edited. Saves through setUiPref() (components/bean-freshness-
              settings.ts); the bindings are numeric so a bad value cannot be

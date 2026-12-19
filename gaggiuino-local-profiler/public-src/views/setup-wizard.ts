@@ -22,6 +22,7 @@ import { html, COMPLETED_KEY } from '../utils.js';
 import type { Html } from '../utils.js';
 import { openMachineForm } from '../components/machines-settings.js';
 import { loadDemoData, noMachineConfigured } from '../components/onboarding.js';
+import { isTokenRateLimited } from '../api/transport.js';
 import { safeLocalStorage } from '../storage.js';
 import { attachDialogKeyboard, focusablesWithin } from '../components/dialog-a11y.js';
 import type { DialogKeyboardHandle } from '../components/dialog-a11y.js';
@@ -44,8 +45,11 @@ let _keyboard: DialogKeyboardHandle | null = null;
 // seeds an empty-host default machine #1 on a fresh DB, called on every
 // GET /api/machines, so a real fresh install's S.machines is never actually
 // empty by the time the frontend checks it.
+//
+// #2410: a session whose token fetch was rate-limited could not load the
+// machine list, so its empty S.machines says nothing about the install.
 export function shouldOpenSetupWizard(machines: MachineRecord[] | null | undefined): boolean {
-  return noMachineConfigured(machines) && !safeLocalStorage.getItem(COMPLETED_KEY);
+  return !isTokenRateLimited() && noMachineConfigured(machines) && !safeLocalStorage.getItem(COMPLETED_KEY);
 }
 
 // #750: syncInstallId() now lives in public-src/utils.ts —

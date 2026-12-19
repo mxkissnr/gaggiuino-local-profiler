@@ -46,7 +46,6 @@ g.window       ??= {};
 
 const { S } = await import('../public-src/state/index.js');
 const { beanLabel } = await import('../public-src/shared/bean-mix.js');
-const { calcBeanRating } = await import('../public-src/utils.js');
 const { renderSidebar, filterShots, setBeanFilter, clearBeanFilter } =
   await import('../public-src/components/sidebar.js');
 const { exportCSV, exportShot } = await import('../public-src/views/shots/export.js');
@@ -271,32 +270,5 @@ describe('export bean column (#1837)', () => {
     S.shots = [{ id: 2, timestamp: 1700000000, profileName: 'Espresso', annotation: { coffee: 'Colombia Huila', beanId: 3 } }];
     await exportShot();
     expect(await mock.blob!.text()).toContain('bean_desc {Colombia Huila}');
-  });
-});
-
-// ── Bean rating ───────────────────────────────────────────────────────────
-
-describe('bean rating ignores mixed shots (#1837)', () => {
-  const beans = [{ id: 1, name: 'Ethiopia Guji' }, { id: 2, name: 'Brazil Santos' }];
-
-  it('does not count a mixed shot for its primary bean', () => {
-    const shots = [
-      { annotation: MIX },
-      { annotation: { coffee: 'Ethiopia Guji', beanId: 1, rating: '3' } },
-    ];
-    expect(calcBeanRating(beans[0], shots, beans)).toEqual({ avg: 3, count: 1 });
-  });
-
-  it('counts every single-bean shot as before', () => {
-    const shots = [
-      { annotation: { coffee: 'Ethiopia Guji', beanId: 1, rating: '4' } },
-      { annotation: { coffee: 'Ethiopia Guji', beanId: 1, rating: '2' } },
-    ];
-    expect(calcBeanRating(beans[0], shots, beans)).toEqual({ avg: 3, count: 2 });
-  });
-
-  it('does not count a mixed shot on the name-only fallback path either', () => {
-    const shots = [{ annotation: MIX }];
-    expect(calcBeanRating('Ethiopia Guji', shots, beans)).toBeNull();
   });
 });

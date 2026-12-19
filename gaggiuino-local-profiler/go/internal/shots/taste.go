@@ -32,6 +32,9 @@ func tasteTagOf(ann map[string]any) string {
 	return ""
 }
 
+// TasteTagOf is the annotation's known taste tag, "" for none (#2382).
+func TasteTagOf(ann map[string]any) string { return tasteTagOf(ann) }
+
 // checkTasteTag validates a tag being written. It is deliberately not part of
 // ValidateAnnotation: a restore drops every annotation failing that check, and
 // one unknown tag must not cost a whole annotation.

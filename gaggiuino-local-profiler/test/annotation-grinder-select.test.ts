@@ -107,6 +107,7 @@ const fetchSpy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValue({ ok: false }
 const {
   renderAnnotationPanel, quickClone, renderGrinderField, refreshGrinderField,
   getGrinderFieldValue, scheduleAutoSave, flushAutoSave, annotationBusy,
+  panelChoiceEdited, retryFailedSaves,
 } = await import('../public-src/views/shots/annotation.js');
 const { wireAnnotationPanel } = await import('../public-src/boot/annotation.js');
 const { getGrindSuggestion } = await import('../public-src/api/library.js');
@@ -172,6 +173,9 @@ beforeEach(() => {
     grinders: [],
     baskets: [], puckScreens: [], recipes: [],
   };
+  // #2469: open another shot first. A failed save an earlier case kept for its
+  // shot ends here, and this case's first render opens its shot afresh.
+  renderAnnotationPanel({ id: 0, timestamp: 1700000000, annotation: {} });
   mix.resetBeanMix();
 });
 
@@ -278,6 +282,40 @@ describe('annotation grinder dropdown (#1960)', () => {
     flushAutoSave();
     await drain();
     expect(savedPayload().grinder).toBe('Rare Grinder');
+  });
+
+  // #2479: global ids put every machine-2 shot above all machine-1 shots.
+  it('clones only from an earlier shot of the same machine', async () => {
+    setGrinders(['Niche Zero', 'Rare Grinder']);
+    S.shots = [
+      { id: 3, machineId: 1, timestamp: 1700000200, annotation: { coffee: 'Bean M1', grinder: 'Niche Zero', grindSetting: '10', dose: 18 } },
+      { id: 20000001, machineId: 2, timestamp: 1700000000, annotation: { coffee: 'Bean M2', grinder: 'Rare Grinder', grindSetting: '22', dose: 17 } },
+      { id: 20000002, machineId: 2, timestamp: 1700000300, annotation: {} },
+    ];
+    S.primaryShotId = 20000002;
+    serve(EMPTY_PREFILL, { grinder: 'Rare Grinder', grindSetting: '22', dose: '17' });
+
+    await quickClone();
+
+    flushAutoSave();
+    await drain();
+    expect((savedPayload() as unknown as { coffee?: string }).coffee).toBe('Bean M2');
+  });
+
+  it('copies nothing when the machine has no earlier shot', async () => {
+    setGrinders(['Niche Zero']);
+    S.shots = [
+      { id: 3, machineId: 1, timestamp: 1700000200, annotation: { coffee: 'Bean M1', grinder: 'Niche Zero', grindSetting: '10', dose: 18 } },
+      { id: 20000001, machineId: 2, timestamp: 1700000300, annotation: {} },
+    ];
+    S.primaryShotId = 20000001;
+    serve(EMPTY_PREFILL, { grinder: 'Niche Zero', grindSetting: '10', dose: '18' });
+
+    await quickClone();
+
+    flushAutoSave();
+    await drain();
+    expect(fetchSpy.mock.calls.some(c => String(c[1]?.method ?? '').toUpperCase() !== 'GET' && c[1]?.body)).toBe(false);
   });
 
   it('shows a bean-suggested grinder outside the library under "Other…"', async () => {
@@ -461,6 +499,119 @@ describe('annotation grinder markup sources (#1960)', () => {
       }
     }
     expect(prelude).toBe('@media (max-width: 768px)');
+  });
+});
+
+describe('panel refresh during a pending save (#2463)', () => {
+  // The star handler in the boot module does exactly this on a tap.
+  function tapStars(n: number): void {
+    S.currentRating = n;
+    panelChoiceEdited('rating');
+    scheduleAutoSave();
+  }
+
+  function lastBody(): Record<string, unknown> {
+    const call = fetchSpy.mock.calls.at(-1);
+    if (!call) throw new Error('no save request was sent');
+    return JSON.parse(call[1]?.body as string) as Record<string, unknown>;
+  }
+
+  // Let a save an earlier case left behind finish, then open this case's shot.
+  async function openShot(id: number, rating: number): Promise<void> {
+    await idle();
+    fetchSpy.mockClear();
+    S.shots = [{ id, timestamp: 1700000000, annotation: { rating } }];
+    S.primaryShotId = id;
+    renderAnnotationPanel({ id, timestamp: 1700000000, annotation: { rating } });
+  }
+
+  it('a refresh while a tap waits for its save keeps the tapped stars', async () => {
+    await openShot(21, 4);
+    tapStars(5);
+    renderAnnotationPanel({ id: 21, timestamp: 1700000000, annotation: { rating: 4 } });
+    expect(S.currentRating).toBe(5);
+
+    flushAutoSave();
+    await drain();
+    expect(lastBody()).toMatchObject({ rating: 5 });
+  });
+
+  it('a refresh while the save is in flight keeps the tapped stars', async () => {
+    await openShot(22, 4);
+    let finish: (r: Response) => void = () => {};
+    fetchSpy.mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }));
+    tapStars(5);
+    flushAutoSave();
+    renderAnnotationPanel({ id: 22, timestamp: 1700000000, annotation: { rating: 4 } });
+    expect(S.currentRating).toBe(5);
+
+    finish({ ok: false } as Response);
+    await drain();
+  });
+
+  it('an offline rating survives a refresh and is retried after the reconnect', async () => {
+    await openShot(23, 5);
+    tapStars(3);
+    fetchSpy.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    flushAutoSave();
+    await drain();
+
+    renderAnnotationPanel({ id: 23, timestamp: 1700000000, annotation: { rating: 5 } });
+    expect(annotationBusy()).toBe(true);
+
+    await retryFailedSaves();
+    await drain();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(lastBody()).toMatchObject({ rating: 3 });
+  });
+
+  it('a tap after the offline failure replaces the kept rating', async () => {
+    await openShot(24, 5);
+    tapStars(3);
+    fetchSpy.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    flushAutoSave();
+    await drain();
+
+    renderAnnotationPanel({ id: 24, timestamp: 1700000000, annotation: { rating: 5 } });
+    tapStars(1);
+    renderAnnotationPanel({ id: 24, timestamp: 1700000000, annotation: { rating: 5 } });
+    flushAutoSave();
+    await drain();
+    expect(lastBody()).toMatchObject({ rating: 1 });
+  });
+
+  it('notes typed offline survive a refresh and are retried after the reconnect (#2469)', async () => {
+    await openShot(25, 4);
+    el('annNotes').value = 'typed offline';
+    el('annDose').value = '18.5';
+    fetchSpy.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+
+    renderAnnotationPanel({ id: 25, timestamp: 1700000000, annotation: { rating: 4 } });
+    expect(el('annNotes').value).toBe('typed offline');
+    expect(el('annDose').value).toBe('18.5');
+
+    await retryFailedSaves();
+    await drain();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(lastBody()).toMatchObject({ notes: 'typed offline', dose: 18.5 });
+  });
+
+  it('opening another shot still ends a failed save kept for the retry (#2469)', async () => {
+    await openShot(26, 4);
+    el('annNotes').value = 'typed offline';
+    fetchSpy.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+
+    S.shots = [{ id: 27, timestamp: 1700000000, annotation: { notes: 'stored' } }];
+    S.primaryShotId = 27;
+    renderAnnotationPanel({ id: 27, timestamp: 1700000000, annotation: { notes: 'stored' } });
+    expect(el('annNotes').value).toBe('stored');
+    expect(annotationBusy()).toBe(false);
   });
 });
 

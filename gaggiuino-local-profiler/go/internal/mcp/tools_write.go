@@ -53,14 +53,24 @@ type annotateShotInput struct {
 	Notes        *string `json:"notes,omitempty" jsonschema:"free-text notes, up to 2000 characters; omit to leave them unchanged, pass an empty string to clear"`
 	GrindSetting *string `json:"grind_setting,omitempty" jsonschema:"free-text grinder setting (dial/click position), up to 50 characters; omit to leave it unchanged"`
 	TasteTag     *string `json:"taste_tag,omitempty" jsonschema:"how the shot tasted: sour, bitter, balanced or thin; feeds the grind advice and never the score; omit to leave it unchanged, pass an empty string to clear"`
+	// Analysis and its source are stored apart from the user's notes.
+	Analysis       *string `json:"analysis,omitempty" jsonschema:"your own analysis of the shot, up to 4000 characters. Shown as plain text with line breaks kept: start with a one-sentence conclusion (the shot page previews the first line), then short sections, each a plain heading on its own line, separated by a blank line, with '- ' at the start of a line for lists. No other Markdown: no #, **, tables, links or code, they would show as typed. Stored apart from the user's notes, replaces an earlier analysis; omit to leave it unchanged, pass an empty string to delete it"`
+	AnalysisSource *string `json:"analysis_source,omitempty" jsonschema:"who wrote the analysis: your model name and version only, for example Claude Opus 5.5 or GPT-5, without the app, a date or other words; the same every time; up to 100 characters; required when analysis is set"`
 }
 
 type annotateShotOutput struct {
-	ID           int64   `json:"id" jsonschema:"the annotated shot's id"`
-	Rating       *int    `json:"rating,omitempty" jsonschema:"the shot's 1-5 star rating after the change"`
-	Notes        *string `json:"notes,omitempty" jsonschema:"the shot's notes after the change"`
-	GrindSetting *string `json:"grind_setting,omitempty" jsonschema:"the shot's grinder setting after the change"`
-	TasteTag     *string `json:"taste_tag,omitempty" jsonschema:"the shot's taste tag after the change"`
+	ID           int64         `json:"id" jsonschema:"the annotated shot's id"`
+	Rating       *int          `json:"rating,omitempty" jsonschema:"the shot's 1-5 star rating after the change"`
+	Notes        *string       `json:"notes,omitempty" jsonschema:"the shot's notes after the change"`
+	GrindSetting *string       `json:"grind_setting,omitempty" jsonschema:"the shot's grinder setting after the change"`
+	TasteTag     *string       `json:"taste_tag,omitempty" jsonschema:"the shot's taste tag after the change"`
+	Analysis     *shotAnalysis `json:"analysis,omitempty" jsonschema:"the shot's saved analysis after the change"`
+}
+
+type shotAnalysis struct {
+	Text    string `json:"text" jsonschema:"the analysis text"`
+	Source  string `json:"source" jsonschema:"who wrote it, as that assistant named itself"`
+	SavedAt string `json:"saved_at" jsonschema:"when it was saved, RFC 3339 UTC"`
 }
 
 // ── set_known_grind ───────────────────────────────────────────────────────
@@ -97,7 +107,7 @@ func registerWriteTools(srv *mcpsdk.Server, deps Deps) {
 	mcpsdk.AddTool(srv, &mcpsdk.Tool{
 		Name:         "annotate_shot",
 		Title:        "Annotate shot",
-		Description:  "Change one shot's annotation: its 1-5 star rating, free-text notes, free-text grinder setting (dial/click position) and taste tag. Only the fields you pass change; every other stored field (bean, dose, order info, ...) is preserved. The change is persisted immediately. Provide at least one field.",
+		Description:  "Change one shot's annotation: its 1-5 star rating, free-text notes, free-text grinder setting (dial/click position), taste tag and your own analysis of it. Put your analysis in analysis, never in notes: notes hold the user's own words. Only the fields you pass change; every other stored field (bean, dose, order info, ...) is preserved. The change is persisted immediately. Provide at least one field.",
 		Annotations:  writeAnnotations("Annotate shot", true),
 		InputSchema:  annotateShotSchema(),
 		OutputSchema: mustSchema[annotateShotOutput](),
@@ -145,6 +155,12 @@ func annotateShotSchema() *jsonschema.Schema {
 	}
 	if p := schemaProp(s, "taste_tag"); p != nil {
 		p.Enum = stringEnum(append(shots.TasteTags(), ""))
+	}
+	if p := schemaProp(s, "analysis"); p != nil {
+		p.MaxLength = jsonschema.Ptr(shots.MaxAnalysisText)
+	}
+	if p := schemaProp(s, "analysis_source"); p != nil {
+		p.MaxLength = jsonschema.Ptr(shots.MaxAnalysisSource)
 	}
 	return s
 }
@@ -194,8 +210,9 @@ func publishDataChanged(deps Deps, kind, id string) {
 
 // fitGrindSetting applies a grinder's scale to a setting an MCP client wants to
 // save (#1961): canonical form when it fits, an error naming the valid range
-// when not. Without a scale the setting is returned as given.
-func fitGrindSetting(deps Deps, grinder, setting string) (string, error) {
+// when not. Without a scale the setting is returned as given. The grinder is
+// looked up by grinderID when it is > 0 (a stored shot, #2328), else by name.
+func fitGrindSetting(deps Deps, grinderID int64, grinder, setting string) (string, error) {
 	if deps.Library == nil {
 		return setting, nil
 	}
@@ -204,7 +221,7 @@ func fitGrindSetting(deps Deps, grinder, setting string) (string, error) {
 		log.Printf("mcp: reading the grinder scale: %v", err)
 		return setting, nil
 	}
-	scale := grindscale.ForGrinder(lib.Grinders, grinder)
+	scale := grindscale.ForGrinder(lib.Grinders, grinderID, grinder)
 	if scale == nil {
 		return setting, nil
 	}
@@ -215,12 +232,36 @@ func fitGrindSetting(deps Deps, grinder, setting string) (string, error) {
 	return normalized, nil
 }
 
+// analysisPatch is the annotation value for in's analysis: nil (delete) for an
+// empty text, else the text with its source.
+func analysisPatch(in annotateShotInput) (any, error) {
+	source := ""
+	if in.AnalysisSource != nil {
+		source = strings.TrimSpace(*in.AnalysisSource)
+	}
+	switch {
+	case in.Analysis == nil && in.AnalysisSource != nil:
+		return nil, fmt.Errorf("analysis_source was given without analysis; pass both")
+	case in.Analysis == nil || *in.Analysis == "":
+		return nil, nil
+	case strings.TrimSpace(*in.Analysis) == "":
+		return nil, fmt.Errorf("analysis is blank: pass the text, or an empty string to delete the saved analysis")
+	case source == "":
+		return nil, fmt.Errorf("analysis_source is required with analysis: pass your model name and version, for example Claude Opus 5.5")
+	}
+	return map[string]any{"text": *in.Analysis, "source": source}, nil
+}
+
 func annotateShot(deps Deps, in annotateShotInput) (annotateShotOutput, error) {
 	if deps.Shots == nil {
 		return annotateShotOutput{}, fmt.Errorf("shot history is not available")
 	}
-	if in.Rating == nil && in.Notes == nil && in.GrindSetting == nil && in.TasteTag == nil {
-		return annotateShotOutput{}, fmt.Errorf("nothing to change: provide at least one of rating, notes, grind_setting or taste_tag")
+	if in.Rating == nil && in.Notes == nil && in.GrindSetting == nil && in.TasteTag == nil && in.Analysis == nil && in.AnalysisSource == nil {
+		return annotateShotOutput{}, fmt.Errorf("nothing to change: provide at least one of rating, notes, grind_setting, taste_tag or analysis")
+	}
+	analysis, err := analysisPatch(in)
+	if err != nil {
+		return annotateShotOutput{}, err
 	}
 	// Check existence first so an unknown id reports the same actionable error
 	// the read tools do, instead of relying on the annotations FK failure.
@@ -242,7 +283,8 @@ func annotateShot(deps Deps, in annotateShotInput) (annotateShotOutput, error) {
 		patch["notes"] = *in.Notes
 	}
 	if in.GrindSetting != nil {
-		setting, err := fitGrindSetting(deps, annotationString(shot, "grinder"), *in.GrindSetting)
+		stored, _ := shot["annotation"].(map[string]any)
+		setting, err := fitGrindSetting(deps, shots.AnnotationGrinderID(stored), annotationString(shot, "grinder"), *in.GrindSetting)
 		if err != nil {
 			return annotateShotOutput{}, err
 		}
@@ -250,6 +292,9 @@ func annotateShot(deps Deps, in annotateShotInput) (annotateShotOutput, error) {
 	}
 	if in.TasteTag != nil {
 		patch["tasteTag"] = *in.TasteTag
+	}
+	if in.Analysis != nil {
+		patch["analysis"] = analysis
 	}
 	ann, err := deps.Shots.PatchAnnotation(in.ID, patch)
 	if err != nil {
@@ -276,6 +321,9 @@ func annotateShot(deps Deps, in annotateShotInput) (annotateShotOutput, error) {
 	if tag, ok := ann["tasteTag"].(string); ok {
 		out.TasteTag = &tag
 	}
+	if a, ok := shots.AnalysisOf(ann); ok {
+		out.Analysis = &shotAnalysis{Text: a.Text, Source: a.Source, SavedAt: a.SavedAt}
+	}
 	// The annotation itself changes the shot; its dose also drives the library's
 	// derived bag stock, so both kinds changed (#1539 slice 2).
 	publishDataChanged(deps, "shot", strconv.FormatInt(in.ID, 10))
@@ -295,7 +343,7 @@ func setKnownGrind(deps Deps, in setKnownGrindInput) (setKnownGrindOutput, error
 	if grindSetting == "" {
 		return setKnownGrindOutput{}, fmt.Errorf("grind_setting is required")
 	}
-	grindSetting, err := fitGrindSetting(deps, grinder, grindSetting)
+	grindSetting, err := fitGrindSetting(deps, 0, grinder, grindSetting)
 	if err != nil {
 		return setKnownGrindOutput{}, err
 	}

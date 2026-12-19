@@ -244,7 +244,7 @@ func (s *Service) DialinNextGrind(grinder string, band *DialinBand, in []DialinR
 		}
 		rounds[i] = s.dialinRound(shot, r.GrindSetting)
 	}
-	return NextDialinGrind(rounds, loadGrinderScale(strings.TrimSpace(grinder)), band), nil
+	return NextDialinGrind(rounds, loadGrinderScale(0, strings.TrimSpace(grinder)), band), nil
 }
 
 func (s *Service) dialinRound(shot Shot, grind float64) DialinRound {

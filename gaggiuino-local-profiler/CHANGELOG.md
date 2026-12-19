@@ -1,5 +1,45 @@
 ## [Unreleased]
 
+## [3.11.0] - 2026-12-12
+
+### Before you update
+- **Shots shorter than 8 seconds now count as aborted: they get no score and no longer count in statistics, so some of your statistics can shift slightly.**
+- **Deleting a machine now also deletes its shots, maintenance history, profiles and orders, after a confirmation that says how many there are. Its machine backups are kept.**
+
+### Added
+- **Every view and every shot has its own address you can bookmark or reload, and Back closes an open sheet or dialog first, then returns to the previous view instead of leaving the app.**
+- **The Live tab follows the machine you select, not only the default one, and after a shot it shows the score and grind verdict above the quick rating, with a button to open the shot.**
+- **The welcome dialog offers "Restore backup" for moving to a new install.**
+- **The shot page header shows the date and time the shot was pulled, also for today's shots.**
+
+### Changed
+- **Comparing two shots shows them side by side, A and B, with the change for recipe, process and result, and says which shot scored higher.**
+- **Grind advice, best grind combinations, start grinds, bean freshness, statistics and yields now come from one calculation on the server, so the shot page, Statistics, Dial-In, the library, the share card and the AI assistants all show the same numbers in every language.**
+- **A grind comparison stays correct after a grinder zero-point reset, and renaming a grinder keeps its shots, grind settings and burr wear connected.**
+- **The bean form shows the everyday fields first and folds rarely used ones under "More details".**
+- **Dial-In is easier to read: rows show yield and ratio, the pressure chart has axes and a legend, and the guided dial-in fills in a start grind and dose for the bean and grinder you pick.**
+- **With several machines, the top bar shows the machine name once, and log lines name the machine they are about.**
+- **The app also recognises the newer Home Assistant ingress header, so it keeps opening from the sidebar after Home Assistant drops the old one.**
+
+### Fixed
+- **Score and grind advice: shots in which nothing was extracted get no verdict and do not move the Dial-In wizard, GaggiMate shots that end on their phase time get no advice from their duration, and a shot far off its target no longer shows a green score.**
+- **Ratings, taste tags and notes chosen while offline are kept and saved once the connection is back, and a failed save no longer looks saved.**
+- **Several machines: a second GaggiMate syncs itself instead of the default one, links to another machine's shot open the right shot, "Last" copies only from the same machine, and shots made after a machine's shot counter was reset are imported again.**
+- **Shots from a machine whose clock was not set show "Date unknown" instead of January 1970, and a standalone Docker install uses the time zone from its TZ setting.**
+- **A restore keeps this install's MQTT settings unless you choose otherwise, lists every restored section with its count, and the backup dialog no longer closes on Escape while a transfer runs.**
+- **Maintenance: one backflush session shows up once, trashed shots no longer count, and shared equipment says "all machines".**
+- **An unreachable machine no longer writes a log line every second, and the Live tab no longer shows a target of 0° or flush hints while the machine is in standby.**
+- **A fresh install guides you to set up a machine, and popups wait until one is set up; a rate-limited access token no longer makes the app look like a fresh install.**
+- **The bean form, machine form and freshness settings mark a wrong or missing value at the field instead of dropping it or doing nothing.**
+- **On a phone, top bar buttons are easier to tap, the shot page shows the rating right after the verdict, and labels wrap instead of being cut off.**
+- **Screen readers and keyboards: dialogs keep focus and close with Escape, buttons and switches have names, and the app has a main landmark.**
+- **Shot page and charts: durations round to the nearest second everywhere, one average pressure is shown, phase labels no longer overlap, and the comparison no longer drops a missing temperature to zero.**
+- **Accent-coloured text is readable with every colour scheme, and German texts use "Tag"/"Tage" and "Dunkel".**
+- **Many smaller fixes in the library, the shot trash, Statistics and the AI assistant's statistics summary.**
+
+### Security
+- **Built with Go 1.27.5 and an updated network library, which close published vulnerabilities in HTTP handling and JSON decoding.**
+
 ## [3.10.0] - 2026-11-28
 
 ### Added

@@ -409,7 +409,8 @@ func TestGaggiMateWaitForStatus_MergesPartialFrames(t *testing.T) {
 // TestGaggiMateLiveClient_ShotSavedEventFiresHook covers #1409: firmware
 // v1.9.0+ announces a new history shot with evt:history-shot-saved, which must
 // fire the installed hook exactly once — while the evt:status frame that
-// follows must not fire it again.
+// follows must not fire it again. #2421: the hook gets the session's baseURL,
+// so the receiver syncs the machine that saved the shot.
 func TestGaggiMateLiveClient_ShotSavedEventFiresHook(t *testing.T) {
 	allowLoopbackMachineHost(t)
 
@@ -433,7 +434,11 @@ func TestGaggiMateLiveClient_ShotSavedEventFiresHook(t *testing.T) {
 	t.Cleanup(c.DisconnectAll)
 
 	var fired atomic.Int32
-	c.setOnShotSaved(func() { fired.Add(1) })
+	var gotBase atomic.Value
+	c.setOnShotSaved(func(baseURL string) {
+		gotBase.Store(baseURL)
+		fired.Add(1)
+	})
 
 	c.Status(srv.URL)
 	waitUntil(t, time.Second, func() bool {
@@ -445,6 +450,9 @@ func TestGaggiMateLiveClient_ShotSavedEventFiresHook(t *testing.T) {
 	time.Sleep(30 * time.Millisecond)
 	if n := fired.Load(); n != 1 {
 		t.Fatalf("shot-saved hook fired %d times, want exactly 1 (a status frame must not fire it)", n)
+	}
+	if got, _ := gotBase.Load().(string); got != srv.URL {
+		t.Fatalf("shot-saved hook got baseURL %q, want the session's %q", got, srv.URL)
 	}
 }
 

@@ -43,6 +43,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/achievements"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/analytics"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/auth"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/backup"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/config"
@@ -315,24 +316,69 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	recomputeStoredBeanAgesOnce(sqlDB, shotsRepo, beanAgeLoader(libRepo))
 	// #1961: same injection as the bean source above. A library read error
 	// leaves the advice on its no-scale behaviour.
-	shots.SetGrinderScaleSource(func(grinder string) *grindscale.Scale {
+	shots.SetGrinderScaleSource(func(grinderID int64, grinder string) *grindscale.Scale {
 		lib, err := libRepo.GetLibrary()
 		if err != nil {
 			return nil
 		}
-		return grindscale.ForGrinder(lib.Grinders, grinder)
+		return grindscale.ForGrinder(lib.Grinders, grinderID, grinder)
 	})
 	// #2311: the comparative grind advice compares settings on the grinder's
 	// current zero point; same injection as the scale source above.
-	shots.SetGrindNormalizerSource(func(grinder string) func(float64, int64) float64 {
+	shots.SetGrindNormalizerSource(func(grinderID int64, grinder string) func(float64, int64) float64 {
 		lib, err := libRepo.GetLibrary()
 		if err != nil {
 			return nil
 		}
-		return library.GrindNormalizer(lib.Grinders, grinder)
+		return library.GrindNormalizer(lib.Grinders, grinderID, grinder)
 	})
+	// #2328: an annotation stores its library grinder's id, derived from the
+	// grinder name on every save; same injection as the sources above. The
+	// start-up pass gives annotations saved before #2328 their grinder's id.
+	shots.SetGrindersSource(func() ([]map[string]any, error) {
+		lib, err := libRepo.GetLibrary()
+		if err != nil {
+			return nil, err
+		}
+		return lib.Grinders, nil
+	})
+	backfillGrinderIDs(libRepo, shotsRepo)
+	// #2379: the same link for a bean's remembered grind settings and an old
+	// shot-defaults grinder name; logged only, the next start retries.
+	if err := library.LinkGrinderNames(libRepo, shotsRepo); err != nil {
+		log.Printf("grinder ids: linking remembered grind settings and the default grinder, leaving the pass for the next start: %v", err)
+	}
+	// #2426: legacy non-ISO roast dates (DD.MM.YYYY) become YYYY-MM-DD once, so
+	// the date inputs and every ISO reader see one shape.
+	if n, err := library.NormalizeRoastDates(libRepo); err != nil {
+		log.Printf("roast dates: normalising, leaving the pass for the next start: %v", err)
+	} else if n > 0 {
+		log.Printf("roast dates: rewrote %d legacy roast dates as YYYY-MM-DD", n)
+	}
+	// #1835: shared by the ui-prefs routes, the low-stock threshold read and
+	// (#2388) the served bean freshness windows.
+	uiprefsRepo := uiprefs.NewRepository(sqlDB)
+	// #2417: the Settings freshness save writes through the ui-prefs handlers,
+	// so it shares the lock of PUT /api/ui-prefs (routes registered below).
+	uiprefsHandlers := uiprefs.NewHandlers(uiprefsRepo)
 	libraryHandlers := library.NewHandlers(libRepo, shotsRepo)
+	libraryHandlers.SetFreshnessPrefs(uiprefsRepo.Get)
+	libraryHandlers.SetFreshnessSave(uiprefsHandlers.SetPref)
 	libraryHandlers.RegisterRoutes(mux)
+
+	// Statistics page figures, computed in Go (#2320).
+	analytics.NewHandlers(analytics.NewService(shots.NewService(shotsRepo), libRepo)).
+		WithGrindCombos(func(lib library.Library, beanID int64, beanName string) ([]library.GrindCombo, error) {
+			return library.BestGrindCombos(lib, shotsRepo, beanID, beanName)
+		}).
+		WithBeans(func(lib library.Library) ([]library.Entity, error) {
+			doseRows, err := shotsRepo.GetAnnotatedDoses()
+			if err != nil {
+				return nil, err
+			}
+			return library.DecorateBeans(lib.Beans, doseRows, library.FreshnessPrefs(uiprefsRepo.Get), time.Now()), nil
+		}).
+		RegisterRoutes(mux)
 
 	// #961: one-time optimization of an already-populated image library —
 	// downscale oversized JPEG/PNG photos, strip their metadata, and
@@ -439,8 +485,6 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 
 	haClient := ha.NewClientFromEnv()
 	ordersRepo := orders.NewRepository(sqlDB)
-	// #1835: shared by the ui-prefs routes and the low-stock threshold read.
-	uiprefsRepo := uiprefs.NewRepository(sqlDB)
 	// #2186: the experimental score models exist on a dev build only; a stable
 	// build keeps classic as its only registered model.
 	registerDevScoreModels()
@@ -526,8 +570,8 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// clean-shutdown path.
 	poller := system.NewPoller(registry, machinesHandlers, hub, haClient)
 	// #1409: a GaggiMate firmware v1.9.0+ evt:history-shot-saved frame syncs the
-	// default machine's shot history right away instead of waiting for the
-	// post-brew timer. The hook hand-offs to SafeGo inside SyncAfterShotSaved.
+	// shot history of the machine that sent it (#2421) right away instead of
+	// waiting for the post-brew timer. The hook hand-offs to SafeGo inside SyncAfterShotSaved.
 	machinesHandlers.SetOnShotSaved(poller.SyncAfterShotSaved)
 	// #1543: a default-machine switch while the new default is already on
 	// would otherwise leave the preheat countdown stuck at the full window;
@@ -636,7 +680,6 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 
 	// #1375: per-install UI choices (view/filter/sort) that follow the user
 	// across devices, kept in the kv table under 'ui_prefs'.
-	uiprefsHandlers := uiprefs.NewHandlers(uiprefsRepo)
 	uiprefsHandlers.RegisterRoutes(mux)
 
 	// Prime a newly-connected client with the current preheat/live snapshot
@@ -726,6 +769,11 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// the documented "no event bus" design (evaluate-before-read instead).
 	achievementsRepo := achievements.NewRepository(sqlDB)
 	achievementsSvc := achievements.NewService(achievementsRepo, achievements.Deps{
+		// #2454: "Connected" needs an answer from the machine, not a saved host.
+		ReachedFn: func(id int64) bool {
+			st := poller.MachineStatus(id)
+			return st.Reachable != nil && *st.Reachable
+		},
 		Shots:       shotsRepo,
 		Library:     libRepo,
 		Orders:      ordersRepo,
@@ -912,6 +960,26 @@ func recomputeStoredBeanAgesOnce(sqlDB *sql.DB, repo *shots.Repository, load fun
 	log.Printf("bean ages: recomputed the stored age of %d shot(s) with the shared rule (#2100)", changed)
 	if err := db.SetKVBool(sqlDB, beanAgesRecomputedKey, true); err != nil {
 		log.Printf("bean ages: storing the recompute flag (the pass reruns next start): %v", err)
+	}
+}
+
+// backfillGrinderIDs runs the #2328 start-up pass: every annotation that
+// names a grinder but stores no grinderId gets the id of the library grinder
+// of that name. It never fails buildApp; an error is only logged and the next
+// start retries.
+func backfillGrinderIDs(libRepo *library.Repository, repo *shots.Repository) {
+	lib, err := libRepo.GetLibrary()
+	if err != nil {
+		log.Printf("grinder ids: library unavailable, leaving the pass for the next start: %v", err)
+		return
+	}
+	n, err := repo.BackfillGrinderIDs(lib.Grinders)
+	if err != nil {
+		log.Printf("grinder ids: storing the grinder id on old shots, leaving the pass for the next start: %v", err)
+		return
+	}
+	if n > 0 {
+		log.Printf("grinder ids: stored the library grinder id on %d shot(s) (#2328)", n)
 	}
 }
 

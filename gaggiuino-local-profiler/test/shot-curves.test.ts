@@ -62,6 +62,27 @@ describe('shot-curves cache (#957)', () => {
     expect(curves.getCachedShotData(42)!.pressure.length).toBe(3);
   });
 
+  it('draws a 0 temperature sample as a gap (#2425)', async () => {
+    const datapoints = { timeInShot: [0, 10, 20], temperature: [930, 0, 931], targetTemperature: [930, 0, 930], pressure: [90, 90, 90] };
+    curves.primeCurve(43, datapoints);
+    await curves.getShotCurve(43); // primed: no fetch, and the resolved entry is readable
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const series = curves.getCachedShotData(43)!;
+    // The 0 sample is dropped, so the curve does not dive to the axis.
+    expect(series.temp).toEqual([{ x: 0, y: 93 }, { x: 2, y: 93.1 }]);
+    // Presentation only: the raw series still carries the missing reading, and
+    // the target curve keeps its zeros (a 0 target is not a dropout).
+    expect(curves.getRawCurve(43)!.temperature).toEqual([930, 0, 931]);
+    expect(series.targetTemp).toEqual([{ x: 0, y: 93 }, { x: 1, y: 0 }, { x: 2, y: 93 }]);
+  });
+
+  it('draws an all-zero temperature series as an empty curve (#2425)', async () => {
+    curves.primeCurve(44, { timeInShot: [0, 10, 20], temperature: [0, 0, 0], pressure: [90, 90, 90] });
+    await curves.getShotCurve(44);
+    expect(curves.getCachedShotData(44)!.temp).toEqual([]);
+  });
+
   it('evictCurve drops the entry so the next get refetches', async () => {
     fetchSpy.mockImplementation(url => {
       const id = Number(url.split('/').pop());
@@ -82,6 +103,33 @@ describe('shot-curves cache (#957)', () => {
     expect(await curves.getShotCurve(9)).toEqual({});
     fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ id: 9, datapoints: dp(9) }) } as unknown as Response);
     expect(await curves.getShotCurve(9)).toEqual(dp(9));
+  });
+
+  it('remembers the status of a failed detail fetch until a retry loads it (#2474)', async () => {
+    fetchSpy.mockResolvedValueOnce({ ok: false, status: 429 } as unknown as Response);
+    await curves.getShotCurve(12);
+    expect(curves.getCurveError(12)).toEqual({ status: 429 });
+    fetchSpy.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve({ id: 12, datapoints: dp(12) }) } as unknown as Response);
+    expect(await curves.getShotCurve(12)).toEqual(dp(12));
+    expect(curves.getCurveError(12)).toBeNull();
+  });
+
+  it('reports a detail request without an answer with status null (#2474)', async () => {
+    fetchSpy.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await curves.getShotCurve(13);
+    expect(curves.getCurveError(13)).toEqual({ status: null });
+  });
+
+  it('has no failure for a loaded, primed or evicted curve (#2474)', async () => {
+    expect(curves.getCurveError(14)).toBeNull();
+    fetchSpy.mockResolvedValueOnce({ ok: false, status: 500 } as unknown as Response);
+    await curves.getShotCurve(14);
+    curves.evictCurve(14);
+    expect(curves.getCurveError(14)).toBeNull();
+    fetchSpy.mockResolvedValueOnce({ ok: false, status: 500 } as unknown as Response);
+    await curves.getShotCurve(15);
+    curves.primeCurve(15, dp(15));
+    expect(curves.getCurveError(15)).toBeNull();
   });
 
   it('seeds the previousShot the detail endpoint ships alongside', async () => {

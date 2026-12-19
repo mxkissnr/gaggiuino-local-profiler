@@ -16,6 +16,7 @@ const apiFetchMock = vi.fn((..._args: unknown[]) => Promise.resolve({ ok: false,
 vi.mock('../public-src/api/transport.js', () => ({
   apiFetch: (...args: unknown[]) => apiFetchMock(...args) as unknown,
   isApiPortBlocked: () => false,
+  isTokenRateLimited: () => false,
 }));
 
 // Every setWatchedMachine() call the live view makes, in order.

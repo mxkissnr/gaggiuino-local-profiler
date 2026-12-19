@@ -3,12 +3,13 @@ import { S, subscribe } from '../state/index.js';
 import type { MachineRecord } from '../state/index.js';
 import { t } from '../i18n.js';
 import { seedDemoData, endDemoData } from '../api/system.js';
-import { devBannerHeight } from './dev-banner.js';
+import { reserveTopBannerSpace } from './dev-banner.js';
 import { themeColor } from '../utils.js';
 import { CLOSE_ICON_SVG } from '../icons.js';
 import { safeSessionStorage } from '../storage.js';
 import { showToast } from './toast.js';
 import { confirmDialog } from './confirm-dialog.js';
+import { isTokenRateLimited } from '../api/transport.js';
 
 const DISMISS_KEY = 'glp_onboarding_banner_dismissed';
 
@@ -29,10 +30,16 @@ export function updateMachineBanner(status: StatusLike | null = null): void {
   if (status) S.machineReachable = status.machineReachable ?? null;
 
   const existing = document.getElementById('glpOnboardingBanner');
-  const shouldShow = S.shots.length === 0 && S.machineReachable === false && !safeSessionStorage.getItem(DISMISS_KEY);
+  // #2410: without a token the shots never loaded, so an empty S.shots is no
+  // sign of a fresh install; the rate-limit notice explains the state instead.
+  const shouldShow = !isTokenRateLimited() && S.shots.length === 0 && S.machineReachable === false
+    && !safeSessionStorage.getItem(DISMISS_KEY);
 
   if (!shouldShow) {
-    existing?.remove();
+    if (existing) {
+      existing.remove();
+      reserveTopBannerSpace();
+    }
     return;
   }
   if (existing) return; // already shown this session
@@ -42,7 +49,6 @@ export function updateMachineBanner(status: StatusLike | null = null): void {
   banner.className = 'app-banner';
   Object.assign(banner.style, {
     position: 'fixed', left: '0', right: '0', zIndex: '9997',
-    top: `${devBannerHeight() + (document.getElementById('glpUpdateBanner')?.offsetHeight || 0)}px`,
     // #814: was a hardcoded dark surface + light text, so these banners
   // stayed dark-on-dark chips on a light page. --raised/--gray-200 are the
   // themed equivalents of exactly those two values.
@@ -72,10 +78,13 @@ export function updateMachineBanner(status: StatusLike | null = null): void {
   closeBtn.addEventListener('click', () => {
     safeSessionStorage.setItem(DISMISS_KEY, '1');
     banner.remove();
+    reserveTopBannerSpace();
   });
 
   banner.append(msg, wikiLink, closeBtn);
   document.body.insertAdjacentElement('afterbegin', banner);
+  // #2475: the banner pushes the topbar down instead of covering it.
+  reserveTopBannerSpace();
 }
 
 // ── First-run onboarding panel (shown inside #empty-state) ─────────────
@@ -98,14 +107,17 @@ subscribe('machines', () => {
 // Machines replace the reachability hint. Otherwise the onboarding panel is
 // shown when there are zero shots AND the machine has never been reachable.
 export function updateOnboardingPanel(): void {
-  const noMachine = _machinesKnown && noMachineConfigured(S.machines);
+  // #2410: a rate-limited token fetch leaves machines and shots unloaded, so
+  // neither the set-up hint nor the first-run panel may read them as empty.
+  const noToken = isTokenRateLimited();
+  const noMachine = !noToken && _machinesKnown && noMachineConfigured(S.machines);
   const desc = document.getElementById('emptyStateDesc');
   if (desc) desc.hidden = noMachine;
   const setup = document.getElementById('emptyStateSetup');
   if (setup) setup.hidden = !noMachine;
   const panel = document.getElementById('onboarding-panel');
   if (!panel) return;
-  const show = !noMachine && S.shots.length === 0 && S.machineReachable === false;
+  const show = !noToken && !noMachine && S.shots.length === 0 && S.machineReachable === false;
   panel.style.display = show ? 'flex' : 'none';
 }
 

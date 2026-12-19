@@ -1,6 +1,9 @@
 package shots
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 // adviceShot is a shot of duration tenths of a second with a flat extraction
 // at the given pressures (bar, one sample per second); tag "" leaves the
@@ -93,7 +96,9 @@ func TestShotGrindAdvice_PhaseTimeSkipsDuration(t *testing.T) {
 		{"phase time", "", "en", "none", phaseText, 5, 650},
 		{"phase time balanced", tasteBalanced, "en", "none", phaseText, 5, 650},
 		{"phase time thin", tasteThin, "en", "none", phaseText, 5, 650},
-		{"phase time sour", tasteSour, "en", "finer", "Time is fine, but it tasted sour — grind slightly finer", 5, 650},
+		{"phase time sour", tasteSour, "en", "finer", "Tasted sour — grind slightly finer", 5, 650},
+		{"phase time bitter", tasteBitter, "en", "coarser", "Tasted bitter — grind slightly coarser", 5, 650},
+		{"phase time sour de", tasteSour, "de", "finer", "Der Shot schmeckte sauer – etwas feiner mahlen", 5, 650},
 		{"weight stop", "", "en", "coarser", "Shot too long (65 s) — grind coarser", 1, 650},
 		{"de", "", "de", "none", "Bezug endete nach Phasenzeit (65 s) – die Zeit sagt nichts über den Mahlgrad", 5, 650},
 	}
@@ -187,6 +192,27 @@ func TestShotGrindAdvice_NoExtraction(t *testing.T) {
 	shot := adviceShot(300, "")
 	shot["datapoints"].(map[string]any)["pumpFlow"] = []any{0.0, 0.0, 0.0}
 	expectGrindAdvice(t, "pump never ran", ShotGrindAdvice(shot, nil, "en"), "none", "No extraction recorded.")
+}
+
+// TestShotPressure_OneWindowForVerdictAndProcess is #2413: the verdict and
+// the Process row read the same average. A shot with a 2-3 bar pre-infusion
+// averages its samples from 5 bar (8.8 bar), not the whole active curve
+// (6.0 bar); a shot that never reaches 5 bar averages its samples above
+// 1.5 bar in both places.
+func TestShotPressure_OneWindowForVerdictAndProcess(t *testing.T) {
+	shot := adviceShot(300, "", 2, 2, 3, 3, 9, 9, 9, 9, 8)
+	m := ComputeShotMetrics(shot)
+	if !m.HasAvgPressure || math.Abs(m.AvgPressureBar-8.8) > 1e-9 {
+		t.Fatalf("AvgPressureBar = %v (has %v), want 8.8 (samples from 5 bar)", m.AvgPressureBar, m.HasAvgPressure)
+	}
+	expectGrindAdvice(t, "pre-infusion", ShotGrindAdvice(shot, nil, "en"), "ok", "Grind setting is good – 30 s, 8.8 bar Ø")
+
+	low := adviceShot(300, "", 1, 3, 3, 3, 3)
+	lm := ComputeShotMetrics(low)
+	if !lm.HasAvgPressure || math.Abs(lm.AvgPressureBar-3) > 1e-9 {
+		t.Fatalf("low AvgPressureBar = %v (has %v), want 3 (samples above 1.5 bar)", lm.AvgPressureBar, lm.HasAvgPressure)
+	}
+	expectGrindAdvice(t, "below 5 bar", ShotGrindAdvice(low, nil, "en"), "ok", "Grind setting is good – 30 s, 3.0 bar Ø")
 }
 
 func TestShotGrindAdvice_Languages(t *testing.T) {

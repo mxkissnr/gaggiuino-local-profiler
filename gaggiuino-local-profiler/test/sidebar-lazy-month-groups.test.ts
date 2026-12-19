@@ -53,6 +53,7 @@ interface FakeNode {
     contains: (c: string) => boolean;
   };
   appendChild: (c: FakeNode) => FakeNode;
+  ariaLabel: string | null;
 }
 
 function makeNode(tag: string): FakeNode {
@@ -82,6 +83,7 @@ function makeNode(tag: string): FakeNode {
       this.children.push(c);
       return c;
     },
+    ariaLabel: null,
   };
   return node;
 }
@@ -178,6 +180,14 @@ describe('aborted shot mark (#2272)', () => {
     renderSidebar();
     expect(rowHtml(2)).toContain('<span class="badge">Aborted</span>');
     expect(rowHtml(1)).not.toContain('Aborted');
+  });
+
+  it('names each compare button after its shot (#2420)', () => {
+    S.shots = [{ ...mkShot(10000331, 0), nativeId: 331 }, mkShot(12, 0)];
+    renderSidebar();
+    const labels = collect(shotsEl, n => n.classList.contains('shot-compare')).map(n => n.ariaLabel);
+    expect(labels).toHaveLength(2);
+    expect(labels).toEqual(expect.arrayContaining(['Compare with shot 331', 'Compare with shot 12']));
   });
 });
 

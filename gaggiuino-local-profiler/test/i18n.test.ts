@@ -257,6 +257,11 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
     }
     const sources = sourceFiles(SRC_ROOT).map(path => readFileSync(path, 'utf8')).join('\n');
 
+    // #2320: Go picks the facts and names their sentence keys, so those keys
+    // are referenced from facts.go rather than from public-src.
+    const factsSource = readFileSync(join(__dirname, '../go/internal/analytics/facts.go'), 'utf8');
+    const SERVER_KEYS = new Set(Object.keys(en).filter(key => factsSource.includes(`"${key}"`)));
+
     // Keys the code builds at runtime, e.g. t(`ach_${id}_n`). Every key with
     // one of these prefixes counts as used; each prefix must still occur in
     // the code, so the list cannot outlive the construction it stands for.
@@ -288,6 +293,31 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
         for (const [name, dict] of Object.entries(LANGS)) {
             expect(dict.ref_clear, name).toContain(words[name as keyof typeof words]);
         }
+    });
+
+    // #2424: the bean shelf names the period with the same phrase the toolbar
+    // shows, so every language carries the key and takes exactly one
+    // parameter; all time keeps analytics_no_beans, which stays defined.
+    it('the empty bean shelf names the period in every language (#2424)', () => {
+        const englishLine = en.analytics_no_beans_in as (period: string) => string;
+        const englishPeriod = en.analytics_period_days as (n: number) => string;
+        expect(englishLine(englishPeriod(30))).toBe('No shots with a bean in the last 30 days.');
+        for (const [name, dict] of Object.entries(LANGS)) {
+            const line = dict.analytics_no_beans_in as ((period: string) => string) | undefined;
+            const period = dict.analytics_period_days as ((n: number) => string) | undefined;
+            expect(typeof line, `${name} defines analytics_no_beans_in`).toBe('function');
+            expect(line?.length, `${name} takes one placeholder`).toBe(1);
+            expect(line?.(period?.(30) ?? ''), `${name} names the period`).toContain(period?.(30) ?? '');
+            expect(dict.analytics_no_beans, `${name} keeps the all-time line`).toBeTruthy();
+        }
+        // The period phrase already carries its article ("gli ultimi 30
+        // giorni", "tutto il periodo"), so the Italian lines use "durante":
+        // "in gli" is wrong and "negli ${period}" would double the article.
+        const italianLine = itLang.analytics_no_beans_in as (period: string) => string;
+        const italianSub = itLang.analytics_verdict_sub as (n: number, period: string) => string;
+        const italianPeriod = itLang.analytics_period_days as (n: number) => string;
+        expect(italianLine(italianPeriod(30))).toBe('Nessuno shot con un caffè durante gli ultimi 30 giorni.');
+        expect(italianSub(12, italianPeriod(30))).toBe('12 shot durante gli ultimi 30 giorni');
     });
 
     it('every language defines exactly the English key set', () => {
@@ -326,9 +356,17 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
     it('every key is referenced somewhere', () => {
         const unused = Object.keys(en).filter(key => {
             if (DYNAMIC_PREFIXES.some(prefix => key.startsWith(prefix))) return false;
+            if (SERVER_KEYS.has(key)) return false;
             return !new RegExp(`['"\`]${key}['"\`]`).test(sources);
         });
         expect(unused, 'keys no code or markup references').toEqual([]);
+    });
+
+    it('every fact key Go names exists in the dictionaries (#2320)', () => {
+        const named = [...factsSource.matchAll(/"analytics_fact_[a-z0-9_]+"/g)]
+            .map(m => m[0].slice(1, -1));
+        expect(named.length).toBeGreaterThan(0);
+        expect(named.filter(key => !(key in en)).sort()).toEqual([]);
     });
 
     it('every dynamic key prefix is still built in the code', () => {

@@ -7,6 +7,8 @@
 // orders page test).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ShotMetrics } from '../public-src/api/types.js';
+import type { CompareSide } from '../public-src/views/shots/detail-page.js';
+import type { ShotRow } from '../public-src/views/shots/shared.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import postcss from 'postcss';
@@ -51,7 +53,7 @@ const { S } = await import('../public-src/state/index.js');
 const { t } = await import('../public-src/i18n.js');
 const page = await import('../public-src/views/shots/detail-page.js');
 const { formatDate } = await import('../public-src/utils.js');
-const { shotWhenText, shotDateText } = page;
+const { shotSubtitleText, shotDateText } = page;
 
 interface FakeEl {
   id: string;
@@ -726,11 +728,26 @@ describe('shot page classes only lay out (#2152)', () => {
   });
 });
 
+describe('shot title on a phone (#2430)', () => {
+  it('lets the shot title wrap so the shot number stays visible (#2430)', () => {
+    let ruleFound = false;
+    postcss.parse(read('style.css')).walkRules(rule => {
+      if (rule.selector.trim() !== '.shot-bar .settings-bar-title') return;
+      ruleFound = true;
+      const decls: string[] = [];
+      rule.walkDecls(decl => { decls.push(`${decl.prop}: ${decl.value}`); });
+      expect(decls).toContain('white-space: normal');
+    });
+    expect(ruleFound).toBe(true);
+  });
+});
+
 describe('machine shot number (#2315)', () => {
   it("names the machine's own number in the subtitle after a counter reset (#2315)", () => {
-    const view = read('views/shots/index.ts');
-    expect(view).toContain("typeof shotA.machineShotId === 'number'");
-    expect(view).toContain("t('shot_machine_number', shotA.machineShotId)");
+    // #2412: the subtitle line is built by shotSubtitleText in the detail page module.
+    const page = read('views/shots/detail-page.ts');
+    expect(page).toContain("typeof shot.machineShotId === 'number'");
+    expect(page).toContain("t('shot_machine_number', shot.machineShotId)");
     expect(t('shot_machine_number', 5)).toBe('No. 5 on the machine');
   });
 });
@@ -774,18 +791,23 @@ describe('shot header date (#2289)', () => {
   const sec = (ms: number): number => ms / 1000;
   const norm = (s: string): string => s.replace(/\s/g, ' ');
 
-  describe('shotWhenText', () => {
-    it('shows a recent shot relative and an older one with date and time', () => {
-      expect(norm(shotWhenText(sec(now - 30 * 60000), now, 'en-US'))).toBe('30 minutes ago');
-      expect(norm(shotWhenText(sec(now - 3 * 3600000), now, 'en-US'))).toBe('3 hours ago');
-      expect(norm(shotWhenText(sec(now - 23 * 3600000), now, 'en-US'))).toBe('23 hours ago');
-      // Exactly a day is already the absolute form, not "24 hours ago".
-      const day = now - 24 * 3600000;
-      expect(shotWhenText(sec(day), now, 'en-US')).toBe(formatDate(day, 'en-US', 'short', true));
+  describe('shotSubtitleText', () => {
+    it('shows date and time for every shot, today included, and never the machine host (#2412)', () => {
+      S.currentLang = 'en';
+      const recent = now - 30 * 60000;
+      expect(shotSubtitleText({ timestamp: sec(recent), machineShotId: 12 }, 'Gaggia', 'en-US'))
+        .toBe(`${formatDate(recent, 'en-US', 'short', true)} · Gaggia · ${t('shot_machine_number', 12)}`);
       const older = now - 2 * 86400000;
-      expect(shotWhenText(sec(older), now, 'en-US')).toBe(formatDate(older, 'en-US', 'short', true));
-      const ahead = now + 3600000;
-      expect(shotWhenText(sec(ahead), now, 'en-US')).toBe(formatDate(ahead, 'en-US', 'short', true));
+      expect(shotSubtitleText({ timestamp: sec(older) }, 'Gaggia', 'en-US')).toBe(`${formatDate(older, 'en-US', 'short', true)} · Gaggia`);
+      expect(norm(shotSubtitleText({ timestamp: sec(recent) }, null, 'en-US'))).not.toMatch(/ago/);
+      // index.ts passes the machine name only; the host is not in the header code.
+      expect(read('views/shots/index.ts')).not.toMatch(/machine\.host/);
+    });
+
+    it('leaves the date out for a date-unknown shot (its badge says it)', () => {
+      S.currentLang = 'en';
+      expect(shotSubtitleText({ timestamp: 16, dateUnknown: true, machineShotId: 3 }, 'Gaggia', 'en-US')).toBe(`Gaggia · ${t('shot_machine_number', 3)}`);
+      expect(shotSubtitleText({ timestamp: 16, dateUnknown: true }, null, 'en-US')).toBe('');
     });
   });
 
@@ -798,5 +820,185 @@ describe('shot header date (#2289)', () => {
       // The flag decides, not the value: the same 1970 timestamp without it is dated.
       expect(shotDateText({ id: 3, timestamp: 16, dateUnknown: false }, 'en-US')).toBe(formatDate(16000, 'en-US', 'short', true));
     });
+  });
+});
+
+// #2276: a manual comparison shows both shots side by side, A (the open shot)
+// and B (the picked one), with the change from B to A, instead of the
+// single-shot rows.
+describe('A/B comparison (#2276)', () => {
+  const MINUS = '−';
+  const sideOf = (over: Partial<CompareSide>): CompareSide => ({
+    number: 1, score: null, rating: null, tasteTag: null, bean: '', grinder: null, durationS: null, metrics: null, ...over,
+  });
+
+  it('shows the temperature spread only while the shot held it within 5 °C', (): void => {
+    expect(page.tempText(metrics({ avgTempC: 93, sdTempC: 0.4 }))).toBe('93.0 °C ±0.4');
+    expect(page.tempText(metrics({ avgTempC: 93, sdTempC: 5 }))).toBe('93.0 °C');
+    expect(page.tempText(null)).toBe('-');
+  });
+
+  it('builds a side from the shot row and its served metrics', (): void => {
+    const m = metrics({ yieldG: 36 });
+    const row = shot(12, { duration: 284, score: 81, annotation: { rating: 4, tasteTag: 'bitter', coffee: 'Guji', grinder: 'Niche', grindSetting: '14' } });
+    expect(page.compareSide(row as ShotRow, m)).toEqual({
+      number: 12, score: 81, rating: 4, tasteTag: 'bitter', bean: 'Guji', grinder: t('recipe_grinder_grind', 'Niche', '14'), durationS: 28.4, metrics: m,
+    });
+    const bare = page.compareSide(shot(13, { score: null, annotation: null }) as ShotRow, null);
+    expect(bare).toEqual({ number: 13, score: null, rating: null, tasteTag: null, bean: '', grinder: null, durationS: null, metrics: null });
+  });
+
+  it('draws every row with its title, A, B and the change against B', (): void => {
+    const markup = page.compareGroupsHtml(sideOf({ number: 12, score: 82, rating: 4 }), sideOf({ number: 15, score: 76 }));
+    expect(count(markup, '<h2 class="section-title">')).toBe(1);
+    expect(markup).toContain(`<h2 class="section-title">${t('shot_section_result')}</h2>`);
+    expect(count(markup, '<div class="settings-row settings-row-static shot-ab-row">')).toBe(2);
+    expect(markup).toContain('<span class="settings-row-value shot-ab-a"><span class="shot-ab-key">A</span> 82</span>');
+    expect(markup).toContain('<span class="settings-row-value shot-ab-b"><span class="shot-ab-key">B</span> 76</span>');
+    expect(markup).toContain('<span class="badge shot-delta badge--score-great" title="vs. Shot 15">+6</span>');
+    expect(markup).toContain('<span class="settings-row-value shot-ab-b"><span class="shot-ab-key">B</span> -</span>');
+    expect(count(markup, 'shot-delta')).toBe(1);
+  });
+
+  it('headlines which shot scored higher and by how much', (): void => {
+    expect(page.compareVerdictText(sideOf({ number: 12, score: 82 }), sideOf({ number: 15, score: 76 }))).toBe('Shot 12 scored 6 points higher');
+    expect(page.compareVerdictText(sideOf({ number: 12, score: 70 }), sideOf({ number: 15, score: 71 }))).toBe('Shot 15 scored 1 point higher');
+    expect(page.compareVerdictText(sideOf({ score: 80 }), sideOf({ score: 80 }))).toBe('Both shots scored the same');
+    expect(page.compareVerdictText(sideOf({ score: 80 }), sideOf({ score: null }))).toBe('One of the two shots has no score');
+  });
+
+  it('colours only the score change, down as bad and none as ok', (): void => {
+    const down = page.compareGroups(sideOf({ score: 60 }), sideOf({ score: 75 })).flatMap(g => g.rows);
+    expect(down).toEqual([{ titleKey: 'sort_score', a: '60', b: '75', delta: `${MINUS}15`, deltaCls: 'badge--score-bad' }]);
+    const same = page.compareGroups(sideOf({ score: 75 }), sideOf({ score: 75 })).flatMap(g => g.rows);
+    expect(same[0]?.deltaCls).toBe('badge--score-ok');
+    expect(page.scoreDeltaTone(3)).toBe('score-great');
+    expect(page.scoreDeltaTone(-1)).toBe('score-bad');
+    expect(page.scoreDeltaTone(0)).toBe('score-ok');
+  });
+
+  it('computes the change from the values as shown (#2457)', (): void => {
+    const rows = Object.fromEntries(page.compareGroups(
+      sideOf({ metrics: metrics({ avgPressureBar: 8.46 }) }),
+      sideOf({ metrics: metrics({ avgPressureBar: 8.14 }) }),
+    ).flatMap(g => g.rows).map(r => [r.titleKey, r]));
+    expect(rows.process_pressure).toMatchObject({ a: '8.5 bar', b: '8.1 bar', delta: '+0.4 bar' });
+  });
+
+  it('leaves out what neither shot has, and the change when one shot lacks the value', (): void => {
+    const groups = page.compareGroups(sideOf({ number: 3, score: 70, metrics: metrics({ yieldG: 36 }) }), sideOf({ number: 4 }));
+    expect(groups.map(g => g.titleKey)).toEqual(['shot_section_recipe', 'shot_section_result']);
+    expect(groups.flatMap(g => g.rows)).toEqual([
+      { titleKey: 'compare_row_yield', a: '36.0 g', b: '-', delta: null, deltaCls: '' },
+      { titleKey: 'sort_score', a: '70', b: '-', delta: null, deltaCls: '' },
+    ]);
+  });
+
+  it('shows both shots with the change from B to A in Recipe, Process and Result', (): void => {
+    const a = sideOf({
+      number: 12, score: 82, rating: 4, tasteTag: 'balanced', bean: 'Guji', grinder: 'Niche · grind 14', durationS: 28.4,
+      metrics: metrics({ doseG: 18, yieldG: 36, ratio: 2, eyPct: 20.4, avgPressureBar: 8.7, avgFlowMlS: 2.1, avgTempC: 93, sdTempC: 0.4 }),
+    });
+    const b = sideOf({
+      number: 15, score: 76, rating: 3, tasteTag: 'sour', bean: 'Guji', grinder: 'Niche · grind 16', durationS: 24.1,
+      metrics: metrics({ doseG: 18, yieldG: 40, ratio: 40 / 18, eyPct: 19.6, avgPressureBar: 8.1, avgFlowMlS: 2.6, avgTempC: 92.5, sdTempC: 0.6 }),
+    });
+    const groups = page.compareGroups(a, b);
+    expect(groups.map(g => g.titleKey)).toEqual(['shot_section_recipe', 'shot_section_process', 'shot_section_result']);
+    const rows = Object.fromEntries(groups.flatMap(g => g.rows).map(r => [r.titleKey, r] as const));
+    expect(rows.recipe_bean).toEqual({ titleKey: 'recipe_bean', a: 'Guji', b: 'Guji', delta: null, deltaCls: '' });
+    expect(rows.recipe_grinder).toMatchObject({ a: 'Niche · grind 14', b: 'Niche · grind 16', delta: null });
+    expect(rows.compare_row_dose).toMatchObject({ a: '18.0 g', b: '18.0 g', delta: '±0.0 g' });
+    expect(rows.compare_row_yield).toMatchObject({ a: '36.0 g', b: '40.0 g', delta: `${MINUS}4.0 g` });
+    expect(rows.recipe_ratio).toMatchObject({ a: '1:2.0', b: '1:2.2', delta: `${MINUS}0.2` });
+    expect(rows.meta_duration).toMatchObject({ a: '00:28', b: '00:24', delta: '+4 s' });
+    expect(rows.process_pressure).toMatchObject({ a: '8.7 bar', b: '8.1 bar', delta: '+0.6 bar' });
+    expect(rows.process_flow).toMatchObject({ a: '2.1 ml/s', b: '2.6 ml/s', delta: `${MINUS}0.5 ml/s` });
+    expect(rows.process_temp).toMatchObject({ a: '93.0 °C ±0.4', b: '92.5 °C ±0.6', delta: '+0.5 °C' });
+    expect(rows.sort_score).toEqual({ titleKey: 'sort_score', a: '82', b: '76', delta: '+6', deltaCls: 'badge--score-great' });
+    expect(rows.sort_rating).toMatchObject({ a: '4/5', b: '3/5', delta: '+1', deltaCls: '' });
+    expect(rows.compare_row_taste).toMatchObject({ a: t('profile_dialin_symptom_balanced'), b: t('profile_dialin_symptom_sour'), delta: null });
+    expect(rows.compare_row_ey).toMatchObject({ a: '20.4 %', b: '19.6 %', delta: '+0.8 %' });
+  });
+});
+
+describe('A/B comparison on the shot page (#2276)', () => {
+  it('fills the A/B section and the verdict headline in a comparison', () => {
+    const src = read('views/shots/index.ts');
+    // A is the open shot, B the picked one; both sides come from slice 1.
+    expect(src).toContain(
+      'const ab = shotB ? { a: compareSide(shotA, mA), b: compareSide(shotB, getShotMetrics(shotB.id)) } : null;',
+    );
+    // The section is written on every render, empty without a comparison, and
+    // only `hidden` decides whether the stylesheet shows it.
+    expect(src).toContain('abEl.innerHTML = ab ? compareGroupsHtml(ab.a, ab.b) : html``;');
+    expect(src).toContain('abEl.hidden = ab === null;');
+    expect(src).toContain("_el('verdictHeadline').textContent = compareVerdictText(ab.a, ab.b);");
+  });
+
+  it('shares the temperature text and the score colour with the single-shot view', () => {
+    const src = read('views/shots/index.ts');
+    // One helper each; the inline ternaries are gone from the view module.
+    expect(src).toContain('value: tempText(mA),');
+    expect(src).not.toContain('sdTemp');
+    expect(src).toContain('badge--${scoreDeltaTone(scoreDelta)}');
+  });
+
+  it('shows the freshness badge of a single shot only', () => {
+    // The badge described shot A, so a comparison hides it.
+    expect(read('views/shots/index.ts')).toContain(
+      'if (!shotB && beanAge != null && beanAge.days >= 0 && beanAge.days <= 365) {',
+    );
+  });
+});
+
+// #2474: a failed shot detail keeps the list summary, says so in the verdict
+// with a Reload button, and hides the chart and the Process rows.
+describe('failed shot detail (#2474)', () => {
+  interface ErrEl { textContent: string; hidden: boolean; style: { display: string } }
+  function errorDoc(): Record<string, ErrEl> {
+    const ids = ['verdictHeadline', 'verdictSubText', 'verdictDeltaChip', 'shotVerdictSub', 'shotDetailRetry', 'shotChart', 'shotProcess'];
+    const nodes: Record<string, ErrEl> = Object.fromEntries(ids.map(id => [id, { textContent: '', hidden: true, style: { display: '' } }]));
+    g.document = { getElementById: (id: string) => nodes[id] ?? null };
+    return nodes;
+  }
+
+  it('says the shot data failed to load, why and the status, with Reload instead of the chart', () => {
+    const n = errorDoc();
+    page.syncShotDetailError({ status: 429 });
+    expect(n.verdictHeadline!.textContent).toBe(t('shot_load_error_title'));
+    expect(n.verdictHeadline!.textContent).not.toBe(t('verdict_no_data'));
+    expect(n.verdictSubText!.textContent).toBe(`${t('load_error_rate_limited')} (HTTP 429)`);
+    expect(n.shotVerdictSub!.hidden).toBe(false);
+    expect(n.verdictDeltaChip!.style.display).toBe('none');
+    expect(n.shotDetailRetry!.hidden).toBe(false);
+    expect(n.shotChart!.style.display).toBe('none');
+    expect(n.shotProcess!.style.display).toBe('none');
+  });
+
+  it('names a request without an answer as a connection problem and shows no status', () => {
+    const n = errorDoc();
+    page.syncShotDetailError({ status: null });
+    expect(n.verdictSubText!.textContent).toBe(t('conn_error'));
+  });
+
+  it('ends the error state once the detail loaded', () => {
+    const n = errorDoc();
+    page.syncShotDetailError({ status: 500 });
+    page.syncShotDetailError(null);
+    expect(n.shotDetailRetry!.hidden).toBe(true);
+    expect(n.shotChart!.style.display).toBe('');
+    expect(n.shotProcess!.style.display).toBe('');
+  });
+
+  it('wires the failed state into the page and Reload into the click delegation', () => {
+    const view = read('views/shots/index.ts');
+    expect(view).toContain('const detailError = !shotB ? getCurveError(shotA.id) : null;');
+    expect(view).toContain('const shotAdvice = detailError ? null : await advicePromise;');
+    expect(view).toContain('syncShotDetailError(detailError);');
+    expect(read('boot/delegation.ts')).toContain("case 'retry-shot-detail':  void updateView(); break;");
+    expect(indexHtml).toContain('<div class="shot-chart" id="shotChart">');
+    expect(indexHtml).toContain('id="shotDetailRetry" data-action="retry-shot-detail" data-i18n="btn_reload" hidden>');
+    expect(count(indexHtml, 'id="shotDetailRetry"')).toBe(1);
   });
 });

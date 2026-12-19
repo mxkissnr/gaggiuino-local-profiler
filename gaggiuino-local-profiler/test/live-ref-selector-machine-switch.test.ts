@@ -47,3 +47,31 @@ describe('reference dropdown follows a machine switch (#1759)', () => {
     expect(win.populateRefSelector).not.toHaveBeenCalled();
   });
 });
+
+// #2451: the sidebar render writes the address (syncRoute), so it must see the
+// shot the switch shows, in both directions.
+describe('address follows a machine switch on a shot page (#2451)', () => {
+  beforeEach(() => {
+    g.document = { getElementById: () => undefined, querySelectorAll: () => [] };
+    S.currentMode = 'shots';
+    S.allShots = [
+      { id: 332, machineId: 1 },
+      { id: 20000036, machineId: 2 },
+    ] as unknown as typeof S.allShots;
+  });
+
+  it('renders the sidebar with the shot of the new machine', () => {
+    const seen: Array<number | null> = [];
+    (globalThis as unknown as { renderSidebar: () => void }).renderSidebar = () => { seen.push(S.primaryShotId); };
+
+    S.primaryShotId = 332;
+    S.activeMachineId = 2;
+    applyActiveMachineChange();
+    expect(seen.at(-1)).toBe(20000036);
+
+    S.activeMachineId = 1;
+    applyActiveMachineChange();
+    expect(seen.at(-1)).toBe(332);
+    delete (globalThis as unknown as { renderSidebar?: () => void }).renderSidebar;
+  });
+});

@@ -34,6 +34,16 @@ func (h *Handlers) applyRestore(p restorePlan, shotIter func(yield func(shots.Sh
 		}); err != nil {
 			return err
 		}
+		// #2328: annotations from an older backup name their grinder only;
+		// give them the restored library grinder's id right away (the start-up
+		// pass would only run on the next start). Best effort, like that pass.
+		if d.LibRepo != nil {
+			if lib, err := d.LibRepo.GetLibrary(); err != nil {
+				log.Printf("restore: reading the library for grinder ids: %v", err)
+			} else if _, err := d.ShotsRepo.BackfillGrinderIDs(lib.Grinders); err != nil {
+				log.Printf("restore: storing grinder ids: %v", err)
+			}
+		}
 		if p.restoreAchievements {
 			if err := d.AchievementsRepo.ReplaceAll(p.validAchievements); err != nil {
 				return err
@@ -87,6 +97,18 @@ func (h *Handlers) applyRestore(p restorePlan, shotIter func(yield func(shots.Sh
 	if p.applyMqtt {
 		if err := h.applyRestoredMqtt(p); err != nil {
 			return err
+		}
+	}
+
+	// #2379: an older backup's remembered grind settings and shot-defaults
+	// grinder name get linked to the restored library grinders right away (the
+	// start-up pass would only run on the next start). Best effort, like it.
+	if d.LibRepo != nil {
+		if err := library.LinkGrinderNames(d.LibRepo, d.ShotsRepo); err != nil {
+			log.Printf("restore: linking grinder names: %v", err)
+		}
+		if _, err := library.NormalizeRoastDates(d.LibRepo); err != nil {
+			log.Printf("restore: normalising roast dates: %v", err)
 		}
 	}
 

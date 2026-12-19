@@ -1,12 +1,10 @@
 import { S } from '../../state/index.js';
 import { t } from '../../i18n.js';
 import { esc, formatDate, html, localDateKey, utcDateKey, scoreColor, themeColor } from '../../utils.js';
-import { resolveBeanForAnnotation } from '../shots/utils.js';
-import { _parseGrindNum } from '../shots/grind.js';
-import { isBeanMix } from '../../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../../shared/bean-mix.js';
-import { filterAnalyticsShots } from '../analytics-summary.js';
 import type { AnalyticsPageFilter } from '../analytics-summary.js';
+import { getAnalytics } from '../../api/analytics.js';
+import type { AnalyticsReport } from '../../api/analytics.js';
 import type { LibraryRow, MachineRecord, ShotMeta } from '../../state/index.js';
 
 // state/index.ts types shot rows as metadata-only ShotMeta (id/timestamp plus
@@ -46,7 +44,7 @@ export interface MachineRow extends MachineRecord {
 // #2278, a date-unknown one (machine clock not set) stay in the shot list but
 // count nowhere here: not in a count, an average, the trend, the coffee year,
 // a fact or the Dial-In page. The filtered array is kept per source array so
-// _pageShots()'s identity memo (#1625) keeps working.
+// repeated reads inside one render return the same array.
 function _uncounted(s: ShotRow): boolean {
   return s.aborted === true || s.dateUnknown === true;
 }
@@ -63,14 +61,13 @@ function _withoutAborted(rows: ShotRow[]): ShotRow[] {
 // ShotMeta's index signature makes its fields unknown, so every builder reads
 // rows through this alias instead of through S.shots directly.
 export function _shots(): ShotRow[] { return _withoutAborted(S.shots); }
-export function _allShots(): ShotRow[] { return _withoutAborted(S.allShots); }
 export function _machines(): MachineRow[] { return S.machines; }
 
 // ── Page filter: period + search (#1467) ──────────────────────────────────
-// The whole Analytics page shares one toolbar. Every period-scoped builder
-// reads _pageShots() instead of the raw S.shots, so the period and query apply
-// everywhere at once; the coffee year, the lifetime facts and the machine
-// comparison stay on the whole history on purpose.
+// The whole Analytics page shares one toolbar. The filter is sent with the
+// report request (GET /api/analytics), so the period and query apply to every
+// served figure at once; the shop-side views that still read the browser shot
+// list use it for their own scoping.
 const ANALYTICS_PREFS_KEY = 'glp.analyticsFilter';
 const DEFAULT_ANALYTICS_FILTER: AnalyticsPageFilter = { days: 30, query: '' };
 
@@ -97,25 +94,30 @@ export function _saveAnalyticsFilter(): void {
 
 export function getAnalyticsFilter(): AnalyticsPageFilter { return { ..._pageFilter }; }
 
-// The profile label buildProfileChart() groups by — and the search matches.
-export function _profileNameOf(s: ShotRow): string { return s.profile?.name || s.profileName || 'Unbekannt'; }
+// #2320: the page's figures come from GET /api/analytics. One report per
+// rebuild; a newer request supersedes an older one, so a quick filter change
+// never paints stale numbers.
+let _report: AnalyticsReport | null = null;
+let _reportToken = 0;
 
-// #1625: one render calls _pageShots() ~15 times and each call re-filtered the
-// whole history. Memoize on the shots array identity, the filter values and the
-// current local day — while none of them changed, the filtered list cannot
-// change, so the cached array is returned.
-let _pageShotsMemo: { shots: ShotRow[]; days: number; query: string; day: string; out: ShotRow[] } | null = null;
+export function _analyticsReport(): AnalyticsReport | null { return _report; }
 
-export function _pageShots(): ShotRow[] {
-  const shots = _shots();
-  const day   = localDateKey(new Date());
-  const memo  = _pageShotsMemo;
-  if (memo && memo.shots === shots && memo.days === _pageFilter.days && memo.query === _pageFilter.query && memo.day === day) {
-    return memo.out;
+// Resolves to the new report, null when the request failed, or undefined
+// when a newer request took over (the caller then draws nothing).
+export async function loadAnalyticsReport(): Promise<AnalyticsReport | null | undefined> {
+  const token = ++_reportToken;
+  const id = S.activeMachineId;
+  const machine = id === null || id === 'all' ? null : id;
+  try {
+    const report = await getAnalytics({ days: _pageFilter.days, query: _pageFilter.query, machine });
+    if (token !== _reportToken) return undefined;
+    _report = report;
+    return report;
+  } catch {
+    if (token !== _reportToken) return undefined;
+    _report = null;
+    return null;
   }
-  const out = filterAnalyticsShots(shots, _pageFilter, Date.now(), _profileNameOf);
-  _pageShotsMemo = { shots, days: _pageFilter.days, query: _pageFilter.query, day, out };
-  return out;
 }
 
 // #1496: short period label for the grey section counters, e.g. "30 days" /
@@ -162,20 +164,6 @@ export function _chartCanvas(id: string): HTMLCanvasElement | null {
   return document.getElementById(id) as HTMLCanvasElement | null;
 }
 
-// Equipment groupings share one aggregation/rendering pair (a grinder name,
-// or a basket/puck-screen id resolved to a name at render time).
-export type EquipKey = string | number;
-
-export interface EquipStat { count: number; scores: number[]; durations: number[] }
-
-export interface EquipStatEntry {
-  name: string;
-  count: number;
-  avgScore: number | null;
-  bestScore: number | null;
-  avgDuration: number | null;
-}
-
 // CoffeeLibrary (state/index.ts) types beans/grinders only; the world map
 // additionally reads each bean's origin list and geocoded location.
 export interface SharedBean extends LibraryRow {
@@ -188,13 +176,6 @@ export interface SharedBean extends LibraryRow {
 }
 
 export function _beans(): SharedBean[] { return (S.coffeeLibrary.beans || []) as SharedBean[]; }
-
-// baskets/puckScreens are optional library collections (see CoffeeLibrary) —
-// same collection-by-name lookup views/shots/index.ts does for its own
-// annotation panel.
-export function _libCollection(name: 'baskets' | 'puckScreens'): Record<string, unknown>[] | undefined {
-  return S.coffeeLibrary[name];
-}
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 // Day keys come from the shared helpers. The local one is deliberate (not
@@ -236,64 +217,4 @@ export function _scoreChartColor(sc: number | null): string {
   const token = scoreColor(sc);
   const name = token.startsWith('var(') ? token.slice(4, -1) : '';
   return themeColor(name, _SCORE_FALLBACK[name] ?? '');
-}
-
-// #1625: the stable key a shot's bean groups under — the resolved library
-// bean's id when the annotation links to one ('id:<id>'), else the lower-cased
-// coffee name ('name:<name>'). The label is the library bean's CURRENT name,
-// so a rename follows the id; an unresolved bean keeps its annotated name.
-// Returns null when the shot names no bean and resolves to none either.
-// #1837: a mixed shot also returns null — its top-level beanId/coffee only name
-// the primary part, so grouping it under that bean would charge the whole
-// mixed dose's score to one bean. Per-bean views (shelf, ranking, dial-in
-// progression) therefore leave mixed shots out.
-export function _beanGroup(annotation: ShotAnnotation | null | undefined, beans: SharedBean[]): { key: string; label: string; beanId: number | null } | null {
-  if (isBeanMix(annotation)) return null;
-  const resolved = resolveBeanForAnnotation(annotation, beans);
-  if (resolved) {
-    return { key: `id:${resolved.id}`, label: String(resolved.name || annotation?.coffee || ''), beanId: resolved.id ?? null };
-  }
-  const name = annotation?.coffee;
-  if (!name) return null;
-  return { key: `name:${name.toLowerCase()}`, label: name, beanId: null };
-}
-
-// ── Your recipe on average ────────────────────────────────────────────────
-// Moved here from views/analytics.ts (#2119) so the bean comparison can use
-// it without importing the analytics page.
-export interface RecipeSummary {
-  dose: number | null;
-  yield: number | null;
-  ratio: number | null;
-  time: number | null;
-  grindMin: number | null;
-  grindMax: number | null;
-}
-
-// Pure averages over the shots the trend window shows (#1467). Yield is the
-// list row's weight in tenths of a gram (the /10 the rest of analytics
-// applies); grind goes through _parseGrindNum so string and number settings
-// mix. Any field is null when no shot carries it.
-export function computeRecipeSummary(shots: ShotRow[]): RecipeSummary {
-  const doses: number[] = [], yields: number[] = [], times: number[] = [];
-  let grindMin: number | null = null, grindMax: number | null = null;
-  for (const s of shots) {
-    const dose = s.annotation?.dose;
-    if (typeof dose === 'number' && dose > 0) doses.push(dose);
-    const weight = s.weight;
-    if (typeof weight === 'number' && weight > 0) yields.push(weight / 10);
-    const dur = s.duration;
-    if (typeof dur === 'number' && dur > 0) times.push(dur / 10);
-    const g = _parseGrindNum(s.annotation?.grindSetting);
-    if (g !== null) {
-      grindMin = grindMin === null ? g : Math.min(grindMin, g);
-      grindMax = grindMax === null ? g : Math.max(grindMax, g);
-    }
-  }
-  const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
-  const dose = doses.length ? Math.round(mean(doses) * 10) / 10 : null;
-  const yieldG = yields.length ? Math.round(mean(yields) * 10) / 10 : null;
-  const ratio = dose !== null && dose > 0 && yieldG !== null ? Math.round((yieldG / dose) * 10) / 10 : null;
-  const time = times.length ? Math.round(mean(times)) : null;
-  return { dose, yield: yieldG, ratio, time, grindMin, grindMax };
 }

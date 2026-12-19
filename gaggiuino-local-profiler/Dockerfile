@@ -58,7 +58,7 @@ RUN npm ci --ignore-scripts
 # downloading the newer toolchain itself — ubuntu-latest GitHub-hosted
 # runners have network access, so that degrades to a slower build rather
 # than failing.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS builder
 ARG TARGETOS
 ARG TARGETARCH
 ARG TARGETVARIANT
@@ -138,7 +138,12 @@ ENV GLP_MODELS_DIR=/data/cutout-models
 # fixed in the index before a new alpine:3.24 digest existed), and the Trivy
 # gate fails on them. Renovate's digest bump makes this a no-op once the base
 # image catches up.
-RUN apk upgrade --no-cache \
+# APK_REFRESH (#2507): the PR gate passes the current date, so a cached copy
+# of this layer is rebuilt once a day instead of keeping stale packages until
+# the Dockerfile or the base digest changes. Empty in release builds.
+ARG APK_REFRESH=""
+RUN echo "apk refresh: ${APK_REFRESH}" \
+    && apk upgrade --no-cache \
     && apk add --no-cache wget ca-certificates su-exec \
     && adduser -D -H -u 1000 glp \
     && mkdir -p /data \

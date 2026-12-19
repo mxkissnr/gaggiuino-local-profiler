@@ -6,8 +6,8 @@ import { S } from '../state/index.js';
 import type { Bean } from '../api/types.js';
 import { tHtml } from '../i18n.js';
 import { html } from '../utils.js';
-import { renderStars, scheduleAutoSave, flushAutoSave, updateDegassing, calcBeanAgeAtShot,
-         defaultGrinderName, _renderFrozenPortionPills, beanFreshnessContext,
+import { renderStars, scheduleAutoSave, flushAutoSave, panelChoiceEdited, updateDegassing, calcBeanAgeAtShot,
+         defaultGrinderName, _renderFrozenPortionPills, freshnessBeanId,
          renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange } from '../views/shots.js';
 import { getGrindSuggestion } from '../api/library.js';
 import { BEAN_ICON_SVG } from '../icons.js';
@@ -34,6 +34,7 @@ export function wireAnnotationPanel(): void {
       const val = parseInt(star.dataset.val ?? '');
       S.currentRating = S.currentRating === val ? 0 : val;
       renderStars(S.currentRating);
+      panelChoiceEdited('rating');
       scheduleAutoSave();
     });
   }
@@ -69,27 +70,18 @@ export function wireAnnotationPanel(): void {
         if (suggested.dose && doseEl && !isMixActive()) doseEl.value = suggested.dose;
       });
 
-      // Find roast date from the active bag at shot time
-      const shot   = S.primaryShotId ? S.shots?.find(s => s.id === S.primaryShotId) : null;
-      const shotMs = shot ? shot.timestamp * 1000 : Date.now();
-      const bags   = Array.isArray(bean.bags) ? bean.bags : [];
-      let roastDate = bean.roastDate;
-      if (bags.length) {
-        const activeBag = bags
-          .filter(b => (b.openedAt || 0) <= shotMs)
-          .sort((a, b) => (b.openedAt as number) - (a.openedAt as number))[0];
-        if (activeBag?.roastDate) roastDate = activeBag.roastDate;
-      }
-
-      // Update degassing tracker from library roast date
-      updateDegassing(roastDate || '', undefined, beanFreshnessContext({ coffee: name, beanId: bean.id }));
+      // The bean's age at the shot (#2416): the hint and the degassing tracker
+      // show the age the shot page badge will show once the bean is saved.
+      const shot    = S.primaryShotId ? S.shots?.find(s => s.id === S.primaryShotId) : null;
+      const shotMs  = shot ? shot.timestamp * 1000 : Date.now();
+      const ageDays = calcBeanAgeAtShot(name, shot?.timestamp, bean.id);
+      void updateDegassing(ageDays, freshnessBeanId({ coffee: name, beanId: bean.id }));
 
       // Bean changed — the frozen-portion choices (if any) belong to the
       // previously selected bean's bag, never carry over. Reset to unset.
       _renderFrozenPortionPills(name, shotMs, null);
 
       // Show bean age hint
-      const ageDays = calcBeanAgeAtShot(name, shot?.timestamp, bean.id);
       if (hintEl && ageDays != null) {
         hintEl.innerHTML = html`${BEAN_ICON_SVG} ${tHtml('bean_age_at_shot', ageDays)}`;
         hintEl.style.display = '';

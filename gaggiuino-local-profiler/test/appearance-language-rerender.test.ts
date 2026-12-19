@@ -16,7 +16,9 @@ vi.mock('../public-src/theme.js', () => ({
 vi.mock('../public-src/components/machines-settings.js', () => ({
   applyActiveMachineAccentTheme: vi.fn(),
   renderAccentSwatches: vi.fn(),
+  renderMachineSwitcher: vi.fn(),
 }));
+vi.mock('../public-src/components/shot-defaults-settings.js', () => ({ renderShotDefaultsSettingsCard: vi.fn() }));
 vi.mock('../public-src/storage.js', () => ({
   safeLocalStorage: { getItem: () => null, setItem: () => {} },
 }));
@@ -43,10 +45,14 @@ const { wireAppearance } = await import('../public-src/boot/appearance.js');
 const { setLang } = await import('../public-src/i18n.js');
 const { renderHomeCountrySelect } = await import('../public-src/boot/home-country.js');
 const { renderBottomNavSettings } = await import('../public-src/components/bottom-nav.js');
+const { renderMachineSwitcher } = await import('../public-src/components/machines-settings.js');
+const { renderShotDefaultsSettingsCard } = await import('../public-src/components/shot-defaults-settings.js');
 
 const setLangMock = vi.mocked(setLang);
 const renderHomeCountrySelectMock = vi.mocked(renderHomeCountrySelect);
 const renderBottomNavSettingsMock = vi.mocked(renderBottomNavSettings);
+const renderMachineSwitcherMock = vi.mocked(renderMachineSwitcher);
+const renderShotDefaultsSettingsCardMock = vi.mocked(renderShotDefaultsSettingsCard);
 
 function fireChange(): void {
   const fn = listeners.change;
@@ -80,10 +86,23 @@ describe('language switch on the Appearance page (#2286)', () => {
       .toBeGreaterThan(setLangMock.mock.invocationCallOrder[0] ?? 0);
   });
 
+  it('rebuilds the machine switcher and the shot logging defaults in the new language (#2465)', () => {
+    wireAppearance();
+    fireChange();
+
+    const langAt = setLangMock.mock.invocationCallOrder[0] ?? 0;
+    expect(renderMachineSwitcherMock).toHaveBeenCalledTimes(1);
+    expect(renderMachineSwitcherMock.mock.invocationCallOrder[0] ?? 0).toBeGreaterThan(langAt);
+    expect(renderShotDefaultsSettingsCardMock).toHaveBeenCalledTimes(1);
+    expect(renderShotDefaultsSettingsCardMock.mock.invocationCallOrder[0] ?? 0).toBeGreaterThan(langAt);
+  });
+
   it('wiring alone does not rebuild the nav editor', () => {
     wireAppearance();
 
     expect(setLangMock).not.toHaveBeenCalled();
     expect(renderBottomNavSettingsMock).not.toHaveBeenCalled();
+    expect(renderMachineSwitcherMock).not.toHaveBeenCalled();
+    expect(renderShotDefaultsSettingsCardMock).not.toHaveBeenCalled();
   });
 });

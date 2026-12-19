@@ -30,7 +30,7 @@ vi.mock('../public-src/api/shots.js', async (importOriginal) => ({
   annotateShot: (...args: unknown[]) => mocks.annotateShot(...args) as unknown,
   // The wizard evaluates the confirmed shot through its lazy curve; no shot
   // data here means an empty curve, which is all these tests need.
-  getShot: () => Promise.resolve(null),
+  fetchShotDetail: () => Promise.resolve({ shot: null, status: 404 }),
 }));
 
 g.window = { loadLibrary: mocks.loadLibrary };

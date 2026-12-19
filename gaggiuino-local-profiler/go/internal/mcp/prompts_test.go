@@ -113,6 +113,12 @@ func TestAnalyseShotPrompt(t *testing.T) {
 			t.Fatalf("analyse_shot message missing %q:\n%s", want, text)
 		}
 	}
+	if strings.Contains(text, "annotate_shot") {
+		t.Fatalf("analyse_shot offers a write tool without the opt-in:\n%s", text)
+	}
+	if !strings.Contains(analyseShotText("42", true), "annotate_shot") {
+		t.Fatalf("analyse_shot does not offer to save with the opt-in")
+	}
 }
 
 // TestPromptMissingArgumentIsError checks a missing or blank required argument

@@ -3,9 +3,15 @@
 // _renderBeanSelect() and the grinder select-with-"Other…" pair. A value that
 // left the library survives setup and start, and the wizard keeps both the
 // #1954 default grinder and its own first-grinder prefill.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installFakeOptionDom } from './helpers/fake-option-dom.js';
 import type { FakeOption } from './helpers/fake-option-dom.js';
+
+// #2409: the start grind comes from the server; these cases answer it by hand.
+vi.mock('../public-src/api/library.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../public-src/api/library.js')>()),
+  getGrindSuggestion: vi.fn(),
+}));
 
 // Same bridge as test/dialin-wizard-default-grinder.test.ts: state/index.ts
 // and i18n.ts read localStorage/navigator at module load.
@@ -52,14 +58,18 @@ function makeBeanSelect(): BeanSelect {
 }
 
 const { S } = await import('../public-src/state/index.js');
-const { openDialinWizard, closeDialinWizard, dialinAcceptNext, dialinGrinderChange } =
+const { openDialinWizard, closeDialinWizard, dialinAcceptNext, dialinGrinderChange, dialinSetupChoiceChange } =
   await import('../public-src/views/dialin-wizard.js');
+const { getGrindSuggestion } = await import('../public-src/api/library.js');
+const grindSuggestion = vi.mocked(getGrindSuggestion);
 
 interface SessionView {
   bean: string;
   beanId: number | null;
   grinder: string;
   status: string;
+  pendingGrind: number | string;
+  dose: string | number | null;
 }
 
 function session(): SessionView {
@@ -236,5 +246,124 @@ describe('dial-in wizard setup fields (#1960)', () => {
     dom.grinder.value = 'Grinder X';
     dialinGrinderChange();
     expect(dom.grinderOther.style.display).toBe('none');
+  });
+});
+
+// A served suggestion with the given start grind and prefill dose.
+function suggestion(startGrind: string | null, dose = '') {
+  return { combos: [], prefill: { grinder: '', grindSetting: '', dose }, recent: { grinder: '', grindSetting: '', dose: '' }, startGrind };
+}
+
+// A suggestion the test releases by hand, to keep the request in flight.
+function deferredSuggestion() {
+  let release: (value: ReturnType<typeof suggestion>) => void = () => {};
+  const promise = new Promise<ReturnType<typeof suggestion>>(resolve => { release = resolve; });
+  return { promise, release };
+}
+
+// Lets every pending microtask settle, so an answered request has landed.
+const flushTasks = (): Promise<void> => new Promise<void>(resolve => { setTimeout(resolve, 0); });
+
+describe('dial-in wizard start grind after a setup change (#2409)', () => {
+  let start: FakeEl;
+  let dose: FakeEl;
+
+  // The setup step with an empty start grind and dose, as the Dial-In page opens it.
+  function installEmptyDom(): Dom {
+    start = makeEl();
+    dose = makeEl();
+    return installDom({ dwStartGrind: start, dwDose: dose });
+  }
+
+  beforeEach(() => {
+    S.dialinSession = null;
+    S.shots = [];
+    S.coffeeLibrary = library([{ name: 'Grinder X' }, { name: 'Grinder Y' }], [{ id: 1, name: 'Bean A' }]);
+    grindSuggestion.mockReset();
+    grindSuggestion.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    closeDialinWizard();
+    S.dialinSession = null;
+  });
+
+  it('fills start grind and dose once a bean is chosen', async () => {
+    const dom = installEmptyDom();
+    grindSuggestion.mockResolvedValueOnce(suggestion(null));
+    openDialinWizard();
+    await flushTasks();
+    expect(start.value).toBe('');
+
+    grindSuggestion.mockResolvedValueOnce(suggestion('8.4', '18.5'));
+    chooseBean(dom, 'Bean A', 1);
+    dialinSetupChoiceChange();
+
+    await vi.waitFor(() => expect(start.value).toBe('8.4'));
+    expect(dose.value).toBe('18.5');
+    expect(session().pendingGrind).toBe('8.4');
+    expect(session().dose).toBe('18.5');
+    expect(grindSuggestion).toHaveBeenLastCalledWith({ beanId: 1, bean: 'Bean A', grinder: 'Grinder X' });
+  });
+
+  it('asks again when the grinder changes and replaces only its own answer', async () => {
+    const dom = installEmptyDom();
+    grindSuggestion.mockResolvedValueOnce(suggestion('8.4', '18.5'));
+    openDialinWizard({ beanName: 'Bean A', beanId: 1 });
+    await vi.waitFor(() => expect(start.value).toBe('8.4'));
+
+    grindSuggestion.mockResolvedValueOnce(suggestion('12', '18.5'));
+    chooseBean(dom, 'Bean A', 1);
+    dom.grinder.value = 'Grinder Y';
+    dialinGrinderChange();
+    await vi.waitFor(() => expect(start.value).toBe('12'));
+    expect(grindSuggestion).toHaveBeenLastCalledWith({ beanId: 1, bean: 'Bean A', grinder: 'Grinder Y' });
+
+    // A grinder with no start grind clears the one the server filled in.
+    grindSuggestion.mockResolvedValueOnce(suggestion(null, '18.5'));
+    dom.grinder.value = 'Grinder X';
+    dialinGrinderChange();
+    await vi.waitFor(() => expect(start.value).toBe(''));
+    expect(session().pendingGrind).toBe('');
+  });
+
+  it('never overwrites a start grind or dose the user typed', async () => {
+    const dom = installEmptyDom();
+    grindSuggestion.mockResolvedValueOnce(suggestion('8.4', '18.5'));
+    openDialinWizard({ beanName: 'Bean A', beanId: 1 });
+    await vi.waitFor(() => expect(start.value).toBe('8.4'));
+
+    start.value = '9';
+    dose.value = '17';
+    grindSuggestion.mockResolvedValueOnce(suggestion('12', '19'));
+    chooseBean(dom, 'Bean A', 1);
+    dom.grinder.value = 'Grinder Y';
+    dialinGrinderChange();
+    await flushTasks();
+
+    expect(grindSuggestion).toHaveBeenCalledTimes(2);
+    expect(start.value).toBe('9');
+    expect(dose.value).toBe('17');
+
+    dialinAcceptNext();
+    expect(session().pendingGrind).toBe('9');
+    expect(session().dose).toBe(17);
+  });
+
+  it('ignores an answer that arrives after a newer request', async () => {
+    const dom = installEmptyDom();
+    const first = deferredSuggestion();
+    grindSuggestion.mockReturnValueOnce(first.promise);
+    openDialinWizard();
+
+    grindSuggestion.mockResolvedValueOnce(suggestion('8.4', '18.5'));
+    chooseBean(dom, 'Bean A', 1);
+    dialinSetupChoiceChange();
+    await vi.waitFor(() => expect(start.value).toBe('8.4'));
+
+    first.release(suggestion('30', '20'));
+    await flushTasks();
+    expect(start.value).toBe('8.4');
+    expect(dose.value).toBe('18.5');
   });
 });

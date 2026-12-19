@@ -13,10 +13,19 @@ g.localStorage ??= { getItem: () => null, setItem: () => {} };
 
 // saveBeanAddBag() drives saveBeanInternal, which calls into the library API;
 // mocking it keeps the test off the network and lets it return a canned bean.
-const mocks = vi.hoisted(() => ({ saveBean: vi.fn(), updateBeanBag: vi.fn(), toast: vi.fn() }));
+// getFreshness stands in for GET /api/library/freshness (#2388): it answers a
+// level's built-in peak window, light 21–45 and dark 8–18.
+const mocks = vi.hoisted(() => ({
+  saveBean: vi.fn(), updateBeanBag: vi.fn(), toast: vi.fn(),
+  getFreshness: vi.fn((q: { level?: string | null }) => {
+    const peak = q.level === 'light' ? { peakFrom: 21, peakUntil: 45 } : { peakFrom: 8, peakUntil: 18 };
+    const windows = { degasUntil: 5, ...peak, fadingUntil: 70 };
+    return Promise.resolve({ state: null, windows, defaults: windows, source: 'level', level: q.level ?? null });
+  }),
+}));
 vi.mock('../public-src/api/library.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../public-src/api/library.js')>();
-  return { ...actual, saveBean: mocks.saveBean, updateBeanBag: mocks.updateBeanBag };
+  return { ...actual, saveBean: mocks.saveBean, updateBeanBag: mocks.updateBeanBag, getFreshness: mocks.getFreshness };
 });
 vi.mock('../public-src/components/toast.js', () => ({ showToast: mocks.toast }));
 
@@ -788,7 +797,7 @@ describe('rejected save shows an error (#1761)', () => {
 // window. The window is both-or-none and ascending; the hint shows what the
 // chosen level will do when the window is left empty.
 describe('roast level and best for use (#1977)', () => {
-  it('prefills the level and the optional window, and hints with the level suggestion', () => {
+  it('prefills the level and the optional window, and hints with the level suggestion', async () => {
     setupHome();
     const bean = addBean();
     bean.roastLevel = 'light';
@@ -799,7 +808,10 @@ describe('roast level and best for use (#1977)', () => {
     expect(doc.getElementById('beanFormRoastLevel')!.value).toBe('light');
     expect(doc.getElementById('beanFormBestFrom')!.value).toBe('8');
     expect(doc.getElementById('beanFormBestUntil')!.value).toBe('12');
-    // Light's built-in peak window (21–45) is what leaving the fields empty means.
+    // Light's built-in peak window (21–45), as the server resolves it, is what
+    // leaving the fields empty means.
+    await vi.waitFor(() => expect(doc.getElementById('beanFormBestHint')!.textContent).toContain('45'));
+    expect(mocks.getFreshness).toHaveBeenCalledWith({ level: 'light' });
     const hint = doc.getElementById('beanFormBestHint')!.textContent;
     expect(hint).toContain('21');
     expect(hint).toContain('45');
@@ -824,14 +836,16 @@ describe('roast level and best for use (#1977)', () => {
     expect(payload.bestUntilDays).toBe(10);
   });
 
-  it('updates the hint when the roast level changes in the form', () => {
+  it('updates the hint when the roast level changes in the form', async () => {
     const { form } = setupHome();
     library.openBeanForm(addBean());
     doc.getElementById('beanFormRoastLevel')!.value = 'dark';
 
     form.dispatch('change', { target: { id: 'beanFormRoastLevel' } });
 
-    // Dark's built-in peak window, read from the Settings card's current set.
+    // Dark's peak window, as the server resolves the Settings card's set.
+    await vi.waitFor(() => expect(doc.getElementById('beanFormBestHint')!.textContent).toContain('18'));
+    expect(mocks.getFreshness).toHaveBeenCalledWith({ level: 'dark' });
     const hint = doc.getElementById('beanFormBestHint')!.textContent;
     expect(hint).toContain('8');
     expect(hint).toContain('18');

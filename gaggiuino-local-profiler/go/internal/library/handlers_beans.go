@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
@@ -444,5 +445,5 @@ func (h *Handlers) writeEnrichedBean(w http.ResponseWriter, bean Entity) {
 		writeJSON(w, http.StatusOK, bean)
 		return
 	}
-	writeJSON(w, http.StatusOK, decorateBeanStatus(bean, doseRows, lib.Beans))
+	writeJSON(w, http.StatusOK, decorateBean(bean, doseRows, lib.Beans, FreshnessPrefs(h.freshnessPrefs), time.Now()))
 }

@@ -235,6 +235,8 @@ func UpdateGrinder(repo *Repository, id int64, body Entity) (Entity, bool, error
 		if v, present := trimMaxOrUndefined(body, "name", 200); present {
 			if v != "" {
 				grinder["name"] = v
+				// #2379: the beans' remembered settings follow the rename.
+				renameKnownGrindGrinder(lib.Beans, id, v)
 			}
 		}
 		if v, present := trimMaxOrUndefined(body, "notes", 1000); present {

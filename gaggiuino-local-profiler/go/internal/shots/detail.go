@@ -81,22 +81,70 @@ func avgActive(vals []float64, threshold float64) (float64, bool) {
 	return vals[len(vals)-1], true
 }
 
-// detectPhases splits (times, pressures) into preinfusion/extraction, found as
-// the first sample at least 1s in where pressure crosses 3.5 bar. endIdx is
-// that sample's index (times[endIdx] == preinfusion) so a caller drawing on an
-// index-based x axis — the share card — can place the phase boundary without
-// re-deriving it.
-func detectPhases(times, pressures []float64) (preinfusion, extraction float64, endIdx int, ok bool) {
+// extractionMinBar is where extraction starts on the pressure curve (#2413):
+// samples below it are pre-infusion and ramp. The score judges the same
+// window.
+const extractionMinBar = 5.0
+
+// extractionPressure is the shot's one average pressure (#2413), shown in
+// the Process rows and in the grind verdict: the mean of the samples at or
+// above 5 bar, or, for a shot that never got there (a lever or blooming
+// profile, a choked grind), the mean of the samples above 1.5 bar.
+func extractionPressure(pressures []float64) (float64, bool) {
+	if v := meanAtLeast(pressures, extractionMinBar); v > 0 {
+		return v, true
+	}
+	return avgActive(pressures, 1.5)
+}
+
+const (
+	// preinfusionEndBar is the pressure whose first crossing ends the
+	// preinfusion of a shot without a soak.
+	preinfusionEndBar = 3.5
+	// soakDipBar is how low pressure has to fall after that crossing to
+	// count as a soak when the targets do not show one.
+	soakDipBar = 2.5
+	// soakMaxFlowMlS is the highest measured flow that still counts as pump
+	// off. GaggiMate records 0/0 targets for phases driven by pump power, so
+	// the targets alone do not prove a soak.
+	soakMaxFlowMlS = 1.0
+	// soakMinSecs is the shortest pump-off stretch that counts as a soak.
+	soakMinSecs = 1.0
+)
+
+// PhaseSeries are the curve series DetectPhases reads, in seconds, bar and
+// ml/s. Only Times and Pressure are required.
+type PhaseSeries struct {
+	Times, Pressure, PumpFlow, TargetPressure, TargetPumpFlow []float64
+}
+
+// NewPhaseSeries builds a PhaseSeries from a reader that returns a datapoints
+// series by key in display units (tenths already divided out).
+func NewPhaseSeries(series func(key string) []float64) PhaseSeries {
+	return PhaseSeries{
+		Times:          series("timeInShot"),
+		Pressure:       series("pressure"),
+		PumpFlow:       series("pumpFlow"),
+		TargetPressure: series("targetPressure"),
+		TargetPumpFlow: series("targetPumpFlow"),
+	}
+}
+
+// DetectPhases splits a curve into preinfusion and extraction, the one rule
+// behind every displayed split and the blooming achievement. Preinfusion ends
+// when the soak after the fill ends (#2495), else at the first sample at least
+// 1 s in where pressure reaches 3.5 bar. endIdx is that sample's index
+// (Times[endIdx] == preinfusion) so a caller drawing on an index-based x axis
+// (the share card) can place the boundary without re-deriving it.
+func DetectPhases(s PhaseSeries) (preinfusion, extraction float64, endIdx int, ok bool) {
+	times, pressures := s.Times, s.Pressure
 	if len(times) == 0 || len(pressures) < 5 {
 		return 0, 0, 0, false
 	}
-	const thresh = 3.5
+	n := min(len(times), len(pressures))
 	endIdx = -1
-	for i := 0; i < len(pressures); i++ {
-		if i >= len(times) {
-			continue
-		}
-		if times[i] >= 1 && pressures[i] >= thresh {
+	for i := 0; i < n; i++ {
+		if times[i] >= 1 && pressures[i] >= preinfusionEndBar {
 			endIdx = i
 			break
 		}
@@ -104,12 +152,71 @@ func detectPhases(times, pressures []float64) (preinfusion, extraction float64, 
 	if endIdx <= 0 {
 		return 0, 0, 0, false
 	}
+	if i := s.soakEnd(n, endIdx); i > 0 {
+		endIdx = i
+	}
 	preinfusion = times[endIdx]
 	if preinfusion < 1.5 {
 		return 0, 0, 0, false
 	}
 	extraction = times[len(times)-1] - preinfusion
 	return preinfusion, extraction, endIdx, true
+}
+
+// soakEnd returns the index of the first sample after the soak, or -1 without
+// one. A soak follows the fill (a pump-off lead-in before any water flowed is
+// none), lies before the first sample at extractionMinBar (a later pause
+// belongs to the extraction) and pressure reaches preinfusionEndBar again
+// after it (otherwise the shot was stopped there). The recorded targets show
+// it as a pump-off stretch; failing that, the pressure curve shows it as a
+// deep dip after firstCross, which ends where pressure is back at
+// preinfusionEndBar.
+func (s PhaseSeries) soakEnd(n, firstCross int) int {
+	limit, lastHigh := n, -1
+	for i := 0; i < n; i++ {
+		if s.Pressure[i] >= preinfusionEndBar {
+			lastHigh = i
+		}
+		if s.Pressure[i] >= extractionMinBar && limit == n {
+			limit = i
+		}
+	}
+
+	end, start, filled := -1, -1, false
+	for i := 0; i <= limit && i < n; i++ {
+		filled = filled || (i < len(s.PumpFlow) && s.PumpFlow[i] >= soakMaxFlowMlS)
+		if filled && s.pumpOff(i) {
+			if start < 0 {
+				start = i
+			}
+			continue
+		}
+		if start >= 0 && s.Times[i]-s.Times[start] >= soakMinSecs && lastHigh >= i {
+			end = i
+		}
+		start = -1
+	}
+	if end > 0 {
+		return end
+	}
+
+	dipped := false
+	for i := firstCross; i <= limit && i < n; i++ {
+		switch {
+		case s.Pressure[i] < soakDipBar:
+			dipped = true
+		case dipped && s.Pressure[i] >= preinfusionEndBar:
+			end, dipped = i, false
+		}
+	}
+	return end
+}
+
+// pumpOff reports whether sample i has both targets at 0 and next to no
+// measured flow; false when a series lacks the sample.
+func (s PhaseSeries) pumpOff(i int) bool {
+	return i < len(s.TargetPressure) && i < len(s.TargetPumpFlow) && i < len(s.PumpFlow) &&
+		s.TargetPressure[i] == 0 && s.TargetPumpFlow[i] == 0 && s.PumpFlow[i] < soakMaxFlowMlS
 }
 
 // shotYield is the single yield rule shared by the share card and
@@ -158,6 +265,19 @@ func eyBand(ey float64) string {
 	return "bad"
 }
 
+// validTemps drops the exact-zero samples a failed thermocouple read or a
+// GaggiMate sample without a temperature leaves behind (#1688, #2425): a
+// brew path cannot drop 90 C in one sample, so 0 means "no reading".
+func validTemps(temps []float64) []float64 {
+	out := make([]float64, 0, len(temps))
+	for _, v := range temps {
+		if v != 0 {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // ComputeShotMetrics derives the dose/yield/ratio/EY/duration/phase metrics
 // from shot's own datapoints/annotation/duration — the same raw fields
 // CalcShotScoreDetail (score.go) already reads, so a shot with too little data
@@ -173,7 +293,7 @@ func ComputeShotMetrics(shot Shot) ShotMetrics {
 	times := divAll(floatSlice(d["timeInShot"]), 10)
 	pressures := divAll(floatSlice(d["pressure"]), 10)
 
-	if avgP, ok := avgActive(pressures, 1.5); ok {
+	if avgP, ok := extractionPressure(pressures); ok {
 		m.AvgPressureBar = avgP
 		m.HasAvgPressure = true
 	}
@@ -184,7 +304,7 @@ func ComputeShotMetrics(shot Shot) ShotMetrics {
 	if v, ok := avgActive(divAll(floatSlice(d["pumpFlow"]), 10), 0.2); ok {
 		m.AvgFlowMlS, m.HasAvgFlow = v, true
 	}
-	if temps := divAll(floatSlice(d["temperature"]), 10); len(temps) > 0 {
+	if temps := validTemps(divAll(floatSlice(d["temperature"]), 10)); len(temps) > 0 {
 		m.AvgTempC, m.SdTempC, m.HasTemp = avg(temps), stddev(temps), true
 	}
 	if tp := divAll(floatSlice(d["targetPressure"]), 10); len(tp) > 0 {
@@ -201,7 +321,9 @@ func ComputeShotMetrics(shot Shot) ShotMetrics {
 		m.DurationSecs = durationRaw / 10
 	}
 
-	if pre, ext, _, ok := detectPhases(times, pressures); ok {
+	if pre, ext, _, ok := DetectPhases(NewPhaseSeries(func(key string) []float64 {
+		return divAll(floatSlice(d[key]), 10)
+	})); ok {
 		m.PreinfusionSecs = pre
 		m.ExtractionSecs = ext
 		m.HasPhases = true

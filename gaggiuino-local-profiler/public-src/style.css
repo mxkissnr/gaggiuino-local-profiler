@@ -489,8 +489,16 @@
         .topbar-machine-icon {
             display: flex; align-items: center; justify-content: center;
             flex-shrink: 0; position: relative;
+            background: transparent; border: none; padding: 0; margin: 0;
+        }
+        /* #2450: the button lies over the icon, empty and transparent, so it
+           holds no visible text beyond its accessible name. */
+        .topbar-machine-icon-wrap { position: relative; display: flex; flex-shrink: 0; }
+        .topbar-machine-hit {
+            position: absolute; inset: 0; width: 100%; height: 100%;
             background: transparent; border: none; padding: 0; margin: 0; cursor: pointer;
         }
+        .topbar-machine-hit:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
         /* #topbarMachineIcon (ID) outranks .machine-icon-live's own
            100%/100% sizing rule further below regardless of stylesheet
            order — .machine-icon-live is defined later in this file, so at
@@ -1187,6 +1195,21 @@
         #empty-state h2 { color: var(--gray-500); font-size: var(--fs-4); margin: 0 0 var(--sp-3); }
         #empty-state p  { font-size: var(--fs-2); color: var(--gray-600); margin: 0; max-width: 360px; line-height: 1.6; }
 
+        /* #2464: the failed shot list load, centred where the shot would be. */
+        .shots-load-error { display: flex; flex: 1; align-items: center; justify-content: center; padding: var(--sp-6); }
+        .shots-load-error[hidden] { display: none; }
+
+        /* #2476: the failed list: what failed, why and the way out, the status as a small line. */
+        .load-error { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); max-width: 420px; text-align: center; }
+        .load-error p { margin: 0; }
+        .load-error-title { font-size: var(--fs-3); font-weight: 600; color: var(--err); }
+        .load-error-cause { color: var(--gray-300); }
+        .load-error-detail { font-size: var(--fs-1); color: var(--gray-500); }
+        .load-error .btn { margin-top: var(--sp-2); }
+        /* #2474: Reload in the shot verdict while the shot's data failed to load. */
+        .shot-detail-retry { margin-top: var(--sp-2); }
+        .shot-detail-retry[hidden] { display: none; }
+
         /* #2283: no machine has an address yet: the hint and the way to Settings > Machines. */
         .empty-state-setup { display: flex; flex-direction: column; align-items: center; gap: var(--sp-5); }
         .empty-state-setup[hidden] { display: none; }
@@ -1219,6 +1242,8 @@
            classes only lay out; the look comes from the shared components. */
         .shot-bar { display: flex; align-items: center; gap: var(--sp-1); min-height: 56px; }
         .shot-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        /* #2430: a long profile name wraps instead of cutting off the shot number. */
+        .shot-bar .settings-bar-title { white-space: normal; }
         .shot-bar .lib-sheet-menu-list { z-index: var(--z-dropdown); }
         .shot-layout { container-type: inline-size; min-width: 0; }
         .shot-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "verdict" "notes" "figures" "chart" "coffee" "process" "similar"; gap: var(--sp-5); }
@@ -1239,13 +1264,33 @@
         .shot-similar[open] > summary .settings-chev { transform: rotate(45deg); }
         .shot-similar .settings-row-sub { white-space: normal; }
         .shot-rating .btn { margin-left: auto; }
+        .shot-analysis-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
         .shot-taste .settings-row-text { gap: var(--sp-2); }
         /* #2306: a Process label wraps instead of ending in an ellipsis on a phone. */
         .shot-process .settings-row-title { white-space: normal; }
+        /* #2276: a manual comparison swaps the single-shot figures and rows for
+           the A/B section: verdict, chart, then Recipe, Process and Result with
+           both shots per row. A row puts its title on top and A, B and the
+           change on the line below, at every width. */
+        .shot-ab { grid-area: compare; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-5); }
+        .shot-ab[hidden] { display: none; }
+        .shot-grid:has(> .shot-ab:not([hidden])) { grid-template-areas: "verdict" "chart" "compare"; }
+        .shot-grid:has(> .shot-ab:not([hidden])) > .shot-figures,
+        .shot-grid:has(> .shot-ab:not([hidden])) > .shot-side,
+        .shot-grid:has(> .shot-ab:not([hidden])) > .shot-similar,
+        .shot-grid:has(> .shot-ab:not([hidden])) .analytics-verdict-score { display: none; }
+        .settings-row.shot-ab-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.8fr); grid-template-areas: "title title title" "a b delta"; align-items: baseline; column-gap: var(--sp-3); row-gap: var(--sp-1); }
+        .shot-ab-row > .settings-row-text { grid-area: title; }
+        .shot-ab-row .settings-row-title { white-space: normal; }
+        .shot-ab-a { grid-area: a; min-width: 0; overflow-wrap: anywhere; }
+        .shot-ab-b { grid-area: b; min-width: 0; overflow-wrap: anywhere; }
+        .shot-ab-row > .shot-delta { grid-area: delta; justify-self: end; }
+        .shot-ab-key { font-weight: 600; color: var(--gray-300); margin-right: var(--sp-1); }
         @container (min-width: 880px) {
             .shot-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-areas: "verdict figures" "chart side" "similar side"; column-gap: var(--sp-6); align-items: start; }
             .shot-figures { align-self: center; }
             .shot-side { grid-area: side; display: flex; flex-direction: column; gap: var(--sp-5); min-width: 0; }
+            .shot-grid:has(> .shot-ab:not([hidden])) { grid-template-areas: "verdict verdict" "chart compare"; }
         }
 
         .meta-sub   { font-size: var(--fs-2); color: var(--gray-500); font-weight: normal; margin-left: var(--sp-2); }
@@ -2139,6 +2184,14 @@
         .quick-rating-hint { margin: 0; }
         .quick-rating-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
         .quick-rating-dismiss { margin-left: auto; }
+        /* #2428: the finished shot's score and the server's verdict head the
+           live strip; dev builds with blind rating hide them until a star is
+           set, like the shot page verdict (#1922). */
+        .live-shot-verdict { margin-bottom: var(--sp-3); }
+        .live-shot-verdict .analytics-verdict-text { flex: 1; }
+        .live-shot-verdict .analytics-verdict-title { font-size: var(--fs-4); }
+        .live-shot-verdict .analytics-verdict-score-num { font-variant-numeric: tabular-nums; }
+        body.glp-blind-rating #liveQuickRating:not(:has(.star.active)) .live-shot-verdict { visibility: hidden; }
         .shot-wrapper--rate { flex-wrap: wrap; }
         .shot-quick-rating { flex: 1 0 100%; min-width: 0; padding: var(--sp-2) var(--sp-3) var(--sp-3); }
 

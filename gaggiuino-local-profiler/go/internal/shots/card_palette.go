@@ -210,6 +210,12 @@ func buildPalette(accent, theme string) palette {
 // public-src/utils.ts: ok >=88 / good >=75 / warn >=60 / low >=45 / err below.
 var scoreSteps = [...]int{88, 75, 60, 45}
 
+// ScoreStepGreat and ScoreStepGood are the "great" and "good" steps of the
+// score scale, for the statistics verdicts (#2382).
+func ScoreStepGreat() int { return scoreSteps[0] }
+
+func ScoreStepGood() int { return scoreSteps[1] }
+
 // scoreColor maps score to the palette's five-step score colour. A nil score
 // is textMute.
 func scoreColor(score *int, p palette) string {

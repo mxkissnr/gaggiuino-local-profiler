@@ -24,6 +24,23 @@ export function lastWriteAt(): number | null {
   return _lastWriteAt;
 }
 
+// #2396: GET /api/token allows 10 requests per minute per IP on the direct
+// port (a fixed one-minute window; the server sends no Retry-After). A 429
+// is retried once after this delay -- every token-gated boot task waits for
+// the token, so a longer wait would hold the whole first render -- and a
+// second refusal is explained to the user (isTokenRateLimited) instead of
+// every view failing with a bare 401.
+export const TOKEN_RETRY_DELAY_MS = 5000;
+
+let _tokenRateLimited = false;
+
+async function _fetchTokenWithRetry(headers: Record<string, string>): Promise<Response> {
+  const first = await fetch('api/token', { headers });
+  if (first.status !== 429) return first;
+  await new Promise<void>(resolve => { setTimeout(resolve, TOKEN_RETRY_DELAY_MS); });
+  return fetch('api/token', { headers });
+}
+
 export async function initToken(): Promise<void> {
   // Migration for pre-#522 installs: the token used to be cached in
   // localStorage under this key. Idempotent no-op once the key is gone.
@@ -37,7 +54,10 @@ export async function initToken(): Promise<void> {
     // session — see the backend's ingress-trust check (go/internal/auth) and go/internal/system's
     // GET /api/token.
     const headers: Record<string, string> = S.glpToken ? { 'X-GLP-Token': S.glpToken } : {};
-    const r = await fetch('api/token', { headers });
+    const r = await _fetchTokenWithRetry(headers);
+    // #2396: remembered so the views can explain the missing token instead
+    // of showing a bare "HTTP 401" (see isTokenRateLimited below).
+    _tokenRateLimited = r.status === 429;
     if (r.ok) {
       const s = (await r.json()) as { apiToken?: string };
       // Re-check against the current value (not the pre-fetch snapshot used for
@@ -184,4 +204,14 @@ export function apiUpload(
 export function isApiPortBlocked(status?: number | null): boolean {
   if (status != null && status !== 401 && status !== 403) return false;
   return S.apiPortExposed === false && !S.glpToken;
+}
+
+// #2396: "this session has no token because GET /api/token answered 429,
+// its one retry included". Same contract as isApiPortBlocked(): a passed
+// status other than 401 stays itself, no status asks the plain session
+// question, and a held token always wins. A 403 never counts here: that is
+// the closed direct port, which isApiPortBlocked() explains.
+export function isTokenRateLimited(status?: number | null): boolean {
+  if (status != null && status !== 401) return false;
+  return _tokenRateLimited && !S.glpToken;
 }

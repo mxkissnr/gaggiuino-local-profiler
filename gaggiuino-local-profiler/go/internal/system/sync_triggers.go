@@ -17,8 +17,9 @@ import (
 //   - scheduleSyncAfterBrew: 3s after a brew finishes, pull the shot the
 //     machine just wrote.
 //   - SyncAfterShotSaved: the GaggiMate firmware (v1.9.0+) reports a saved
-//     shot via evt:history-shot-saved; pull right away instead of waiting for
-//     the post-brew timer or the next scheduled tick.
+//     shot via evt:history-shot-saved; pull the machine that sent it right
+//     away instead of waiting for the post-brew timer or the next scheduled
+//     tick (#2421: that machine, not always the default one).
 //   - runScheduledSync: a periodic pull every sync_interval minutes, with a
 //     short retry-backoff sequence on failure before falling back to the
 //     regular cadence.
@@ -178,21 +179,45 @@ func (p *Poller) scheduleSyncSoonAfterPowerOn() {
 	})
 }
 
-// SyncAfterShotSaved pulls the default machine's shot history right away when
-// the GaggiMate firmware (v1.9.0+) reports evt:history-shot-saved. Default
-// machine only — same scope as scheduleSyncAfterBrew. SafeGo keeps it off the
-// live read loop that fires the hook. Single-flight is handled inside
-// syncDefaultMachineShots (defaultSyncInFlight/defaultSyncRerun, #773/#1409):
-// an overlapping trigger is merged into one follow-up run rather than dropped.
-// The post-brew 3s sync stays for firmware that does not send the event.
-func (p *Poller) SyncAfterShotSaved() {
+// SyncAfterShotSaved pulls the shot history of the machine that reported
+// evt:history-shot-saved (GaggiMate firmware v1.9.0+) right away. baseURL is
+// the reporting live session's key; the registry resolves it to the machine
+// (#2421: before, every event synced the default machine). SafeGo keeps the
+// lookup and the pull off the live read loop that fires the hook. The default
+// machine goes through syncOnce, whose single-flight merges an overlapping
+// trigger into one follow-up run (defaultSyncInFlight/defaultSyncRerun,
+// #773/#1409); another machine takes the per-machine guard of
+// syncOtherMachines, so a sync already running for it covers the shot. An
+// event from a host no machine has (deleted meanwhile) is ignored. The
+// post-brew 3s sync stays for firmware that does not send the event.
+func (p *Poller) SyncAfterShotSaved(baseURL string) {
 	if p.shots == nil {
 		return
 	}
 	ctx := p.syncCtx()
 	p.goBackground("system: shot-saved sync", func() {
-		if err := p.syncOnce(ctx); err != nil {
-			log.Printf("system: shot-saved sync failed: %v", err)
+		machine, err := p.registry.MachineForBaseURL(baseURL)
+		if err != nil {
+			log.Printf("system: shot-saved sync: resolving the machine: %v", err)
+			return
+		}
+		if machine == nil {
+			log.Printf("system: shot-saved event from a host no machine has, ignored")
+			return
+		}
+		tag := machineLogTag(machine.ID, machine.Name)
+		if machine.IsDefault {
+			if err := p.syncOnce(ctx); err != nil {
+				log.Printf("system: %s: shot-saved sync failed: %v", tag, err)
+			}
+			return
+		}
+		if !machine.Enabled || !p.beginOtherMachineSync(machine.ID) {
+			return
+		}
+		defer p.endOtherMachineSync(machine.ID)
+		if err := p.syncOneOtherMachine(ctx, machine); err != nil {
+			log.Printf("system: %s: shot-saved sync failed: %v", tag, err)
 		}
 	})
 }
@@ -245,7 +270,8 @@ func (p *Poller) maybeCatchUpAfterRecovery(prevReachable *bool) {
 
 // runScheduledSync is a context-driven loop: sync every regularSyncInterval()
 // (retry == 0); after a failure, retry on the syncRetryDelays sequence
-// (30s / 60s / 120s), capping at the last delay for a persistent outage. A
+// (30s / 60s / 120s), capping at the last delay for a persistent outage
+// while the logged retry number keeps counting (#2429). A
 // success resets to the regular cadence. The first pass runs immediately on
 // start rather than after one interval (#1153). Started from Start(); exits on
 // context cancel.
@@ -260,9 +286,11 @@ func (p *Poller) runScheduledSync(ctx context.Context) {
 	for {
 		if !immediate {
 			var delay time.Duration
-			if retry >= 1 && retry <= len(syncRetryDelays) {
-				delay = syncRetryDelays[retry-1]
-				log.Printf("system: sync retry %d/%d in %s", retry, len(syncRetryDelays), delay)
+			if retry >= 1 && len(syncRetryDelays) > 0 {
+				// #2429: retry counts every failed run in a row; the delay
+				// stays at the last step once the sequence is used up.
+				delay = syncRetryDelays[min(retry, len(syncRetryDelays))-1]
+				log.Printf("system: sync retry %d in %s", retry, delay)
 			} else {
 				delay = p.regularSyncInterval()
 			}
@@ -283,9 +311,7 @@ func (p *Poller) runScheduledSync(ctx context.Context) {
 		}
 		if err != nil {
 			log.Printf("system: scheduled sync failed: %v", err)
-			if retry++; retry > len(syncRetryDelays) {
-				retry = len(syncRetryDelays)
-			}
+			retry++
 			continue
 		}
 		retry = 0

@@ -10,6 +10,7 @@ import type { BeanMixPartInput } from '../shared/bean-mix.js';
 import type { ShotMeta } from '../state/index.js';
 import { safeLocalStorage } from '../storage.js';
 import { newestUnratedShotId, quickRatingHtml } from './quick-rating.js';
+import { syncRoute } from './route.js';
 
 // state/index.ts types shot rows as metadata-only `ShotMeta` with an index
 // signature; these local aliases name the fields the sidebar actually reads.
@@ -33,6 +34,8 @@ interface SidebarShot extends ShotMeta {
   dateUnknown?: boolean;
   // #2272: set by GET /api/shots for a shot under 8 s (it has no score).
   aborted?: boolean;
+  // The machine's own shot number; the list id is a global one (#2315).
+  nativeId?: number | null;
   annotation?: ShotAnnotation | null;
 }
 
@@ -256,6 +259,9 @@ function _buildShotWrapper(shot: SidebarShot): HTMLElement {
     btnCmp.dataset.shotId = String(shot.id);
     btnCmp.innerHTML = html`⇄`;
     btnCmp.title = t('btn_compare_tooltip');
+    // #2420: the glyph alone gave every row the same name; the label names the
+    // shot by the number its detail page shows.
+    btnCmp.ariaLabel = t('shot_compare_with', shot.nativeId ?? shot.id);
     btnCmp.onclick = e => { e.stopPropagation(); toggleCompare(shot.id); };
 
     const btnDel = document.createElement('button');
@@ -320,6 +326,9 @@ export function updateSidebarHighlighting(): void {
   document.querySelectorAll<HTMLElement>('.shot-compare').forEach(btn => {
     btn.setAttribute('aria-pressed', String(Number(btn.dataset.shotId) === S.compareShotId));
   });
+  // #2275: every change of the open shot passes here, so the address follows
+  // it (the same view only rewrites the current history entry).
+  syncRoute();
 }
 
 // Bean filter (shot history) — set via a bean click in the Library view

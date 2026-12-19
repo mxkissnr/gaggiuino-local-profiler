@@ -21,7 +21,7 @@ const (
 )
 
 // registerPrompts adds the two guided prompts to the server. allowWrite only
-// decides whether the dial-in message offers to persist the result.
+// decides whether the messages offer to persist the result.
 func registerPrompts(srv *mcpsdk.Server, allowWrite bool) {
 	srv.AddPrompt(&mcpsdk.Prompt{
 		Name:        dialInBeanPromptName,
@@ -56,7 +56,7 @@ func registerPrompts(srv *mcpsdk.Server, allowWrite bool) {
 		if err != nil {
 			return nil, err
 		}
-		return userPrompt(analyseShotText(shotID)), nil
+		return userPrompt(analyseShotText(shotID, allowWrite)), nil
 	})
 }
 
@@ -75,13 +75,17 @@ func dialInBeanText(bean string, allowWrite bool) string {
 	return b.String()
 }
 
-// analyseShotText builds the user message for analyse_shot.
-func analyseShotText(shotID string) string {
+// analyseShotText builds the user message for analyse_shot, with the same
+// write-tools gate as dialInBeanText.
+func analyseShotText(shotID string, allowWrite bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Analyse shot %q. ", shotID)
 	b.WriteString("Call get_shot with include_curve to see its metrics and curve, ")
 	b.WriteString("then compare_shots against the two previous shots of the same bean. ")
 	b.WriteString("Explain in plain language what went right or wrong: channeling, pressure/flow shape, ratio and time.")
+	if allowWrite {
+		b.WriteString(" Then offer to save your analysis to the shot with annotate_shot (analysis and analysis_source); leave my notes alone.")
+	}
 	return b.String()
 }
 

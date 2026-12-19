@@ -136,6 +136,18 @@ components:
         tds:          { type: number, minimum: 0.1, maximum: 30, nullable: true }
         notes:        { type: string, maxLength: 2000 }
         tasteTag:     { type: string, enum: [sour, bitter, balanced, thin, null], nullable: true, description: "How the shot tasted. Feeds the grind advice, never the score. Send null or an empty string to clear" }
+        analysis:
+          type: object
+          nullable: true
+          required: [text, source]
+          description: >
+            An AI assistant's analysis of the shot, kept apart from the user's
+            notes. One per shot; a new one replaces it. Feeds neither the score
+            nor the grind advice. Send null to delete it.
+          properties:
+            text:    { type: string, minLength: 1, maxLength: 4000, description: Plain text }
+            source:  { type: string, minLength: 1, maxLength: 100, description: "Who wrote it, as the assistant named itself; not verified" }
+            savedAt: { type: string, format: date-time, description: "When it was saved, RFC 3339 UTC; set by the server, a sent value is ignored" }
         orderedBy:
           type: object
           description: Set automatically when an order is completed for this shot.
@@ -147,6 +159,7 @@ components:
         basketId:        { type: integer, nullable: true, description: Library basket the shot used (#635) }
         puckScreenId:    { type: integer, nullable: true, description: Library puck screen the shot used (#635) }
         beanAgeDays:     { type: integer, nullable: true, description: "Bean age in days at brew time, computed on save" }
+        grinderId:       { type: integer, nullable: true, description: "Library grinder the shot used (#2328), set by the server from the grinder name on save; clients cannot set it, and the grinder name stays the display fallback" }
         recipeId:        { type: integer, nullable: true, description: "Selected brew recipe, if the install has any" }
         frozenPortionId: { type: integer, nullable: true, description: "Selected frozen portion, if the install uses them" }
         drinkType:       { type: string, nullable: true, description: Barista-order drink type (orders feature) }
@@ -260,11 +273,11 @@ components:
         yieldG:            { type: number, nullable: true, description: Yield in grams }
         ratio:             { type: number, nullable: true, description: Yield divided by dose; null without both }
         eyPct:             { type: number, nullable: true, description: "Extraction yield in percent (yield x TDS / dose); null without TDS, dose or yield" }
-        preinfusionS:      { type: number, nullable: true, description: Seconds until the pressure first reached 3.5 bar (after 1 s); null when no split was found }
+        preinfusionS:      { type: number, nullable: true, description: "Seconds until the soak after the fill ended, or, without a soak, until the pressure first reached 3.5 bar (after 1 s); null when no split was found" }
         extractionS:       { type: number, nullable: true, description: Seconds from the end of preinfusion to the end of the shot }
         eyBand:            { type: string, nullable: true, enum: [great, ok, bad], description: "Extraction yield rating: 18-22 % great, 16-24 % ok, else bad; null without an extraction yield" }
         channeling:        { type: boolean, description: "Whether the pressure dropped by more than 1.5 bar within 3 s while above 5 bar" }
-        avgPressureBar:    { type: number, nullable: true, description: Mean pressure of the samples above 1.5 bar }
+        avgPressureBar:    { type: number, nullable: true, description: "Mean pressure of the samples from 5 bar (the extraction; the grind verdict uses the same value), or of the samples above 1.5 bar when the shot never reaches 5 bar" }
         avgFlowMlS:        { type: number, nullable: true, description: Mean pump flow of the samples above 0.2 ml/s }
         avgTempC:          { type: number, nullable: true, description: Mean temperature }
         sdTempC:           { type: number, nullable: true, description: Standard deviation of the temperature }
@@ -272,6 +285,541 @@ components:
         targetFlowMlS:     { type: number, nullable: true, description: Mean target flow of the values above 0.2 ml/s }
         targetTempC:       { type: number, nullable: true, description: Mean target temperature }
 
+    AnalyticsReport:
+      type: object
+      description: "Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics."
+      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines, doseBins, ratioBins, hours, heatmap, calendar, facts, worldMap]
+      properties:
+        summary:
+          $ref: '#/components/schemas/AnalyticsSummary'
+        trend:
+          $ref: '#/components/schemas/AnalyticsTrend'
+        recipe:
+          $ref: '#/components/schemas/AnalyticsRecipe'
+        beans:
+          type: array
+          description: "One row per bean group of the window (Beans by score, #1467), ordered by average score (null last), then shot count, name and key"
+          items:
+            $ref: '#/components/schemas/AnalyticsBeanRow'
+        dialin:
+          type: array
+          description: "One entry per bean group of the window, ordered by lower-cased name then key, each with its shots oldest first (dial-in progression, #1467)"
+          items:
+            $ref: '#/components/schemas/AnalyticsDialinBean'
+        profiles:
+          type: array
+          description: "One row per profile with at least one scored shot in the window, ordered by average score (highest first) then name; a shot without a profile groups under the empty name"
+          items:
+            $ref: '#/components/schemas/AnalyticsProfileRow'
+        grinders:
+          type: array
+          description: "One card per grinder name on the window's annotations, ordered by shot count (highest first), then name"
+          items:
+            $ref: '#/components/schemas/AnalyticsEquipmentRow'
+        baskets:
+          type: array
+          description: "One card per basket library id used in the window, ordered by shot count (highest first), then name and id; an id whose library entry is gone is dropped"
+          items:
+            $ref: '#/components/schemas/AnalyticsEquipmentRow'
+        puckScreens:
+          type: array
+          description: "One card per puck-screen library id used in the window, ordered by shot count (highest first), then name and id; an id whose library entry is gone is dropped"
+          items:
+            $ref: '#/components/schemas/AnalyticsEquipmentRow'
+        machines:
+          type: array
+          description: "One comparison row per machine with counted shots over the whole history, ordered by machine id; ignores the machine filter and the period"
+          items:
+            $ref: '#/components/schemas/AnalyticsMachineRow'
+        doseBins:
+          type: array
+          description: "The window's dose distribution in half-gram bins (#2320): doses strictly between 5 and 50 g, one bin per half-gram step from the lowest to the highest; empty with fewer than five doses"
+          items:
+            $ref: '#/components/schemas/AnalyticsBin'
+        ratioBins:
+          type: array
+          description: "The window's ratio distribution in tenths (#2320): ratios from ComputeShotMetrics strictly between 1 and 4, one bin per tenth from the lowest to the highest; empty with fewer than five ratios"
+          items:
+            $ref: '#/components/schemas/AnalyticsBin'
+        hours:
+          type: array
+          description: "One entry per local hour of the day (#2320), index 0 to 23; always 24 entries"
+          items:
+            $ref: '#/components/schemas/AnalyticsHourStat'
+        heatmap:
+          type: array
+          description: "Counted shots per weekday and local hour (#2320): 7 rows of 24 columns, row 0 is Monday; always 7 x 24"
+          items:
+            type: array
+            items:
+              type: integer
+        calendar:
+          $ref: '#/components/schemas/AnalyticsCalendar'
+        facts:
+          type: array
+          description: "The selected \"Did you know?\" facts (#1467, #2320), in a fixed order; empty with fewer than three. Go only picks a fact and returns its raw values, the browser formats them"
+          items:
+            $ref: '#/components/schemas/AnalyticsFact'
+        worldMap:
+          $ref: '#/components/schemas/AnalyticsWorldMap'
+
+    AnalyticsDialinPage:
+      type: object
+      description: "The Dial-In page (#1465, #2382): the bean options, the shown bean, its newest rows, the verdict and the values every shown shot shares. GET /api/analytics/dialin."
+      required: [beans, bean, shots, verdict, shared]
+      properties:
+        beans:
+          type: array
+          description: "One option per bean group of the machine's counted shots, most recently used first"
+          items:
+            $ref: '#/components/schemas/AnalyticsDialinOption'
+        bean: { type: string, description: "The shown bean key, or all for every bean" }
+        shots:
+          type: array
+          description: "The shown shots, newest first"
+          items:
+            $ref: '#/components/schemas/AnalyticsDialinRow'
+        verdict:
+          $ref: '#/components/schemas/AnalyticsDialinVerdict'
+        shared:
+          $ref: '#/components/schemas/AnalyticsDialinShared'
+
+    AnalyticsDialinOption:
+      type: object
+      description: "One entry of the Dial-In page's bean picker (#2382)."
+      required: [key, label]
+      properties:
+        key:   { type: string, description: "The bean group's key: id:<library id> or name:<lower-cased name>" }
+        label: { type: string, description: "The bean group's label: the library bean's current name, else the name on the shot" }
+
+    AnalyticsDialinRow:
+      type: object
+      description: "One shot row of the Dial-In page (#2382). Dose, yield and ratio come from the shot metrics, never from the row's weight."
+      required: [id, timestamp, score, grind, grindDir, dose, yield, ratio, durationS, profile, bean, grinder]
+      properties:
+        id:        { type: integer, format: int64, description: "Shot id" }
+        timestamp: { type: integer, format: int64, description: "Shot timestamp in Unix seconds" }
+        score:     { type: integer, nullable: true, description: "Shot score; null without one" }
+        grind:     { type: number, nullable: true, description: "The grind position without a scale; null when unreadable" }
+        grindDir:  { type: string, enum: ["down", "up", ""], description: "The arrow towards the next older row on the same grinder: down when this row's setting is the smaller number, up when it is the larger; empty otherwise" }
+        dose:      { type: number, nullable: true, description: "Annotated dose in grams; null without one" }
+        yield:     { type: number, nullable: true, description: "Yield in grams from the shot metrics; null without one" }
+        ratio:     { type: number, nullable: true, description: "Yield divided by dose from the shot metrics; null without both" }
+        durationS: { type: number, nullable: true, description: "Shot duration in seconds; null without one" }
+        profile:   { type: string, description: "The profile name; empty without one" }
+        bean:      { type: string, description: "The row's bean label: the group's label, else the name on the annotation; empty for a mixed shot or a shot without a bean" }
+        grinder:   { type: string, description: "The grinder name on the annotation; empty without one" }
+
+    AnalyticsDialinVerdict:
+      type: object
+      description: "The Dial-In page's verdict (#2382), decided by the shown shots' scores on the shared score scale."
+      required: [kind, newest, trend, seq]
+      properties:
+        kind:   { type: string, enum: [dialled, close, off, last], description: "dialled when all of the newest three scored shots reach the great step, close when the newest reaches the good step, last when every bean is shown or nothing is scored, off otherwise" }
+        newest: { type: integer, nullable: true, description: "The newest score; null without one" }
+        trend:  { type: integer, nullable: true, description: "The newest score minus the oldest of the newest three; null with fewer than two scored shots" }
+        seq:
+          type: array
+          description: "The newest up to three scores, oldest first; empty with fewer than two"
+          items: { type: integer }
+
+    AnalyticsDialinShared:
+      type: object
+      description: "The values every shown Dial-In row agrees on; empty when they differ or are empty. Bean is set only while every bean is shown."
+      required: [profile, bean, grinder]
+      properties:
+        profile: { type: string, description: "The profile name every shown shot has, else empty" }
+        bean:    { type: string, description: "The bean label every shown shot has while every bean is shown, else empty" }
+        grinder: { type: string, description: "The grinder name every shown shot has, else empty" }
+
+    AnalyticsBeanComparison:
+      type: object
+      description: "Two library beans compared on one machine (#2382): each side's shot figures, the shared grinder and which bean wins. GET /api/analytics/bean-compare."
+      required: [a, b, grinder, verdict, better]
+      properties:
+        a: { $ref: '#/components/schemas/AnalyticsCompareSide' }
+        b: { $ref: '#/components/schemas/AnalyticsCompareSide' }
+        grinder: { type: string, nullable: true, description: "The grinder both beans were pulled on, else null" }
+        verdict: { $ref: '#/components/schemas/AnalyticsCompareVerdict' }
+        better: { $ref: '#/components/schemas/AnalyticsCompareBetter' }
+
+    AnalyticsCompareSide:
+      type: object
+      description: "One bean's figures in a comparison (#2382). A null field means the shots do not provide it."
+      required: [shots, scoredShots, avgScore, best, rating, taste, bestGrind, dose, yield, avgTime, firstGood, pricePerShot, gramsLeft, roastAgeDays, freshness]
+      properties:
+        shots:       { type: integer, description: "The bean's counted shots" }
+        scoredShots: { type: integer, description: "How many of them have a score" }
+        avgScore:    { type: integer, nullable: true, description: "Mean score of the scored shots" }
+        best:        { type: integer, nullable: true, description: "Highest score of the scored shots" }
+        rating:      { type: number, nullable: true, description: "Mean 1-5 star rating of the rated shots" }
+        taste:       { type: string, enum: [sour, bitter, balanced, thin, null], nullable: true, description: "The most common taste tag" }
+        bestGrind:   { allOf: [{ $ref: '#/components/schemas/AnalyticsCompareGrind' }], nullable: true, description: "The bean's best grind on the shared grinder" }
+        dose:        { type: number, nullable: true, description: "Mean dose, grams, of the dial-in shots" }
+        yield:       { type: number, nullable: true, description: "Mean yield, grams, of the dial-in shots" }
+        avgTime:     { type: number, nullable: true, description: "Mean pump time, seconds, of the dial-in shots" }
+        firstGood:   { type: integer, nullable: true, description: "How many tries the dial-in shots took to first reach a good score" }
+        pricePerShot: { type: number, nullable: true, description: "Price of a shot at the mean dose, euros rounded to cents: the current bag's price per gram, else the next full bag's (#2388)" }
+        gramsLeft:    { type: integer, nullable: true, description: "The bean's grams left, rounded, never below 0 (#2388)" }
+        roastAgeDays: { type: integer, nullable: true, description: "The bean's roast age in days, the same value as the library bean's freshness.ageDays (#2388)" }
+        freshness:    { type: string, enum: [degassing, almost, peak, fading, old, null], nullable: true, description: "The bean's freshness band, the same value as the library bean's freshness.state (#2388)" }
+
+    AnalyticsCompareGrind:
+      type: object
+      description: "A bean's best grind combo (#2382)."
+      required: [grinder, grindSetting]
+      properties:
+        grinder:      { type: string, description: "The grinder name" }
+        grindSetting: { type: string, description: "The grind setting as the grinder's scale writes it" }
+
+    AnalyticsCompareVerdict:
+      type: object
+      description: "Which bean wins a comparison (#2382)."
+      required: [kind, side, winner, diff, reason, minShots]
+      properties:
+        kind:     { type: string, enum: [few, tie, winner], description: "few = a side has too few scored shots, tie = equal averages, winner = one side wins" }
+        side:     { type: string, description: "For few: the side with too few scored shots, else empty" }
+        winner:   { type: string, description: "For winner: a or b, else empty" }
+        diff:     { type: integer, description: "Absolute difference of the two mean scores" }
+        reason:   { type: string, enum: [dialin-same-grinder, dialin, best, rating, score, ""], description: "For winner: why it wins, else empty" }
+        minShots: { type: integer, description: "Scored shots a side needs for a verdict (always 3)" }
+
+    AnalyticsCompareBetter:
+      type: object
+      description: "The side with the better value per row (#2388): a, b, or null on a tie or a missing value. Higher mean score, best score and rating win; fewer tries to a good shot, a fresher band (peak, then almost or fading, then degassing or old) and a cheaper shot win."
+      required: [avgScore, best, rating, firstGood, freshness, pricePerShot]
+      properties:
+        avgScore:     { type: string, enum: [a, b, null], nullable: true }
+        best:         { type: string, enum: [a, b, null], nullable: true }
+        rating:       { type: string, enum: [a, b, null], nullable: true }
+        firstGood:    { type: string, enum: [a, b, null], nullable: true }
+        freshness:    { type: string, enum: [a, b, null], nullable: true }
+        pricePerShot: { type: string, enum: [a, b, null], nullable: true }
+
+    AnalyticsBeanRating:
+      type: object
+      description: "One library bean's star rating on one machine (#2389), shown on the bean card, with the bean comparison's rule. GET /api/analytics/bean-rating."
+      required: [rating, ratedShots]
+      properties:
+        rating:     { type: number, nullable: true, description: "Mean whole-star rating (1-5) of the bean's rated counted shots, one decimal; null without a rated shot" }
+        ratedShots: { type: integer, description: "How many of the bean's counted shots carry a rating" }
+
+    AnalyticsWorldMap:
+      type: object
+      description: "The origin map's numbers (#2200, #2382): the countries the window's beans come from, and one point per brewed bean. A shot counts for the library bean it resolves to; a mixed shot or a bean outside the library is on no map."
+      required: [countries, points]
+      properties:
+        countries:
+          type: array
+          description: "One entry per origin country of the window's brewed beans, most shots first"
+          items:
+            $ref: '#/components/schemas/AnalyticsMapCountry'
+        points:
+          type: array
+          description: "One point per brewed bean with an origin, in library order"
+          items:
+            $ref: '#/components/schemas/AnalyticsMapPoint'
+
+    AnalyticsMapCountry:
+      type: object
+      description: "One origin country on the map (#2200, #2382): the weighted shot count (a blend's shot is split by its origin shares), the mean score of the shots that reached it and its beans, most shots first."
+      required: [code, shots, avgScore, beans]
+      properties:
+        code:     { type: string, description: "The ISO alpha-2 country code" }
+        shots:    { type: number, description: "Weighted shot count, rounded to 0.1; a blend's shot is split by its origin shares" }
+        avgScore: { type: integer, nullable: true, description: "Mean score of the shots that reached the country, rounded; null without a scored shot" }
+        beans:
+          type: array
+          description: "The country's beans, most shots first"
+          items:
+            $ref: '#/components/schemas/AnalyticsMapBean'
+
+    AnalyticsMapBean:
+      type: object
+      description: "One bean's weighted share of an origin country (#2200, #2382)."
+      required: [name, shots, avgScore]
+      properties:
+        name:     { type: string, description: "The bean's name" }
+        shots:    { type: number, description: "The bean's weighted shot count in the country, rounded to 0.1" }
+        avgScore: { type: integer, nullable: true, description: "Mean score of the bean's shots in the country, rounded; null without a scored shot" }
+
+    AnalyticsMapPoint:
+      type: object
+      description: "One brewed bean on the map (#2200, #2382): its primary (first) origin, its geocoded location when known and its whole shot count in the window."
+      required: [beanId, name, code, region, lat, lon, shots]
+      properties:
+        beanId: { type: integer, format: int64, description: "The library bean id" }
+        name:   { type: string, description: "The bean's name" }
+        code:   { type: string, description: "The ISO alpha-2 code of the bean's primary (first) origin" }
+        region: { type: string, description: "The bean's region text; empty without one" }
+        lat:    { type: number, nullable: true, description: "The bean's geocoded latitude; null without a location" }
+        lon:    { type: number, nullable: true, description: "The bean's geocoded longitude; null without a location" }
+        shots:  { type: integer, description: "The bean's whole shot count in the window" }
+
+    AnalyticsFact:
+      type: object
+      description: "One selected \"Did you know?\" fact (#1467, #2320). Go returns the raw values, the browser formats dates, units and weekday names."
+      required: [id, icon, textKey, night, gauge, at, until, score, values, rows]
+      properties:
+        id:      { type: string, description: "The fact id: odd_hour, night_round, first_hundred, hundred_run, best_weekday, total_yield, total_time, longest_break, quick_refill or longest_shot" }
+        icon:    { type: string, description: "The icon name the browser draws" }
+        textKey: { type: string, description: "The i18n key of the fact's sentence" }
+        night:   { type: boolean, description: "True when the fact is about a night-time shot" }
+        gauge:   { type: number, nullable: true, description: "The 0 to 100 gauge value of total_yield; null for every other fact" }
+        at:      { type: integer, format: int64, nullable: true, description: "The fact's shot timestamp in Unix seconds, or the run's first shot; null when the fact has none" }
+        until:   { type: integer, format: int64, nullable: true, description: "The last shot timestamp of a night round, hundred run or break; null otherwise" }
+        score:   { type: integer, nullable: true, description: "The score of the fact's shot; null without one" }
+        values:
+          type: object
+          description: "The fact's raw values by name, an object even when empty"
+          additionalProperties:
+            type: number
+        rows:
+          type: array
+          description: "The fact's detail rows, an array even when empty"
+          items:
+            $ref: '#/components/schemas/AnalyticsFactRow'
+
+    AnalyticsFactRow:
+      type: object
+      description: "One detail row of a fact (#1467, #2320): a shot time with its score, or a weekday summary."
+      required: [at, weekday, shots, score, avg]
+      properties:
+        at:      { type: integer, format: int64, nullable: true, description: "The row's shot timestamp in Unix seconds; null for a weekday row" }
+        weekday: { type: integer, nullable: true, description: "The weekday, 0 = Sunday; null for a shot row" }
+        shots:   { type: integer, nullable: true, description: "The weekday's scored shot count; null for a shot row" }
+        score:   { type: integer, nullable: true, description: "The shot row's score; null without one" }
+        avg:     { type: integer, nullable: true, description: "The weekday's rounded average score; null for a shot row" }
+
+    AnalyticsCalendar:
+      type: object
+      description: "The coffee year (#1467, #2320): one entry per local day of the machine's whole history and the streak figures above the grid."
+      required: [today, days, stats]
+      properties:
+        today:
+          type: string
+          description: "The local date of the request, YYYY-MM-DD"
+        days:
+          type: array
+          description: "One entry per local day with a counted shot over the whole history, oldest first"
+          items:
+            $ref: '#/components/schemas/AnalyticsCalendarDay'
+        stats:
+          $ref: '#/components/schemas/AnalyticsCalendarStats'
+
+    AnalyticsCalendarDay:
+      type: object
+      description: "One local calendar day of the coffee year (#1467, #2320)."
+      required: [date, count, avgScore, perfect, shotIds]
+      properties:
+        date:     { type: string, description: "The local calendar day, YYYY-MM-DD" }
+        count:    { type: integer, description: "Counted shots on the day" }
+        avgScore: { type: integer, nullable: true, description: "Mean score of the day's scored shots, rounded; null without a scored shot" }
+        perfect:  { type: boolean, description: "True when any of the day's shots scored 100 or more" }
+        shotIds:
+          type: array
+          description: "The day's counted shot ids, oldest first"
+          items:
+            type: integer
+
+    AnalyticsCalendarStats:
+      type: object
+      description: "The coffee year's figures (#1467, #2320)."
+      required: [current, longest, busiest, perfect, perfectShare]
+      properties:
+        current:      { type: integer, description: "Consecutive days ending today, or ending yesterday when today has no shot; 0 without either" }
+        longest:
+          type: object
+          nullable: true
+          description: "The longest run of consecutive days with a shot, the first run on ties; null without shots"
+          required: [len, start, end]
+          properties:
+            len:   { type: integer, description: "The run's length in days" }
+            start: { type: string, description: "The run's first local day, YYYY-MM-DD" }
+            end:   { type: string, description: "The run's last local day, YYYY-MM-DD" }
+        busiest:
+          type: object
+          nullable: true
+          description: "The day with the most shots, the earliest on ties; null without shots"
+          required: [day, count]
+          properties:
+            day:   { type: string, description: "The day, YYYY-MM-DD" }
+            count: { type: integer, description: "Counted shots on the day" }
+        perfect:      { type: integer, description: "Scored shots with a score of 100 or more" }
+        perfectShare: { type: integer, description: "Rounded perfect / shots * 100, 0 without shots" }
+
+    AnalyticsBin:
+      type: object
+      description: "One bar of a distribution chart (#2320): the bucket's value on the x axis and the number of shots in it."
+      required: [value, count]
+      properties:
+        value: { type: number, description: "The bucket's value in grams for doses or as a ratio for ratios" }
+        count: { type: integer, description: "Counted shots in the bucket" }
+
+    AnalyticsHourStat:
+      type: object
+      description: "One local hour of the day on the time-of-day chart (#2320)."
+      required: [count, avgScore]
+      properties:
+        count:    { type: integer, description: "Counted shots in the hour" }
+        avgScore: { type: integer, nullable: true, description: "Mean score of the hour's scored shots, rounded; null without a scored shot" }
+
+    AnalyticsProfileRow:
+      type: object
+      description: "One profile's score bar on the profile chart (#2320)."
+      required: [name, shots, avgScore]
+      properties:
+        name:     { type: string, description: "The profile name; empty for shots without one" }
+        shots:    { type: integer, description: "Counted shots of the profile in the window" }
+        avgScore: { type: integer, description: "Mean score of the profile's scored shots, rounded" }
+
+    AnalyticsEquipmentRow:
+      type: object
+      description: "One grinder, basket or puck screen card (#668, #674, #2320)."
+      required: [name, shots, avgScore, bestScore, avgDuration]
+      properties:
+        name:        { type: string, description: "The grinder name, or the library entry's current name" }
+        shots:       { type: integer, description: "Counted shots of the group in the window" }
+        avgScore:    { type: integer, nullable: true, description: "Mean score of the group's scored shots, rounded; null without a scored shot" }
+        bestScore:   { type: integer, nullable: true, description: "Highest score of the group's scored shots; null without a scored shot" }
+        avgDuration: { type: number, nullable: true, description: "Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one" }
+
+    AnalyticsMachineRow:
+      type: object
+      description: "One machine's comparison row (#957, #2320)."
+      required: [machineId, shots, avgScore, avgDuration, avgStability]
+      properties:
+        machineId:    { type: integer, description: "The machine id" }
+        shots:        { type: integer, description: "Counted shots of the machine over the whole history" }
+        avgScore:     { type: integer, nullable: true, description: "Mean score of the machine's scored shots, rounded; null without a scored shot" }
+        avgDuration:  { type: number, nullable: true, description: "Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one" }
+        avgStability: { type: number, nullable: true, description: "Mean per-shot temperature stability (mean absolute deviation from target), rounded to 0.1; null without a usable curve" }
+
+    AnalyticsBeanRow:
+      type: object
+      description: "One bean's aggregate on the Beans by score shelf (#1467, #2320); the group is Sample.BeanKey, so old and new names of a renamed library bean stay one row."
+      required: [key, name, beanId, shots, avgScore, best, hundreds, avgTime, firstGood, lastGrind, trend]
+      properties:
+        key:       { type: string, description: "The bean group's key: id:<library id> or name:<lower-cased name>" }
+        name:      { type: string, description: "The bean group's label: the library bean's current name, else the name on the shot" }
+        beanId:    { type: integer, nullable: true, description: "The library bean id; null for a name group" }
+        shots:     { type: integer, description: "Counted shots of the bean in the window" }
+        avgScore:  { type: integer, nullable: true, description: "Mean score of the bean's scored shots, rounded; null without a scored shot" }
+        best:      { type: integer, nullable: true, description: "Highest score of the bean's scored shots; null without a scored shot" }
+        hundreds:  { type: integer, description: "Scored shots with a score of 100 or more" }
+        avgTime:   { type: number, nullable: true, description: "Mean shot duration in seconds over shots longer than 5 s, rounded to 0.1; null without one" }
+        firstGood: { type: integer, nullable: true, description: "The 1-based chronological position of the first shot scoring 80 or more among all the bean's shots; null without one" }
+        lastGrind: { type: string, nullable: true, description: "The grind setting of the newest shot that carries one; null without one" }
+        trend:     { type: number, nullable: true, description: "Mean score of the newest five scored shots minus the up to five before them, rounded to 0.1; null with fewer than seven scored shots" }
+
+    AnalyticsDialinBean:
+      type: object
+      description: "One bean's shot sequence on the dial-in progression chart (#1467, #2320)."
+      required: [key, name, shots]
+      properties:
+        key:  { type: string, description: "The bean group's key: id:<library id> or name:<lower-cased name>" }
+        name: { type: string, description: "The bean group's label: the library bean's current name, else the name on the shot" }
+        shots:
+          type: array
+          description: "The bean's counted shots in the window, oldest first"
+          items:
+            $ref: '#/components/schemas/AnalyticsDialinShot'
+
+    AnalyticsDialinShot:
+      type: object
+      required: [id, grind, score]
+      properties:
+        id:    { type: integer, description: "Shot id" }
+        grind: { type: number, nullable: true, description: "The grind position without a scale; null when unreadable" }
+        score: { type: integer, nullable: true, description: "Shot score; null without one" }
+
+    AnalyticsTrend:
+      type: object
+      description: "The score trend card (#1490, #2320): one point per scored shot on the 7- and 30-day periods, one entry per local calendar day with a seven-day band on the 90-day and whole-history periods."
+      required: [long, avg, points, days]
+      properties:
+        long: { type: boolean, description: "True for the 90-day and whole-history periods, which draw one entry per local calendar day instead of one point per shot" }
+        avg: { type: integer, nullable: true, description: "Mean score of the window's scored shots, rounded; null without a scored shot" }
+        points:
+          type: array
+          description: "One entry per scored shot, oldest first; empty on the long view"
+          items:
+            $ref: '#/components/schemas/AnalyticsTrendPoint'
+        days:
+          type: array
+          description: "One entry per local calendar day from the first to the last scored shot; empty on the short view"
+          items:
+            $ref: '#/components/schemas/AnalyticsTrendDay'
+
+    AnalyticsTrendPoint:
+      type: object
+      required: [id, timestamp, score, durationS, dose, yield, ratio, grind, profile, coffee]
+      properties:
+        id:        { type: integer, description: "Shot id" }
+        timestamp: { type: integer, description: "Shot time as Unix seconds" }
+        score:     { type: integer, description: "Shot score" }
+        durationS: { type: number, nullable: true, description: "Shot duration in seconds" }
+        dose:      { type: number, nullable: true, description: "Annotated dose in grams" }
+        yield:     { type: number, nullable: true, description: "Yield in grams from the shared shot-yield rule" }
+        ratio:     { type: number, nullable: true, description: "Yield divided by dose; null without both" }
+        grind:     { type: string, description: "The stored grind setting as text; empty when absent" }
+        profile:   { type: string, description: "Profile name" }
+        coffee:    { type: string, description: "Bean name on the annotation" }
+
+    AnalyticsTrendDay:
+      type: object
+      description: "One local calendar day of the long trend; mean, min and max cover the seven-day window ending that day and are null when it holds no shot."
+      required: [date, mean, min, max]
+      properties:
+        date: { type: string, description: "Local calendar day, YYYY-MM-DD" }
+        mean: { type: integer, nullable: true, description: "Mean score over the seven-day window, rounded" }
+        min:  { type: integer, nullable: true, description: "Lowest score in the seven-day window" }
+        max:  { type: integer, nullable: true, description: "Highest score in the seven-day window" }
+
+    AnalyticsRecipe:
+      type: object
+      description: "The Your recipe on average card (#1467, #2320): averages over the window's scored shots. Every field is null when no shot carries it."
+      required: [dose, yield, ratio, ratioShots, time, grindMin, grindMax]
+      properties:
+        dose:     { type: number, nullable: true, description: "Mean dose in grams of the shots with a dose, rounded to 0.1" }
+        yield:    { type: number, nullable: true, description: "Mean yield in grams of the shots with a yield, rounded to 0.1" }
+        ratio:    { type: number, nullable: true, description: "Mean of the per-shot yield/dose ratios of the shots with both, rounded to 0.1; null when no shot has both (#2414)" }
+        ratioShots: { type: integer, description: "How many shots the ratio averages over (#2414)" }
+        time:     { type: integer, nullable: true, description: "Mean shot duration in whole seconds" }
+        grindMin: { type: number, nullable: true, description: "Lowest grind position; null without a readable setting" }
+        grindMax: { type: number, nullable: true, description: "Highest grind position; null without a readable setting" }
+
+    AnalyticsSummary:
+      type: object
+      description: "The verdict header (#2320): the window's shot count and mean score, the last 7 days against that mean, and the recent trend warning."
+      required: [shots, avgScore, delta, trendWarning]
+      properties:
+        shots: { type: integer, description: "Counted shots in the window" }
+        avgScore: { type: integer, nullable: true, description: "Mean score of the window's scored shots; null without a scored shot" }
+        delta:
+          nullable: true
+          description: "The last 7 days against the window average; null with fewer than 3 scored shots in the last 7 days or when the window is 7 days"
+          allOf:
+            - $ref: '#/components/schemas/AnalyticsDelta'
+        trendWarning:
+          nullable: true
+          description: "Set when the newest scored shots' score is falling faster than 1.5 points per shot; null otherwise"
+          allOf:
+            - $ref: '#/components/schemas/AnalyticsTrendWarning'
+
+    AnalyticsDelta:
+      type: object
+      required: [bucket, avg7]
+      properties:
+        bucket: { type: string, enum: [well-above, above, on-par, below, well-below], description: "How far the last 7 days sit above or below the window average" }
+        avg7: { type: integer, description: "Mean score of the last 7 days' scored shots" }
+
+    AnalyticsTrendWarning:
+      type: object
+      required: [shots, drop]
+      properties:
+        shots: { type: integer, description: "How many scored shots the trend was fitted on (3 to 5)" }
+        drop: { type: number, description: "The fitted drop in points per shot" }
     DialinBand:
       type: object
       description: An extraction-time window in seconds.
@@ -506,6 +1054,8 @@ components:
                     portionWeight_g: { type: number }
                     remainingCount:  { type: integer }
                     thawedAt:        { type: integer, nullable: true, description: Unix ms, set once remainingCount reaches 0 }
+                    ageDays:         { type: integer, description: "The portion's own age in days (frozen time counts at a twentieth), computed on read for the current bag's portions (#2388); absent without a roast date" }
+                    freshness:       { type: string, enum: [degassing, almost, peak, fading, old], description: "The portion age's freshness band under the bean's windows, computed on read with ageDays (#2388)" }
               consumedG:  { type: integer, description: "Grams drawn from this bag, computed on read (#1122); absent for an untracked bag" }
               remainingG: { type: integer, description: "Grams left in this bag, computed on read (#1122); absent for an untracked bag" }
               current:    { type: boolean, description: "Whether this is the bag currently being drawn from, computed on read (#1122); absent for an untracked bag" }
@@ -516,6 +1066,7 @@ components:
             type: object
             properties:
               grinder:      { type: string, maxLength: 200 }
+              grinderId:    { type: integer, description: "Library grinder the setting belongs to (#2379), set by the server from the grinder name on save; clients cannot set it, absent for a grinder outside the library, and the grinder name stays the display fallback" }
               grindSetting: { type: string, maxLength: 50 }
         pinnedProfiles:
           type: array
@@ -530,6 +1081,39 @@ components:
         remainingG: { type: integer, description: "Total grams left across the bean's tracked bags, computed on read (#1122); absent for an untracked (unlimited-stock) bean" }
         consumedG:  { type: integer, description: "Total grams drawn from the bean, computed on read (#1122); absent for an untracked (unlimited-stock) bean" }
         frozenG:    { type: number, description: "Grams still in the freezer: every portion not thawed, its remaining count times its weight, summed over all bags and rounded to 0.1 g. Computed on read (#2293); absent when nothing is frozen" }
+        freshness:  { allOf: [{ $ref: '#/components/schemas/BeanFreshness' }], description: "The roast age of the current bag (else the bean's roast date) and its freshness band, computed on read (#2388); absent without a usable roast date" }
+
+    BeanFreshness:
+      type: object
+      description: "A roast age judged by the bean's freshness windows (#2388): a valid best-for-use override replaces the peak band, else the roast level's window, else the global one (ui prefs bean_freshness_<level> and bean_freshness, else the built-in sets)."
+      required: [ageDays, state, windows, source, level]
+      properties:
+        ageDays: { type: integer, description: "Whole local calendar days since roast" }
+        state:   { type: string, enum: [degassing, almost, peak, fading, old], description: "The freshness band" }
+        windows: { $ref: '#/components/schemas/FreshnessWindows' }
+        source:  { type: string, enum: [custom, level, global], description: "Which layer supplied the windows" }
+        level:   { type: string, enum: [light, medium-light, medium, medium-dark, dark, null], nullable: true, description: "The bean's known roast level, else null" }
+
+    FreshnessJudgement:
+      type: object
+      description: "The freshness windows for a bean, a roast level or the global set (#2388), the built-in set they replace and the band of an asked age."
+      required: [state, windows, defaults, source, level]
+      properties:
+        state:    { type: string, enum: [degassing, almost, peak, fading, old, null], nullable: true, description: "The band of days; null without days" }
+        windows:  { $ref: '#/components/schemas/FreshnessWindows' }
+        defaults: { $ref: '#/components/schemas/FreshnessWindows' }
+        source:   { type: string, enum: [custom, level, global], description: "Which layer supplied the windows" }
+        level:    { type: string, enum: [light, medium-light, medium, medium-dark, dark, null], nullable: true, description: "The roast level, else null" }
+
+    FreshnessWindows:
+      type: object
+      description: "Freshness band bounds in days since roast (#2388)."
+      required: [degasUntil, peakFrom, peakUntil, fadingUntil]
+      properties:
+        degasUntil:  { type: integer, description: "Days below this still count as degassing" }
+        peakFrom:    { type: integer, description: "The first peak day" }
+        peakUntil:   { type: integer, description: "The last peak day" }
+        fadingUntil: { type: integer, description: "The last fading day; later is old" }
 
     GrinderScale:
       type: object
@@ -1922,7 +2506,10 @@ paths:
       description: >
         Merges the posted fields into the shot's stored annotation: a key
         omitted from the body keeps its stored value, while a key sent as
-        null or "" clears it. The orderedBy attribution is server-owned and
+        null or "" clears it. Changing coffee (clearing it or sending a
+        different name) without a beanId key also clears the linked beanId,
+        because both name the same bean; the stored bean age then follows the
+        new name or is cleared. The orderedBy attribution is server-owned and
         cannot be changed here. Milk stock and frozen-portion counts follow a
         drinkType/milkType/frozenPortionId change in the same save: the
         previous choice is booked back and the new one booked out.
@@ -2193,6 +2780,94 @@ paths:
       responses:
         "200": { description: Updated bean, content: { application/json: { schema: { $ref: '#/components/schemas/Bean' } } } }
         "404": { description: Not found }
+
+  /api/library/freshness:
+    get:
+      tags: [Library]
+      summary: "Judge a roast age by the freshness windows (#2388)"
+      description: >
+        The freshness windows that apply to a library bean (its best-for-use
+        override, else its roast level, else the global set), to a roast level,
+        or the global set, read from the ui prefs bean_freshness_<level> and
+        bean_freshness, else the built-in sets; plus the built-in set they
+        replace and, with days, the band of that age.
+      parameters:
+        - name: bean
+          in: query
+          description: "A library bean id; an id the library does not hold reads as the global set."
+          schema: { type: integer, minimum: 1 }
+        - name: level
+          in: query
+          description: "A roast level, used when no bean is given."
+          schema: { type: string, enum: [light, medium-light, medium, medium-dark, dark] }
+        - name: days
+          in: query
+          description: "A roast age in days to band."
+          schema: { type: integer, minimum: 0, maximum: 730 }
+      responses:
+        "200":
+          description: The windows and the band
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreshnessJudgement'
+        "400": { description: "Invalid bean, level or days" }
+    put:
+      tags: [Library]
+      summary: "Save the global or a roast level's freshness windows (#2417)"
+      description: >
+        Checks a window set by the rule the stored sets are read with (four
+        whole days from 1 to 365, strictly ascending) and stores it under the
+        ui pref bean_freshness (no level) or bean_freshness_<level>. Answers
+        the scope's windows, built-in set and source, without a band.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [degasUntil, peakFrom, peakUntil, fadingUntil]
+              properties:
+                level:
+                  type: string
+                  nullable: true
+                  enum: [light, medium-light, medium, medium-dark, dark, null]
+                  description: "The roast level whose set is saved; absent or null saves the global set."
+                degasUntil: { type: integer, nullable: true, minimum: 1, maximum: 365 }
+                peakFrom: { type: integer, nullable: true, minimum: 1, maximum: 365 }
+                peakUntil: { type: integer, nullable: true, minimum: 1, maximum: 365 }
+                fadingUntil: { type: integer, nullable: true, minimum: 1, maximum: 365 }
+      responses:
+        "200":
+          description: The saved scope's windows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreshnessJudgement'
+        "400": { description: "{ error, code } for a broken set, code <field>_range (a missing, non-whole or out-of-range day) or <field>_order (a day not after the one before it) with field degas_until, peak_from, peak_until or fading_until, naming the first broken day in band order; a plain { error } for an invalid level or body" }
+        "500": { description: Storing the ui pref failed }
+    delete:
+      tags: [Library]
+      summary: "Reset the global or a roast level's freshness windows (#2427)"
+      description: >
+        Removes the stored window set (ui pref bean_freshness, or
+        bean_freshness_<level> with level) so the built-in set applies
+        again. Answers the scope's windows, built-in set and source,
+        without a band.
+      parameters:
+        - name: level
+          in: query
+          description: "The roast level whose set is removed; absent removes the global set."
+          schema: { type: string, enum: [light, medium-light, medium, medium-dark, dark] }
+      responses:
+        "200":
+          description: The scope's windows after the reset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreshnessJudgement'
+        "400": { description: "Invalid level" }
+        "500": { description: Removing the ui pref failed }
 
   /api/library/grind-suggestion:
     get:
@@ -4583,6 +5258,138 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/ProfileTimeTarget' }
         "400": { description: Validation error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /api/analytics:
+    get:
+      tags: [Shots]
+      summary: Statistics page figures for one period, search and machine (#2320)
+      description: >
+        The Statistics page's verdict header, computed in Go: the shot count and
+        mean score of the selected period, the last 7 days against that mean and
+        the recent trend warning. The period is a rolling window of the last
+        days x 24 h (0 = whole history); future-dated shots count nowhere.
+      parameters:
+        - name: days
+          in: query
+          description: Rolling period in days, 0 = whole history.
+          schema: { type: integer, enum: [0, 7, 30, 90], default: 30 }
+        - name: q
+          in: query
+          description: Free-text search over the bean and profile names (case-insensitive substring).
+          schema: { type: string }
+        - name: machine
+          in: query
+          description: Filter to one machine id. Omit or "all" for every machine.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The Statistics page figures
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsReport'
+        "400": { description: "Invalid days or machine parameter" }
+
+  /api/analytics/dialin:
+    get:
+      tags: [Shots]
+      summary: "Dial-In page: shown bean, newest shots and verdict (#2382)"
+      description: >
+        The Dial-In page's answer, computed in Go: the bean picker's options,
+        the shown bean, its newest rows with the grind direction, the values
+        every shown row shares and the verdict. The rows take dose, yield and
+        ratio from the shot metrics.
+      parameters:
+        - name: bean
+          in: query
+          description: The chosen bean key; omit or "all" for every bean.
+          schema: { type: string }
+        - name: n
+          in: query
+          description: How many of the shown bean's newest shots to return.
+          schema: { type: integer, enum: [3, 5, 10], default: 5 }
+        - name: machine
+          in: query
+          description: Filter to one machine id. Omit or "all" for every machine.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The Dial-In page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsDialinPage'
+        "400": { description: "Invalid n or machine parameter" }
+
+  /api/analytics/bean-compare:
+    get:
+      tags: [Shots]
+      summary: "Compare two library beans' shot figures (#2382)"
+      description: >
+        Two distinct library beans compared on one machine, computed in Go:
+        each side's shot count, scored shots, mean and best score, rating,
+        taste, dose, yield, brew time and first good shot, the grinder both
+        were pulled on, each side's best grind and which bean wins. Aborted,
+        date-unknown and mixed shots count nowhere; a bean's figures come from
+        its own samples only. The best grind always comes from every machine.
+        Each side also carries the bean's own facts read from the library bean
+        as GET /api/library serves it (price per shot at the side's dose, grams
+        left, roast age, freshness band), and `better` names the side with the
+        better value per row (#2388).
+      parameters:
+        - name: a
+          in: query
+          required: true
+          description: The first bean's library id.
+          schema: { type: integer, minimum: 1 }
+        - name: b
+          in: query
+          required: true
+          description: The second bean's library id.
+          schema: { type: integer, minimum: 1 }
+        - name: machine
+          in: query
+          description: Filter to one machine id. Omit or "all" for every machine.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The bean comparison
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsBeanComparison'
+        "400": { description: "Invalid a, b or machine parameter, or the same bean twice" }
+        "404": { description: "A bean id the library does not hold" }
+
+  /api/analytics/bean-rating:
+    get:
+      tags: [Shots]
+      summary: "One library bean's star rating (#2389)"
+      description: >
+        The bean card's rating, computed in Go with the bean comparison's
+        rule: the mean of the whole-star ratings (1-5) of the bean's counted
+        shots on one machine, rounded to one decimal, and how many shots carry
+        a rating. Aborted, date-unknown and mixed shots count nowhere; a shot
+        belongs to the bean it links by library id.
+      parameters:
+        - name: bean
+          in: query
+          required: true
+          description: The bean's library id.
+          schema: { type: integer, minimum: 1 }
+        - name: machine
+          in: query
+          description: Filter to one machine id. Omit or "all" for every machine.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The bean's rating
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsBeanRating'
+        "400": { description: "Invalid bean or machine parameter" }
+        "404": { description: "A bean id the library does not hold" }
 
   /api/achievements:
     get:

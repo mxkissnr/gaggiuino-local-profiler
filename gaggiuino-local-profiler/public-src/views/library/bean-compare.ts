@@ -1,28 +1,26 @@
 // Compare two beans side by side (#2119): a full view inside the library,
 // opened from a bean sheet's overflow menu after picking the second bean.
-// The numbers come from the pure stats module next to this one; this module
-// renders them and remembers which two beans are shown. While the page is
-// open the library view carries data-compare, and the stylesheet hides the
-// library's tabs and lists behind it. Back returns to the shelf with the
-// starting bean's sheet open again.
+// The shot figures, the verdict, the bean's own facts and the better marks come
+// from the server (#2382, #2388); the shared aromas follow the flavour wheel's
+// matching. This module renders them and remembers which two beans are shown.
+// While the page is open the library view carries data-compare, and the
+// stylesheet hides the library's tabs and lists behind it. Back returns to the
+// shelf with the starting bean's sheet open again.
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
-import { esc, html, joinHtml, normalizeRoastLevel, scoreClass } from '../../utils.js';
+import { esc, freshnessTextKey, html, joinHtml, normalizeRoastLevel, scoreClass } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { openDetailSheet, closeDetailSheet } from '../../components/detail-sheet.js';
 import { miniWheelSvg } from '../../components/flavor-mini-wheel.js';
 import { TASTE_TAG_LABELS } from '../shots/grind.js';
 import { shelfBagImage } from './shelf.js';
 import { originDisplay } from './bean-card.js';
-import { getGrindSuggestion } from '../../api/library.js';
-import type { GrindCombo } from '../../api/library.js';
+import { getBeanComparison } from '../../api/analytics.js';
+import type { BeanComparison, CompareSide } from '../../api/analytics.js';
+import { aromaKey, sharedAromaKeys } from '../../flavor-match.js';
 import { openBeanSheet } from './bean-sheet.js';
 import { _beanList } from './bean-shared.js';
 import type { BeanListRow } from './bean-shared.js';
-import {
-  aromaKey, betterSide, computeBeanComparison, freshnessRank, FRESHNESS_TEXT_KEYS, MIN_VERDICT_SHOTS,
-} from './bean-compare-stats.js';
-import type { BeanCompareStats, BeanComparison, Side, VerdictReason } from './bean-compare-stats.js';
 import * as libraryView from '../library.js';
 
 // Circular with library.ts (it imports this module): the namespace is read
@@ -37,7 +35,9 @@ const ICON_BACK = `<svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"
 
 const DASH = '–';
 
-const REASON_KEYS: Record<VerdictReason, string> = {
+type Side = 'a' | 'b';
+
+const REASON_KEYS: Record<string, string> = {
   'dialin-same-grinder': 'bean_cmp_reason_dialin_same_grinder',
   dialin: 'bean_cmp_reason_dialin',
   best: 'bean_cmp_reason_best',
@@ -50,6 +50,8 @@ const REASON_KEYS: Record<VerdictReason, string> = {
 let _pair: { a: number; b: number; from: number } | null = null;
 // The left bean while the picker chooses the right one.
 let _pickFor: number | null = null;
+// Guards a slow answer against a newer render or a close.
+let _renderToken = 0;
 
 // The bean sheet's overflow entry; nothing while the library holds no second bean.
 export function beanCompareMenuItem(id: number): Html {
@@ -102,18 +104,18 @@ export function chooseBeanCompare(id: number): void {
   if (a === null || a === id) return;
   const enter = _pair === null;
   _pair = { a, b: id, from: _pair?.from ?? a };
-  renderBeanCompare(enter);
+  void renderBeanCompare(enter);
 }
 
 export function swapBeanCompare(): void {
   if (!_pair) return;
   _pair = { a: _pair.b, b: _pair.a, from: _pair.from };
-  renderBeanCompare();
+  void renderBeanCompare();
 }
 
 // Closes the page and returns the bean it was started from.
 export function closeBeanCompare(): number | null {
-  _combos.clear();
+  _renderToken++;
   const from = _pair?.from ?? null;
   _pair = null;
   _pickFor = null;
@@ -146,7 +148,7 @@ export function refreshBeanCompare(): void {
     closeBeanCompare();
     return;
   }
-  renderBeanCompare();
+  void renderBeanCompare();
 }
 
 function _fmt(v: number | null, format: (n: number) => string): string {
@@ -157,7 +159,7 @@ function _score(v: number | null): Html {
   return v === null ? esc(DASH) : html`<span class="${esc(scoreClass(v))}">${esc(v)}</span>`;
 }
 
-function _row(label: string, a: Html, b: Html, better: Side | null): Html {
+function _row(label: string, a: Html, b: Html, better: Side | null | undefined): Html {
   const dot = html`<span class="lib-compare-dot" role="img" aria-label="${tHtml('bean_cmp_better')}"></span>`;
   return html`<div class="lib-compare-row">
     <span class="lib-compare-label">${esc(label)}</span>
@@ -168,7 +170,7 @@ function _row(label: string, a: Html, b: Html, better: Side | null): Html {
 
 // A bean without shots says so once, in the first row of Results and of
 // Dial-in; its other cells there show a dash.
-function _cell(s: BeanCompareStats, value: Html, first: boolean): Html {
+function _cell(s: CompareSide, value: Html, first: boolean): Html {
   if (s.shots > 0) return value;
   return first ? esc(t('bean_cmp_no_shots')) : esc(DASH);
 }
@@ -180,44 +182,45 @@ function _section(titleKey: string, body: Html, count: string | null): Html {
   </section>`;
 }
 
-function _resultsRows({ a, b }: BeanComparison): Html {
-  const rating = (s: BeanCompareStats): Html => esc(_fmt(s.rating, n => `${n.toFixed(1)} / 5`));
-  const taste = (s: BeanCompareStats): Html => esc(s.taste ? t(TASTE_TAG_LABELS[s.taste]) : DASH);
+function _resultsRows({ a, b, better }: BeanComparison): Html {
+  const rating = (s: CompareSide): Html => esc(_fmt(s.rating, n => `${n.toFixed(1)} / 5`));
+  const taste = (s: CompareSide): Html => esc(s.taste && s.taste in TASTE_TAG_LABELS
+    ? t(TASTE_TAG_LABELS[s.taste]) : DASH);
   return joinHtml([
-    _row(t('bean_stat_avg'), _cell(a, _score(a.avgScore), true), _cell(b, _score(b.avgScore), true), betterSide(a.avgScore, b.avgScore, 'higher')),
-    _row(t('bean_cmp_best_shot'), _cell(a, _score(a.best), false), _cell(b, _score(b.best), false), betterSide(a.best, b.best, 'higher')),
-    _row(t('bean_cmp_rating'), _cell(a, rating(a), false), _cell(b, rating(b), false), betterSide(a.rating, b.rating, 'higher')),
+    _row(t('bean_stat_avg'), _cell(a, _score(a.avgScore), true), _cell(b, _score(b.avgScore), true), better.avgScore),
+    _row(t('bean_cmp_best_shot'), _cell(a, _score(a.best), false), _cell(b, _score(b.best), false), better.best),
+    _row(t('bean_cmp_rating'), _cell(a, rating(a), false), _cell(b, rating(b), false), better.rating),
     _row(t('bean_stat_shots'), _cell(a, esc(a.shots), false), _cell(b, esc(b.shots), false), null),
     _row(t('bean_cmp_taste'), _cell(a, taste(a), false), _cell(b, taste(b), false), null),
   ]);
 }
 
-function _dialinRows({ a, b, grinder }: BeanComparison): Html {
+function _dialinRows({ a, b, grinder, better }: BeanComparison): Html {
   // On a shared grinder its name heads the section, so the setting alone is enough.
-  const grind = (s: BeanCompareStats): Html => esc(!s.bestGrind ? DASH
-    : grinder !== null ? String(s.bestGrind.grindSetting)
+  const grind = (s: CompareSide): Html => esc(!s.bestGrind ? DASH
+    : grinder !== null ? s.bestGrind.grindSetting
       : t('bean_best_combo_value', s.bestGrind.grinder, s.bestGrind.grindSetting));
-  const recipe = (s: BeanCompareStats): Html => esc(s.dose === null ? DASH
+  const recipe = (s: CompareSide): Html => esc(s.dose === null ? DASH
     : s.yield === null ? `${s.dose.toFixed(1)} g` : `${s.dose.toFixed(1)} g → ${s.yield.toFixed(1)} g`);
-  const time = (s: BeanCompareStats): Html => esc(_fmt(s.avgTime, n => `${n} s`));
-  const firstGood = (s: BeanCompareStats): Html => esc(_fmt(s.firstGood, n => String(n)));
+  const time = (s: CompareSide): Html => esc(_fmt(s.avgTime, n => `${n} s`));
+  const firstGood = (s: CompareSide): Html => esc(_fmt(s.firstGood, n => String(n)));
   return joinHtml([
     _row(t('bean_cmp_best_grind'), _cell(a, grind(a), true), _cell(b, grind(b), true), null),
     _row(t('recipe_dose_yield'), _cell(a, recipe(a), false), _cell(b, recipe(b), false), null),
     _row(t('bean_cmp_shot_time'), _cell(a, time(a), false), _cell(b, time(b), false), null),
-    _row(t('bean_cmp_first_good'), _cell(a, firstGood(a), false), _cell(b, firstGood(b), false), betterSide(a.firstGood, b.firstGood, 'lower')),
+    _row(t('bean_cmp_first_good'), _cell(a, firstGood(a), false), _cell(b, firstGood(b), false), better.firstGood),
   ]);
 }
 
-function _beanRows({ a, b }: BeanComparison, beanA: BeanListRow, beanB: BeanListRow): Html {
-  const age = (s: BeanCompareStats): Html => esc(s.roastAgeDays === null || s.freshness === null
-    ? DASH : t(FRESHNESS_TEXT_KEYS[s.freshness], s.roastAgeDays));
-  const price = (s: BeanCompareStats): Html => esc(_fmt(s.pricePerShot, n => `${n.toFixed(2)} €`));
-  const grams = (s: BeanCompareStats): Html => esc(_fmt(s.gramsLeft, n => `${n} g`));
+function _beanRows({ a, b, better }: BeanComparison, beanA: BeanListRow, beanB: BeanListRow): Html {
+  const age = (s: CompareSide): Html => esc(s.roastAgeDays === null || s.freshness === null
+    ? DASH : t(freshnessTextKey(s.freshness), s.roastAgeDays));
+  const price = (s: CompareSide): Html => esc(_fmt(s.pricePerShot, n => `${n.toFixed(2)} €`));
+  const grams = (s: CompareSide): Html => esc(_fmt(s.gramsLeft, n => `${n} g`));
   return joinHtml([
     _row(t('lib_bean_origin'), esc(originDisplay(beanA) || DASH), esc(originDisplay(beanB) || DASH), null),
-    _row(t('bean_cmp_roast_age'), age(a), age(b), betterSide(freshnessRank(a.freshness), freshnessRank(b.freshness), 'lower')),
-    _row(t('bean_cmp_price_per_shot'), price(a), price(b), betterSide(a.pricePerShot, b.pricePerShot, 'lower')),
+    _row(t('bean_cmp_roast_age'), age(a), age(b), better.freshness),
+    _row(t('bean_cmp_price_per_shot'), price(a), price(b), better.pricePerShot),
     _row(t('bean_cmp_grams_left'), grams(a), grams(b), null),
   ]);
 }
@@ -248,10 +251,10 @@ function _headBean(b: BeanListRow, side: Side): Html {
 
 // Verdict first: one sentence and one big number, the difference in average score.
 function _verdict({ verdict }: BeanComparison, beanA: BeanListRow, beanB: BeanListRow): Html {
-  const name = (side: Side): string => (side === 'a' ? beanA : beanB).name;
-  const sentence = verdict.kind === 'few' ? t('bean_cmp_verdict_few', name(verdict.side), MIN_VERDICT_SHOTS)
+  const name = (side: string): string => (side === 'a' ? beanA : beanB).name;
+  const sentence = verdict.kind === 'few' ? t('bean_cmp_verdict_few', name(verdict.side), verdict.minShots)
     : verdict.kind === 'tie' ? t('bean_cmp_verdict_tie')
-      : t('bean_cmp_verdict_winner', name(verdict.winner), t(REASON_KEYS[verdict.reason]));
+      : t('bean_cmp_verdict_winner', name(verdict.winner), t(REASON_KEYS[verdict.reason] ?? 'bean_cmp_reason_score'));
   const num = verdict.kind === 'winner' ? String(verdict.diff) : verdict.kind === 'tie' ? '0' : DASH;
   return html`<section class="analytics-verdict-card lib-compare-verdict">
     <div class="analytics-verdict-head">
@@ -264,25 +267,24 @@ function _verdict({ verdict }: BeanComparison, beanA: BeanListRow, beanB: BeanLi
   </section>`;
 }
 
-// #2329: each bean's combos as the server last served them. A render shows
-// what is there and re-renders once a missing bean's answer arrives.
-const _combos = new Map<number, readonly GrindCombo[]>();
-const _loadingCombos = new Set<number>();
-
-function _loadCombos(bean: { id: number; name?: string | null }): void {
-  if (_loadingCombos.has(bean.id)) return;
-  _loadingCombos.add(bean.id);
-  void getGrindSuggestion({ beanId: bean.id, bean: bean.name ?? '' })
-    .catch(() => null)
-    .then(s => {
-      _loadingCombos.delete(bean.id);
-      _combos.set(bean.id, s?.combos ?? []);
-      if (beanCompareOpen()) renderBeanCompare();
-    });
+// The verdict, the four sections and the aromas, from the served comparison.
+function _content(c: BeanComparison, beanA: BeanListRow, beanB: BeanListRow): Html {
+  const shared = sharedAromaKeys(beanA.flavors, beanB.flavors);
+  return html`${_verdict(c, beanA, beanB)}
+    <div class="lib-compare-cols">
+      <div class="lib-compare-col">
+        ${_section('bean_cmp_section_results', _resultsRows(c), null)}
+        ${_section('bean_cmp_section_dialin', _dialinRows(c), c.grinder ?? t('bean_cmp_no_shared_grinder'))}
+      </div>
+      <div class="lib-compare-col">
+        ${_section('lib_sheet_aromas', html`<div class="lib-compare-aromas">${_aromaSide(beanA, shared)}${_aromaSide(beanB, shared)}</div>`, t('bean_cmp_shared_aromas', shared.size))}
+        ${_section('bean_cmp_section_bean', _beanRows(c, beanA, beanB), null)}
+      </div>
+    </div>`;
 }
 
 // `enter` (a fresh open) scrolls the library view back to the top.
-export function renderBeanCompare(enter = false): void {
+export async function renderBeanCompare(enter = false): Promise<void> {
   const pair = _pair;
   const host = document.getElementById('libCompare');
   if (!pair || !host) return;
@@ -293,31 +295,34 @@ export function renderBeanCompare(enter = false): void {
     closeBeanCompare();
     return;
   }
-  const combosA = _combos.get(beanA.id);
-  const combosB = _combos.get(beanB.id);
-  if (!combosA) _loadCombos(beanA);
-  if (!combosB) _loadCombos(beanB);
-  const c = computeBeanComparison(beanA, beanB, S.shots, combosA ?? [], combosB ?? []);
-  host.innerHTML = html`<div class="lib-compare-bar">
+  const token = ++_renderToken;
+  const view = document.getElementById('library-view');
+  // The bar and the two beans are known before the request; the sections land
+  // when the server answers.
+  const draw = (body: Html): void => {
+    host.innerHTML = html`<div class="lib-compare-bar">
       <button type="button" class="lib-sheet-close" data-action="compare-back" aria-label="${tHtml('settings_back')}">${ICON_BACK}</button>
       <h2 class="lib-sheet-bar-title">${tHtml('bean_cmp_title')}</h2>
       <button type="button" class="lib-sheet-iconbtn" data-action="compare-swap" aria-label="${tHtml('bean_cmp_swap')}">${ICON_SWAP}</button>
     </div>
     <div class="lib-compare-head">${_headBean(beanA, 'a')}${_headBean(beanB, 'b')}</div>
-    ${_verdict(c, beanA, beanB)}
-    <div class="lib-compare-cols">
-      <div class="lib-compare-col">
-        ${_section('bean_cmp_section_results', _resultsRows(c), null)}
-        ${_section('bean_cmp_section_dialin', _dialinRows(c), c.grinder ?? t('bean_cmp_no_shared_grinder'))}
-      </div>
-      <div class="lib-compare-col">
-        ${_section('lib_sheet_aromas', html`<div class="lib-compare-aromas">${_aromaSide(beanA, c.sharedAromas)}${_aromaSide(beanB, c.sharedAromas)}</div>`, t('bean_cmp_shared_aromas', c.sharedAromas.size))}
-        ${_section('bean_cmp_section_bean', _beanRows(c, beanA, beanB), null)}
-      </div>
-    </div>`;
-  host.hidden = false;
-  const view = document.getElementById('library-view');
-  view?.setAttribute('data-compare', '');
-  if (enter && view) view.scrollTop = 0;
+    ${body}`;
+    host.hidden = false;
+    view?.setAttribute('data-compare', '');
+    if (enter && view) view.scrollTop = 0;
+  };
+  // Show the bar and the two beans at once, so a slow answer never leaves the
+  // user on the shelf after tapping a bean.
+  draw(html``);
+  const id = S.activeMachineId;
+  const machine = id === null || id === 'all' ? null : id;
+  let c: BeanComparison | null;
+  try {
+    c = await getBeanComparison({ a: beanA.id, b: beanB.id, machine });
+  } catch {
+    c = null;
+  }
+  if (token !== _renderToken || _pair !== pair) return; // a newer render or a close took over
+  draw(c === null ? html`<p class="empty-note">${tHtml('error_load')}</p>` : _content(c, beanA, beanB));
   libraryView.loadBeanThumbnails();
 }

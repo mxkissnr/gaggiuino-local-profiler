@@ -2,27 +2,29 @@ import Chart from 'chart.js/auto';
 import { S, filterShotsByMachine }                            from '../../state/index.js';
 import * as chartRegistry                                     from '../../state/charts.js';
 import { t, tHtml }                                           from '../../i18n.js';
-import { isApiPortBlocked }                                   from '../../api/transport.js';
+import { isApiPortBlocked, isTokenRateLimited }               from '../../api/transport.js';
 import { listShots, sendShotToTrash, restoreShotFromTrash, deleteShotPermanently, getShot, getShotAdvice } from '../../api/shots.js';
 import { fetchMachineProfilesResponse, fetchMachineProfileResponse } from '../../api/machines.js';
 import { localeFor, phasePlugin, corsairPlugin, clearChartOnTouchEnd, buildGmPhaseRanges, buildRecordedGmPhaseRanges, exitReasonKey } from '../../constants.js';
 import {
-  esc, max, fmt, formatTimeLabel, formatDelta,
+  esc, max, fmt, formatTimeLabel, formatDelta, formatShownDelta,
   scoreClass,
-  chartColors, freshnessSourceLabelKey, resolveFreshness, html, joinHtml
+  chartColors, html, joinHtml
 } from '../../utils.js';
 import { renderSidebar, updateSidebarHighlighting } from '../../components/sidebar.js';
-import { apiPortClosedHtml }                                  from '../../components/api-port-notice.js';
-import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindLabel, shotBeanAge, beanFreshnessContext } from './utils.js';
+import { resolveHeldRoute } from '../../components/route.js';
+import { apiPortClosedHtml, tokenRateLimitedHtml }            from '../../components/api-port-notice.js';
+import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindLabel, shotBeanAge, freshnessBeanId } from './utils.js';
 import type { ShotLike } from './utils.js';
 import { formatTimeWindow } from '../library/profile-time-target.js';
 import { mapShotDatapoints } from '../../utils.js';
-import { ensureCurves, getRawCurve, getCachedShotData, getShotMetrics, evictCurve } from '../../shot-curves.js';
+import { ensureCurves, getRawCurve, getCachedShotData, getShotMetrics, evictCurve, getCurveError } from '../../shot-curves.js';
 import { shotHasNoExtraction, _miniShotChart } from './grind.js';
 import { renderAnnotationPanel, annotationBusy, _applyShotDefaults } from './annotation.js';
+import { syncAnalysisRow } from './analysis.js';
 import { markDirty }                                          from '../../live-sync.js';
 import { updatePQChart }                                      from './charts.js';
-import { processGroupHtml, shotWhenText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures } from './detail-page.js';
+import { renderFreshnessBadge, hideFreshnessBadge, processGroupHtml, shotSubtitleText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, tempText, loadErrorText, syncShotDetailError } from './detail-page.js';
 import { updateMachineBanner, updateOnboardingPanel }          from '../../components/onboarding.js';
 import { GEAR_ICON_SVG, COFFEE_ICON_SVG, TARGET_ICON_SVG, LIGHTNING_ICON_SVG, SCALE_ICON_SVG, BAR_CHART_ICON_SVG } from '../../icons.js';
 import { loadShotImageBlobUrl, invalidateShotImage }          from '../../bean-image.js';
@@ -107,8 +109,15 @@ async function _loadGmPhases(shotA: ShotRow, token: number): Promise<GmPhaseRang
 
   let gmPhases = null;
   try {
-    const r1 = (await _fetchWithRetry(signal => fetchMachineProfilesResponse(mid, signal), AbortSignal.timeout(6000)))!;
-    const { optionsRaw: profiles = [] } = (r1.ok && token === _updateViewToken ? await r1.json() : {}) as { optionsRaw?: { name?: string | null; id?: number }[] };
+    // #2432: the Library profile list of the active machine is already loaded
+    // at boot; reuse it instead of asking the machine for the same list again.
+    let profiles: { name?: string | null; id?: number }[];
+    if (S.activeMachineId === mid && S.machineProfiles.length) {
+      profiles = S.machineProfiles.map(p => (typeof p.id === 'number' ? { name: p.name, id: p.id } : { name: p.name }));
+    } else {
+      const r1 = (await _fetchWithRetry(signal => fetchMachineProfilesResponse(mid, signal), AbortSignal.timeout(6000)))!;
+      ({ optionsRaw: profiles = [] } = (r1.ok && token === _updateViewToken ? await r1.json() : {}) as { optionsRaw?: { name?: string | null; id?: number }[] });
+    }
     const match = profiles.find(p => p.name === shotA.profileName || p.id === shotA.profileName);
     const r2 = match && (await _fetchWithRetry(signal => fetchMachineProfileResponse(match.id as number, mid, signal), AbortSignal.timeout(6000)))!;
     const prof = (r2?.ok ? await r2.json() : null) as { phases?: Parameters<typeof buildGmPhaseRanges>[0] } | null;
@@ -177,9 +186,9 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
       // sees the Settings card that explains it. Everything needed to
       // explain it is already client-side (see isApiPortBlocked), so say it
       // here instead of showing a bare status code.
-      shotsEl.innerHTML = isApiPortBlocked(page.error)
-        ? apiPortClosedHtml()
-        : html`<div class="loading-state" style="color:#ef4444">HTTP ${esc(page.error)}</div>`;
+      // #2396: a token refused with 429 at boot (one retry included) gets
+      // its own explanation, not a bare status code either.
+      _showShotsLoadError(page.error);
       return;
     }
     S.shotsLoadFailed = false;
@@ -191,14 +200,7 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
     if (token !== _loadDataReqToken) return;
     S.shotsLoadFailed = true;
     if (opts?.quiet) return;
-    shotsEl.innerHTML = joinHtml([
-      // #814: was a hardcoded #ef4444 (the pre-redesign err value) and an
-      // untranslated German string in an otherwise six-language app.
-      html`<div class="loading-state" style="color:var(--err)">${tHtml('conn_error')}<br>`,
-      // #814: was inline dark-theme neutrals that never inverted; #2095: the
-      // shared button, the one way out of this error state.
-      html`<button type="button" data-action="reload-data" class="btn btn--tonal" style="margin-top:var(--sp-3)">${tHtml('btn_reload')}</button></div>`,
-    ]);
+    _showShotsLoadError(null);
     return;
   }
 
@@ -220,6 +222,8 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
   renderSidebar();
   void loadTrashData();
 
+  const loadError = document.getElementById('shotsLoadError');
+  if (loadError) loadError.hidden = true;
   const empty     = _el('empty-state');
   const chartArea = _el('chart-area');
   if (S.shots.length > 0) {
@@ -238,6 +242,9 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
     if (savedCompare && S.shots.find(s => s.id === savedCompare) && savedCompare !== S.primaryShotId) {
       S.compareShotId = savedCompare;
     }
+    // #2275: the open shot is only known now (renderSidebar above ran before it
+    // was chosen): mark its row, and the address names it (syncRoute).
+    updateSidebarHighlighting();
     void updateView();
   } else {
     empty.style.display     = 'flex';
@@ -254,6 +261,35 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
   // that kept older entries uses replaceOlder so the walk commits the full
   // fresh list once instead of prepending page by page.
   void loadAllShotMeta(token, S.shotsPageCursor, { replaceOlder: olderEntries.length > 0, fetched });
+}
+
+// #2476: what failed, why and the way out (loadErrorText), the HTTP status as
+// a small line, and the one Reload button.
+function _listLoadErrorHtml(status: number | null): Html {
+  const m = loadErrorText('list', status);
+  return html`<div class="load-error"><p class="load-error-title">${esc(m.title)}</p><p class="load-error-cause">${esc(m.cause)}</p>${m.detail ? html`<p class="load-error-detail">${esc(m.detail)}</p>` : html``}<button type="button" data-action="reload-data" class="btn btn--tonal">${tHtml('btn_reload')}</button></div>`;
+}
+
+// #2464: a failed list load shows one error state in place of the shot
+// page: what failed and the way out (Reload; Settings for a closed API port).
+// The shot header, figures and chart are hidden, so the page never shows the
+// template's empty values, and the sidebar list is emptied rather than
+// repeating the message. `status` is the HTTP status, null when the request
+// itself failed. #814: the error colour is the --err token; #2095: the shared
+// button is the one way out.
+function _showShotsLoadError(status: number | null): void {
+  const body: Html = status != null && isApiPortBlocked(status)
+    ? apiPortClosedHtml()
+    : status != null && isTokenRateLimited(status)
+      ? tokenRateLimitedHtml()
+      : _listLoadErrorHtml(status);
+  _el('shots').innerHTML = html``;
+  _el('empty-state').style.display = 'none';
+  _el('chart-area').style.display = 'none';
+  const host = document.getElementById('shotsLoadError');
+  if (!host) return;
+  host.innerHTML = body;
+  host.hidden = false;
 }
 
 // #1539 slice 4: refetch the shots a live-sync `shot`/`shots` event dirtied and
@@ -319,7 +355,7 @@ export async function refreshShots(ids: string[] | null): Promise<void> {
   if (!changed) return;
   renderSidebar();
   updateSidebarHighlighting();
-  if (openEntry) renderAnnotationPanel(openEntry);
+  if (openEntry) { renderAnnotationPanel(openEntry); syncAnalysisRow(openEntry.annotation); }
 }
 
 // loadAllShotMeta walks api/shots page by page (oldest direction) from
@@ -417,6 +453,8 @@ export async function loadAllShotMeta(
       // Analytics gates its builders on S.allShotsLoaded — let it re-run now
       // that the full history is in memory.
       window.onAllShotMetaLoaded?.();
+      // #2408: a shot route that waited for the full list decides now.
+      resolveHeldRoute();
     }
   } finally {
     // Release ownership only if this walk still holds it; a newer walk that
@@ -635,7 +673,13 @@ export async function updateView(): Promise<void> {
   const advicePromise = !shotB ? getShotAdvice(shotA.id, renderedLang) : Promise.resolve(null);
   await ensureCurves([shotA.id, shotB && shotB.id].filter(Boolean));
   if (token !== _updateViewToken) return;
-  const shotAdvice = await advicePromise;
+
+  // #2474: the open shot's detail request failed: the page keeps the list
+  // row's summary and says so with a Reload button (syncShotDetailError
+  // below); the advice is left out, so there is no grind verdict, no
+  // previous shot's ghost curve and no similar-shots row while it is missing.
+  const detailError = !shotB ? getCurveError(shotA.id) : null;
+  const shotAdvice = detailError ? null : await advicePromise;
   if (token !== _updateViewToken) return;
 
   // #402, #2152, #2327: the server picks the earlier shot this one is
@@ -686,14 +730,11 @@ export async function updateView(): Promise<void> {
       subtitleEl.textContent = `${nameA} vs. ${nameB}`;
     } else {
       const machine = S.machines?.find(m => m.id === (shotA.machineId ?? 1));
-      // #2315: after a shot counter reset the machine numbers its shots from 1
-      // again, so its own number differs from the one in the title.
-      // #2289: when the shot was pulled comes first; a date-unknown shot
-      // shows its badge instead (#2278).
-      const when = shotA.dateUnknown === true ? [] : [shotWhenText(shotA.timestamp, Date.now(), localeFor(S.currentLang))];
-      const parts = [...when, ...(machine ? [machine.name as string, ...(machine.host ? [machine.host as string] : [])] : [])];
-      if (typeof shotA.machineShotId === 'number') parts.push(t('shot_machine_number', shotA.machineShotId));
-      if (parts.length) subtitleEl.textContent = parts.join(' · ');
+      // #2412: date and time, machine name and the machine's own shot number
+      // (#2315: it differs from the title's after a counter reset); never the
+      // machine's host address.
+      const text = shotSubtitleText(shotA, machine ? machine.name as string : null, localeFor(S.currentLang));
+      if (text) subtitleEl.textContent = text;
     }
   }
 
@@ -712,15 +753,23 @@ export async function updateView(): Promise<void> {
   // the page only formats them.
   const mA    = getShotMetrics(shotA.id);
   const mPrev = previousShot ? getShotMetrics(previousShot.id) : null;
-  const sdTemp     = mA?.sdTempC ?? null;
   const channeling = !shotB && mA?.channeling === true;
+
+  // #2276: a manual comparison shows both shots side by side, A (this shot)
+  // and B (the picked one), in the A/B section; while it is shown the
+  // stylesheet hides the single-shot figures and rows.
+  const ab = shotB ? { a: compareSide(shotA, mA), b: compareSide(shotB, getShotMetrics(shotB.id)) } : null;
+  const abEl = _el('shotAb');
+  // codeql[js/xss-through-dom] false positive: esc()/html already applied, see #760
+  abEl.innerHTML = ab ? compareGroupsHtml(ab.a, ab.b) : html``;
+  abEl.hidden = ab === null;
 
   // #2152: the Process group, one row per value against its target. The
   // change against the compared shot (#402) is signed and neutral -- no
   // quality judgment, so no score colour -- and left out without one.
   const prevTitle = previousShot ? t('delta_vs_shot', previousShot.number) : '';
   const deltaOf = (now: number | null | undefined, before: number | null | undefined, unit: string): string | null =>
-    mPrev && now != null && before != null ? formatDelta(now - before, 1, unit) : null;
+    mPrev && now != null && before != null ? formatShownDelta(now, before, 1, unit) : null;
   // codeql[js/xss-through-dom] false positive: esc()/html already applied, see #760
   _el('shotProcess').innerHTML = processGroupHtml([
     {
@@ -742,7 +791,7 @@ export async function updateView(): Promise<void> {
     },
     {
       titleKey: 'process_temp',
-      value: `${fmt(mA?.avgTempC, ' °C')}${sdTemp != null && sdTemp < 5 ? ` ±${sdTemp.toFixed(1)}` : ''}`,
+      value: tempText(mA),
       target: mA?.targetTempC ?? null,
       unit: ' °C',
       delta: deltaOf(mA?.avgTempC, mPrev?.avgTempC, ' °C'),
@@ -790,25 +839,9 @@ export async function updateView(): Promise<void> {
   // resort stays "days since roast until now" (single-shot view only).
   const freshEl  = _el('freshnessBadge');
   const beanAge  = shotBeanAge(ann, shotA.timestamp, { relativeToNow: !shotB });
-  if (beanAge != null && beanAge.days >= 0 && beanAge.days <= 365) {
-    const ageAtShot = beanAge.days;
-    // #1835/#1977: the badge follows the same resolved windows as the
-    // annotation panel's tracker — per-bean override → roast level → global —
-    // and degassing/almost/peak all read as "fresh". The tooltip names the
-    // source so a "fading" verdict is explainable.
-    const fresh = beanFreshnessContext(ann);
-    const resolved = resolveFreshness(ageAtShot, fresh.roastLevel, fresh.override);
-    const state = resolved.state;
-    const cls = state === 'fading' ? 'badge--warn' : state === 'old' ? 'badge--err' : 'badge--ok';
-    const sourceKey = freshnessSourceLabelKey(resolved);
-    const sourceLabel = sourceKey ? t(sourceKey) : '';
-    freshEl.className   = `badge ${cls}`;
-    freshEl.textContent = beanAge.atShot ? t('bean_age_badge', ageAtShot) : t('freshness_badge', ageAtShot);
-    freshEl.title       = beanAge.atShot
-      ? t('bean_age_at_shot', ageAtShot) + (sourceLabel ? ` · ${sourceLabel}` : '')
-      : t('freshness_title', ageAtShot, resolved.windows.peakFrom, resolved.windows.peakUntil, sourceLabel);
-    freshEl.style.display = '';
-  } else { freshEl.style.display = 'none'; }
+  if (!shotB && beanAge != null && beanAge.days >= 0 && beanAge.days <= 365) {
+    void renderFreshnessBadge(freshEl, beanAge, freshnessBeanId(ann));
+  } else { hideFreshnessBadge(freshEl); }
 
   // Firmware version badge
   const fwEl = _el('firmwareVersionBadge');
@@ -877,9 +910,8 @@ export async function updateView(): Promise<void> {
     const verdictDeltaChip = _el('verdictDeltaChip');
     const verdictSub = _el('shotVerdictSub');
     if (compare && scoreDelta != null) {
-      const cls = scoreDelta > 0 ? 'score-great' : scoreDelta < 0 ? 'score-bad' : 'score-ok';
       verdictDeltaChip.textContent = formatDelta(scoreDelta);
-      verdictDeltaChip.className   = `badge shot-delta badge--${cls}`;
+      verdictDeltaChip.className   = `badge shot-delta badge--${scoreDeltaTone(scoreDelta)}`;
       verdictDeltaChip.style.display = '';
       _el('verdictSubText').textContent = verdictComparisonText(compare);
       verdictSub.hidden = false;
@@ -914,9 +946,20 @@ export async function updateView(): Promise<void> {
     // things left in this subline — both already shown elsewhere, so the
     // subline itself is retired (stays hidden, see index.html/style.css).
     verdictHeader.style.display = '';
+  } else if (ab) {
+    // #2276: a comparison's verdict says which shot scored higher and by how
+    // much; both scores sit in the Result rows, so the big number is hidden.
+    _el('verdictHeadline').textContent = compareVerdictText(ab.a, ab.b);
+    _el('verdictDeltaChip').style.display = 'none';
+    _el('shotVerdictSub').hidden = true;
+    verdictHeader.style.display = '';
   } else {
     verdictHeader.style.display = 'none';
   }
+
+  // #2474: after the verdict, so a failed detail overwrites its text; a
+  // loaded detail shows the chart and the Process rows again.
+  syncShotDetailError(detailError);
 
   // #2152: the comparative grind advice is the similar shots fold row: its
   // title counts the shots, its sub line is the advice, and opening it shows
@@ -980,6 +1023,7 @@ export async function updateView(): Promise<void> {
   const firstLine = (shotA.annotation?.notes ?? '').split('\n')[0]?.trim() ?? '';
   notesPreview.textContent = firstLine;
   notesPreview.hidden = firstLine === '';
+  syncAnalysisRow(shotA.annotation);
 
   renderAnnotationPanel(shotA);
 

@@ -14,6 +14,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/analytics"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
@@ -122,7 +123,7 @@ type getShotOutput struct {
 	UsedBeanTarget    bool               `json:"used_bean_target" jsonschema:"whether the score used a bean-specific target"`
 	BeanComponents    []beanComponent    `json:"bean_components,omitempty" jsonschema:"a mixed shot's beans in dose order; omitted for a single-bean shot"`
 	Metrics           *shotMetrics       `json:"metrics,omitempty" jsonschema:"derived recipe/duration/channeling figures"`
-	Annotation        map[string]any     `json:"annotation,omitempty" jsonschema:"the raw shot annotation (coffee, grinder, dose, notes, flavours, ...); beanAgeDays is the bean's age in whole local days at the shot, counting a frozen portion's slower ageing"`
+	Annotation        map[string]any     `json:"annotation,omitempty" jsonschema:"the raw shot annotation (coffee, grinder, dose, notes, flavours, ...) in full; analysis is an earlier assistant's saved analysis with its source and savedAt, not the user's words; beanAgeDays is the bean's age in whole local days at the shot, counting a frozen portion's slower ageing"`
 	ComparativeAdvice *comparativeAdvice `json:"comparative_grind_advice,omitempty" jsonschema:"history-aware grind advice, when comparable shots exist"`
 	GrindAdvice       *grindAdvice       `json:"grind_advice,omitempty" jsonschema:"the shot's own grind verdict, the one the app's shot page and share card show"`
 	Curve             *shotCurve         `json:"curve,omitempty" jsonschema:"downsampled brew curve; only when include_curve is true"`
@@ -745,33 +746,11 @@ func annotationString(shot shots.Shot, key string) string {
 	return v
 }
 
-// ratingValue parses a stored annotation rating as an integer in 1..5. Stored
-// ratings are validated as integers (internal/shots rejects fractional ones),
-// so a float64 like 3.5 is rejected rather than rounded to 3; NaN fails every
-// comparison and is rejected too. Both the read tools (ratingOf) and the write
-// tools (annotationRating) go through this one parser (#1622 slice 12), which
-// is what keeps their answers consistent. Bounding the value before the int
-// conversion keeps it safe (and CodeQL happy).
+// ratingValue parses a stored annotation rating as an integer in 1..5; the
+// rule lives in the analytics package, so the MCP tools and the statistics
+// share the one parser.
 func ratingValue(v any) (int, bool) {
-	switch n := v.(type) {
-	case float64:
-		if !(n >= 1 && n <= 5) || n != math.Trunc(n) {
-			return 0, false
-		}
-		return int(n), true
-	case int:
-		if n < 1 || n > 5 {
-			return 0, false
-		}
-		return n, true
-	case int64:
-		if n < 1 || n > 5 {
-			return 0, false
-		}
-		return int(n), true
-	default:
-		return 0, false
-	}
+	return analytics.RatingValue(v)
 }
 
 // ratingOf reads shot's annotation rating through ratingValue.

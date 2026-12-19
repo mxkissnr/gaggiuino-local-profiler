@@ -130,6 +130,7 @@ export const HOME_COUNTRY_NUM: Record<string, string> = {
   DE: '276', AT: '040', CH: '756', NL: '528', BE: '056', FR: '250', IT: '380',
   ES: '724', GB: '826', US: '840', CA: '124', AU: '036', PL: '616', SE: '752',
   DK: '208', NO: '578', FI: '246', IE: '372', PT: '620', CZ: '203',
+  BR: '076',
 };
 
 export const VARIETY_SUGGESTIONS: string[] = ['Bourbon', 'Geisha',
@@ -383,12 +384,11 @@ export const phasePlugin: Plugin<ChartType, PhasePluginOptions> = {
       // Rotated label fits narrower columns than a horizontal pill would.
       const labelX = px0 + Math.min(10, w / 2);
       if (w > 10 && ph.name && labelX - lastLabelX >= PHASE_LABEL_GAP_PX) {
-        const maxLen = bottom - top - 16;
-        let lbl = ph.name;
-        while (lbl.length > 1 && ctx.measureText(lbl).width > maxLen) lbl = lbl.slice(0, -1);
-        if (ctx.measureText(lbl).width <= maxLen) {
-          const text = lbl.length < ph.name.length && lbl.length > 1 ? lbl.slice(0, -1) + '…' : lbl;
-          const textWidth = ctx.measureText(text).width;
+        // #2430: a name is drawn whole or not at all; a cut name ("Pre-infu")
+        // reads wrong. The tooltip still names a skipped phase.
+        const text = ph.name;
+        const textWidth = ctx.measureText(text).width;
+        if (textWidth <= bottom - top - 16) {
           ctx.save();
           // Anchor `textWidth` below the top edge, text grows upward from
           // there (rotate(-90) convention) — keeps it flush against the top.

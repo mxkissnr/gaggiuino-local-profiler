@@ -4,7 +4,7 @@
 // skips this step.
 import { toggleMonthGroup, clearBeanFilter } from '../components/sidebar.js';
 import { switchMode, goToShot } from '../components/mode.js';
-import { loadData, restoreShot, permanentDeleteShot, selectDrinkType, selectMilkType, selectFrozenPortion, selectTasteTag } from '../views/shots.js';
+import { loadData, restoreShot, permanentDeleteShot, selectDrinkType, selectMilkType, selectFrozenPortion, selectTasteTag, updateView } from '../views/shots.js';
 import { openCalendarDayDetail, setBeanShelfSort, expandBeanShelf, openBeanShelfDetail,
          setDialinProgressionBean, openFactDetail, shuffleFacts } from '../views/analytics.js';
 import { markMaintDone, saveMaintThreshold, setMaintMode, setMaintScope, deleteMaintLogEntry,
@@ -16,6 +16,7 @@ import { openFlavorWheel, closeFlavorWheel, zoomFlavorWheelTo, highlightFlavorWh
 import { highlightSheetFlavor } from '../components/flavor-mini-wheel.js';
 import { closeDetailSheet } from '../components/detail-sheet.js';
 import { chooseShareFormat, pickCompareShot } from '../views/shots/detail-page.js';
+import { deleteShotAnalysis, openShotAnalysis } from '../views/shots/analysis.js';
 import { wireOverflowMenus } from '../components/overflow-menu.js';
 import { openDialinShot } from '../views/dialin.js';
 import { requestCloseBeanForm, editBean, deleteBean, toggleBeanActive, editGrinder, deleteGrinder,
@@ -31,7 +32,7 @@ import { editProfile, duplicateProfile, deleteMachineProfile, createProfileFromB
 import { toggleBeanProfilePin } from '../views/library/bean-profiles.js';
 import { openProfileTimeTargetSheet, saveProfileTimeTargetFromSheet, clearProfileTimeTarget } from '../views/library/profile-time-target.js';
 import { openGaggiMateProfileEditor, duplicateGaggiMateProfile, openNewGaggiMateProfile, handleGmEditorAction } from '../views/gaggimate-profile-editor.js';
-import { openDialinWizard, startDialinFromBean, dialinGrinderChange, dialinConfirmShot, dialinAcceptNext,
+import { openDialinWizard, startDialinFromBean, dialinGrinderChange, dialinSetupChoiceChange, dialinConfirmShot, dialinAcceptNext,
          dialinOverride, dialinEnd, dialinSaveKnownGrind, dialinClose } from '../views/dialin-wizard.js';
 import { startProfileDialinFromList, profileDialinClose, profileDialinToggleSymptom, profileDialinAcceptNext,
          profileDialinOverride, profileDialinEnd, profileDialinConfirmShot } from '../views/profile-dialin-wizard.js';
@@ -40,9 +41,10 @@ import { closeSetupWizard, setupWizardGetStarted, setupWizardSkipToDemo, setupWi
 import { closeEasterEggPanel } from '../components/topbar-machine-icon.js';
 import { toggleFlush, confirmBrewFromDialog, cancelBrewFromDialog } from '../components/machine-control.js';
 import { openRefPicker, chooseReferenceShot, openLiveSetupSheet, renderLiveQuickRating, dismissLiveQuickRating } from '../views/live.js';
-import { quickRateShot } from '../views/shots/annotation.js';
+import { flushAutoSave, quickRateShot } from '../views/shots/annotation.js';
 import { isActiveMachineGaggiMate } from './library.js';
 import { openSettingsPage } from './settings-page.js';
+import { reloadPage } from '../components/api-port-notice.js';
 
 // #1619: keep role="button" cards operable without turning their block
 // children into invalid <button> content. Native buttons are excluded so
@@ -160,7 +162,14 @@ export function wireDelegation(): void {
       case 'quick-rate':         void quickRateShot(numId(), 'rating', el.dataset.val ?? '').then(renderLiveQuickRating); break;
       case 'quick-taste':        void quickRateShot(numId(), 'tasteTag', el.dataset.val ?? '').then(renderLiveQuickRating); break;
       case 'quick-rate-dismiss': dismissLiveQuickRating(); break;
+      case 'retry-annotation-save': flushAutoSave(); break;
+      case 'open-shot-analysis': openShotAnalysis(); break;
+      case 'delete-shot-analysis': void deleteShotAnalysis(); break;
       case 'reload-data':        void loadData(); break;
+      // #2474: the shot page's Reload when the shot's data failed to load.
+      case 'retry-shot-detail':  void updateView(); break;
+      // #2396: the "Too many requests" notice (components/api-port-notice.ts).
+      case 'reload-page':        reloadPage(); break;
       // #807: the "why is this empty" notices (in-view block and app-wide
       // banner, components/api-port-notice.ts) both link here. #2283: an
       // optional data-page opens that settings page (empty shot list: Machines).
@@ -249,6 +258,9 @@ export function wireDelegation(): void {
     }
     if (el.dataset.action === 'dialin-grinder-select') {
       dialinGrinderChange();
+    }
+    if (el.dataset.action === 'dialin-bean-select') {
+      dialinSetupChoiceChange();
     }
     if (el.dataset.action === 'switch-machine') {
       switchActiveMachine((el as HTMLInputElement).value);

@@ -15,6 +15,7 @@ import { getWhatsNewEntries } from '../shared/whats-new.js';
 import type { WhatsNewEntry } from '../shared/whats-new.js';
 import { whatsNewEntriesHtml } from '../components/whats-new.js';
 import { openDetailSheet } from '../components/detail-sheet.js';
+import { noMachineConfigured } from '../components/onboarding.js';
 import { enqueuePopup, initPopupQueue } from '../components/popup-queue.js';
 import { esc, html, joinHtml } from '../utils.js';
 import { getAchievements } from '../api/system.js';
@@ -92,8 +93,10 @@ export function planAchievements<T extends Stamped>(
   return { marker: Math.max(seen, newest), fresh: badges.filter(b => (_unlockedTime(b) ?? 0) > seen) };
 }
 
+// #2423: popups wait until onboarding is done (a machine has an address), so
+// a fresh install is never blocked by one before it has a machine.
 function _canShow(): boolean {
-  return document.visibilityState === 'visible' && !S.liveWasLive && !reloadBlocked();
+  return document.visibilityState === 'visible' && !S.liveWasLive && !reloadBlocked() && !noMachineConfigured(S.machines);
 }
 
 function _isBehind(key: string, marker: number): boolean {

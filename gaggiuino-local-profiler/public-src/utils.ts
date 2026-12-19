@@ -1,8 +1,6 @@
 import type { Chart } from 'chart.js';
 import type { RecordedPhaseTransition } from './constants.js';
 import { safeLocalStorage } from './storage.js';
-import { isBeanMix } from './shared/bean-mix.js';
-import type { BeanMixPartInput } from './shared/bean-mix.js';
 
 // #1547: this module holds pure helpers and renders no <input>/<select>/<textarea>,
 // so there is no form field here to give an accessible name.
@@ -151,197 +149,20 @@ export function isoDateInputToMs(value: string | null | undefined): number | nul
   return isNaN(d.getTime()) ? null : d.getTime();
 }
 
-// One source for the freshness bands: the shot badge, the annotation panel's
-// degassing tracker and the bean cards all read these windows instead of
-// carrying their own copies of the same numbers (#1835, #1977). The values live
-// in the server-synced ui-prefs store, so they follow the user across devices
-// and ride along in backup/restore.
-//
-// #1977 adds two layers on top of the one global set:
-//   - a bean's roast level picks a per-level window (`bean_freshness_<level>`),
-//     falling back to a built-in suggestion when the user has not customised it;
-//   - an optional per-bean "best for use" from/until overrides the peak band,
-//     keeping the level's degassing/fading bounds around it.
-// Resolution order in the UI is always: per-bean override → roast level → global.
-export interface FreshnessWindows {
-  /** Days below this still count as degassing. */
-  degasUntil: number;
-  /** Days from this on are past degassing ("almost"). */
-  peakFrom: number;
-  /** Last day that still counts as peak. */
-  peakUntil: number;
-  /** Last day that still counts as fading; beyond it the beans are old. */
-  fadingUntil: number;
-}
-
+// #1835/#1977/#2388: the freshness rule (window sets per roast level, the
+// per-bean "best for use" override, the bands) lives in Go
+// (go/internal/library/freshness.go). The library serves each bean's judged
+// freshness and GET /api/library/freshness answers for a bean, a level or an
+// age; the helpers below only name levels and read the bean form's input.
 export type RoastLevel = 'light' | 'medium-light' | 'medium' | 'medium-dark' | 'dark';
 
 export const ROAST_LEVELS: readonly RoastLevel[] = ['light', 'medium-light', 'medium', 'medium-dark', 'dark'];
 
-export const DEFAULT_FRESHNESS_WINDOWS: FreshnessWindows = {
-  degasUntil: 4,
-  peakFrom: 7,
-  peakUntil: 21,
-  fadingUntil: 35,
-};
-
-// Suggested windows per roast level (degassing until / peak from / peak until /
-// fading until). Only the direction is well established: darker roasts are more
-// porous and release CO2 faster, so each step down this list starts its peak
-// earlier and ends it sooner. The exact days are a cautious starting point, not
-// a measurement — the #1977 discussion put a dark roast's peak at roughly days
-// 4-7, but a bag that young still tastes gassy to many, so every suggestion
-// opens the peak later than that and the Settings card lets each level be
-// tuned. Beans without a roast level never see these values.
-export const DEFAULT_LEVEL_FRESHNESS_WINDOWS: Record<RoastLevel, FreshnessWindows> = {
-  // Densest bean, slowest CO2 release and the longest opening.
-  'light':        { degasUntil: 14, peakFrom: 21, peakUntil: 45, fadingUntil: 70 },
-  // One step quicker than light, still weeks of peak.
-  'medium-light': { degasUntil: 10, peakFrom: 17, peakUntil: 38, fadingUntil: 58 },
-  // The balanced middle of the scale.
-  'medium':       { degasUntil: 8,  peakFrom: 13, peakUntil: 30, fadingUntil: 48 },
-  // More porous: settles visibly sooner than medium.
-  'medium-dark':  { degasUntil: 6,  peakFrom: 10, peakUntil: 24, fadingUntil: 38 },
-  // Fastest degassing, but still not "past peak" in the first week.
-  'dark':         { degasUntil: 5,  peakFrom: 8,  peakUntil: 18, fadingUntil: 30 },
-};
-
-// One ui-pref key per level. uiprefs only stores flat objects (no nesting), so
-// the per-level sets sit beside `bean_freshness` rather than inside it.
-export const LEVEL_FRESHNESS_PREF: Record<RoastLevel, string> = {
-  'light':        'bean_freshness_light',
-  'medium-light': 'bean_freshness_medium_light',
-  'medium':       'bean_freshness_medium',
-  'medium-dark':  'bean_freshness_medium_dark',
-  'dark':         'bean_freshness_dark',
-};
-
-/** The optional per-bean "best for use" window (days since roast). */
-export interface FreshnessOverride {
-  from: number;
-  until: number;
-}
-
-// Mirror of ui-prefs.ts's STORAGE_KEY. utils.ts cannot import getUiPref()
-// directly: constants.ts imports this module and ui-prefs.ts reaches
-// state/index.ts, which reads TRANSLATIONS at module-eval time — the resulting
-// cycle throws a ReferenceError in every entry point that starts at
-// constants.ts. The localStorage cache is written on every setUiPref() and
-// every server merge, so reading it here sees the same values.
-const UI_PREFS_STORAGE_KEY = 'glp_ui_prefs';
 const MAX_FRESHNESS_DAY = 365;
 
-let _prefsCacheRaw: string | null = null;
-let _prefsCache: Record<string, unknown> | null = null;
-
-/** Reads one key from the cached ui-prefs object (see the cycle note above). */
-function _readUiPref(key: string): unknown {
-  const raw = safeLocalStorage.getItem(UI_PREFS_STORAGE_KEY);
-  if (raw !== _prefsCacheRaw) {
-    _prefsCacheRaw = raw;
-    _prefsCache = null;
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw) as unknown;
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          _prefsCache = parsed as Record<string, unknown>;
-        }
-      } catch {
-        // A corrupt cache reads as "unset".
-      }
-    }
-  }
-  return _prefsCache?.[key];
-}
-
-// A window bound is a whole number of days, within a range no real roast can
-// exceed. Anything else (a string, a negative, a fraction) makes the whole
-// stored set untrustworthy.
-function _isWindowDay(v: unknown): v is number {
-  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_FRESHNESS_DAY;
-}
-
-/**
- * Validates one stored window set. A missing, partial, non-numeric or
- * non-ascending set is rejected as a whole — a half-applied set would silently
- * shift bands the user never touched.
- */
-function _validWindows(raw: unknown): FreshnessWindows | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const { degasUntil, peakFrom, peakUntil, fadingUntil } = raw as Record<string, unknown>;
-  if (!_isWindowDay(degasUntil) || !_isWindowDay(peakFrom) || !_isWindowDay(peakUntil) || !_isWindowDay(fadingUntil)) {
-    return null;
-  }
-  if (!(degasUntil < peakFrom && peakFrom < peakUntil && peakUntil < fadingUntil)) return null;
-  return { degasUntil, peakFrom, peakUntil, fadingUntil };
-}
-
-/**
- * The configured freshness windows for a roast level, or the global set when no
- * level is given. A level the user has customised uses that set; otherwise the
- * level's built-in suggestion applies (the global set stays the fallback for
- * beans without a level).
- */
 /** Normalises a stored/API roast level to a known level, or null. */
 export function normalizeRoastLevel(level?: string | null): RoastLevel | null {
   return level && (ROAST_LEVELS as readonly string[]).includes(level) ? level as RoastLevel : null;
-}
-
-export function freshnessWindows(level?: string | null): FreshnessWindows {
-  const known = normalizeRoastLevel(level);
-  if (known) {
-    return _validWindows(_readUiPref(LEVEL_FRESHNESS_PREF[known])) ?? { ...DEFAULT_LEVEL_FRESHNESS_WINDOWS[known] };
-  }
-  return _validWindows(_readUiPref('bean_freshness')) ?? { ...DEFAULT_FRESHNESS_WINDOWS };
-}
-
-export type FreshnessSource = 'custom' | 'level' | 'global';
-
-export interface ResolvedFreshnessWindows {
-  windows: FreshnessWindows;
-  /** Which layer supplied the set, so the tooltip can name it. */
-  source: FreshnessSource;
-  level: RoastLevel | null;
-}
-
-/** Whether an override is a usable peak window (whole days, ascending). */
-export function isValidFreshnessOverride(override: FreshnessOverride | null | undefined): override is FreshnessOverride {
-  return !!override
-    && Number.isInteger(override.from) && Number.isInteger(override.until)
-    && override.from >= 1 && override.until <= MAX_FRESHNESS_DAY
-    && override.from < override.until;
-}
-
-/**
- * Resolves the windows the UI should use: a valid per-bean override wins,
- * otherwise the bean's roast level, otherwise the global set. An override only
- * replaces the peak band; the level's degassing and fading bounds are kept,
- * clamped so the resulting set stays ordered.
- */
-export function resolveFreshnessWindows(
-  level?: string | null,
-  override?: FreshnessOverride | null,
-): ResolvedFreshnessWindows {
-  const resolvedLevel = normalizeRoastLevel(level);
-  const base = freshnessWindows(resolvedLevel);
-  if (!isValidFreshnessOverride(override)) {
-    return { windows: base, source: resolvedLevel ? 'level' : 'global', level: resolvedLevel };
-  }
-  const peakFrom = override.from;
-  const peakUntil = override.until;
-  const degasUntil = Math.max(0, Math.min(base.degasUntil, peakFrom - 1));
-  const fadingUntil = Math.max(peakUntil, Math.min(MAX_FRESHNESS_DAY, Math.max(base.fadingUntil, peakUntil + 1)));
-  return { windows: { degasUntil, peakFrom, peakUntil, fadingUntil }, source: 'custom', level: resolvedLevel };
-}
-
-/** Reads an override pair off a bean, or null when it is not fully set. */
-export function freshnessOverrideFrom(
-  bean: { bestFromDays?: number | null; bestUntilDays?: number | null } | null | undefined,
-): FreshnessOverride | null {
-  const from = bean?.bestFromDays;
-  const until = bean?.bestUntilDays;
-  if (typeof from !== 'number' || typeof until !== 'number') return null;
-  return { from, until };
 }
 
 export interface BestForUseParse {
@@ -367,50 +188,41 @@ export function parseBestForUseDays(fromRaw: string, untilRaw: string): BestForU
   return { ok: true, from: f, until: u };
 }
 
-/** i18n key naming where a resolved window came from, or null for the global set. */
-export function freshnessSourceLabelKey(resolved: ResolvedFreshnessWindows): string | null {
-  if (resolved.source === 'custom') return 'freshness_source_custom';
-  if (resolved.source === 'level' && resolved.level) return `roast_level_${resolved.level.replace(/-/g, '_')}`;
+/** i18n key naming where a served window came from, or null for the global set. */
+export function freshnessSourceLabelKey(served: { source: string; level?: string | null }): string | null {
+  if (served.source === 'custom') return 'freshness_source_custom';
+  if (served.source === 'level' && served.level) return `roast_level_${served.level.replace(/-/g, '_')}`;
   return null;
 }
 
-export type FreshnessBand = 'degassing' | 'almost' | 'peak' | 'fading' | 'old';
+// #2094/#2415: the badge tone of a served freshness band, one map for every
+// badge that shows a band (bean card, frozen portions, shot page). Degassing
+// stays neutral: too fresh is not a fault, and it is not ready either.
+const FRESHNESS_BADGE_CLASS: Record<string, string> = {
+  almost: 'badge badge--warn',
+  peak: 'badge badge--ok',
+  fading: 'badge badge--warn',
+  old: 'badge badge--err',
+};
 
-/** Band a roast age falls in for an already-resolved window set. */
-function _freshnessBand(days: number | null | undefined, w: FreshnessWindows): FreshnessBand | null {
-  if (days == null) return null;
-  if (days < w.degasUntil) return 'degassing';
-  if (days < w.peakFrom)   return 'almost';
-  if (days <= w.peakUntil) return 'peak';
-  if (days <= w.fadingUntil) return 'fading';
-  return 'old';
+/** The badge classes for a served freshness band; neutral for degassing or no band. */
+export function freshnessBadgeClass(state: string | null | undefined): string {
+  return (state != null ? FRESHNESS_BADGE_CLASS[state] : undefined) ?? 'badge';
 }
 
-export interface BeanFreshness extends ResolvedFreshnessWindows {
-  /** Band for the given age, or null when there is no age to judge. */
-  state: FreshnessBand | null;
-}
+// The wording of a served band ("N days since roast — almost ready"), shared
+// by the bean comparison and the shot page badge's tooltip (#2415).
+const FRESHNESS_TEXT_KEYS: Record<string, string> = {
+  degassing: 'degas_too_fresh',
+  almost: 'degas_almost',
+  peak: 'degas_optimal',
+  fading: 'degas_aging',
+  old: 'degas_old',
+};
 
-/**
- * The one freshness read (#1977): resolves the windows and the band from the
- * same level/override pair, so a badge plus its tooltip never resolve twice.
- */
-export function resolveFreshness(
-  days: number | null | undefined,
-  level?: string | null,
-  override?: FreshnessOverride | null,
-): BeanFreshness {
-  const resolved = resolveFreshnessWindows(level, override);
-  return { ...resolved, state: _freshnessBand(days, resolved.windows) };
-}
-
-/** Freshness band for a roast age in days, using the resolved windows. */
-export function freshnessState(
-  days: number | null | undefined,
-  level?: string | null,
-  override?: FreshnessOverride | null,
-): FreshnessBand | null {
-  return resolveFreshness(days, level, override).state;
+/** i18n key (takes the age in days) naming a served freshness band. */
+export function freshnessTextKey(state: string | null | undefined): string {
+  return (state != null ? FRESHNESS_TEXT_KEYS[state] : undefined) ?? 'degas_old';
 }
 
 // ── Frozen portions (freeze/thaw) ────────────────────────────────────────
@@ -468,9 +280,9 @@ export function parseBrewRatio(brewRatio: string | number | null | undefined): n
 // LibraryService.resolveBeanForAnnotation mirrors. This is the single
 // implementation; views/shots/utils.ts's exported resolveBeanForAnnotation
 // wraps it to default the bean list to the current library. Kept here, in the
-// pure helper module (beans are passed in), so calcBeanRating below does not
-// pull the state-backed shots utils into the import graph of modules that
-// only need utils. When beanId resolves to a bean it is trusted exclusively;
+// pure helper module (beans are passed in), so modules that only need utils
+// do not pull the state-backed shots utils into their import graph. When
+// beanId resolves to a bean it is trusted exclusively;
 // only an absent, or dangling, beanId falls back to a case-insensitive name
 // match (recovering a delete+reimport under the same name, and covering
 // annotations that predate beanId).
@@ -488,37 +300,6 @@ export function resolveBeanForAnnotation(
   if (!name) return null;
   const key = String(name).toLowerCase();
   return list.find(b => String(b.name || '').toLowerCase() === key) || null;
-}
-
-// ── Bean rating ───────────────────────────────────────────────────────────
-// Average star rating (1-5) across all shots that belong to this bean, joined
-// through resolveBeanForAnnotation so a renamed bean (or a reimport under a
-// new name) keeps its history: a shot counts when it links to bean.id, and
-// only shots that resolve to no bean at all fall back to the name comparison.
-// Takes the library bean ({ id, name }); a bare name string is still accepted
-// for the name-only path. Returns { avg, count } or null when nothing matches.
-export function calcBeanRating(
-  bean: { id?: number | null; name?: string | null } | string | null | undefined,
-  shots: { annotation?: { coffee?: string | null; beanId?: number | null; rating?: string | null; beanMix?: readonly BeanMixPartInput[] | null | undefined } | null }[] | null | undefined,
-  beans?: unknown,
-): { avg: number; count: number } | null {
-  const beanId = bean && typeof bean === 'object' ? bean.id ?? null : null;
-  const name = ((typeof bean === 'string' ? bean : bean?.name) || '').toLowerCase();
-  if ((!name && beanId == null) || !Array.isArray(shots)) return null;
-  const ratings = shots
-    .filter(s => {
-      // #1837: a mixed shot has no single bean to rate — it names only its
-      // primary part at the top level, which would skew that bean's rating.
-      if (isBeanMix(s.annotation)) return false;
-      const resolved = resolveBeanForAnnotation(s.annotation, beans);
-      if (resolved) return beanId != null && resolved.id === beanId;
-      return (s.annotation?.coffee || '').toLowerCase() === name;
-    })
-    .map(s => parseFloat(s.annotation?.rating ?? ''))
-    .filter(r => r >= 1 && r <= 5);
-  if (!ratings.length) return null;
-  const mean = ratings.reduce((a, b) => a + b, 0) / ratings.length;
-  return { avg: Math.round(mean * 10) / 10, count: ratings.length };
 }
 
 // ── Share-or-download a file blob ──────────────────────────────────────────
@@ -619,9 +400,13 @@ export function fmt(v: number | null | undefined, unit: string = ''): string {
   return v == null ? '-' : `${v.toFixed(1)}${unit}`;
 }
 
+// mm:ss of a duration in seconds, rounded to the whole second (half up) like
+// the seconds in the server's grind verdict (Go fixed0), so the duration tile,
+// the shot list and the verdict never show 00:26 next to "27 s" (#2467).
 export function formatTimeLabel(s: number | null | undefined): string {
   if (s == null || isNaN(s)) return '00:00';
-  return `${Math.floor(s / 60).toString().padStart(2, '0')}:${Math.floor(s % 60).toString().padStart(2, '0')}`;
+  const total = Math.round(s);
+  return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`;
 }
 
 // ── Data mapping ──────────────────────────────────────────────────────────
@@ -693,7 +478,9 @@ export function mapShotDatapoints(datapoints: ShotDatapoints | null | undefined)
     // when a real BLE scale was connected during that shot).
     weightIsReal:   d.bleScaleConnected != null ? d.bleScaleConnected === true : !!(d.shotWeight?.length),
     weightFlow:     mapToXY(t, d.weightFlow),
-    temp:           mapToXY(t, d.temperature),
+    // #2425: a 0 temperature is a missing reading (Go validTemps, #1688); skip
+    // it so the curve does not fall to the axis.
+    temp:           mapToXY(t, d.temperature?.map(v => (v === 0 ? null : v))),
     targetTemp:     mapToXY(t, d.targetTemperature),
   };
 }
@@ -865,6 +652,12 @@ export function formatDelta(value: number | null | undefined, decimals: number =
   const rounded = Number(value.toFixed(decimals));
   const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : '±';
   return `${sign}${Math.abs(rounded).toFixed(decimals)}${unit}`;
+}
+
+// #2457: the change between two values as they are shown: both are rounded to
+// the shown decimals first, so "8.5 bar" against "8.1 bar" reads "+0.4 bar".
+export function formatShownDelta(a: number, b: number, decimals: number = 0, unit: string = ''): string | null {
+  return formatDelta(Number(a.toFixed(decimals)) - Number(b.toFixed(decimals)), decimals, unit);
 }
 
 // #814: Chart.js cannot read CSS custom properties — it needs resolved colour

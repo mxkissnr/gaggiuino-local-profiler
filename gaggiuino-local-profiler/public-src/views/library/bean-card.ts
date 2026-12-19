@@ -1,10 +1,12 @@
 import { t, tHtml } from '../../i18n.js';
 import * as libraryApi from '../../api/library.js';
 import type { GrindCombo } from '../../api/library.js';
+import { getBeanRating } from '../../api/analytics.js';
+import type { BeanRating } from '../../api/analytics.js';
 import { S } from '../../state/index.js';
 import type { ShotMeta } from '../../state/index.js';
 import { localeFor, countryName } from '../../constants.js';
-import { esc, roastAgeDays, frozenPortionAgeDays, freshnessSourceLabelKey, resolveFreshness, freshnessOverrideFrom, calcBeanRating, shouldShowFreshBadge, formatDate, isoDateInputToMs, localIsoDate, todayIsoDate, html, joinHtml, safeHttpUrl } from '../../utils.js';
+import { esc, freshnessBadgeClass, freshnessSourceLabelKey, shouldShowFreshBadge, formatDate, parseRoastDate, isoDateInputToMs, localIsoDate, todayIsoDate, html, joinHtml, safeHttpUrl } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { generateBeanQR } from '../../glp-qr.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
@@ -19,6 +21,14 @@ import { renderBeanProfiles } from './bean-profiles.js';
 import type { BeanListRow, OriginBean } from './bean-shared.js';
 import * as library from '../library.js';
 
+// #2449: a stored date (ISO, or a legacy DMY roast date) in the UI language;
+// text that is no date stays as it is.
+function _sheetDate(value: string | null | undefined): string {
+  if (!value) return '';
+  const d = parseRoastDate(value);
+  return d ? formatDate(d, localeFor(S.currentLang)) : value;
+}
+
 // Circular with library.ts (it re-exports this module): the namespace is read
 // only at call time, never copied at module load.
 
@@ -32,6 +42,8 @@ interface QrCodeModule {
 
 // The generated Bean.bags item lags the backend: frozenPortion fields are all
 // optional in the schema but always present at runtime — name what is read.
+// ageDays/freshness are the portion's own age and band, served by the library
+// (#2388) for the current bag's portions.
 interface FrozenPortion {
   id: number;
   frozenAt: number;
@@ -39,10 +51,12 @@ interface FrozenPortion {
   portionWeight_g: number;
   remainingCount?: number;
   thawedAt?: number;
+  ageDays?: number;
+  freshness?: string;
 }
 
 // Shot rows are metadata-only (ShotMeta); the bean list reads the annotation's
-// coffee/rating fields and the timestamp — named here, same convention as
+// coffee/grind fields and the timestamp — named here, same convention as
 // views/library/recipes.ts's RecipeShotRow.
 type BeanShotRow = ShotMeta & {
   annotation: {
@@ -50,16 +64,10 @@ type BeanShotRow = ShotMeta & {
     grindSetting: string;
     beanId?: number | null;
     coffee?: string | null;
-    rating?: string | null;
     beanMix?: readonly BeanMixPartInput[] | null;
   };
 };
 function _shots(): BeanShotRow[] { return S.shots as BeanShotRow[]; }
-// #1837: mixed shots never feed per-bean statistics — the rating a mixed shot
-// carries is the mix's, not the primary bean's on its own.
-function _singleBeanShots(shots: BeanShotRow[]): BeanShotRow[] {
-  return shots.filter(s => !isBeanMix(s.annotation));
-}
 
 // Bean origin display — beans predating the blend feature (or ones without an
 // origins[] array yet) fall back to the legacy singular `origin` field.
@@ -103,27 +111,15 @@ function lastUsedGrindForBean(bean: BeanListRow, shots: BeanShotRow[]): { grinde
     : null;
 }
 
-// #2094: the freshness band as a status badge; degassing stays neutral.
-const FRESH_BADGE: Record<string, string> = { almost: 'badge badge--warn', peak: 'badge badge--ok', fading: 'badge badge--warn', old: 'badge badge--err' };
-function freshBadgeClass(state: string | null): string {
-  return (state != null ? FRESH_BADGE[state] : undefined) ?? 'badge';
-}
-
-// The bag's real calendar age badge, shown in the detail sheet's head.
+// The bag's real calendar age badge, shown in the detail sheet's head. The
+// library serves the age, the band and the windows (#2388); the tooltip names
+// the source when it is not the global set (#1977).
 export function beanFreshBadge(b: BeanListRow): Html {
-  const { current } = classifyBeanBags(b);
-  const activeBag = current?.bg || null;
-  const roastAge = roastAgeDays(activeBag?.roastDate || b.roastDate);
-  const remaining = b.remainingG ?? null;
-  // #1977: this bean's roast level and optional "best for use" window decide
-  // the bands; the tooltip names the source when it is not the global set.
-  const override = freshnessOverrideFrom(b);
-  const resolved = resolveFreshness(roastAge, b.roastLevel, override);
-  const sourceKey = freshnessSourceLabelKey(resolved);
+  const fresh = b.freshness;
+  if (!fresh || !shouldShowFreshBadge(b.stock_g, b.remainingG ?? null)) return esc('');
+  const sourceKey = freshnessSourceLabelKey(fresh);
   const sourceLabel = sourceKey ? t(sourceKey) : '';
-  return (roastAge != null && shouldShowFreshBadge(b.stock_g, remaining))
-    ? html` <span class="${esc(freshBadgeClass(resolved.state))}" title="${esc(t('freshness_title', roastAge, resolved.windows.peakFrom, resolved.windows.peakUntil, sourceLabel))}">${esc(t('freshness_badge', roastAge))}</span>`
-    : esc('');
+  return html` <span class="${esc(freshnessBadgeClass(fresh.state))}" title="${esc(t('freshness_title', fresh.ageDays, fresh.windows.peakFrom, fresh.windows.peakUntil, sourceLabel))}">${esc(t('freshness_badge', fresh.ageDays))}</span>`;
 }
 
 // safeHttpUrl moved to utils.ts (#1626) so every link sink can share it; it
@@ -229,22 +225,20 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
         </div>
       </div>`;
     // #477: each portion's own effective age (frozen time counts at a
-    // twentieth of the normal rate) — separate from the bag's badge above,
-    // which is never discounted by this.
-    const fpAge = frozenPortionAgeDays(activeBag?.roastDate || b.roastDate, fp);
+    // twentieth of the normal rate), served by the library (#2388) — separate
+    // from the bag's badge above, which is never discounted by this.
+    const fpAge = fp.ageDays ?? null;
     const fpTitle = fpAge != null
       ? `${t('bag_frozen_portion_title', fp.portionCount, fp.portionWeight_g)} — ${t('bag_frozen_portion_age', fpAge)}`
       : t('bag_frozen_portion_title', fp.portionCount, fp.portionWeight_g);
     // #856: the portion's own effective age is now also a visible badge
     // (reusing the bag-level fresh-badge color tiers), not just a tooltip —
     // without it, a frozen portion looked like it kept ageing at the bag's rate.
-    // #1977: the colour comes from the same resolved window as the bag badge,
-    // so a light bean's portion and bag can't land in different bands.
-    const fpBand = fpAge != null
-      ? resolveFreshness(fpAge, b.roastLevel, freshnessOverrideFrom(b)).state
-      : null;
+    // #1977/#2388: the served band comes from the same resolved window as the
+    // bag badge, so a light bean's portion and bag can't land in different bands.
+    const fpBand = fpAge != null ? fp.freshness ?? null : null;
     const fpAgeBadge: Html = fpBand
-      ? html` <span class="${esc(freshBadgeClass(fpBand))}" title="${esc(t('bag_frozen_portion_age', fpAge))}">${esc(t('freshness_badge', fpAge))}</span>`
+      ? html` <span class="${esc(freshnessBadgeClass(fpBand))}" title="${esc(t('bag_frozen_portion_age', fpAge))}">${esc(t('freshness_badge', fpAge))}</span>`
       : esc('');
     if (fp.thawedAt) {
       const thawedStr = formatDate(fp.thawedAt, locale);
@@ -256,11 +250,9 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
       <button type="button" class="btn btn--quiet btn--icon" data-action="open-edit-frozen-form" data-portion-id="${esc(fp.id)}" title="${tHtml('bag_frozen_edit_btn')}">${EDIT_ICON_SVG}</button>${editForm}`;
   }))}</div>` : esc('');
 
-  const rating = calcBeanRating(b, _singleBeanShots(_shots()), S.coffeeLibrary?.beans);
-  const ratingHtml: Html = rating ? html`<div class="lib-rating-row" title="${esc(t('bean_rating_tooltip', rating.count))}">
-    ${joinHtml(Array.from({ length: 5 }, (_, i) => html`<span class="lib-star${esc(i < Math.round(rating.avg) ? ' on' : '')}">${STAR_ICON_SVG}</span>`))}
-    <span class="lib-rating-num">${esc(rating.avg.toFixed(1))}</span>
-  </div>` : esc('');
+  // #2389: the server rates the bean with the bean comparison's rule;
+  // fillBeanRating fills this slot.
+  const ratingHtml: Html = html`<div data-bean-rating="${esc(b.id)}"></div>`;
 
   // Only the single best combo is shown — with several grinders/grind
   // settings tested per bean this can get noisy fast, and "the one thing
@@ -322,7 +314,7 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
   return html`<div class="lib-item${esc(disabled ? ' lib-item-disabled' : '')} lib-item-in-sheet">
     <div class="lib-item-info">
       <div class="lib-item-sub">${joinHtml([
-        b.region, b.species, b.variety, b.process, b.roaster, b.roastDate, b.notes,
+        b.region, b.species, b.variety, b.process, b.roaster, _sheetDate(b.roastDate), b.notes,
       ].filter(Boolean).map((p, i) => i ? html` · ${esc(p)}` : esc(p)))}</div>
       ${extraHtml}
       ${brewHtml}
@@ -336,7 +328,7 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
       ${bagHistoryHtml}
       ${b.source ? html`<div class="lib-item-source">${tHtml('lib_imported_from',
         sourceHref ? html`<a href="${esc(sourceHref)}" target="_blank" rel="noopener">${esc(b.source)}</a>` : esc(b.source),
-        esc(b.importedAt || ''))}</div>` : esc('')}
+        esc(_sheetDate(b.importedAt)))}</div>` : esc('')}
     </div>
     <div id="newBagForm${esc(b.id)}" class="lib-new-bag-form" style="display:none">
       <div class="lib-new-bag-fields">
@@ -390,6 +382,34 @@ export async function fillBestCombo(root: ParentNode, bean: { id: number; name?:
   if (!combo) return;
   // codeql[js/xss-through-dom] false positive: esc()/escapeHtml() already applied, see #760
   slot.innerHTML = bestComboRowHtml(combo);
+}
+
+// #2389: the bean card's rating row from the served rating: five stars, the
+// mean with one decimal and the rated-shot count as tooltip.
+export function ratingRowHtml(rating: number, ratedShots: number): Html {
+  return html`<div class="lib-rating-row" title="${esc(t('bean_rating_tooltip', ratedShots))}">
+    ${joinHtml(Array.from({ length: 5 }, (_, i) => html`<span class="lib-star${esc(i < Math.round(rating) ? ' on' : '')}">${STAR_ICON_SVG}</span>`))}
+    <span class="lib-rating-num">${esc(rating.toFixed(1))}</span>
+  </div>`;
+}
+
+// #2389: fills the bean card's rating slot with the server's rating on the
+// active machine; an unrated bean or a failed request leaves the slot empty.
+export async function fillBeanRating(root: ParentNode, bean: { id: number }): Promise<void> {
+  // No slot means this card is not on the page: skip the request entirely.
+  const slot = root.querySelector<HTMLElement>(`[data-bean-rating="${bean.id}"]`);
+  if (!slot) return;
+  const id = S.activeMachineId;
+  const machine = id === null || id === 'all' ? null : id;
+  let served: BeanRating;
+  try {
+    served = await getBeanRating({ bean: bean.id, machine });
+  } catch {
+    return;
+  }
+  if (served.rating == null) return;
+  // codeql[js/xss-through-dom] false positive: esc()/escapeHtml() already applied, see #760
+  slot.innerHTML = ratingRowHtml(served.rating, served.ratedShots);
 }
 
 // `roastDate` is only passed right after creating a bean (#1933), so the bag
