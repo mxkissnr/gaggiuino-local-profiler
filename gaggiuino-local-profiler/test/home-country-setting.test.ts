@@ -94,7 +94,7 @@ beforeEach(() => {
 describe('homeCountryOptions (#2210)', () => {
   it('homeCountryOptions lists every map home country sorted by name in the UI language', () => {
     const en = mod.homeCountryOptions('en');
-    expect(en).toHaveLength(20);
+    expect(en).toHaveLength(Object.keys(HOME_COUNTRY_NUM).length);
     expect(new Set(en.map(([code]) => code))).toEqual(new Set(Object.keys(HOME_COUNTRY_NUM)));
     expect(en.slice(0, 2).map(([code]) => code)).toEqual(['AU', 'AT']);
 
@@ -109,6 +109,7 @@ describe('homeCountrySelectValue (#2210)', () => {
     expect(mod.homeCountrySelectValue('')).toBe('');
     expect(mod.homeCountrySelectValue('none')).toBe('none');
     expect(mod.homeCountrySelectValue('DE')).toBe('DE');
+    expect(mod.homeCountrySelectValue('BR')).toBe('BR');
     expect(mod.homeCountrySelectValue('XX')).toBe('');
     expect(mod.homeCountrySelectValue('de')).toBe('');
   });
@@ -119,7 +120,7 @@ describe('renderHomeCountrySelect (#2210)', () => {
     S.currentLang = 'en';
     mod.renderHomeCountrySelect();
     mod.renderHomeCountrySelect();
-    expect(select.options).toHaveLength(22);
+    expect(select.options).toHaveLength(Object.keys(HOME_COUNTRY_NUM).length + 2);
     expect(select.options[0]?.value).toBe('');
     expect(select.options[1]?.value).toBe('none');
 
