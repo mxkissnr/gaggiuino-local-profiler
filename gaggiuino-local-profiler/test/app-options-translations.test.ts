@@ -67,6 +67,14 @@ const languages = readdirSync(I18N_DIR)
     .filter((file) => file.endsWith('.ts'))
     .map((file) => file.replace(/\.ts$/, ''))
     .sort();
+const translationFiles = readdirSync(TRANSLATIONS_DIR)
+    .filter((file) => file.endsWith('.yaml'))
+    .map((file) => file.replace(/\.yaml$/, ''))
+    .sort();
+// #2505: Home Assistant matches add-on option translations by the exact
+// frontend locale, so a regional copy such as pt-BR.yaml may sit next to the
+// app language's own file.
+const regionalFiles = translationFiles.filter((name) => name.includes('-'));
 
 describe('app option translations (#1495)', () => {
     it('reads the option keys from config.yaml', () => {
@@ -76,14 +84,20 @@ describe('app option translations (#1495)', () => {
 
     it('has one translation file per app language', () => {
         expect(languages.length).toBeGreaterThan(0);
-        const files = readdirSync(TRANSLATIONS_DIR)
-            .filter((file) => file.endsWith('.yaml'))
-            .map((file) => file.replace(/\.yaml$/, ''))
-            .sort();
-        expect(files).toEqual(languages);
+        expect(translationFiles.filter((name) => !name.includes('-'))).toEqual(languages);
     });
 
-    for (const lang of languages) {
+    it('keeps each regional translation file identical to its app language file (#2505)', () => {
+        expect(regionalFiles).toContain('pt-BR');
+        for (const name of regionalFiles) {
+            const base = name.split('-')[0] ?? '';
+            expect(languages, `${name}.yaml has no app language "${base}"`).toContain(base);
+            expect(read(`translations/${name}.yaml`), `${name}.yaml differs from ${base}.yaml`)
+                .toBe(read(`translations/${base}.yaml`));
+        }
+    });
+
+    for (const lang of translationFiles) {
         it(`names and describes every option in ${lang}.yaml`, () => {
             const translated = parseTranslations(
                 readFileSync(join(TRANSLATIONS_DIR, `${lang}.yaml`), 'utf8'),
