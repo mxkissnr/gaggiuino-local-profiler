@@ -344,6 +344,11 @@ jobs:
       # fully build-verified (this step fails the job the same way for any
       # arch if the image doesn't assemble), just not behaviorally
       # smoke-tested here — same scope the deleted go-build.yaml job had.
+      # #2507: a new date rebuilds the cached apk upgrade layer once a day.
+      - name: Package refresh date
+        id: apk-refresh
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - name: Build image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
@@ -353,6 +358,8 @@ jobs:
           push: false
           load: ${{ matrix.arch == 'amd64' }}
           tags: glp-root:${{ matrix.arch }}
+          build-args: |
+            APK_REFRESH=${{ steps.apk-refresh.outputs.date }}
           # Per-arch scope (root-${arch}) is the pre-existing convention
           # inherited verbatim from build.yaml/build-dev.yaml, kept so the
           # Go-builder/runtime layers of each arch still cache separately.
