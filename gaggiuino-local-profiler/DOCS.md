@@ -562,7 +562,7 @@ Fetches are hardened against SSRF: only `https://` URLs are accepted, and the ta
 
 ### Coffee flavor wheel
 
-Any bean with tasting-note tags shows the flavor wheel right in its detail sheet, next to its flavours as chips. Tapping the wheel opens a large sunburst chart of the coffee flavor hierarchy — the category structure follows the SCA/WCR *Coffee Taster's Flavor Wheel* (2016); this is our own derived data, translated into all 6 UI languages (DE, EN, IT, FR, ES, NL), not the original artwork. Flavors from the bean's tags are matched against the wheel (exact label in any of the 6 languages, a German alias table for compound/colloquial terms, then word-boundary text containment). Every segment always renders at full saturation in its real category color and carries its own label, rotated to follow its wedge's spoke on the outer two rings (exactly like the printed poster — you tilt your head to read the far side), with ECharts' own overlap detection quietly dropping a label only where a wedge is genuinely too thin to hold legible text. A bean's actual matched flavors (plus their ancestor categories) are called out instead via a bright white glow/border rather than by dimming everything else, so they still pop against the now fully-colored wheel. Flavors that couldn't be matched are listed as plain chips below the chart so nothing gets silently dropped. The wheel modal never scrolls — it always fits the viewport, and can be closed via the ✕ or by tapping outside it. On a phone the wheel grows out of the small wheel in the bean sheet to fill the screen, and shrinks back when closed.
+Any bean with tasting-note tags shows the flavor wheel right in its detail sheet, next to its flavours as chips. Tapping the wheel opens a large sunburst chart of the coffee flavor hierarchy — the category structure follows the SCA/WCR *Coffee Taster's Flavor Wheel* (2016); this is our own derived data, translated into all 7 UI languages (DE, EN, IT, FR, ES, NL, PT), not the original artwork. Flavors from the bean's tags are matched against the wheel (exact label in any of the 7 languages, a German alias table for compound/colloquial terms, then word-boundary text containment). Every segment always renders at full saturation in its real category color and carries its own label, rotated to follow its wedge's spoke on the outer two rings (exactly like the printed poster — you tilt your head to read the far side), with ECharts' own overlap detection quietly dropping a label only where a wedge is genuinely too thin to hold legible text. A bean's actual matched flavors (plus their ancestor categories) are called out instead via a bright white glow/border rather than by dimming everything else, so they still pop against the now fully-colored wheel. Flavors that couldn't be matched are listed as plain chips below the chart so nothing gets silently dropped. The wheel modal never scrolls — it always fits the viewport, and can be closed via the ✕ or by tapping outside it. On a phone the wheel grows out of the small wheel in the bean sheet to fill the screen, and shrinks back when closed.
 
 The wheel always opens on the full 9-category overview — the bean's own flavours are labelled and the top categories stay readable, so nothing is hidden. Tap or click any wedge (with sub-flavors) to zoom into it, or any crumb in the breadcrumb above the chart to jump back to it — both work identically on touch and with a mouse. On a wide screen the wheel sits on the left and the matched flavours are listed beside it with their path (for example "Rose · Floral › Flowers"); tapping a row highlights its wedge.
 
@@ -578,7 +578,7 @@ Works in every current browser and in the Home Assistant Companion apps: GLP use
 
 ### UI language
 
-GLP ships with six interface languages selectable in ⚙ Settings → Appearance → Language (a dropdown):
+GLP ships with seven interface languages selectable in ⚙ Settings → Appearance → Language (a dropdown):
 
 | Code | Language |
 |---|---|
@@ -588,8 +588,9 @@ GLP ships with six interface languages selectable in ⚙ Settings → Appearance
 | FR | Français |
 | ES | Español |
 | NL | Nederlands |
+| PT | Português (Brasil) |
 
-The selection is saved in `localStorage`. All UI strings, chart labels, grind recommendations, maintenance reminders, order status messages, and library labels are fully translated in all six languages. On first launch (before any language has been explicitly chosen), GLP defaults to your browser's language if it's one of the six above, and to **English** otherwise — never German by default for an unsupported browser language.
+The selection is saved in `localStorage`. All UI strings, chart labels, grind recommendations, maintenance reminders, order status messages, and library labels are fully translated in all seven languages. On first launch (before any language has been explicitly chosen), GLP defaults to your browser's language if it's one of the seven above, and to **English** otherwise — never German by default for an unsupported browser language.
 
 **Dates and times** follow your browser's region as well as the interface language: an English interface in Germany shows day-first dates and a 24-hour clock. If the browser's first language names no region, GLP uses the next browser language that has one, then the system setting.
 
