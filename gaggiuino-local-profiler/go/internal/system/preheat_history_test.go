@@ -395,3 +395,58 @@ func TestPreheatHistory_ReadyByPairPerMachine(t *testing.T) {
 		t.Errorf("machine 2's run = %+v, want its ready-by target %d", run, target)
 	}
 }
+
+// TestPreheatHistory_MachineReadyAtFirstZero (#2512): the first countdown-0
+// poll stamps the open run once, per machine, and the copy carries it.
+func TestPreheatHistory_MachineReadyAtFirstZero(t *testing.T) {
+	p := newPreheatHistoryPoller(t, &fakeAdapter{})
+	p.openPreheatRun(1, 1000)
+	p.openPreheatRun(2, 1000)
+
+	p.markMachineWarmupDone(1, 5000)
+	p.markMachineWarmupDone(1, 9000)
+
+	run := p.PreheatHistory()[0]
+	if run.MachineReadyAt == nil || *run.MachineReadyAt != 5000 {
+		t.Fatalf("MachineReadyAt = %v, want the first 5000", run.MachineReadyAt)
+	}
+	*run.MachineReadyAt = 1
+	if again := p.PreheatHistory()[0]; *again.MachineReadyAt != 5000 {
+		t.Fatalf("PreheatHistory returned a shared MachineReadyAt pointer")
+	}
+	p.preheatHist.mu.Lock()
+	other := p.preheatHist.open[2].MachineReadyAt
+	p.preheatHist.mu.Unlock()
+	if other != nil {
+		t.Fatalf("machine 2 MachineReadyAt = %v, want nil", *other)
+	}
+}
+
+// TestPollViaGaggiuinoStatus_MachineWarmupDoneMarksRun (#2512): a poll whose
+// machine countdown reads 0 stamps the open run; a running countdown and a
+// status without the fields leave it unset.
+func TestPollViaGaggiuinoStatus_MachineWarmupDoneMarksRun(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{"countdown done", `{"readinessState":3,"warmupElapsedSeconds":900,"warmupRemainingSeconds":0}`, true},
+		{"countdown running", `{"readinessState":1,"warmupElapsedSeconds":300,"warmupRemainingSeconds":600}`, false},
+		{"older firmware", `{}`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeAdapter{}
+			fake.setStatus(okStatus(t, tc.raw, 80, 93, 0, 0, false, "Espresso", 1), nil)
+			p := newPreheatHistoryPoller(t, fake)
+			p.openPreheatRun(1, time.Now().UnixMilli()-5_000)
+
+			p.pollViaGaggiuinoStatus(context.Background())
+
+			if got := p.PreheatHistory()[0].MachineReadyAt != nil; got != tc.want {
+				t.Fatalf("MachineReadyAt set = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

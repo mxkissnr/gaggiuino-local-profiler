@@ -186,6 +186,11 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 	rt.SetCurrentTemps(zeroToNil(derived.Temperature), zeroToNil(derived.TargetTemperature))
 
 	snap := rt.Get()
+	// #2512: the first poll of a run on which the machine's own warm-up
+	// countdown reads 0 stamps the run's machine ready time.
+	if w := derived.WarmupRemainingSeconds; w != nil && *w == 0 && !snap.Standby {
+		p.markMachineWarmupDone(t.id, now)
+	}
 	if derived.Temperature > 0 && !result.IsBrewing {
 		// #1498: standby readings are cold/idle — never let them into the temp
 		// history or the open run's samples.
@@ -426,6 +431,10 @@ func rawStatusFrom(s machines.Status, hasWaterSensor bool) RawStatus {
 		UpdateAvailable:   m["up"] == true,
 		SystemState:       systemState,
 		SystemErrorCode:   systemErrorCode,
+
+		ReadinessState:         intField("readinessState"),
+		WarmupElapsedSeconds:   intField("warmupElapsedSeconds"),
+		WarmupRemainingSeconds: intField("warmupRemainingSeconds"),
 	}
 }
 

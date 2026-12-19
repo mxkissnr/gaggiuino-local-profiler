@@ -63,6 +63,11 @@ type PreheatRun struct {
 	ReadyByTargetAt   *int64          `json:"readyByTargetAt"`
 	PlannedSwitchOnAt *int64          `json:"plannedSwitchOnAt"`
 	Samples           []PreheatSample `json:"samples"`
+	// MachineReadyAt is when a Gaggiuino that reports its own warm-up state
+	// (#2512) was first polled with its countdown at 0 during this run; a run
+	// on an already warm machine gets its first poll's time. nil for machines
+	// without that state.
+	MachineReadyAt *int64 `json:"machineReadyAt,omitempty"`
 }
 
 // readyByPair is the ready-by target captured at the moment
@@ -241,6 +246,17 @@ func (p *Poller) markPreheatStable(id int64, now int64) {
 	}
 }
 
+// markMachineWarmupDone stamps machine id's open run's MachineReadyAt once,
+// on the first poll whose machine warm-up countdown reads 0 (#2512).
+func (p *Poller) markMachineWarmupDone(id int64, now int64) {
+	p.preheatHist.mu.Lock()
+	defer p.preheatHist.mu.Unlock()
+	if run := p.preheatHist.open[id]; run != nil && run.MachineReadyAt == nil {
+		at := now
+		run.MachineReadyAt = &at
+	}
+}
+
 // closePreheatRun finalises and persists machine id's open run at switch-off.
 func (p *Poller) closePreheatRun(id int64, now int64) {
 	p.preheatHist.mu.Lock()
@@ -308,6 +324,7 @@ func copyPreheatRun(r PreheatRun) PreheatRun {
 	out := r
 	out.SwitchOffAt = copyInt64Ptr(r.SwitchOffAt)
 	out.StableAt = copyInt64Ptr(r.StableAt)
+	out.MachineReadyAt = copyInt64Ptr(r.MachineReadyAt)
 	out.ReadyByTargetAt = copyInt64Ptr(r.ReadyByTargetAt)
 	out.PlannedSwitchOnAt = copyInt64Ptr(r.PlannedSwitchOnAt)
 	if r.Samples != nil {
