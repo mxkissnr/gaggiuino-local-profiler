@@ -138,7 +138,12 @@ ENV GLP_MODELS_DIR=/data/cutout-models
 # fixed in the index before a new alpine:3.24 digest existed), and the Trivy
 # gate fails on them. Renovate's digest bump makes this a no-op once the base
 # image catches up.
-RUN apk upgrade --no-cache \
+# APK_REFRESH (#2507): the PR gate passes the current date, so a cached copy
+# of this layer is rebuilt once a day instead of keeping stale packages until
+# the Dockerfile or the base digest changes. Empty in release builds.
+ARG APK_REFRESH=""
+RUN echo "apk refresh: ${APK_REFRESH}" \
+    && apk upgrade --no-cache \
     && apk add --no-cache wget ca-certificates su-exec \
     && adduser -D -H -u 1000 glp \
     && mkdir -p /data \
