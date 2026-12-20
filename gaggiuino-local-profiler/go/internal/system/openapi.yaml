@@ -2367,7 +2367,7 @@ paths:
         - { name: format, in: query, schema: { type: string, enum: [square, story], default: square } }
         - { name: accent, in: query, schema: { type: string }, description: "Accent colour: a #rrggbb hex (the app sends its active accent) or a legacy accent name (amber, ocean, aurora, ember, forest, crema); anything else is amber" }
         - { name: theme, in: query, schema: { type: string }, description: "UI theme name override" }
-        - { name: lang, in: query, schema: { type: string }, description: "UI language for the card text (de/en/es/fr/it/nl, unknown falls back to en)" }
+        - { name: lang, in: query, schema: { type: string }, description: "UI language for the card text (de/en/es/fr/it/nl/pt, unknown falls back to en)" }
       responses:
         "200": { description: PNG image, content: { image/png: { schema: { type: string, format: binary } } } }
         "400": { description: Invalid shot ID }
@@ -2385,7 +2385,7 @@ paths:
         shot page renders both as served.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
-        - { name: lang, in: query, schema: { type: string }, description: "UI language (de, en, es, fr, it, nl); anything else falls back to English" }
+        - { name: lang, in: query, schema: { type: string }, description: "UI language (de, en, es, fr, it, nl, pt); anything else falls back to English" }
       responses:
         "200":
           description: The shot's verdict and comparative advice; either may be null
@@ -2429,7 +2429,7 @@ paths:
         chosen. (#1851)
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
-        - { name: lang, in: query, schema: { type: string }, description: "Legend language (de/en/es/fr/it/nl, unknown falls back to en)" }
+        - { name: lang, in: query, schema: { type: string }, description: "Legend language (de/en/es/fr/it/nl/pt, unknown falls back to en)" }
       responses:
         "200": { description: PNG image, content: { image/png: { schema: { type: string, format: binary } } } }
         "400": { description: Invalid shot ID }

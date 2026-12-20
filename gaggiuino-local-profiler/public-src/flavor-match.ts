@@ -15,7 +15,7 @@ export function normalizeFlavor(s: unknown): string {
 // A bean's flavor tags could have been entered in any of the 6 UI languages,
 // so every node label gets indexed regardless of the wheel's current display
 // language — matching must work independently of that.
-const LANGS = ['de', 'en', 'it', 'fr', 'es', 'nl'];
+const LANGS = ['de', 'en', 'it', 'fr', 'es', 'nl', 'pt'];
 
 interface IndexEntry {
   id: string;

@@ -95,7 +95,7 @@ describe('settings markup: every setting sits in exactly one sub-page (#2038)', 
         expect(appearance).toContain('<select id="settingsLang"');
         expect(appearance).toContain('<label for="settingsLang"');
         const values = [...appearance.matchAll(/<option value="([a-z]{2})"/g)].map(m => m[1]);
-        expect(values).toEqual(['de', 'en', 'es', 'fr', 'it', 'nl']);
+        expect(values).toEqual(['de', 'en', 'es', 'fr', 'it', 'nl', 'pt']);
         expect(indexHtml).not.toContain('lang-option-btn');
     });
 

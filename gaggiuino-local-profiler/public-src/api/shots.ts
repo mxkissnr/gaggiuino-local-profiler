@@ -169,7 +169,7 @@ export interface ShotCardOptions {
   accent: string;
   /** "dark" | "light". */
   theme: string;
-  /** Viewer's UI language (de/en/es/fr/it/nl); the backend falls back to English. */
+  /** Viewer's UI language (de/en/es/fr/it/nl/pt); the backend falls back to English. */
   lang: string;
 }
 

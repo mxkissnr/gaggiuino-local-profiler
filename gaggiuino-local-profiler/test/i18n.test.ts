@@ -9,6 +9,7 @@ import itLang from '../public-src/i18n/it.js';
 import fr from '../public-src/i18n/fr.js';
 import es from '../public-src/i18n/es.js';
 import nl from '../public-src/i18n/nl.js';
+import pt from '../public-src/i18n/pt.js';
 import { LOCALE_MAP, localeFor } from '../public-src/constants.js';
 import { formatDate } from '../public-src/utils.js';
 
@@ -25,14 +26,14 @@ g.document = {
   querySelectorAll: (): unknown[] => [],
 };
 const { S } = await import('../public-src/state/index.js');
-const { setLang } = await import('../public-src/i18n.js');
+const { setLang, t } = await import('../public-src/i18n.js');
 
 // localeFor()'s declared parameter is `string`, but the app feeds it a
 // possibly-unset S.currentLang; this test pins the runtime tolerance for
 // undefined/null, so the probe goes through a wider local signature.
 const localeForUnset = localeFor as (lang: string | null | undefined) => string;
 
-const LANGS = { de, en, it: itLang, fr, es, nl };
+const LANGS = { de, en, it: itLang, fr, es, nl, pt };
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -98,7 +99,7 @@ describe('i18n language files', () => {
     // language rather than one specific one. localeFor() is now the single
     // place that decides the fallback; keep it locked to English.
     it('localeFor() falls back to en-US, not de-DE, for an unsupported/missing language', () => {
-        expect(localeFor('pt')).toBe('en-US');
+        expect(localeFor('pl')).toBe('en-US');
         expect(localeFor('xx')).toBe('en-US');
         expect(localeForUnset(undefined)).toBe('en-US');
         expect(localeForUnset(null)).toBe('en-US');
@@ -142,6 +143,34 @@ describe('i18n language files', () => {
 });
 
 // #2232: the language picks the words, the browser's region the conventions.
+// #2505: Brazilian Portuguese is stored as "pt" and formats as pt-BR unless
+// the browser names another region.
+describe('Brazilian Portuguese (#2505)', () => {
+    it('ships every English key in Portuguese', () => {
+        const missing = Object.keys(en).filter(key => !(key in pt));
+        expect(missing).toEqual([]);
+    });
+
+    it('formats as pt-BR, and follows the browser region like the other languages', async (): Promise<void> => {
+        expect(LOCALE_MAP.pt).toBe('pt-BR');
+        vi.stubGlobal('navigator', { language: 'pt-BR', languages: ['pt-BR'] });
+        expect(localeFor('pt')).toBe('pt-BR');
+        stubSystemLocale('und');
+        const fresh = await freshLocaleFor();
+        vi.stubGlobal('navigator', { language: '', languages: [] });
+        expect(fresh('pt')).toBe('pt-BR');
+    });
+
+    it('switching the UI language to Portuguese changes the text t() returns', () => {
+        setLang('en');
+        expect(t('nav_settings')).toBe('Settings');
+        setLang('pt');
+        expect(t('nav_settings')).toBe('Configurações');
+        expect(t('lib_inv_bags', 2)).toBe('2 pacotes');
+        setLang('en');
+    });
+});
+
 describe('localeFor() follows the browser region (#2232)', () => {
     const d = new Date(2026, 10, 9, 16, 2);
     const clean = (s: string): string => s.replace(/\s/g, ' ');
@@ -180,7 +209,7 @@ describe('localeFor() follows the browser region (#2232)', () => {
 
     it("an unknown UI language still falls back to English", () => {
         vi.stubGlobal('navigator', { language: 'de-DE', languages: ['de-DE'] });
-        expect(localeFor('pt')).toBe('en-DE');
+        expect(localeFor('pl')).toBe('en-DE');
     });
 
     it("a bare first browser language does not hide the region of a later one (#2238)", async (): Promise<void> => {
@@ -211,7 +240,7 @@ describe('localeFor() follows the browser region (#2232)', () => {
         const fresh = await freshLocaleFor();
         expect(fresh('en')).toBe('en-DE');
         expect(fresh('de')).toBe('de-DE');
-        expect(fresh('pt')).toBe('en-DE');
+        expect(fresh('pl')).toBe('en-DE');
     });
 
     it("an explicit region still wins over a likely one (#2240)", async (): Promise<void> => {
@@ -289,7 +318,7 @@ describe('i18n dictionaries stay consistent with the code (#1620)', () => {
     });
 
     it('the reference clear button says what it removes (#2308)', () => {
-        const words = { de: 'Referenz entfernen', en: 'Remove reference', es: 'Quitar referencia', fr: 'Retirer la référence', it: 'Rimuovi riferimento', nl: 'Referentie verwijderen' };
+        const words = { de: 'Referenz entfernen', en: 'Remove reference', es: 'Quitar referencia', fr: 'Retirer la référence', it: 'Rimuovi riferimento', nl: 'Referentie verwijderen', pt: 'Remover referência' };
         for (const [name, dict] of Object.entries(LANGS)) {
             expect(dict.ref_clear, name).toContain(words[name as keyof typeof words]);
         }

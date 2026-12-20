@@ -269,7 +269,7 @@ export interface paths {
                     accent?: string;
                     /** @description UI theme name override */
                     theme?: string;
-                    /** @description UI language for the card text (de/en/es/fr/it/nl, unknown falls back to en) */
+                    /** @description UI language for the card text (de/en/es/fr/it/nl/pt, unknown falls back to en) */
                     lang?: string;
                 };
                 header?: never;
@@ -341,7 +341,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description UI language (de, en, es, fr, it, nl); anything else falls back to English */
+                    /** @description UI language (de, en, es, fr, it, nl, pt); anything else falls back to English */
                     lang?: string;
                 };
                 header?: never;
@@ -449,7 +449,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Legend language (de/en/es/fr/it/nl, unknown falls back to en) */
+                    /** @description Legend language (de/en/es/fr/it/nl/pt, unknown falls back to en) */
                     lang?: string;
                 };
                 header?: never;

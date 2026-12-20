@@ -484,7 +484,7 @@ func TestCompareTasteTextAllLanguages(t *testing.T) {
 		"compare_taste_finer", "compare_taste_coarser",
 		"compare_taste_hold", "compare_taste_conflict",
 	}
-	for _, lang := range []string{"de", "en", "es", "fr", "it", "nl"} {
+	for _, lang := range []string{"de", "en", "es", "fr", "it", "nl", "pt"} {
 		for _, key := range keys {
 			text := cardTextf(lang, key, 3, 10.5, 88)
 			if text == "" {

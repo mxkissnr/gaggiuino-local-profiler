@@ -5,6 +5,7 @@ import it from './i18n/it.js';
 import fr from './i18n/fr.js';
 import es from './i18n/es.js';
 import nl from './i18n/nl.js';
+import pt from './i18n/pt.js';
 import { themeColor } from './utils.js';
 
 // The corsair crosshair plugin stashes its transient {x,y,draw} state directly
@@ -15,9 +16,9 @@ declare module 'chart.js' {
   }
 }
 
-export const LOCALE_MAP: Record<string, string> = { de: 'de-DE', en: 'en-US', it: 'it-IT', fr: 'fr-FR', es: 'es-ES', nl: 'nl-NL' };
+export const LOCALE_MAP: Record<string, string> = { de: 'de-DE', en: 'en-US', it: 'it-IT', fr: 'fr-FR', es: 'es-ES', nl: 'nl-NL', pt: 'pt-BR' };
 
-export const TRANSLATIONS: Record<string, unknown> = { de, en, it, fr, es, nl };
+export const TRANSLATIONS: Record<string, unknown> = { de, en, it, fr, es, nl, pt };
 
 // Single source of truth for "which BCP-47 locale does Intl/toLocale*()
 // get for the active UI language". An unknown language falls back to
