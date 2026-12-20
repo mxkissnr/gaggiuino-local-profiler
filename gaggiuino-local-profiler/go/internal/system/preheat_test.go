@@ -686,3 +686,27 @@ func TestBuildPreheatResponse_MachineCountdownPerMachine(t *testing.T) {
 		t.Fatalf("default status = ready %v, remaining %d; want its own window", st.Ready, st.Remaining)
 	}
 }
+
+// TestSetReadyByTarget_UsesMachineWarmupMinutes (#2512): ready-by plans the
+// switch-on the machine's own warm-up time ahead when known, preheat_time
+// ahead otherwise, per machine.
+func TestSetReadyByTarget_UsesMachineWarmupMinutes(t *testing.T) {
+	p, _ := newTestPoller(t, &fakeAdapter{})
+	def := p.defaultTarget()
+	p.state.mu.Lock()
+	p.state.machine(def.id).warmupMinutes = 15
+	p.state.mu.Unlock()
+
+	target := time.Now().UnixMilli() + 60*60_000
+	p.SetReadyByTarget(def, &target)
+	if st := p.PreheatStatus(); st.PlannedSwitchOnAt == nil || *st.PlannedSwitchOnAt != target-15*60_000 {
+		t.Fatalf("PlannedSwitchOnAt = %v, want target - 15 min", st.PlannedSwitchOnAt)
+	}
+
+	other := liveTarget{id: 2}
+	p.SetReadyByTarget(other, &target)
+	want := target - int64(loadPreheatMinutes())*60_000
+	if st := p.buildPreheatResponseFor(other); st.PlannedSwitchOnAt == nil || *st.PlannedSwitchOnAt != want {
+		t.Fatalf("machine 2 PlannedSwitchOnAt = %v, want target - preheat_time", st.PlannedSwitchOnAt)
+	}
+}

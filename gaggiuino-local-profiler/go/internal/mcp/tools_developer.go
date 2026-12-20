@@ -692,7 +692,7 @@ type preheatRunOutput struct {
 	SwitchOnAt           string                `json:"switch_on_at" jsonschema:"when the machine was switched on, RFC 3339 UTC"`
 	SwitchOffAt          string                `json:"switch_off_at,omitempty" jsonschema:"when the machine was switched off, RFC 3339 UTC; omitted while the run is in progress"`
 	InProgress           bool                  `json:"in_progress" jsonschema:"true when the run is still open (no switch-off recorded yet)"`
-	PreheatMinutes       int                   `json:"preheat_minutes" jsonschema:"the configured preheat window, minutes"`
+	PreheatMinutes       int                   `json:"preheat_minutes" jsonschema:"the warm-up window the run was predicted with, minutes: the machine's own warm-up setting when known, else the preheat_time option"`
 	PredictedReadyAt     string                `json:"predicted_ready_at" jsonschema:"when the preheat window predicted the machine ready, RFC 3339 UTC"`
 	StableAt             string                `json:"stable_at,omitempty" jsonschema:"when the temperature actually stabilised, RFC 3339 UTC; omitted if it never did"`
 	MachineReadyAt       string                `json:"machine_ready_at,omitempty" jsonschema:"when the machine's own warm-up countdown reached 0, RFC 3339 UTC; omitted for machines that do not report one"`

@@ -191,6 +191,11 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 	if w := derived.WarmupRemainingSeconds; w != nil && *w == 0 && !snap.Standby {
 		p.markMachineWarmupDone(t.id, now)
 	}
+	// #2512: a machine that reports its warm-up state has a warm-up setting
+	// worth reading for ready-by planning (once per reachable stretch).
+	if derived.WarmupRemainingSeconds != nil {
+		p.maybeFetchWarmupMinutes(ctx, machine, adapter)
+	}
 	if derived.Temperature > 0 && !result.IsBrewing {
 		// #1498: standby readings are cold/idle — never let them into the temp
 		// history or the open run's samples.

@@ -323,6 +323,14 @@ type machinePollState struct {
 	firmwareName        *string
 	firmwareNameFetched bool
 	firmwareNameAttempt int64
+	// #2512: warmupMinutes is the machine's own warm-up setting
+	// (GET /api/settings/display "warmupMinutes"), 0 = unknown. Fetched once
+	// per reachable stretch, only from a Gaggiuino that reports its warm-up
+	// state; the value is kept while the machine is off so a ready-by target
+	// set then still uses it.
+	warmupMinutes        int
+	warmupMinutesFetched bool
+	warmupMinutesAttempt int64
 	// control is the #1324 opt-in machine-control snapshot for this machine,
 	// refreshed on every successful status poll and cleared on a failed poll
 	// or when live polling stops. nil when the machine has no machine control,
@@ -386,6 +394,8 @@ func markReachableLocked(m *machinePollState, now int64) {
 		m.version = nil
 		m.firmwareNameFetched = false
 		m.firmwareNameAttempt = 0
+		m.warmupMinutesFetched = false
+		m.warmupMinutesAttempt = 0
 	}
 	reachable := true
 	m.reachable = &reachable
@@ -443,6 +453,61 @@ func (p *Poller) maybeFetchFirmwareName(ctx context.Context, machine *machines.M
 	ms.firmwareNameFetched = true
 	ms.firmwareName = name
 	p.state.mu.Unlock()
+}
+
+// maybeFetchWarmupMinutes reads a Gaggiuino's own warm-up setting once per
+// reachable stretch (#2512), with the firmware-name fetch's timeout and retry
+// spacing. The caller only calls it for a machine that reports its warm-up
+// state. A missing or out-of-range value (outside 1..120) clears the cache, so
+// ready-by falls back to preheat_time; a failed request keeps the old value
+// and retries.
+func (p *Poller) maybeFetchWarmupMinutes(ctx context.Context, machine *machines.Machine, adapter machines.Adapter) {
+	now := time.Now().UnixMilli()
+	p.state.mu.Lock()
+	ms := p.state.machine(machine.ID)
+	if ms.warmupMinutesFetched ||
+		(ms.warmupMinutesAttempt != 0 && now-ms.warmupMinutesAttempt < firmwareNameRetryInterval.Milliseconds()) {
+		p.state.mu.Unlock()
+		return
+	}
+	ms.warmupMinutesAttempt = now
+	p.state.mu.Unlock()
+
+	fctx, cancel := context.WithTimeout(ctx, firmwareNameFetchTimeout)
+	defer cancel()
+	raw, err := adapter.GetSettings(fctx, machine, "display")
+	if err != nil {
+		debugLogf("system: warm-up setting fetch failed for machine %d: %v", machine.ID, err)
+		return
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		debugLogf("system: warm-up setting unmarshal failed for machine %d: %v", machine.ID, err)
+		return
+	}
+	minutes := 0
+	if v, ok := jsNumberToInt64(parsed["warmupMinutes"]); ok && v >= 1 && v <= 120 {
+		minutes = int(v)
+	}
+
+	p.state.mu.Lock()
+	ms = p.state.machine(machine.ID)
+	ms.warmupMinutesFetched = true
+	ms.warmupMinutes = minutes
+	p.state.mu.Unlock()
+}
+
+// preheatMinutesFor is machine id's warm-up window for ready-by planning and
+// the preheat history's predicted ready time: the machine's own warm-up
+// setting when known (#2512), else preheat_time.
+func (p *Poller) preheatMinutesFor(id int64) int {
+	p.state.mu.Lock()
+	minutes := p.state.machine(id).warmupMinutes
+	p.state.mu.Unlock()
+	if minutes > 0 {
+		return minutes
+	}
+	return loadPreheatMinutes()
 }
 
 // AdapterProvider is the subset of *machines.Handlers this package

@@ -174,6 +174,9 @@ func (s *preheatHistoryStore) trimRunsLocked(id int64) {
 // openPreheatRun starts recording a run for machine id at the real switch-on
 // time now.
 func (p *Poller) openPreheatRun(id int64, now int64) {
+	// #2512: the same window ready-by plans with (taken before the history
+	// lock, which never nests with p.state.mu).
+	minutes := p.preheatMinutesFor(id)
 	p.preheatHist.mu.Lock()
 	defer p.preheatHist.mu.Unlock()
 	s := &p.preheatHist
@@ -181,7 +184,6 @@ func (p *Poller) openPreheatRun(id int64, now int64) {
 	// At most one open run per machine: a leftover one is finalised rather
 	// than dropped.
 	s.finalizeOpenRunLocked(id, now)
-	minutes := loadPreheatMinutes()
 	run := PreheatRun{
 		MachineID:        id,
 		SwitchOnAt:       now,

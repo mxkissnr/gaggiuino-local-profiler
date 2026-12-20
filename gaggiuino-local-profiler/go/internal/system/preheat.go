@@ -182,14 +182,16 @@ func (p *Poller) publishPreheat(t liveTarget) {
 
 // SetReadyByTarget backs POST /api/preheat/ready-by for machine t (#2247:
 // every machine has its own target). targetAt == nil cancels a pending target.
+// The switch-on is planned the machine's own warm-up time ahead when known
+// (#2512), else preheat_time ahead.
 func (p *Poller) SetReadyByTarget(t liveTarget, targetAt *int64) {
+	preheatMs := int64(p.preheatMinutesFor(t.id)) * 60_000
 	p.state.mu.Lock()
 	sl := p.state.slotsLocked(t)
 	if targetAt == nil {
 		sl.readyByTargetAt = nil
 		sl.plannedSwitchOnAt = nil
 	} else {
-		preheatMs := int64(loadPreheatMinutes()) * 60_000
 		sl.readyByTargetAt = targetAt
 		planned := *targetAt - preheatMs
 		sl.plannedSwitchOnAt = &planned

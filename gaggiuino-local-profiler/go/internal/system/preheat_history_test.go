@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
 )
 
 // newPreheatHistoryPoller points preheatHistoryFile at a throwaway file
@@ -473,5 +475,79 @@ func TestPollViaGaggiuinoStatus_StableEndsMachineCountdown(t *testing.T) {
 	}
 	if st := p.PreheatStatus(); !st.Ready || st.Remaining != 0 {
 		t.Fatalf("status = ready %v, remaining %d; want ready by the stable boiler", st.Ready, st.Remaining)
+	}
+}
+
+// TestPollViaGaggiuinoStatus_FetchesWarmupMinutes (#2512): a machine that
+// reports its warm-up state has its display warm-up setting read once per
+// reachable stretch, and the next run predicts its ready time with it.
+func TestPollViaGaggiuinoStatus_FetchesWarmupMinutes(t *testing.T) {
+	var cats []string
+	fake := &fakeAdapter{getSettingsFn: func(_ context.Context, _ *machines.Machine, cat string) (json.RawMessage, error) {
+		cats = append(cats, cat)
+		return json.RawMessage(`{"warmupMinutes":15}`), nil
+	}}
+	fake.setStatus(okStatus(t, `{"readinessState":1,"warmupElapsedSeconds":60,"warmupRemainingSeconds":840}`, 80, 93, 0, 0, false, "Espresso", 1), nil)
+	p := newPreheatHistoryPoller(t, fake)
+
+	p.pollViaGaggiuinoStatus(context.Background())
+	p.pollViaGaggiuinoStatus(context.Background())
+
+	display := 0
+	for _, c := range cats {
+		if c == "display" {
+			display++
+		}
+	}
+	if display != 1 {
+		t.Fatalf("display settings fetched %d times, want once (categories %v)", display, cats)
+	}
+	if got := p.preheatMinutesFor(1); got != 15 {
+		t.Fatalf("preheatMinutesFor = %d, want 15", got)
+	}
+	now := time.Now().UnixMilli()
+	p.openPreheatRun(1, now)
+	if run := p.PreheatHistory()[0]; run.PreheatMinutes != 15 || run.PredictedReadyAt != now+15*60_000 {
+		t.Fatalf("run = %d min, predicted %d; want 15 min, now + 15 min", run.PreheatMinutes, run.PredictedReadyAt)
+	}
+}
+
+// TestPollViaGaggiuinoStatus_WarmupMinutesFallback (#2512): no warm-up state
+// means no display fetch; a missing or out-of-range setting falls back to
+// preheat_time; a string number is accepted.
+func TestPollViaGaggiuinoStatus_WarmupMinutesFallback(t *testing.T) {
+	countdown := `{"readinessState":1,"warmupElapsedSeconds":60,"warmupRemainingSeconds":840}`
+	cases := []struct {
+		name, status, settings string
+		want                   int
+		wantDisplay            bool
+	}{
+		{"older firmware", `{}`, `{"warmupMinutes":15}`, 0, false},
+		{"setting missing", countdown, `{}`, 0, true},
+		{"out of range", countdown, `{"warmupMinutes":500}`, 0, true},
+		{"string number", countdown, `{"warmupMinutes":"12"}`, 12, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sawDisplay := false
+			fake := &fakeAdapter{getSettingsFn: func(_ context.Context, _ *machines.Machine, cat string) (json.RawMessage, error) {
+				if cat == "display" {
+					sawDisplay = true
+				}
+				return json.RawMessage(tc.settings), nil
+			}}
+			fake.setStatus(okStatus(t, tc.status, 80, 93, 0, 0, false, "Espresso", 1), nil)
+			p := newPreheatHistoryPoller(t, fake)
+
+			p.pollViaGaggiuinoStatus(context.Background())
+
+			want := tc.want
+			if want == 0 {
+				want = loadPreheatMinutes()
+			}
+			if got := p.preheatMinutesFor(1); got != want || sawDisplay != tc.wantDisplay {
+				t.Fatalf("preheatMinutesFor = %d, display fetched %v; want %d, %v", got, sawDisplay, want, tc.wantDisplay)
+			}
+		})
 	}
 }
