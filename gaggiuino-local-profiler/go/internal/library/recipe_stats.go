@@ -9,36 +9,32 @@ type recipeTally struct {
 	shots, scored, sum int
 }
 
-// shotRecipeID is the library recipe id a shot's annotation stores
-// ("recipeId"), false when it stores none.
-func shotRecipeID(shot shots.Shot) (int64, bool) {
-	ann, _ := shot["annotation"].(map[string]any)
-	if ann == nil {
-		return 0, false
-	}
-	id, ok := beanRefID(ann["recipeId"])
-	return id, ok && id > 0
-}
-
 // recipeTallies counts every non-trashed shot linked to a recipe, keyed
-// by recipe id, every machine. Only the linked shots are hydrated, and
-// only for their cached score.
-func recipeTallies(repo *shots.Repository) (map[int64]recipeTally, error) {
-	rows, err := repo.ScoredAnnotatedShots(func(s shots.Shot) bool {
-		_, ok := shotRecipeID(s)
-		return ok
-	})
+// by recipe id, every machine. uses is GrinderUses' read of the whole
+// history, which getLibrary already holds for the grinder wear (#2480); a
+// shot is linked when its recipeId is a number above 0. Only the linked
+// shots are hydrated, and only for their cached score.
+func recipeTallies(repo *shots.Repository, uses []shots.GrinderUse) (map[int64]recipeTally, error) {
+	var shotIDs []int64
+	recipeOf := map[int64]int64{}
+	for _, u := range uses {
+		if id, ok := beanRefID(u.RecipeID); ok && id > 0 {
+			shotIDs = append(shotIDs, u.ShotID)
+			recipeOf[u.ShotID] = id
+		}
+	}
+	scores, err := repo.CachedScores(shotIDs)
 	if err != nil {
 		return nil, err
 	}
 	out := map[int64]recipeTally{}
-	for _, r := range rows {
-		id, _ := shotRecipeID(r.Shot)
+	for shotID, score := range scores {
+		id := recipeOf[shotID]
 		t := out[id]
 		t.shots++
-		if r.Score != nil {
+		if score != nil {
 			t.scored++
-			t.sum += *r.Score
+			t.sum += *score
 		}
 		out[id] = t
 	}
