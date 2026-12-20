@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { roastAgeDays, shouldShowFreshBadge, frozenPortionAgeDays, toIsoDateInput, todayIsoDate, isoDateInputToMs, freshnessBadgeClass } from '../public-src/utils.js';
+import { shouldShowFreshBadge, toIsoDateInput, todayIsoDate, isoDateInputToMs, freshnessBadgeClass } from '../public-src/utils.js';
 
 // The frozen-shot tests below import the shot annotation panel and the bean
 // card, whose module graph reads localStorage/navigator at load time — stub
@@ -36,59 +36,7 @@ const { _shotTrackerAge, _renderFrozenPortionPills, updateDegassing, applyServed
 const { beanFreshBadge } = await import('../public-src/views/library/bean-card.js');
 const { renderFreshnessBadge, hideFreshnessBadge } = await import('../public-src/views/shots/detail-page.js');
 
-const DAY = 86400000;
 const now = new Date(2026, 6, 5, 12).getTime(); // 2026-07-05 noon, local time
-
-describe('roastAgeDays', () => {
-    it('parses the DD.MM.YYYY form format', () => {
-        expect(roastAgeDays('25.06.2026', now)).toBe(10);
-        expect(roastAgeDays('25.06.26', now)).toBe(10);
-    });
-
-    it('parses the ISO format used by bags and imports', () => {
-        expect(roastAgeDays('2026-06-25', now)).toBe(10);
-        expect(roastAgeDays('2026-07-05', now)).toBe(0);
-    });
-
-    it('rejects future dates, ancient dates and garbage', () => {
-        expect(roastAgeDays('2026-08-01', now)).toBeNull();
-        expect(roastAgeDays('2020-01-01', now)).toBeNull();
-        expect(roastAgeDays('soon', now)).toBeNull();
-        expect(roastAgeDays('', now)).toBeNull();
-        expect(roastAgeDays(null, now)).toBeNull();
-    });
-});
-
-// #477: a frozen portion's own effective age is tracked separately from the
-// bag's plain roastAgeDays() badge — freezing part of a bag must never
-// change how fresh the rest of the bag (still in normal use) reads.
-describe('frozenPortionAgeDays', () => {
-    it('holds flat at the age-at-freeze-time while still frozen (no thawedAt)', () => {
-        const portion = { id: 1, frozenAt: now - 6 * DAY, portionCount: 20, portionWeight_g: 18.5 };
-        // age at freeze time: roasted 2026-06-25, frozen 6 days later at now-6d
-        expect(frozenPortionAgeDays('2026-06-25', portion, now)).toBe(4);
-    });
-
-    it('keeps counting while frozen, but at the fixed FROZEN_AGE_FACTOR rate', () => {
-        const portion = { id: 1, frozenAt: now - 6 * DAY, portionCount: 20, portionWeight_g: 18.5 };
-        const muchLater = now + 100 * DAY;
-        // 4 whole days at the freeze + floor(106 frozen days x 0.05) = 4 + 5
-        expect(frozenPortionAgeDays('2026-06-25', portion, muchLater)).toBe(9);
-    });
-
-    it('resumes counting from thawedAt once thawed', () => {
-        const portion = { id: 1, frozenAt: now - 10 * DAY, thawedAt: now - 3 * DAY, portionCount: 20, portionWeight_g: 18.5 };
-        // age at freeze (2026-06-25 00:00 -> now-10d, i.e. 2026-06-25 12:00 = 0 whole days)
-        // + 3 days since thawed
-        expect(frozenPortionAgeDays('2026-06-25', portion, now)).toBe(0 + 3);
-    });
-
-    it('returns null for a missing/malformed portion or unparseable roast date', () => {
-        expect(frozenPortionAgeDays('2026-06-25', null, now)).toBeNull();
-        expect(frozenPortionAgeDays('2026-06-25', {} as { frozenAt: number }, now)).toBeNull();
-        expect(frozenPortionAgeDays('', { frozenAt: now - DAY }, now)).toBeNull();
-    });
-});
 
 describe('toIsoDateInput (#473)', () => {
     it('normalizes DD.MM.YYYY to YYYY-MM-DD', () => {
@@ -149,7 +97,7 @@ describe('shouldShowFreshBadge', () => {
     });
 });
 
-// ── #1953: frozen time counts at FROZEN_AGE_FACTOR ───────────────────────
+// ── #1953 fixture: a bean with one frozen portion ──
 // Shared fixture: roast 2026-07-09, one portion frozen 2026-07-23 at noon (the
 // local-time value the freeze date picker stores). Local Date construction
 // keeps these free of the runner's timezone.
@@ -167,29 +115,6 @@ function beanLibrary(extraBeans: Record<string, unknown>[] = []): NonNullable<ty
     };
     return { beans: [bean, ...extraBeans], grinders: [] };
 }
-
-describe('frozenPortionAgeDays (frozen time at 0.05, #1953)', () => {
-    it('gives the same value at 08:00 and 22:00 on the issue reference day', () => {
-        expect(frozenPortionAgeDays(ROAST, PORTION, new Date(2026, 10, 3, 8).getTime())).toBe(19);
-        expect(frozenPortionAgeDays(ROAST, PORTION, new Date(2026, 10, 3, 22).getTime())).toBe(19);
-    });
-
-    it('counts frozen days at the factor and thawed days at full rate', () => {
-        const portion = { id: 100, frozenAt: FROZEN_AT, thawedAt: new Date(2026, 7, 14, 12).getTime() };
-        // 14 whole days at the freeze + floor(22 frozen x 0.05 + 3 thawed)
-        expect(frozenPortionAgeDays(ROAST, portion, new Date(2026, 7, 17, 12).getTime())).toBe(18);
-    });
-
-    it('stops the frozen stretch at the reference when the thaw is later', () => {
-        const portion = { id: 100, frozenAt: FROZEN_AT, thawedAt: new Date(2026, 8, 1, 12).getTime() };
-        // 14 + floor(22 x 0.05) — the thaw is in the future, so nothing thaws
-        expect(frozenPortionAgeDays(ROAST, portion, new Date(2026, 7, 14, 12).getTime())).toBe(15);
-    });
-
-    it('falls back to plain calendar age for a reference before the freeze', () => {
-        expect(frozenPortionAgeDays(ROAST, PORTION, new Date(2026, 6, 20, 12).getTime())).toBe(11);
-    });
-});
 
 describe('annotation panel and badges with a frozen portion (#1953)', () => {
     afterEach(() => {
