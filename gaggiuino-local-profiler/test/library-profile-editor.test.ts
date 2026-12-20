@@ -905,7 +905,7 @@ describe('profile draft from a bean (#2494)', () => {
     fetchSpy.mockReset();
     showToast = vi.fn();
     g.window = { showToast };
-    S.coffeeLibrary.beans = [{ id: 5, name: 'Sertao' }, { id: 6, name: 'Kenya' }] as unknown as typeof S.coffeeLibrary.beans;
+    S.coffeeLibrary.beans = [{ id: 5, name: 'Sertao' }, { id: 6, name: 'Kenya' }];
   });
 
   it('fills the editor with the server draft for a bean', async () => {
