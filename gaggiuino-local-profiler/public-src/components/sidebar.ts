@@ -307,13 +307,20 @@ export function toggleMonthGroup(key: string): void {
   if (willExpand) S._expandedMonths.add(key); else S._expandedMonths.delete(key);
 }
 
-export function toggleCompare(id: number): void {
-  if (S.primaryShotId === id) return;
-  S.compareShotId = (S.compareShotId === id) ? null : id;
+// Opens a comparison with shot B (null, or the open shot itself, ends it):
+// state, stored choice, list marks and the page. The router calls it for a
+// comparison address (#2487), toggleCompare for a click.
+export function showCompareShot(id: number | null): void {
+  S.compareShotId = id !== null && id !== S.primaryShotId ? id : null;
   if (S.compareShotId) safeLocalStorage.setItem('glp_compareShotId', String(S.compareShotId));
   else safeLocalStorage.removeItem('glp_compareShotId');
   updateSidebarHighlighting();
   if (window.updateView) window.updateView();
+}
+
+export function toggleCompare(id: number): void {
+  if (S.primaryShotId === id) return;
+  showCompareShot(S.compareShotId === id ? null : id);
 }
 
 export function updateSidebarHighlighting(): void {

@@ -68,20 +68,44 @@ async function boot(hash = '', state: unknown = null) {
   S.primaryShotId = 41;
   S.ordersFeature = false;
   const switchMode = vi.fn((mode: string) => { S.currentMode = mode; route.syncRoute(); });
-  const selectShot = vi.fn((id: number) => { S.primaryShotId = id; route.syncRoute(); });
+  const selectShot = vi.fn((id: number) => { S.primaryShotId = id; S.compareShotId = null; route.syncRoute(); });
   g.window = {
     addEventListener: (type: string, fn: () => void) => { if (type === 'popstate') h.popListeners.push(fn); },
     switchMode,
     selectShot,
   };
-  return { h, S, route, switchMode, selectShot, showToast };
+  const showCompare = vi.fn((id: number | null) => { S.compareShotId = id; route.syncRoute(); });
+  return { h, S, route, switchMode, selectShot, showCompare, showToast };
 }
 
 describe('route parsing (#2275)', () => {
   it('parses view and shot routes', async () => {
     const { route } = await boot();
-    expect(route.parseRoute('#/analytics')).toEqual({ mode: 'analytics', shotId: null });
-    expect(route.parseRoute('#/shots/42')).toEqual({ mode: 'shots', shotId: 42 });
+    expect(route.parseRoute('#/analytics')).toEqual({ mode: 'analytics', shotId: null, compareId: null });
+    expect(route.parseRoute('#/shots/42')).toEqual({ mode: 'shots', shotId: 42, compareId: null });
+  });
+
+  it('parses a comparison route', async () => {
+    const { route } = await boot();
+    expect(route.parseRoute('#/shots/42/compare/41')).toEqual({ mode: 'shots', shotId: 42, compareId: 41 });
+  });
+
+  it('rejects malformed comparison routes', async () => {
+    const { route } = await boot();
+    for (const hash of [
+      '#/shots/42/compare/42', '#/shots/compare/41', '#/analytics/5/compare/4',
+      '#/shots/42/compare/0', '#/shots/42/compare/', '#/shots/42/compare/abc',
+      '#/shots/42/vs/41', '#/analytics/compare/4',
+    ]) {
+      expect(route.parseRoute(hash)).toBeNull();
+    }
+  });
+
+  it('builds the comparison address', async () => {
+    const { route } = await boot();
+    expect(route.routeHash('shots', 42, 41)).toBe('#/shots/42/compare/41');
+    expect(route.routeHash('analytics', 42, 41)).toBe('#/analytics');
+    expect(route.routeHash('shots', null, 41)).toBe('#/shots');
   });
 
   it('rejects unknown, malformed and foreign hashes', async () => {
@@ -263,6 +287,188 @@ describe('routed shot outside the machine filter (#2408)', () => {
     expect(showToast).toHaveBeenCalledTimes(1);
     expect(h.hash).toBe('#/shots/99');
   });
+
+  it('pushes an entry when a comparison starts and Back returns to shot A', async () => {
+    const { h, S, route, showCompare } = await boot();
+    route.startRouting(() => false, undefined, showCompare);
+    S.compareShotId = 42;
+    route.syncRoute();
+    expect(h.entries.map(e => e.hash)).toEqual(['#/shots/41', '#/shots/41/compare/42']);
+    expect(h.index).toBe(1);
+    h.back();
+    expect(showCompare).toHaveBeenCalledWith(null);
+    expect(S.compareShotId).toBeNull();
+    expect(h.hash).toBe('#/shots/41');
+    expect(h.index).toBe(0);
+  });
+
+  it('replaces the entry when shot B changes', async () => {
+    const { h, S, route, showCompare } = await boot();
+    S.shots = [{ id: 41 }, { id: 42 }, { id: 43 }] as unknown as ShotMeta[];
+    route.startRouting(() => false, undefined, showCompare);
+    S.compareShotId = 42;
+    route.syncRoute();
+    S.compareShotId = 43;
+    route.syncRoute();
+    expect(h.entries.map(e => e.hash)).toEqual(['#/shots/41', '#/shots/41/compare/43']);
+  });
+
+  it('steps back over its own entry when the user ends a comparison', async () => {
+    const closer = vi.fn(() => true);
+    const { h, S, route, showCompare } = await boot();
+    route.startRouting(closer, undefined, showCompare);
+    S.compareShotId = 42;
+    route.syncRoute();
+    S.compareShotId = null;
+    route.syncRoute();
+    expect(h.index).toBe(0);
+    expect(h.hash).toBe('#/shots/41');
+    expect(closer).not.toHaveBeenCalled();
+    h.back();
+    expect(h.left).toBe(true);
+  });
+
+  it('replaces the entry when a new shot opens during a comparison', async () => {
+    const { h, S, route, showCompare } = await boot();
+    S.shots = [{ id: 41 }, { id: 42 }, { id: 43 }] as unknown as ShotMeta[];
+    route.startRouting(() => false, undefined, showCompare);
+    S.compareShotId = 42;
+    route.syncRoute();
+    S.primaryShotId = 43;
+    S.compareShotId = null;
+    route.syncRoute();
+    expect(h.entries.map(e => e.hash)).toEqual(['#/shots/41', '#/shots/43']);
+    expect(h.index).toBe(1);
+    expect(h.left).toBe(false);
+  });
+
+  it('rewrites the entry when a loaded comparison ends', async () => {
+    const { h, S, route, showCompare } = await boot('#/shots/41/compare/42');
+    route.startRouting(() => false, undefined, showCompare);
+    expect(showCompare).toHaveBeenCalledWith(42);
+    expect(h.entries).toEqual([{ state: null, hash: '#/shots/41/compare/42' }]);
+    S.compareShotId = null;
+    route.syncRoute();
+    expect(h.entries).toEqual([{ state: null, hash: '#/shots/41' }]);
+    expect(h.left).toBe(false);
+  });
+
+  it('restores a comparison from the address without adding an entry', async () => {
+    const { h, S, route, selectShot, showCompare } = await boot('#/shots/42/compare/41');
+    route.startRouting(() => false, undefined, showCompare);
+    expect(selectShot).toHaveBeenCalledWith(42);
+    expect(showCompare).toHaveBeenCalledWith(41);
+    expect(S.compareShotId).toBe(41);
+    expect(h.entries).toEqual([{ state: null, hash: '#/shots/42/compare/41' }]);
+    expect((g.sessionStorage as Storage).getItem('glp_route')).toBe('#/shots/42/compare/41');
+  });
+
+  it('restores a comparison from the tab session after a Home Assistant reload', async () => {
+    (g.sessionStorage as Storage).setItem('glp_route', '#/shots/41/compare/42');
+    const { h, route, showCompare } = await boot('');
+    route.startRouting(() => false, undefined, showCompare);
+    expect(showCompare).toHaveBeenCalledWith(42);
+    expect(h.hash).toBe('#/shots/41/compare/42');
+  });
+
+  it('lets the address end a stored comparison', async () => {
+    const { h, S, route, showCompare } = await boot('#/shots/41');
+    S.compareShotId = 42;
+    route.startRouting(() => false, undefined, showCompare);
+    expect(showCompare).toHaveBeenCalledWith(null);
+    expect(S.compareShotId).toBeNull();
+    expect(h.hash).toBe('#/shots/41');
+  });
+
+  it('writes a stored comparison into the page entry when the address names none', async () => {
+    const { h, S, route, showCompare } = await boot('');
+    S.compareShotId = 42;
+    route.startRouting(() => false, undefined, showCompare);
+    expect(h.entries).toEqual([{ state: null, hash: '#/shots/41/compare/42' }]);
+  });
+
+  it('leaves a comparison the list does not show out of the address', async () => {
+    const { h, S, route, showCompare } = await boot('');
+    route.startRouting(() => false, undefined, showCompare);
+    S.compareShotId = 99;
+    route.syncRoute();
+    expect(h.hash).toBe('#/shots/41');
+  });
+
+  it('leaves a comparison with the open shot itself out of the address', async () => {
+    // Trashing shot A can move the open shot onto shot B while B stays the
+    // comparison (adjacent shots); #/shots/B/compare/B is not a valid route.
+    const { h, S, route, showCompare } = await boot('#/shots/42');
+    route.startRouting(() => false, undefined, showCompare);
+    S.primaryShotId = 42;
+    S.compareShotId = 42;
+    route.syncRoute();
+    expect(h.hash).toBe('#/shots/42');
+    expect(route.parseRoute(h.hash)).toEqual({ mode: 'shots', shotId: 42, compareId: null });
+    S.currentMode = 'analytics';
+    route.syncRoute();
+    expect(h.entries.map(e => e.hash)).toEqual(['#/shots/42', '#/analytics']);
+    expect(h.index).toBe(1);
+  });
+
+  it('waits for shot B on a later page', async () => {
+    const { h, S, route, showCompare, showToast } = await boot('#/shots/41/compare/7');
+    twoMachines(S, false, false);
+    route.startRouting(() => false, undefined, showCompare);
+    expect(showCompare).not.toHaveBeenCalled();
+    expect(h.hash).toBe('#/shots/41/compare/7');
+    route.syncRoute();
+    expect(h.hash).toBe('#/shots/41/compare/7');
+    S.allShots = [{ id: 7, machineId: 1 }, { id: 41, machineId: 1 }, { id: 42, machineId: 1 }] as unknown as ShotMeta[];
+    S.shots = S.allShots;
+    S.allShotsLoaded = true;
+    route.resolveHeldRoute();
+    expect(showCompare).toHaveBeenCalledWith(7);
+    expect(h.entries).toEqual([{ state: null, hash: '#/shots/41/compare/7' }]);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('opens shot A alone with a notice when shot B is missing', async () => {
+    const { h, S, route, showCompare, showToast } = await boot('#/shots/41/compare/99');
+    const { t } = await import('../public-src/i18n.js');
+    twoMachines(S, true);
+    route.startRouting(() => false, undefined, showCompare);
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(showToast).toHaveBeenCalledWith(t('route_shot_missing'));
+    expect(showCompare).not.toHaveBeenCalled();
+    expect(h.hash).toBe('#/shots/41');
+  });
+
+  it('opens shot A alone when shot B belongs to another machine', async () => {
+    const { h, S, route, showCompare, showToast } = await boot('#/shots/41/compare/7');
+    twoMachines(S, true);
+    const showMachine = machineSwitch(S);
+    route.startRouting(() => false, showMachine, showCompare);
+    expect(showMachine).not.toHaveBeenCalled();
+    expect(showCompare).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
+    expect(h.hash).toBe('#/shots/41');
+  });
+
+  it('keeps shot B with a held shot A until the list is in', async () => {
+    const { h, S, route, selectShot, showCompare, showToast } = await boot('#/shots/7/compare/8');
+    twoMachines(S, false, false);
+    const showMachine = machineSwitch(S);
+    route.startRouting(() => false, showMachine, showCompare);
+    expect(h.hash).toBe('#/shots/7/compare/8');
+    S.allShots = [
+      { id: 7, machineId: 2 }, { id: 8, machineId: 2 },
+      { id: 41, machineId: 1 }, { id: 42, machineId: 1 },
+    ] as unknown as ShotMeta[];
+    S.allShotsLoaded = true;
+    route.resolveHeldRoute();
+    expect(showMachine).toHaveBeenCalledWith(2);
+    expect(selectShot).toHaveBeenCalledWith(7);
+    expect(showCompare).toHaveBeenCalledWith(8);
+    expect(S.compareShotId).toBe(8);
+    expect(h.entries).toEqual([{ state: null, hash: '#/shots/7/compare/8' }]);
+    expect(showToast).not.toHaveBeenCalled();
+  });
 });
 
 describe('routing wiring (#2408)', () => {
@@ -270,9 +476,14 @@ describe('routing wiring (#2408)', () => {
 
   it('passes the topbar machine switch to the router', () => {
     const boot = readSource('../public-src/boot/data.ts');
-    expect(boot).toContain('startRouting(closeTopOverlay, showRoutedShotMachine)');
+    expect(boot).toContain('startRouting(closeTopOverlay, showRoutedShotMachine, showCompareShot)');
     expect(boot).toContain('switchActiveMachine(String(resolveActiveMachineId(machineId)))');
     expect(boot).toContain('renderMachineSwitcher()');
+  });
+
+  it('passes the compare switch to the router', () => {
+    const boot = readSource('../public-src/boot/data.ts');
+    expect(boot).toContain("import { showCompareShot } from '../components/sidebar.js';");
   });
 
   it('resolves a held shot route once the whole shot list is in', () => {
