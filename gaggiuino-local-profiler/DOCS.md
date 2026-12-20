@@ -161,6 +161,10 @@ The read-only tools come with the main switch. The write tools have their own ch
 
 The server also offers two prompts that hand the assistant a ready-made plan: `dial_in_bean` and `analyse_shot`.
 
+### Setting a shot's bean and dose
+
+With the write tools on, an assistant can also set which bean a shot used and how much of it, again with `annotate_shot` (`bean_id` and `dose_g`). The bean is chosen by its library id (from `list_beans`), so the bag's stock, the shot's bean age and the per-bean statistics update exactly as when you pick the bean in the app. An unknown bean is rejected, and so is a dose that is not above 0 g and at most 100 g. A shot with several beans keeps its beans and dose; change those in the app.
+
 ### Saving an analysis to a shot
 
 With the write tools on, an assistant can save its analysis of a shot with `annotate_shot` (`analysis`, up to 4000 characters, and `analysis_source`, the name it gives itself). The shot page shows it as **AI analysis** in the Notes & Rating card, apart from your own notes, with that name and the date; a tap opens the full text, where you can also delete it. A shot holds one analysis, a new one replaces it. GLP cannot check the name. The analysis never changes your notes, rating, taste tag, the score or the grind advice. It is part of a backup, but not of the CSV, `.shot` or shot donation files.
