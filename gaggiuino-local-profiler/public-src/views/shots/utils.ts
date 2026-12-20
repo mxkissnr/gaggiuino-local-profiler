@@ -108,7 +108,7 @@ export interface ShotBeanAgeOptions {
 // server's time zone), so the badge only reads it. The trailing parameters
 // no longer change the answer.
 export function shotBeanAge(
-  annotation: { beanAgeDays?: number | null } | null | undefined,
+  annotation: { beanId?: number | null; coffee?: string | null; beanAgeDays?: number | null } | null | undefined,
   _shotTimestampSec?: number | null,
   _opts: ShotBeanAgeOptions = {},
 ): ShotBeanAge | null {
