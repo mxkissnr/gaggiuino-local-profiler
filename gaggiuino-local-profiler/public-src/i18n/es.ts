@@ -164,6 +164,7 @@ const es: Partial<Translations> = {
     machine_system_updating:'Actualizando firmware', machine_system_autotuning:'Autoajuste en curso',
     machine_system_mismatch:'Firmware incompatible', machine_system_error:'Error del controlador',
     machine_system_error_code:(c)=>`Error del controlador ${c}`,
+    machine_system_reheating:'Volviendo a calentar …',
     lib_beans:'Granos', lib_grinders:'Molinos',
     lib_add_bean:'+ Añadir grano', lib_add_grinder:'+ Añadir molino',
     lib_bean_name:'Nombre *', lib_bean_roaster:'Tostadero', lib_bean_roast_date:'Fecha de tueste', lib_bean_notes:'Notas',

@@ -164,6 +164,7 @@ const de: Partial<Translations> = {
     machine_system_updating:'Firmware-Update läuft', machine_system_autotuning:'Autotune läuft',
     machine_system_mismatch:'Firmware passt nicht zusammen', machine_system_error:'Controller-Fehler',
     machine_system_error_code:(c)=>`Controller-Fehler ${c}`,
+    machine_system_reheating:'Heizt nach …',
     lib_beans:'Bohnen', lib_grinders:'Mühlen',
     lib_add_bean:'+ Bohne hinzufügen', lib_add_grinder:'+ Mühle hinzufügen',
     lib_bean_name:'Name *', lib_bean_roaster:'Rösterei', lib_bean_roast_date:'Röstdatum', lib_bean_notes:'Notizen',

@@ -162,6 +162,36 @@ describe('Live view GaggiMate system state (#2139)', () => {
     }
   });
 
+  it('a reheating or cooling Gaggiuino is named instead of "Machine ready" (#2513)', () => {
+    for (const [systemState, label] of [['reheating', 'Reheating …'], ['cooling', 'Temperature not stable']] as const) {
+      handleLiveData({ machineReachable: true, machineSystemState: systemState, machineSystemErrorCode: 0 });
+      expect(title.textContent).toBe(label);
+      expect(badgeText.textContent).toBe(label);
+      expect(badge.className).toContain('badge--warn');
+      expect(wrap.style.display).toBe('none');
+    }
+
+    handleLiveData({ machineReachable: true, machineSystemState: '', machineSystemErrorCode: 0 });
+    expect(title.textContent).toBe('Machine ready');
+    expect(badgeText.textContent).toBe('Ready');
+  });
+
+  it('labels reheating and cooling in all seven languages (#2513)', () => {
+    const LABELS: Record<string, string[]> = {
+      en: ['Reheating …', 'Temperature not stable'],
+      de: ['Heizt nach …', 'Temperatur nicht stabil'],
+      es: ['Volviendo a calentar …', 'Temperatura no estable'],
+      fr: ['Remise en température …', 'Température instable'],
+      it: ['Torna in temperatura …', 'Temperatura non stabile'],
+      nl: ['Warmt weer op …', 'Temperatuur niet stabiel'],
+      pt: ['Reaquecendo …', 'Temperatura não estável'],
+    };
+    for (const [lang, labels] of Object.entries(LABELS)) {
+      state.currentLang = lang;
+      expect([machineSystemStateLabel('reheating'), machineSystemStateLabel('cooling')], lang).toEqual(labels);
+    }
+  });
+
   it('an unknown state falls back to the raw word instead of a missing key', () => {
     expect(machineSystemStateLabel('calibrating')).toBe('calibrating');
   });
