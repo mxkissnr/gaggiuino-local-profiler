@@ -93,9 +93,12 @@ func wsConnect(ctx context.Context, baseURL string, urlFor func(string) (string,
 	// HTTPClient: httpClient pins the dial to the SSRF-guard-resolved IP
 	// (guardedDialContext, http.go) instead of letting the WS handshake's
 	// underlying HTTP request re-resolve the hostname independently (#987).
-	conn, _, err = websocket.Dial(dialCtx, wsURL, &websocket.DialOptions{HTTPClient: httpClient})
+	conn, resp, err := websocket.Dial(dialCtx, wsURL, &websocket.DialOptions{HTTPClient: httpClient})
 	if err != nil {
 		cancel()
+		if resp != nil { // something answered, but not with a WebSocket handshake
+			err = unexpectedAnswerError{err}
+		}
 		return nil, nil, nil, fmt.Errorf("connecting to machine: %w", err)
 	}
 	return conn, dialCtx, cancel, nil
