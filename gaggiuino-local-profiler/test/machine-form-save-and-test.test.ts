@@ -144,6 +144,52 @@ describe('testMachineForm (#729/#733)', () => {
     expect(fakeElement('machineFormCard').style.display).toBe('');
   });
 
+  // #2521: the result line after a failed test with this server answer.
+  const failedTestResult = async (answer: Record<string, unknown>): Promise<string> => {
+    setFormFields({ id: '9' });
+    g.fetch = (url: string) => {
+      if (String(url) === 'api/machines/9') return okJson({ id: 9 });
+      if (String(url) === 'api/machines/9/test') return okJson({ ok: true, reachable: false, ...answer });
+      return okJson([]);
+    };
+    await testMachineForm();
+    return fakeElement('machineFormTestResult').innerHTML;
+  };
+
+  it('names the reason of a failed test in all seven languages (#2521)', async () => {
+    const HINTS: Record<string, [string, string, string, string, string]> = {
+      en: ['Not reachable', 'No answer from this address.', 'GLP cannot find a device with this name.', 'refused the connection.', 'not as GLP expects.'],
+      de: ['Nicht erreichbar', 'Keine Antwort von dieser Adresse.', 'GLP findet kein Gerät mit diesem Namen.', 'hat die Verbindung abgelehnt.', 'nicht so, wie GLP es erwartet.'],
+      es: ['No accesible', 'Esta dirección no responde.', 'GLP no encuentra ningún dispositivo con este nombre.', 'rechazó la conexión.', 'no como GLP espera.'],
+      fr: ['Inaccessible', 'Aucune réponse à cette adresse.', 'GLP ne trouve aucun appareil portant ce nom.', 'a refusé la connexion.', "pas comme GLP l'attend."],
+      it: ['Non raggiungibile', 'Nessuna risposta da questo indirizzo.', 'GLP non trova nessun dispositivo con questo nome.', 'ha rifiutato la connessione.', 'non come GLP si aspetta.'],
+      nl: ['Niet bereikbaar', 'Geen antwoord van dit adres.', 'GLP vindt geen apparaat met deze naam.', 'weigerde de verbinding.', 'niet zoals GLP verwacht.'],
+      pt: ['Inacessível', 'Nenhuma resposta deste endereço.', 'O GLP não encontra nenhum dispositivo com este nome.', 'recusou a conexão.', 'não como o GLP espera.'],
+    };
+    const CODES = ['no_answer', 'dns', 'refused', 'bad_response'];
+    try {
+      for (const [lang, [fail, ...hints]] of Object.entries(HINTS)) {
+        S.currentLang = lang;
+        for (const [i, code] of CODES.entries()) {
+          const shown = await failedTestResult({ code, error: 'dial tcp: technical text' });
+          expect(shown, `${lang} ${code}`).toContain(`${fail}<br>`);
+          expect(shown, `${lang} ${code}`).toContain(hints[i]);
+          expect(shown, `${lang} ${code}`).not.toContain('technical text');
+        }
+      }
+    } finally {
+      S.currentLang = 'en';
+    }
+  });
+
+  it('keeps the plain text for an unknown or missing code and never inserts the error text (#2521)', async () => {
+    const error = '<img src=x onerror=alert(1)>';
+    const plain = await failedTestResult({});
+    expect(plain).toMatch(/<\/svg> Not reachable$/);
+    expect(await failedTestResult({ error })).toBe(plain);
+    expect(await failedTestResult({ error, code: 'something_new' })).toBe(plain);
+  });
+
   it('on save failure (server-rejected), shows the save error and never calls the test endpoint', async () => {
     setFormFields({ id: '' });
     const calls: FetchCall[] = [];

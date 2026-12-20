@@ -7719,7 +7719,7 @@ export interface paths {
         put?: never;
         /**
          * Reachability probe — connects to the machine via its adapter and reports live status or the connection error
-         * @description Always responds 200 — a probe failure is reported as `{ reachable: false, error }` in the body, not as an HTTP error status.
+         * @description Always responds 200 — a probe failure is reported as `{ reachable: false, error, code? }` in the body, not as an HTTP error status. `code` (#2521) names the reason: `no_answer` (timeout or no route to the address), `dns` (the host name could not be resolved), `refused` (the device refused the connection) or `bad_response` (something answered, but not like a machine of this type). It is absent for any other error.
          */
         post: {
             parameters: {
@@ -7732,7 +7732,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description { ok: true, reachable: boolean, status? , error? } */
+                /** @description { ok: true, reachable: boolean, status? , error?, code? } */
                 200: {
                     headers: {
                         [name: string]: unknown;

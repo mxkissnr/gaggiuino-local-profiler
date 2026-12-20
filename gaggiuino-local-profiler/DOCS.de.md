@@ -332,6 +332,30 @@ früheren Supervisor-Installation), hat sie immer Vorrang vor diesen Env-Vars
 | GLP-Integration (Marketplace / HACS) — Sensoren, Order/Shot-Card Zero-Config-Modus | ✅ entdeckt die App automatisch | ✅ — GLP-URL im Config-Schritt der Integration manuell eintragen (Auto-Discovery braucht einen Supervisor) |
 | Backup/Restore (App-eigener Export) | ✅ | ✅ identisch, unverändert |
 
+### Die Maschine ist nicht erreichbar
+
+Schlägt **Verbindung testen** unter Einstellungen → Maschinen fehl, steht der Grund dabei. GLP verbindet sich aus dem Container heraus. Die Maschine kann deshalb für GLP unerreichbar sein, obwohl sich ihre Seite in deinem Browser öffnet. Denselben Test aus dem Container heraus machst du so, mit der IP-Adresse der Maschine:
+
+```bash
+docker exec glp wget -t 1 -T 5 -O- http://<maschinen-ip>/api/system/status
+```
+
+Eine Gaggiuino antwortet mit JSON. Bei einer GaggiMate rufst du stattdessen ihre Webseite ab: `http://<maschinen-ip>/`. Kommt keine Antwort, prüfe:
+
+- **Hostname.** Namen mit der Endung `.local` lassen sich in einem Container meist nicht auflösen. Trage die IP-Adresse der Maschine ein.
+- **Überlappende Netze.** Docker nimmt seine Netze standardmäßig aus `172.17.0.0`–`172.31.255.255` und `192.168.0.0/16`. Enthält das Subnetz eines Docker-Netzes die Adresse der Maschine, verlässt die Anfrage den Docker-Host nie. `docker network ls` listet die Netze auf, `docker network inspect <netz>` zeigt das Subnetz eines Netzes. Um GLPs eigenem Netz ein anderes Subnetz zu geben, ergänze die Compose-Datei so und führe mit dieser Datei `docker compose down` und `docker compose up -d` aus:
+
+  ```yaml
+  networks:
+    default:
+      ipam:
+        config:
+          - subnet: <freies-subnetz> # ein Bereich, den weder dein Heimnetz noch Docker nutzt
+  ```
+
+  Das Standardnetz `bridge`, das `docker run` verwendet, bekommt sein Subnetz aus `bip` in Dockers `daemon.json`; danach Docker neu starten.
+- **Docker Desktop unter macOS.** Ohne die Berechtigung „Lokales Netzwerk“ erreichen Container das Internet, aber kein Gerät zu Hause. Schalte **Docker** unter Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk ein.
+
 ## Multi-Maschinen-Modus (v2.0.0)
 
 GLP kann mehr als eine Espressomaschine aus einer einzigen App-Instanz heraus verwalten — keine zweite App nötig. Jede Maschine ist entweder:

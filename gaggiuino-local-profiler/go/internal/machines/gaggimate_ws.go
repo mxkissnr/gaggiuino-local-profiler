@@ -80,7 +80,7 @@ func gaggimateWaitForStatus(ctx context.Context, baseURL string, timeout time.Du
 		_, data, err := conn.Read(ctx)
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) {
-				return nil, fmt.Errorf("timed out waiting for evt:status from the machine")
+				return nil, unexpectedAnswerError{errors.New("timed out waiting for evt:status from the machine")}
 			}
 			return nil, fmt.Errorf("waiting for evt:status from the machine: %w", err)
 		}

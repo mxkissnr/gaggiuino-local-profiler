@@ -224,7 +224,11 @@ func (h *Handlers) testMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	status, err := adapter.GetStatus(r.Context(), machine)
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "reachable": false, "error": err.Error()})
+		body := map[string]any{"ok": true, "reachable": false, "error": err.Error()}
+		if code := connectionErrorCode(err); code != "" {
+			body["code"] = code
+		}
+		writeJSON(w, http.StatusOK, body)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "reachable": true, "status": status})
