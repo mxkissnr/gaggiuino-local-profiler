@@ -102,7 +102,8 @@ function _knownKey(key: string | null | undefined): string | null {
 }
 
 // Transient state of the suggestion request for the round under review (not
-// persisted): the token drops answers to superseded symptom picks.
+// persisted): the token changes on every pick change and therefore marks both
+// a pending suggestion answer and a pending Accept/Override as stale.
 let _suggestToken = 0;
 let _suggestState: 'idle' | 'loading' | 'error' = 'idle';
 
@@ -264,11 +265,19 @@ export async function profileDialinOverride(): Promise<void> {
   await _commitRound(s, s.reviewRound, val, input);
 }
 
+// A commit whose round, picks or session changed while it waited must neither
+// reach the machine nor be recorded.
+function _commitStale(s: ProfileDialinSession, rr: ProfileDialinReviewRound, token: number): boolean {
+  return s.reviewRound !== rr || s.status !== 'active' || token !== _suggestToken;
+}
+
 // Asks the server for the round's final answer (with the manual value, if
-// any), sends the adjusted profile to the machine and records the round.
+// any), sends the adjusted profile to the machine and records the round. It
+// stops silently when the picks change or the session ends while it waits.
 async function _commitRound(s: ProfileDialinSession, rr: ProfileDialinReviewRound, override: number | null, input: HTMLInputElement | null): Promise<void> {
+  const token = _suggestToken;
   const { answer, status } = await _fetchNext(s, rr, override);
-  if (s.reviewRound !== rr) return;
+  if (_commitStale(s, rr, token)) return;
   if (!answer) {
     if (status === 400 && override !== null) markFieldInvalid(input);
     else window.showToast?.(t('mbk_err_generic'));
@@ -276,7 +285,7 @@ async function _commitRound(s: ProfileDialinSession, rr: ProfileDialinReviewRoun
   }
   if (answer.appliedAdjustment) {
     const ok = await _sendUpdatedProfile(s, answer.nextProfile);
-    if (!ok || s.reviewRound !== rr) return;
+    if (!ok || _commitStale(s, rr, token)) return;
   }
   s.rounds.push({ symptom: answer.suggestion.symptom, score: rr.score, shotId: rr.shotId, appliedAdjustment: answer.appliedAdjustment });
   s.reviewRound = null;
