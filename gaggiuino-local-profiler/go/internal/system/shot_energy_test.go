@@ -18,8 +18,8 @@ func TestLiveAccumAddPower(t *testing.T) {
 		t.Fatalf("powerWh after first sample = %v, want ≈ %v", a.powerWh, 1304.0/3600)
 	}
 	a.addPower(4600, ptrF64(1000))
-	if math.Abs(a.powerWh-1.36222) > 1e-6 {
-		t.Fatalf("powerWh after second sample = %v, want ≈ 1.36222", a.powerWh)
+	if want := 1304.0/3600 + 1.0; math.Abs(a.powerWh-want) > 1e-6 {
+		t.Fatalf("powerWh after second sample = %v, want ≈ %v", a.powerWh, want)
 	}
 	a.addPower(5000, nil)
 	if !a.powerMissing {
