@@ -329,6 +329,30 @@ options](#configuration-options) above.
 | GLP Integration (Marketplace / HACS) — sensors, Order/Shot Card zero-config mode | ✅ auto-discovers the app | ✅ — enter the GLP URL manually on the integration's config step (auto-discovery needs a Supervisor) |
 | Backup/restore (in-app export) | ✅ | ✅ identical, unchanged |
 
+### The machine is not reachable
+
+When **Test connection** under Settings → Machines fails, it names the reason. GLP connects from inside the container, so the machine can be unreachable for GLP although its page opens in your browser. Run the same test from inside the container, with the machine's IP address:
+
+```bash
+docker exec glp wget -t 1 -T 5 -O- http://<machine-ip>/api/system/status
+```
+
+A Gaggiuino answers with JSON. For a GaggiMate, request its web page instead: `http://<machine-ip>/`. If there is no answer, check:
+
+- **Host name.** Names ending in `.local` usually do not resolve inside a container. Enter the machine's IP address.
+- **Overlapping networks.** By default Docker picks its networks from `172.17.0.0`–`172.31.255.255` and `192.168.0.0/16`. If the subnet of a Docker network contains the machine's address, the request never leaves the Docker host. `docker network ls` lists the networks, `docker network inspect <network>` shows the subnet of one. To give GLP's own network another subnet, add this to the compose file, then run `docker compose down` and `docker compose up -d` with that file:
+
+  ```yaml
+  networks:
+    default:
+      ipam:
+        config:
+          - subnet: <unused-subnet> # a range that neither your home network nor Docker uses
+  ```
+
+  The default `bridge` network, which `docker run` uses, takes its subnet from `bip` in Docker's `daemon.json`; restart Docker afterwards.
+- **Docker Desktop on macOS.** Without the Local Network permission, containers reach the internet but no device at home. Turn on **Docker** under System Settings → Privacy & Security → Local Network.
+
 ## Multi-machine (v2.0.0)
 
 GLP can manage more than one espresso machine from a single app instance — no second app install needed. Each machine is either:
