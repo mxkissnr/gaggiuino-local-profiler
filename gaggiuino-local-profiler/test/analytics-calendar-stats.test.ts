@@ -7,6 +7,8 @@ type Analytics = typeof import('../public-src/views/analytics.js');
 let renderStreaks: Analytics['_renderStreaks'];
 type State = typeof import('../public-src/state/index.js');
 let S: State['S'];
+type Calendar = typeof import('../public-src/views/analytics/calendar.js');
+let calendarDaySub: Calendar['_calendarDaySub'];
 
 beforeAll(async () => {
   Object.defineProperty(globalThis, 'localStorage', {
@@ -23,6 +25,7 @@ beforeAll(async () => {
   });
   ({ _renderStreaks: renderStreaks } = await import('../public-src/views/analytics.js'));
   ({ S } = await import('../public-src/state/index.js'));
+  ({ _calendarDaySub: calendarDaySub } = await import('../public-src/views/analytics/calendar.js'));
   S.currentLang = 'en';
 });
 
@@ -91,5 +94,21 @@ describe('_renderStreaks (#1467)', () => {
     expect(markup).not.toContain('Busiest day, ');
     expect(markup).toContain('Perfect shots, 0% of all shots');
     expect(markup.split('>0<span class="cal-fig-unit">')).toHaveLength(5); // four zero figures
+  });
+});
+
+describe('_calendarDaySub (#2485)', () => {
+  it('uses the report count and average, not the loaded shots', (): void => {
+    expect(calendarDaySub({ date: '2026-05-12', count: 4, avgScore: 81, perfect: false, shotIds: [1] }))
+      .toBe('4 shots · Ø 81');
+  });
+
+  it('leaves the average out without a scored shot', (): void => {
+    expect(calendarDaySub({ date: '2026-05-12', count: 2, avgScore: null, perfect: false, shotIds: [1, 2] }))
+      .toBe('2 shots');
+  });
+
+  it('falls back to zero for a day missing from the report', (): void => {
+    expect(calendarDaySub(undefined)).toBe('0 shots');
   });
 });
