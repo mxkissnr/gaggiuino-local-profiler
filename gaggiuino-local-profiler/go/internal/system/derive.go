@@ -62,17 +62,30 @@ type MachineStatus struct {
 	UpdateAvailable bool     `json:"updateAvailable,omitempty"`
 	// #2139: GaggiMate display system state (evt:status sys.s, firmware
 	// v1.9.0+) when it is not "ready", and the controller error code (sys.c)
-	// for "error". omitempty: both are empty for "ready", a missing sys and
-	// every Gaggiuino, so Gaggiuino's /api/machine/status stays byte-identical.
+	// for "error". omitempty: both are empty for "ready" and a missing sys.
+	// #2513: a Gaggiuino that reports ReadinessState gets "reheating" or
+	// "cooling" here while its warmed-up boiler is off the brew temperature
+	// (warmSystemState).
 	SystemState     string `json:"systemState,omitempty"`
 	SystemErrorCode int    `json:"systemErrorCode,omitempty"`
 	// #2512: the Gaggiuino machine's own warm-up state, reported in
 	// /api/system/status by firmware main-12fe499 and newer.
 	// WarmupRemainingSeconds counts the machine's warm-up setting down from
-	// power-on (a firmware restart does not reset it). ReadinessState is
-	// carried as reported; GLP does not interpret its values. nil = not
-	// reported (older firmware, GaggiMate), so omitempty keeps those
-	// responses byte-identical.
+	// power-on (a firmware restart does not reset it). nil = not reported
+	// (older firmware, GaggiMate), so omitempty keeps those responses
+	// byte-identical.
+	// #2513: ReadinessState is carried as reported. The firmware does not
+	// document its values; these meanings are inferred from recordings on
+	// main-12fe499 (testdata/coldstart-12fe499.csv):
+	//   0  first seconds after power-on, and now and then for a few seconds
+	//      while warm and idle
+	//   1  warming up, until WarmupRemainingSeconds reaches 0
+	//   2  reheating after a flush
+	//   3  warm and idle; also right after steaming, with the boiler still
+	//      far above the target
+	//   5  steaming
+	//   6  flushing
+	// warmSystemState (preheat.go) is the only place that interprets them.
 	ReadinessState         *int `json:"readinessState,omitempty"`
 	WarmupElapsedSeconds   *int `json:"warmupElapsedSeconds,omitempty"`
 	WarmupRemainingSeconds *int `json:"warmupRemainingSeconds,omitempty"`

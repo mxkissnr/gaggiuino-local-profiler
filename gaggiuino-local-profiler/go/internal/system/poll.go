@@ -113,7 +113,8 @@ type LiveData struct {
 	MachineUpdateAvailable bool     `json:"machineUpdateAvailable"`
 	// #2139: the default machine's GaggiMate display system state when it is
 	// not ready (starting, waiting, updating, autotuning, mismatch, error), ""
-	// otherwise and for Gaggiuino; machineSystemErrorCode is the controller
+	// otherwise. #2513: a warmed-up Gaggiuino reports "reheating" or "cooling"
+	// here (warmSystemState). machineSystemErrorCode is the controller
 	// error code for "error", else 0. Always present, like every LiveData key.
 	MachineSystemState     string `json:"machineSystemState"`
 	MachineSystemErrorCode int    `json:"machineSystemErrorCode"`

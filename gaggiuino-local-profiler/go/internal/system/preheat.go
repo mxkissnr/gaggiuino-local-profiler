@@ -98,6 +98,40 @@ func machineWarmup(ms *MachineStatus, nowMs int64) (elapsed, remaining int, ok b
 	return elapsed, remaining, true
 }
 
+// brewTempFarAbove is how many °C above its target a warm boiler may read and
+// still count as ready (#2513). On the recorded machine a reheat overshoots by
+// up to 5 °C and the warm-up by 7 °C, while the boiler reads about 60 °C too
+// much right after steaming. tempStableVar (1.5 °C) would report every normal
+// overshoot.
+const brewTempFarAbove = 10.0
+
+// warmSystemState is the display state of a Gaggiuino whose warm-up countdown
+// has ended but whose boiler is off the brew temperature (#2513): "reheating",
+// "cooling", or "" when there is nothing to report. It only names the state
+// for the Live tab. PreheatStatus.Ready deliberately stays true, because the
+// ready push, the Home Assistant preheat sensors, the ready-by plan and the
+// preheat history describe the warm-up, not a 15 s reheat after every flush.
+// prev is the previous poll's status. The readinessState values are documented
+// at MachineStatus.ReadinessState; an unknown or missing one yields "".
+func warmSystemState(ms, prev *MachineStatus) string {
+	if ms.ReadinessState == nil || ms.WarmupRemainingSeconds == nil || *ms.WarmupRemainingSeconds != 0 {
+		return ""
+	}
+	switch *ms.ReadinessState {
+	case 0: // a gap of a few seconds between two states: keep what was shown
+		if prev != nil && prev.ReadinessState != nil {
+			return prev.SystemState
+		}
+	case 2:
+		return "reheating"
+	case 3:
+		if ms.TargetTemperature > 0 && ms.Temperature > ms.TargetTemperature+brewTempFarAbove {
+			return "cooling"
+		}
+	}
+	return ""
+}
+
 // buildPreheatResponse is shared by GET /api/preheat and
 // POST /api/preheat/ready-by so both return the identical shape, and by every
 // preheat-update SSE push.
