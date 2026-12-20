@@ -31,8 +31,8 @@ g.window       ??= { calcShotScore: () => null, getShotData: () => ({}) };
 
 const { S } = await import('../public-src/state/index.js');
 const { t } = await import('../public-src/i18n.js');
-const { calcBeanAgeAtShot, shotBeanAge, beanAgeForSave } = await import('../public-src/views/shots/utils.js');
-const { _shotTrackerAge, _renderFrozenPortionPills, updateDegassing } = await import('../public-src/views/shots/annotation.js');
+const { shotBeanAge } = await import('../public-src/views/shots/utils.js');
+const { _shotTrackerAge, _renderFrozenPortionPills, updateDegassing, applyServedBeanAge } = await import('../public-src/views/shots/annotation.js');
 const { beanFreshBadge } = await import('../public-src/views/library/bean-card.js');
 const { renderFreshnessBadge, hideFreshnessBadge } = await import('../public-src/views/shots/detail-page.js');
 
@@ -191,111 +191,9 @@ describe('frozenPortionAgeDays (frozen time at 0.05, #1953)', () => {
     });
 });
 
-describe('shotBeanAge with a frozen portion (#1953)', () => {
-    it('shows the portion age and agrees with the portion badge', () => {
-        S.coffeeLibrary = beanLibrary();
-        expect(shotBeanAge({ beanId: 1, coffee: 'Test Bean', frozenPortionId: 100, beanAgeDays: 118 }, SHOT_SEC))
-            .toEqual({ days: 19, atShot: true });
-        expect(frozenPortionAgeDays(ROAST, PORTION, SHOT_SEC * 1000)).toBe(19);
-    });
-
-    it('keeps calendar age for a shot with no frozen portion', () => {
-        S.coffeeLibrary = beanLibrary();
-        expect(calcBeanAgeAtShot('Test Bean', SHOT_SEC, 1)).toBe(117);
-    });
-
-    it('falls back to the stored age when the portion is gone', () => {
-        S.coffeeLibrary = beanLibrary();
-        expect(shotBeanAge({ beanId: 1, coffee: 'Test Bean', frozenPortionId: 999, beanAgeDays: 118 }, SHOT_SEC))
-            .toEqual({ days: 118, atShot: true });
-    });
-
-    it('finds the portion on another bag of the bean than the one active at shot time', () => {
-        S.coffeeLibrary = {
-            beans: [{
-                id: 1,
-                name: 'Test Bean',
-                roastDate: ROAST,
-                bags: [
-                    { id: 1, roastDate: ROAST, frozenPortions: [PORTION] },
-                    { id: 2, roastDate: '2026-10-15', openedAt: new Date(2026, 9, 20, 12).getTime() },
-                ],
-            }],
-            grinders: [],
-        };
-        expect(shotBeanAge({ beanId: 1, coffee: 'Test Bean', frozenPortionId: 100 }, SHOT_SEC))
-            .toEqual({ days: 19, atShot: true });
-    });
-
-    it('uses plain calendar age for a shot before the freeze date', () => {
-        S.coffeeLibrary = beanLibrary();
-        const beforeFreeze = new Date(2026, 6, 20, 12).getTime() / 1000;
-        expect(shotBeanAge({ beanId: 1, coffee: 'Test Bean', frozenPortionId: 100 }, beforeFreeze))
-            .toEqual({ days: 11, atShot: true });
-    });
-
-    it('keeps calendar age for a mixed shot, whatever the portion says', () => {
-        S.coffeeLibrary = beanLibrary([{ id: 2, name: 'Other Bean', roastDate: ROAST }]);
-        const ann = {
-            beanId: 1,
-            coffee: 'Test Bean',
-            frozenPortionId: 100,
-            beanMix: [
-                { beanId: 1, coffee: 'Test Bean', grams: 10 },
-                { beanId: 2, coffee: 'Other Bean', grams: 8 },
-            ],
-        };
-        expect(shotBeanAge(ann, SHOT_SEC)).toEqual({ days: 117, atShot: true });
-    });
-});
-
-describe('beanAgeForSave (#1953)', () => {
-    it('writes the live portion age when the portion still exists', () => {
-        S.coffeeLibrary = beanLibrary();
-        expect(beanAgeForSave('Test Bean', SHOT_SEC, 1, 100, 118)).toBe(19);
-    });
-
-    it('keeps the stored age when the portion has left the library', () => {
-        S.coffeeLibrary = beanLibrary();
-        expect(beanAgeForSave('Test Bean', SHOT_SEC, 1, 999, 118)).toBe(118);
-    });
-
-    it('writes null when the portion is gone and nothing was stored', () => {
-        S.coffeeLibrary = beanLibrary();
-        expect(beanAgeForSave('Test Bean', SHOT_SEC, 1, 999, null)).toBeNull();
-    });
-
-    it('does not keep a stale age for a cleared bean', () => {
-        S.coffeeLibrary = beanLibrary();
-        expect(beanAgeForSave(null, SHOT_SEC, null, null, 118)).toBeNull();
-    });
-});
-
 describe('annotation panel and badges with a frozen portion (#1953)', () => {
     afterEach(() => {
         vi.useRealTimers();
-    });
-
-    it('_shotTrackerAge gives the age at the shot that the badge shows, for frozen, plain and mixed shots (#2416)', () => {
-        S.coffeeLibrary = beanLibrary([{ id: 2, name: 'Other Bean', roastDate: ROAST }]);
-        const frozen = { beanId: 1, coffee: 'Test Bean', frozenPortionId: 100 };
-        const plain = { beanId: 1, coffee: 'Test Bean' };
-        const mixed = {
-            beanId: 1,
-            coffee: 'Test Bean',
-            frozenPortionId: 100,
-            beanMix: [
-                { beanId: 1, coffee: 'Test Bean', grams: 10 },
-                { beanId: 2, coffee: 'Other Bean', grams: 8 },
-            ],
-        };
-        expect(_shotTrackerAge(frozen, SHOT_SEC)).toBe(19);
-        expect(_shotTrackerAge(plain, SHOT_SEC)).toBe(117);
-        expect(_shotTrackerAge(mixed, SHOT_SEC)).toBe(117);
-        for (const ann of [frozen, plain, mixed]) {
-            expect(_shotTrackerAge(ann, SHOT_SEC)).toBe(shotBeanAge(ann, SHOT_SEC)?.days);
-        }
-        expect(_shotTrackerAge({ coffee: 'Gone Bean' }, SHOT_SEC)).toBeNull();
     });
 
     it('keeps the last-portion choice in the hidden field when no active portions are left', () => {
@@ -340,9 +238,9 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date(2026, 11, 11, 12));
         S.coffeeLibrary = beanLibrary();
-        const ann = { beanId: 1, coffee: 'Test Bean' };
+        const ann = { beanId: 1, coffee: 'Test Bean', beanAgeDays: 117 };
         const label = fakeDegassingDom();
-        await updateDegassing(_shotTrackerAge(ann, SHOT_SEC), 1);
+        await updateDegassing(_shotTrackerAge(ann), 1);
         expect(label.textContent).toBe(t('degas_old', 117));
         expect(shotBeanAge(ann, SHOT_SEC)).toEqual({ days: 117, atShot: true });
     });
@@ -486,5 +384,53 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
             freshness: { ageDays: 117, state: 'old', windows: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 }, source: 'global', level: null },
         });
         expect(badge).toContain('>117d<');
+    });
+});
+
+describe('served bean age (#2481)', () => {
+    it('shows the served age, not one the browser would compute in its own zone (#2481)', () => {
+        S.coffeeLibrary = beanLibrary();
+        const ann = { beanId: 1, coffee: 'Test Bean', beanAgeDays: 10 };
+        expect(shotBeanAge(ann, SHOT_SEC)).toEqual({ days: 10, atShot: true });
+        expect(_shotTrackerAge(ann)).toBe(10);
+        expect(shotBeanAge({ beanId: 1, coffee: 'Test Bean' }, SHOT_SEC)).toBeNull();
+    });
+
+    function fakeServedDom() {
+        const tracker = { style: { display: '' } };
+        const fill    = { style: { width: '', background: '' } };
+        const label   = { style: { color: '' }, textContent: '' };
+        const hint    = { style: { display: 'none' }, innerHTML: '' };
+        g.document = {
+            getElementById: (id: string) => ({ degassingTracker: tracker, degassingFill: fill, degassingLabel: label, beanAgeHint: hint } as Record<string, unknown>)[id],
+        };
+        return { label, hint };
+    }
+
+    async function flushPromises(): Promise<void> {
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+    }
+
+    it('applyServedBeanAge puts the answered age into the tracker and, after a bean change, into the hint (#2481)', async () => {
+        const { label, hint } = fakeServedDom();
+        applyServedBeanAge(
+            { beanId: 1, coffee: 'Old Bean', beanAgeDays: 40 },
+            { beanId: 2, coffee: 'Test Bean', beanAgeDays: 12 },
+        );
+        await flushPromises();
+        expect(hint.style.display).toBe('');
+        expect(hint.innerHTML).toContain(t('bean_age_at_shot', 12));
+        expect(label.textContent).toContain('12');
+    });
+
+    it('applyServedBeanAge leaves the hint alone when the bean did not change (#2481)', async () => {
+        const { label, hint } = fakeServedDom();
+        applyServedBeanAge(
+            { beanId: 2, coffee: 'Test Bean', beanAgeDays: 11 },
+            { beanId: 2, coffee: 'Test Bean', beanAgeDays: 12 },
+        );
+        await flushPromises();
+        expect(hint.style.display).toBe('none');
+        expect(label.textContent).toContain('12');
     });
 });

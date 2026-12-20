@@ -95,29 +95,18 @@ describe('bag edit lock after the first dose (#1788)', () => {
   });
 });
 
-describe('freshness badge follows the library (#1788)', () => {
+describe('shot freshness badge reads the served age (#1788, #2481)', () => {
   beforeEach(() => {
     library().coffeeLibrary = { beans: [], recipes: [], grinders: [] };
-  });
-
-  it('recomputes the age after the bag roast date is corrected', () => {
-    const ann = { beanId: 1, coffee: 'Test Bean', beanAgeDays: 77 };
-    setBean('2020-01-01', [{ id: 1, openedAt: 1, roastDate: '2024-05-01' }]);
-    expect(shotBeanAge(ann, SHOT_SEC)).toEqual({ days: 30, atShot: true });
-
-    setBean('2020-01-01', [{ id: 1, openedAt: 1, roastDate: '2024-05-10' }]);
-    expect(shotBeanAge(ann, SHOT_SEC)).toEqual({ days: 21, atShot: true });
   });
 
   it('falls back to the stored age when the bean has left the library', () => {
     expect(shotBeanAge({ beanId: 1, coffee: 'Gone Bean', beanAgeDays: 77 }, SHOT_SEC)).toEqual({ days: 77, atShot: true });
   });
 
-  it('uses the relative-to-now read only when neither source is available', () => {
-    const ann = { coffee: 'Unknown', roastDate: '2024-05-01' };
-    const nowMs = SHOT_SEC * 1000 + 10 * 86400000;
-    expect(shotBeanAge(ann, SHOT_SEC, { nowMs })).toEqual({ days: 40, atShot: false });
-    expect(shotBeanAge(ann, SHOT_SEC, { nowMs, relativeToNow: false })).toBeNull();
+  it('shows the served age even when the library says otherwise (#2481)', () => {
+    setBean('2020-01-01', [{ id: 1, openedAt: 1, roastDate: '2024-05-01' }]);
+    expect(shotBeanAge({ beanId: 1, coffee: 'Test Bean', beanAgeDays: 77 }, SHOT_SEC)).toEqual({ days: 77, atShot: true });
   });
 });
 
