@@ -1283,6 +1283,15 @@ async function _saveMachine(): Promise<string | number | null> {
   return null;
 }
 
+// #2521: Go sorts a failed connection test into a code; the form adds one
+// sentence for it. An unknown or missing code shows "Not reachable" alone.
+const TEST_FAIL_HINTS: Record<string, string> = {
+  no_answer: 'settings_machine_test_no_answer',
+  dns: 'settings_machine_test_dns',
+  refused: 'settings_machine_test_refused',
+  bad_response: 'settings_machine_test_bad_response',
+};
+
 // #727: shared by testMachineForm() — runs the connection test against a
 // known machine id and renders the result into #machineFormTestResult.
 //
@@ -1300,11 +1309,13 @@ async function _testMachine(id: string | number): Promise<void> {
   resultEl.textContent = t('settings_machine_testing');
   try {
     const r = await machinesApi.testMachine(id);
-    const data = await r.json().catch(() => ({})) as { error?: string; id?: number; reachable?: boolean };
+    const data = await r.json().catch(() => ({})) as { code?: string; reachable?: boolean };
+    const hintKey = data.code ? TEST_FAIL_HINTS[data.code] : undefined;
+    const hint = hintKey ? html`<br>${tHtml(hintKey)}` : html``;
     if (String((document.getElementById('machineFormId') as HTMLInputElement).value) !== String(id)) return;
     resultEl.innerHTML = data.reachable
       ? html`${CHECK_ICON_SVG} ${tHtml('settings_machine_test_ok')}`
-      : html`${CLOSE_ICON_SVG} ${tHtml('settings_machine_test_fail')}`;
+      : html`${CLOSE_ICON_SVG} ${tHtml('settings_machine_test_fail')}${hint}`;
   } catch {
     if (String((document.getElementById('machineFormId') as HTMLInputElement).value) !== String(id)) return;
     resultEl.innerHTML = html`${CLOSE_ICON_SVG} ${tHtml('settings_machine_test_fail')}`;
