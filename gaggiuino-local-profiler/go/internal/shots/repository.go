@@ -308,11 +308,13 @@ type GrinderUse struct {
 // and a different summation order can change the rounded gram total.
 func (r *Repository) GrinderUses() ([]GrinderUse, error) {
 	rows, err := r.db.Query(`
-		SELECT ts, ann -> '$.grinder', ann -> '$.dose', ann -> '$.grinderId' FROM (
+		WITH uses AS MATERIALIZED (
 			SELECT s.timestamp AS ts, ` + hydratedAnnotationSQL + ` AS ann
 			FROM shots s LEFT JOIN annotations a ON a.shot_id = s.id
 			WHERE s.id NOT IN (SELECT shot_id FROM trash)
-		) ORDER BY ts ASC`)
+		)
+		SELECT ts, ann -> '$.grinder', ann -> '$.dose', ann -> '$.grinderId'
+		FROM uses ORDER BY ts ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("shots: listing grinder uses: %w", err)
 	}

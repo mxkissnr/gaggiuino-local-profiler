@@ -77,7 +77,13 @@ func (s *Service) timeTargetLookup() func(Shot) *TimeTarget {
 // the windows each time). The resolved window is handed back on the detail
 // so the response can report it.
 func (s *Service) DetailScorer() func(Shot) ScoreDetail {
-	lookup := loadBeanLookup()
+	return s.detailScorer(loadBeanLookup())
+}
+
+// detailScorer is DetailScorer over a bean lookup the caller already loaded,
+// so GET /api/shots/{id} reads the library once for the comparable shot and
+// both scores (#2480).
+func (s *Service) detailScorer(lookup beanLookup) func(Shot) ScoreDetail {
 	times := s.timeTargetLookup()
 	model := activeScoreModel()
 	return func(shot Shot) ScoreDetail {

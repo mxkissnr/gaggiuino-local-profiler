@@ -452,13 +452,15 @@ func (h *Handlers) getShot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	previous, _, err := h.service.GetPreviousComparable(shot)
+	// #2480: one library read serves the comparable shot and both scores.
+	beans := loadBeanLookup()
+	previous, _, err := h.service.previousComparable(shot, func() beanLookup { return beans })
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
 
-	detail := h.service.DetailScorer()
+	detail := h.service.detailScorer(beans)
 	shotDetail := detail(shot)
 	resp := withMetrics(withScoreHints(withTimeTarget(withScore(shot, shotDetail), shotDetail.TimeTarget), shotDetail), ComputeShotMetrics(shot))
 	if previous != nil {
