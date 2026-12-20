@@ -99,13 +99,11 @@ describe('_renderStreaks (#1467)', () => {
 
 describe('_calendarDaySub (#2485)', () => {
   it('uses the report count and average, not the loaded shots', (): void => {
-    expect(calendarDaySub({ date: '2026-05-12', count: 4, avgScore: 81, perfect: false, shotIds: [1] }))
-      .toBe('4 shots · Ø 81');
+    expect(calendarDaySub({ date: '2026-05-12', count: 4, avgScore: 81, perfect: false, shotIds: [1] })).toBe('4 shots · Ø 81');
   });
 
   it('leaves the average out without a scored shot', (): void => {
-    expect(calendarDaySub({ date: '2026-05-12', count: 2, avgScore: null, perfect: false, shotIds: [1, 2] }))
-      .toBe('2 shots');
+    expect(calendarDaySub({ date: '2026-05-12', count: 2, avgScore: null, perfect: false, shotIds: [1, 2] })).toBe('2 shots');
   });
 
   it('falls back to zero for a day missing from the report', (): void => {
