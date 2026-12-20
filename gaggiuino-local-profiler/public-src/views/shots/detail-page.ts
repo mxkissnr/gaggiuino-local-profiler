@@ -15,7 +15,6 @@ import { beanLabel } from '../../shared/bean-mix.js';
 import { annotationBusy, flushAutoSave } from './annotation.js';
 import { shareCard } from './export.js';
 import { buildGrinderGrindLabel, calcShotScore } from './utils.js';
-import type { ShotBeanAge } from './utils.js';
 import { getFreshness } from '../../api/library.js';
 import { TASTE_TAG_LABELS, tasteTagOf } from './grind.js';
 import type { TasteTag } from './grind.js';
@@ -471,15 +470,15 @@ let _freshnessToken = 0;
 // global. #2415: the badge takes the bean card's tone for the band (degassing
 // neutral) and its tooltip names the band and, when not the global set, the
 // source of the window. The badge stays hidden when the server does not answer.
-export async function renderFreshnessBadge(freshEl: HTMLElement, beanAge: ShotBeanAge, beanId: number | null): Promise<void> {
+export async function renderFreshnessBadge(freshEl: HTMLElement, days: number, beanId: number | null): Promise<void> {
   const token = ++_freshnessToken;
-  const judged = await getFreshness({ days: beanAge.days, bean: beanId });
+  const judged = await getFreshness({ days, bean: beanId });
   if (token !== _freshnessToken) return;
   if (!judged) { freshEl.style.display = 'none'; return; }
-  const age = beanAge.days;
+  const age = days;
   const sourceKey = freshnessSourceLabelKey(judged);
   freshEl.className   = freshnessBadgeClass(judged.state);
-  freshEl.textContent = beanAge.atShot ? t('bean_age_badge', age) : t('freshness_badge', age);
+  freshEl.textContent = t('bean_age_badge', age);
   freshEl.title       = t(freshnessTextKey(judged.state), age) + (sourceKey ? ` · ${t(sourceKey)}` : '');
   freshEl.style.display = '';
 }
