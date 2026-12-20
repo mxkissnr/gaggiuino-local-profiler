@@ -1586,3 +1586,138 @@ func TestNewShotEpoch_ValidatesTheMachineID(t *testing.T) {
 		}
 	}
 }
+
+// TestSyncGaggiMateShots_UnsetClockKeepsImporting pins #2484 for a GaggiMate
+// without a set clock (no NTP server in reach): the firmware stamps a shot
+// with time(), the seconds since power-on, so the values are small, start
+// again at every power cycle and are never 0. The stamp is written once when
+// the shot starts, so number and timestamp still match GLP's copy and new
+// shots keep arriving, marked "date unknown" (#2278).
+func TestSyncGaggiMateShots_UnsetClockKeepsImporting(t *testing.T) {
+	sqlDB := newTestDB(t)
+	registry := machines.NewRegistry(sqlDB)
+	if err := registry.EnsureDefaultMachine(); err != nil {
+		t.Fatalf("EnsureDefaultMachine: %v", err)
+	}
+	name, typ, host := "GaggiMate", "gaggimate", "gaggimate.test"
+	gm, err := registry.CreateMachine(machines.MachineInput{Name: &name, Type: &typ, Host: &host})
+	if err != nil {
+		t.Fatalf("CreateMachine: %v", err)
+	}
+	if _, err := registry.SetDefaultMachine(gm.ID); err != nil {
+		t.Fatalf("SetDefaultMachine(%d): %v", gm.ID, err)
+	}
+	p := NewPoller(registry, fakeAdapterProvider{adapter: &fakeAdapter{}}, newHubForTest(), newDisabledHAClient())
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+
+	// Three power cycles: shots 1-2, 3-4 and 5.
+	secondsSincePowerOn := map[int64]int64{1: 916, 2: 1260, 3: 640, 4: 3205, 5: 16}
+	fetch := func(_ context.Context, _ string, native int64) (map[string]any, int, error) {
+		return map[string]any{"id": native, "timestamp": secondsSincePowerOn[native], "datapoints": []any{}}, http.StatusOK, nil
+	}
+	for latest := int64(2); latest <= 5; latest++ {
+		withGaggiMateSyncSeams(t, latest, fetch)
+		syncDefaultTimes(t, p, 1)
+		assertShotCount(t, repo, int(latest))
+	}
+
+	assertEpoch(t, repo, gm.ID, shots.ShotEpoch{})
+	if p.MachineStatus(gm.ID).SyncStalled {
+		t.Fatal("SyncStalled = true for a machine without a set clock")
+	}
+	for native, ts := range secondsSincePowerOn {
+		s, ferr := repo.FindByID(shots.ToGlobalShotID(gm.ID, native))
+		if ferr != nil || s == nil {
+			t.Fatalf("FindByID(native %d) = %v, %v; want the imported shot", native, s, ferr)
+		}
+		if shots.TimestampOf(s) != ts || !s.DateUnknown() {
+			t.Fatalf("shot %d timestamp = %v, DateUnknown = %v; want the raw %d, marked date unknown", native, s["timestamp"], s.DateUnknown(), ts)
+		}
+	}
+}
+
+// TestSyncStall_UnsetClockAfterWipeAsksTheUser is the #2484 stall: GLP holds
+// the dated shots 41..50, the machine was wiped, counts from 1 again and has
+// no set clock. Its small timestamps used to pass for "older than GLP's
+// shots", so the sync reported "up to date" for good, without a notice. They
+// prove nothing: the sync counts as stalled, and the user's answer (#2351)
+// brings the new shots in under fresh numbers.
+func TestSyncStall_UnsetClockAfterWipeAsksTheUser(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 41, 50)
+	srv := newSyncFakeMachine(t, `[{"lastShotId":2}]`, map[string]string{
+		"1": shotJSON("1", "916"),
+		"2": shotJSON("2", "1260"),
+	})
+	withSyncTestServer(t, srv.URL)
+
+	syncDefaultTimes(t, p, syncStallCycles)
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+	assertShotCount(t, repo, 10)
+	if !p.MachineStatus(machineID).SyncStalled {
+		t.Fatal("SyncStalled = false, want the user to be asked")
+	}
+
+	if _, started, err := p.startEpochForStalledSync(machineID); err != nil || !started {
+		t.Fatalf("startEpochForStalledSync = %v, %v; want a new epoch", started, err)
+	}
+	syncDefaultTimes(t, p, syncStallCycles)
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{Epoch: 1, Offset: 50})
+	assertShotCount(t, repo, 12)
+	if p.MachineStatus(machineID).SyncStalled {
+		t.Fatal("SyncStalled = true after the user's answer")
+	}
+}
+
+// TestSyncDefaultMachineShots_UndatedStoredShotsAreNoResetProof: GLP's shots
+// 41..50 carry no real date (#2484), so a dated machine shot is not "newer"
+// than them: shots 1..3, deleted in GLP, must not come back as a new epoch.
+func TestSyncDefaultMachineShots_UndatedStoredShotsAreNoResetProof(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	for i := int64(41); i <= 50; i++ {
+		shot := shots.Shot{"id": shots.ToGlobalShotID(machineID, i), "timestamp": 600 + i, "datapoints": []any{}, "machineId": machineID}
+		if err := repo.Upsert(shot); err != nil {
+			t.Fatalf("Upsert(%d): %v", i, err)
+		}
+	}
+	shotsByID := map[string]string{}
+	for i := 1; i <= 3; i++ {
+		shotsByID[strconv.Itoa(i)] = shotJSON(strconv.Itoa(i), strconv.Itoa(1775000000+i*600))
+	}
+	srv := newSyncFakeMachine(t, `[{"lastShotId":3}]`, shotsByID)
+	withSyncTestServer(t, srv.URL)
+
+	syncDefaultTimes(t, p, 1)
+
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+	assertShotCount(t, repo, 10)
+}
+
+// TestSyncStall_OlderDatedShotSettlesAnUndatedOne: one shot without a date
+// does not end the time check (#2484). The machine's shot 2 is older than
+// GLP's newest shot, which is proof enough that nothing was reset, so the
+// user is not asked.
+func TestSyncStall_OlderDatedShotSettlesAnUndatedOne(t *testing.T) {
+	p, sqlDB, machineID := newTestPollerWithMachineID(t, &fakeAdapter{})
+	repo := shots.NewRepository(sqlDB)
+	p.SetShotsRepo(repo)
+	seedEpochZeroShots(t, repo, machineID, 41, 50)
+	srv := newSyncFakeMachine(t, `[{"lastShotId":2}]`, map[string]string{
+		"1": shotJSON("1", "916"),
+		"2": shotJSON("2", strconv.Itoa(1775000000+2*600)),
+	})
+	withSyncTestServer(t, srv.URL)
+
+	syncDefaultTimes(t, p, syncStallCycles)
+
+	if p.MachineStatus(machineID).SyncStalled {
+		t.Fatal("SyncStalled = true although shot 2 proves there was no reset")
+	}
+	assertEpoch(t, repo, machineID, shots.ShotEpoch{})
+	assertShotCount(t, repo, 10)
+}
