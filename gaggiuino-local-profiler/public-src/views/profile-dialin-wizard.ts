@@ -3,11 +3,11 @@
 // tuning a machine profile's phases instead of a single grind number.
 //
 // v1 SCOPE: the primary tuning signal is a manual taste-symptom pick per
-// round (sour/balanced/bitter/watery/channeling), mapped to a concrete
-// phase/field adjustment via profile-dialin-convergence.ts's symptom table.
-// calcShotScore is the objective secondary signal, used only for convergence
-// detection. shot.profile.phases is intentionally NOT parsed here — its field
-// shape is unverified against real hardware.
+// round (sour/balanced/bitter/watery/channeling). The server decides the
+// phase/field adjustment, the adjusted profile and convergence (POST
+// /api/dialin/profile-next, #2482); this view only sends the picks and renders
+// the answer. shot.profile.phases is intentionally NOT parsed here — its
+// field shape is unverified against real hardware.
 //
 // Every accepted round PUTs the updated profile straight back to the
 // machine (api/machine/profile/:id) before the next round starts waiting —
@@ -23,9 +23,8 @@ import { calcShotScore } from './shots/utils.js';
 import type { ShotLike } from './shots/utils.js';
 import { _miniShotChart } from './shots/grind.js';
 import { markFieldInvalid } from '../components/field-error.js';
-import { suggestPhaseAdjustment, applyPhaseAdjustment, isProfileDialinConverged, profileDialinConvergenceReason }
-  from '../profile-dialin-convergence.js';
-import type { ProfileSuggestion } from '../profile-dialin-convergence.js';
+import { getProfileDialinNext } from '../api/shots.js';
+import type { ProfileDialinAnswer, ProfileDialinRequest, ProfileDialinSuggestion } from '../api/shots.js';
 import { bestRound, checkForCandidate, createWizardSession, newestShotIdsByMachine, renderChips, scoreBadgeClass, startAwaitingShot } from './wizard-session.js';
 
 // state/index.ts types the session as Record<string, unknown> and shot rows
@@ -45,7 +44,7 @@ interface ProfileDialinRound {
 interface ProfileDialinReviewRound {
   shotId: number;
   score: number | null;
-  suggestion: ProfileSuggestion | null;
+  suggestion: ProfileDialinSuggestion | null;
 }
 
 // The full profile object as returned by GET /api/machine/profile/:id (must
@@ -73,6 +72,9 @@ interface ProfileDialinSession extends Record<string, unknown> {
   awaitingShotSince: number | null;
   awaitingAfterIds?: Record<string, number> | null;
   status: string;
+  // The server's text key for why the session converged (#2482); missing in
+  // sessions stored before it, which then show no reason line.
+  convergenceReason?: string | null;
   _profileReqToken?: number;
 }
 
@@ -82,6 +84,54 @@ const wizard = createWizardSession<ProfileDialinSession, ProfileDialinShotRow>({
   overrideInputId: 'pdwOverrideInput',
   onTick: renderProfileDialinWizard,
 });
+
+// Every text key the server's answer may carry (#2482); anything else is not
+// rendered.
+const PROFILE_DIALIN_REASONS: readonly string[] = [
+  'profile_dialin_reason_balanced', 'profile_dialin_reason_at_limit', 'profile_dialin_no_rounds',
+  'profile_dialin_reason_sour_preinf_time', 'profile_dialin_reason_sour_ramp_pressure',
+  'profile_dialin_reason_bitter_temp', 'profile_dialin_reason_bitter_ramp_pressure',
+  'profile_dialin_reason_bitter_decline_time', 'profile_dialin_reason_watery_ratio',
+  'profile_dialin_reason_watery_decline_restriction', 'profile_dialin_reason_channeling_preinf_time',
+  'profile_dialin_reason_channeling_preinf_pressure', 'profile_dialin_converged_balanced',
+  'profile_dialin_converged_score', 'profile_dialin_safety_valve',
+];
+
+function _knownKey(key: string | null | undefined): string | null {
+  return key && PROFILE_DIALIN_REASONS.includes(key) ? key : null;
+}
+
+// Transient state of the suggestion request for the round under review (not
+// persisted): the token changes on every pick change and therefore marks both
+// a pending suggestion answer and a pending Accept/Override as stale.
+let _suggestToken = 0;
+let _suggestState: 'idle' | 'loading' | 'error' = 'idle';
+
+// The server request for the round under review. Rounds carry only the
+// fields the rule reads, so a stored round's local score is never sent.
+function _nextRequest(s: ProfileDialinSession, rr: ProfileDialinReviewRound, override: number | null): ProfileDialinRequest {
+  return {
+    profile: s.profile,
+    rounds: s.rounds.map(r => ({
+      shotId: r.shotId,
+      symptom: r.symptom ?? '',
+      appliedAdjustment: r.appliedAdjustment
+        ? { phaseIndex: r.appliedAdjustment.phaseIndex, field: r.appliedAdjustment.field ?? '', delta: r.appliedAdjustment.delta }
+        : null,
+    })),
+    shotId: rr.shotId,
+    symptoms: (s.pendingSymptoms || []) as ProfileDialinRequest['symptoms'],
+    override,
+  };
+}
+
+async function _fetchNext(s: ProfileDialinSession, rr: ProfileDialinReviewRound, override: number | null): Promise<{ answer: ProfileDialinAnswer | null; status: number }> {
+  try {
+    return await getProfileDialinNext(_nextRequest(s, rr, override));
+  } catch {
+    return { answer: null, status: 0 };
+  }
+}
 
 // ── Open / close ────────────────────────────────────────────────────────
 
@@ -139,8 +189,8 @@ export function profileDialinClose(): void {
 // ── Actions (data-action wiring, see boot/delegation.ts) ──────────────────────────
 
 // Toggles a symptom in the current round's pending pick set. "balanced" is
-// exclusive with every other symptom (matches the priority table in
-// profile-dialin-convergence.ts, where balanced only ever wins alone).
+// exclusive with every other symptom (balanced only ever wins alone in the
+// server's priority table). Each change asks the server for the suggestion.
 export function profileDialinToggleSymptom(symptom: string | undefined): void {
   const s = wizard.session();
   if (!s || !s.reviewRound) return;
@@ -154,7 +204,19 @@ export function profileDialinToggleSymptom(symptom: string | undefined): void {
     picks = picks.includes('balanced') ? [sym] : (picks.includes(sym) ? picks.filter(p => p !== sym) : [...picks, sym]);
   }
   s.pendingSymptoms = picks;
-  s.reviewRound.suggestion = picks.length ? suggestPhaseAdjustment(picks, s.profile, s.rounds) : null;
+  s.reviewRound.suggestion = null;
+  _suggestState = picks.length ? 'loading' : 'idle';
+  const token = ++_suggestToken;
+  wizard.persist();
+  renderProfileDialinWizard();
+  if (picks.length) void _refreshSuggestion(s, s.reviewRound, token);
+}
+
+async function _refreshSuggestion(s: ProfileDialinSession, rr: ProfileDialinReviewRound, token: number): Promise<void> {
+  const { answer } = await _fetchNext(s, rr, null);
+  if (token !== _suggestToken || s.reviewRound !== rr) return;
+  rr.suggestion = answer?.suggestion ?? null;
+  _suggestState = answer ? 'idle' : 'error';
   wizard.persist();
   renderProfileDialinWizard();
 }
@@ -187,61 +249,53 @@ async function _sendUpdatedProfile(s: ProfileDialinSession, nextProfile: DialinP
 export async function profileDialinAcceptNext(): Promise<void> {
   const s = wizard.session();
   if (!s || !s.reviewRound || !s.reviewRound.suggestion) return;
-
-  const sug = s.reviewRound.suggestion;
-  const round: ProfileDialinRound = {
-    symptom: sug.symptom,
-    score: s.reviewRound.score,
-    shotId: s.reviewRound.shotId,
-    appliedAdjustment: sug.type === 'adjust' ? { phaseIndex: sug.phaseIndex, field: sug.field, delta: sug.delta } : null,
-  };
-
-  if (sug.type === 'adjust') {
-    const nextProfile = applyPhaseAdjustment(s.profile, sug);
-    const ok = await _sendUpdatedProfile(s, nextProfile);
-    if (!ok) return;
-  }
-
-  s.rounds.push(round);
-  s.reviewRound = null;
-  s.pendingSymptoms = [];
-  s.candidateShotId = null;
-
-  if (isProfileDialinConverged(s.rounds)) {
-    s.status = 'converged';
-    wizard.persist();
-    renderProfileDialinWizard();
-    return;
-  }
-  startAwaitingShot(s);
-  wizard.persist();
-  renderProfileDialinWizard();
+  await _commitRound(s, s.reviewRound, null, null);
 }
 
 // Lets the user type a different target value for the SAME field the
 // algorithm suggested, rather than accepting its computed step — mirrors
 // the grind wizard's override (a manual number, not a different strategy).
+// The server checks it against the field's limits.
 export async function profileDialinOverride(): Promise<void> {
   const s = wizard.session();
   if (!s || !s.reviewRound || !s.reviewRound.suggestion || s.reviewRound.suggestion.type !== 'adjust') return;
   const input = document.getElementById('pdwOverrideInput') as HTMLInputElement | null;
   const val = parseFloat(input?.value as string);
   if (!Number.isFinite(val)) { markFieldInvalid(input); return; }
+  await _commitRound(s, s.reviewRound, val, input);
+}
 
-  const sug = { ...s.reviewRound.suggestion, newValue: val, delta: Math.round((val - (s.reviewRound.suggestion.oldValue as number)) * 1000) / 1000 };
-  const round = { symptom: sug.symptom, score: s.reviewRound.score, shotId: s.reviewRound.shotId,
-    appliedAdjustment: { phaseIndex: sug.phaseIndex, field: sug.field, delta: sug.delta } };
+// A commit whose round, picks or session changed while it waited must neither
+// reach the machine nor be recorded.
+function _commitStale(s: ProfileDialinSession, rr: ProfileDialinReviewRound, token: number): boolean {
+  return s.reviewRound !== rr || s.status !== 'active' || token !== _suggestToken;
+}
 
-  const nextProfile = applyPhaseAdjustment(s.profile, sug);
-  const ok = await _sendUpdatedProfile(s, nextProfile);
-  if (!ok) return;
-  s.rounds.push(round);
+// Asks the server for the round's final answer (with the manual value, if
+// any), sends the adjusted profile to the machine and records the round. It
+// stops silently when the picks change or the session ends while it waits.
+async function _commitRound(s: ProfileDialinSession, rr: ProfileDialinReviewRound, override: number | null, input: HTMLInputElement | null): Promise<void> {
+  const token = _suggestToken;
+  const { answer, status } = await _fetchNext(s, rr, override);
+  if (_commitStale(s, rr, token)) return;
+  if (!answer) {
+    if (status === 400 && override !== null) markFieldInvalid(input);
+    else window.showToast?.(t('mbk_err_generic'));
+    return;
+  }
+  if (answer.appliedAdjustment) {
+    const ok = await _sendUpdatedProfile(s, answer.nextProfile);
+    if (!ok || _commitStale(s, rr, token)) return;
+  }
+  s.rounds.push({ symptom: answer.suggestion.symptom, score: rr.score, shotId: rr.shotId, appliedAdjustment: answer.appliedAdjustment });
   s.reviewRound = null;
   s.pendingSymptoms = [];
   s.candidateShotId = null;
+  _suggestState = 'idle';
 
-  if (isProfileDialinConverged(s.rounds)) {
+  if (answer.converged) {
     s.status = 'converged';
+    s.convergenceReason = answer.convergenceReason;
     wizard.persist();
     renderProfileDialinWizard();
     return;
@@ -281,6 +335,7 @@ export function profileDialinConfirmShot(shotId: number, isMatch: boolean): void
   const score = calcShotScore(shot); // #957: server score on the metadata row, no curve fetch
   s.reviewRound = { shotId, score, suggestion: null };
   s.pendingSymptoms = [];
+  _suggestState = 'idle';
   s.candidateShotId = null;
   wizard.persist();
   renderProfileDialinWizard();
@@ -320,22 +375,27 @@ function _renderRound(s: ProfileDialinSession): Html {
     const sug = rr.suggestion;
     const symptomButtons = joinHtml(SYMPTOMS.map(sym => html`<button type="button" class="chip" aria-pressed="${esc(String((s.pendingSymptoms || []).includes(sym)))}" data-action="profile-dialin-symptom" data-symptom="${esc(sym)}">${tHtml('profile_dialin_symptom_' + sym)}</button>`));
 
+    const key = _knownKey(sug?.reason);
     let suggestionBlock: Html = html``;
     if (sug) {
       if (sug.type === 'adjust') {
-        const text = t(sug.reason, sug.phaseName || t('profile_dialin_generic_field'), sug.oldValue, sug.newValue, sug.unit || '');
+        const text = key ? t(key, sug.phaseName || t('profile_dialin_generic_field'), sug.oldValue, sug.newValue, sug.unit || '') : '';
         suggestionBlock = html`<div class="dw-suggestion">${esc(text)}</div>
           <div class="dw-actions">
             <button type="button" class="btn btn--primary" data-action="profile-dialin-accept-next">${tHtml('profile_dialin_accept_next')}</button>
             <div class="dw-override-row">
-              <input type="number" step="0.1" min="0" max="2000" id="pdwOverrideInput" aria-label="${esc(t('dialin_wizard_override'))}" placeholder="${esc(sug.newValue)}">
+              <input type="number" step="0.1" min="${esc(sug.min ?? '')}" max="${esc(sug.max ?? '')}" id="pdwOverrideInput" aria-label="${esc(t('dialin_wizard_override'))}" placeholder="${esc(sug.newValue)}">
               <button type="button" class="btn btn--quiet" data-action="profile-dialin-override">${tHtml('dialin_wizard_override')}</button>
             </div>
           </div>`;
       } else {
-        suggestionBlock = html`<div class="dw-suggestion">${esc(t(sug.reason))}</div>
+        suggestionBlock = html`<div class="dw-suggestion">${esc(key ? t(key) : '')}</div>
           <div class="dw-actions"><button type="button" class="btn btn--primary" data-action="profile-dialin-accept-next">${tHtml('profile_dialin_accept_next')}</button></div>`;
       }
+    } else if (_suggestState === 'loading') {
+      suggestionBlock = html`<div class="dw-suggestion" role="status" aria-busy="true">${tHtml('please_wait')}</div>`;
+    } else if (_suggestState === 'error') {
+      suggestionBlock = html`<div class="dw-suggestion" role="alert">${tHtml('mbk_err_generic')}</div>`;
     }
 
     return html`<div class="dw-round">
@@ -373,7 +433,8 @@ function _renderRound(s: ProfileDialinSession): Html {
 function _renderSummary(s: ProfileDialinSession): Html {
   const best = bestRound(s.rounds);
   const title = s.status === 'converged' ? t('dialin_wizard_converged_title') : t('dialin_wizard_summary_title');
-  const reasonText = s.status === 'converged' && s.rounds.length ? t(profileDialinConvergenceReason(s.rounds)) : '';
+  const reasonKey = s.status === 'converged' ? _knownKey(s.convergenceReason) : null;
+  const reasonText = reasonKey ? t(reasonKey) : '';
   return html`<div class="dw-summary">
     <div class="card-title">${esc(title)}</div>
     ${reasonText ? html`<div class="dw-summary-reason">${esc(reasonText)}</div>` : html``}
@@ -388,4 +449,3 @@ function _renderSummary(s: ProfileDialinSession): Html {
     ${renderChips(s.rounds, r => tHtml('profile_dialin_symptom_' + String(r.symptom)))}
   </div>`;
 }
-

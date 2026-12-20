@@ -96,6 +96,7 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/shots/{id}/card", h.getCard)
 	mux.HandleFunc("GET /api/shots/{id}/advice", h.getAdvice)
 	mux.HandleFunc("POST /api/dialin/next-grind", h.dialinNextGrind)
+	mux.HandleFunc("POST /api/dialin/profile-next", h.profileDialinNext)
 	mux.HandleFunc("GET /api/shots/{id}/chart.png", h.getChartPNG)
 	mux.HandleFunc("POST /api/shots/{id}/annotate", h.annotate)
 	mux.HandleFunc("POST /api/shots/{id}/trash", h.trash)

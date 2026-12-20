@@ -13,9 +13,32 @@ g.navigator    ??= { language: 'en-US' };
 const { S } = await import('../public-src/state/index.js');
 const apiModule = await import('../public-src/api/transport.js');
 const fetchSpy = vi.spyOn(apiModule, 'apiFetch');
-const { profileDialinOverride, openProfileDialinWizard, closeProfileDialinWizard, startProfileDialinFromList }
-  = await import('../public-src/views/profile-dialin-wizard.js');
+const shotsApi = await import('../public-src/api/shots.js');
+const nextSpy = vi.spyOn(shotsApi, 'getProfileDialinNext');
+const { profileDialinOverride, openProfileDialinWizard, closeProfileDialinWizard, startProfileDialinFromList,
+  profileDialinToggleSymptom, profileDialinAcceptNext, profileDialinEnd } = await import('../public-src/views/profile-dialin-wizard.js');
 const { t } = await import('../public-src/i18n.js');
+
+type NextBody = Parameters<typeof shotsApi.getProfileDialinNext>[0];
+
+// The server's answer for a waterTemperature suggestion 92 -> override (or 94):
+// the wizard sends answer.nextProfile to the machine and records the change.
+function fakeNext(body: NextBody): Promise<Awaited<ReturnType<typeof shotsApi.getProfileDialinNext>>> {
+  const value = body.override ?? 94;
+  return Promise.resolve({
+    status: 200,
+    answer: {
+      suggestion: {
+        type: 'adjust', symptom: 'bitter', phaseIndex: null, phaseName: null, field: 'waterTemperature', unit: 'C',
+        oldValue: 92, newValue: value, delta: value - 92, min: 85, max: 96, reason: 'profile_dialin_reason_bitter_temp',
+      },
+      appliedAdjustment: { phaseIndex: null, field: 'waterTemperature', delta: value - 92 },
+      nextProfile: { ...body.profile, waterTemperature: value },
+      converged: false,
+      convergenceReason: '',
+    },
+  });
+}
 
 // _sendUpdatedProfile isn't exported — drive the race through
 // profileDialinOverride(), the exported click handler that calls it.
@@ -42,6 +65,8 @@ interface DialinSessionView {
 describe('profileDialinOverride / _sendUpdatedProfile (#521 race)', () => {
   beforeEach(() => {
     fetchSpy.mockReset();
+    nextSpy.mockReset();
+    nextSpy.mockImplementation(fakeNext);
     S.profileDialinSession = {
       profileId: 42,
       profile: { waterTemperature: 92 },
@@ -56,6 +81,7 @@ describe('profileDialinOverride / _sendUpdatedProfile (#521 race)', () => {
       },
       pendingSymptoms: [],
       candidateShotId: null,
+      status: 'active',
     };
   });
 
@@ -195,6 +221,8 @@ describe('profile dial-in captures the machine it was started for (#1605)', () =
 
   beforeEach(() => {
     fetchSpy.mockReset();
+    nextSpy.mockReset();
+    nextSpy.mockImplementation(fakeNext);
     S.profileDialinSession = null;
   });
 
@@ -235,5 +263,165 @@ describe('profile dial-in captures the machine it was started for (#1605)', () =
     expect((g.window as { showToast: ReturnType<typeof vi.fn> }).showToast)
       .toHaveBeenCalledWith(t('profile_not_stored_offline'));
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+// #2482: the server decides the suggestion, the adjusted profile and
+// convergence; the wizard sends the picks and renders the answer.
+describe('profile dial-in asks the server (#2482)', () => {
+  function roundDocument(overrideValue: string): { body: { innerHTML: string }; input: Record<string, unknown>; doc: Record<string, unknown> } {
+    const body = { innerHTML: '' };
+    const input: Record<string, unknown> = {
+      value: overrideValue, style: {},
+      setAttribute: vi.fn(), removeAttribute: vi.fn(), focus: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    };
+    const doc = {
+      activeElement: null,
+      getElementById: (id: string) => (id === 'pdwBody' ? body : id === 'pdwOverrideInput' ? input : undefined),
+      querySelectorAll: () => [],
+    };
+    return { body, input, doc };
+  }
+
+  function reviewSession(): void {
+    S.profileDialinSession = {
+      id: 1, startedAt: 1, profileId: 42, profileName: 'P', machineId: null,
+      profile: { id: 42, name: 'P', waterTemperature: 92, phases: [] },
+      rounds: [{ symptom: 'sour', score: 90, shotId: 7, appliedAdjustment: null }],
+      reviewRound: { shotId: 8, score: 85, suggestion: null },
+      pendingSymptoms: [], candidateShotId: null, dismissedShotIds: [], awaitingShotSince: 0,
+      status: 'active',
+    };
+  }
+
+  beforeEach(() => {
+    fetchSpy.mockReset();
+    nextSpy.mockReset();
+    g.window = { showToast: vi.fn() };
+    reviewSession();
+  });
+
+  it('shows the loading line while the server works out the suggestion, then its text', async () => {
+    const { body, doc } = roundDocument('');
+    g.document = doc;
+    let release!: () => void;
+    nextSpy.mockImplementation(b => new Promise(res => { release = () => { void fakeNext(b).then(res); }; }));
+
+    profileDialinToggleSymptom('bitter');
+    expect(body.innerHTML).toContain(t('please_wait'));
+
+    release();
+    await vi.waitFor(() => { expect(body.innerHTML).toContain('92 → 94'); });
+    expect(body.innerHTML).toContain('min="85" max="96"');
+    expect(body.innerHTML).not.toContain(t('please_wait'));
+  });
+
+  it('sends rounds without their local score and the picked symptoms', async () => {
+    const { doc } = roundDocument('');
+    g.document = doc;
+    nextSpy.mockImplementation(fakeNext);
+
+    profileDialinToggleSymptom('bitter');
+    await vi.waitFor(() => { expect(nextSpy).toHaveBeenCalledTimes(1); });
+    const sent = nextSpy.mock.calls[0]?.[0];
+    expect(sent?.shotId).toBe(8);
+    expect(sent?.symptoms).toEqual(['bitter']);
+    expect(sent?.override).toBeNull();
+    expect(sent?.rounds).toEqual([{ shotId: 7, symptom: 'sour', appliedAdjustment: null }]);
+  });
+
+  it('shows the error line when the suggestion request fails', async () => {
+    const { body, doc } = roundDocument('');
+    g.document = doc;
+    nextSpy.mockResolvedValue({ answer: null, status: 500 });
+
+    profileDialinToggleSymptom('bitter');
+    await vi.waitFor(() => { expect(body.innerHTML).toContain(t('mbk_err_generic')); });
+  });
+
+  it('marks an override outside the field limits invalid and sends nothing to the machine', async () => {
+    const { input, doc } = roundDocument('120');
+    g.document = doc;
+    nextSpy.mockResolvedValue({ answer: null, status: 400 });
+    S.profileDialinSession!.reviewRound = { shotId: 8, score: 85, suggestion: (await fakeNext({ profile: {}, shotId: 8, symptoms: ['bitter'] })).answer!.suggestion };
+
+    await profileDialinOverride();
+
+    expect(input.setAttribute).toHaveBeenCalledWith('aria-invalid', 'true');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect((S.profileDialinSession as unknown as { rounds: unknown[] }).rounds).toHaveLength(1);
+  });
+
+  it('ends the session with the server convergence reason', async () => {
+    const { body, doc } = roundDocument('');
+    g.document = doc;
+    nextSpy.mockResolvedValue({
+      status: 200,
+      answer: {
+        suggestion: { type: 'hold', symptom: 'balanced', phaseIndex: null, phaseName: null, field: null, unit: '', oldValue: null, newValue: null, delta: 0, min: null, max: null, reason: 'profile_dialin_reason_balanced' },
+        appliedAdjustment: null, nextProfile: {}, converged: true, convergenceReason: 'profile_dialin_converged_score',
+      },
+    });
+    S.profileDialinSession!.pendingSymptoms = ['balanced'];
+    S.profileDialinSession!.reviewRound = { shotId: 8, score: 85, suggestion: { type: 'hold', reason: 'profile_dialin_reason_balanced' } };
+
+    await profileDialinAcceptNext();
+
+    const s = S.profileDialinSession as unknown as { status: string; convergenceReason: string; rounds: { appliedAdjustment: unknown }[] };
+    expect(s.status).toBe('converged');
+    expect(s.convergenceReason).toBe('profile_dialin_converged_score');
+    expect(s.rounds.at(-1)?.appliedAdjustment).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(body.innerHTML).toContain(t('profile_dialin_converged_score'));
+  });
+
+  it('drops the accepted change when the taste picks change while the server answers', async () => {
+    const { doc } = roundDocument('');
+    g.document = doc;
+    fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
+    nextSpy.mockImplementation(fakeNext);
+    let release!: () => void;
+    nextSpy.mockImplementationOnce(b => new Promise(res => { release = () => { void fakeNext(b).then(res); }; }));
+    const suggestion = (await fakeNext({ profile: {}, shotId: 8, symptoms: ['bitter'] })).answer!.suggestion;
+    const s = S.profileDialinSession as Record<string, unknown>;
+    const reviewRound = { shotId: 8, score: 85, suggestion };
+    s.pendingSymptoms = ['bitter'];
+    s.reviewRound = reviewRound;
+    s.profile = { id: 42, name: 'P', waterTemperature: 92, phases: [] };
+
+    const commit = profileDialinAcceptNext();
+    profileDialinToggleSymptom('sour');
+    release();
+    await commit;
+    await vi.waitFor(() => { expect(nextSpy).toHaveBeenCalledTimes(2); });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect((s.rounds as unknown[]).length).toBe(1);
+    expect((s.profile as { waterTemperature: number }).waterTemperature).toBe(92);
+    expect((s.reviewRound as { shotId: number }).shotId).toBe(8);
+    expect(s.pendingSymptoms).toEqual(['bitter', 'sour']);
+  });
+
+  it('drops the accepted change when the session ends while the server answers', async () => {
+    const { doc } = roundDocument('');
+    g.document = doc;
+    fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
+    nextSpy.mockImplementation(fakeNext);
+    let release!: () => void;
+    nextSpy.mockImplementationOnce(b => new Promise(res => { release = () => { void fakeNext(b).then(res); }; }));
+    const suggestion = (await fakeNext({ profile: {}, shotId: 8, symptoms: ['bitter'] })).answer!.suggestion;
+    const s = S.profileDialinSession as Record<string, unknown>;
+    s.pendingSymptoms = ['bitter'];
+    s.reviewRound = { shotId: 8, score: 85, suggestion };
+
+    const commit = profileDialinAcceptNext();
+    profileDialinEnd();
+    release();
+    await commit;
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect((s.rounds as unknown[]).length).toBe(1);
+    expect(s.status).toBe('ended');
+    expect(s.convergenceReason).toBeUndefined();
   });
 });
