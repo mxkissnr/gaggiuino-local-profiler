@@ -338,6 +338,44 @@ func TestPatchAnnotation_UnresolvedAgeFollowsTheBean(t *testing.T) {
 	}
 }
 
+// TestPatchAnnotation_UnresolvedAgeOtherBean pins the "other ..." cases from
+// the plan: when no age resolves, a patch naming another bean drops the stored
+// age (#2481). The sent-age case stays with
+// TestPatchAnnotation_UnresolvedAgeFollowsTheBean.
+func TestPatchAnnotation_UnresolvedAgeOtherBean(t *testing.T) {
+	t.Run("other ...", func(t *testing.T) {
+		mix := func(mainID, otherID float64) []any {
+			return []any{
+				map[string]any{"beanId": mainID, "coffee": "Main", "grams": float64(12)},
+				map[string]any{"beanId": otherID, "coffee": "Other", "grams": float64(6)},
+			}
+		}
+		tests := []struct {
+			name  string
+			patch map[string]any
+		}{
+			{"other bean", map[string]any{"coffee": "Ethiopia", "beanId": float64(5), "beanMix": nil}},
+			{"other bean of the same name", map[string]any{"coffee": "Kenya", "beanId": float64(5)}},
+			{"other main bean of a mix", map[string]any{"coffee": "Ethiopia", "beanId": float64(5), "beanMix": mix(5, 3)}},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				_, repo, sqlDB := newTestHandlers(t)
+				insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, beanLinkedAnnotation())
+				fixedBeanAgeSource(t, 0, false, nil)
+
+				ann, err := NewService(repo).PatchAnnotation(1, tc.patch)
+				if err != nil {
+					t.Fatalf("PatchAnnotation: %v", err)
+				}
+				if v, present := ann["beanAgeDays"]; present {
+					t.Fatalf("beanAgeDays = %v, want the old bean's age dropped (#2481)", v)
+				}
+			})
+		}
+	})
+}
+
 func TestPatchAnnotation_RenamedCoffeeKeepsBeanMix(t *testing.T) {
 	_, repo, sqlDB := newTestHandlers(t)
 	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, map[string]any{"coffee": "Kenya", "beanId": float64(3), "beanMix": []any{map[string]any{"beanId": float64(3), "grams": float64(9)}, map[string]any{"beanId": float64(4), "grams": float64(9)}}})
