@@ -10,10 +10,9 @@ import (
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
-// #2025: the bean age is defined once. The definition, its TypeScript twins
-// (public-src/utils.ts's roastAgeDays and frozenPortionAgeDays, and
-// public-src/views/shots/utils.ts's calcBeanAgeAtShot) and the shared parity
-// fixture test/fixtures/bean-age-parity.json must change together.
+// #2025/#2481: the bean age is defined once, here, in the server's time zone
+// (time.Local). The browser computes no age: it shows the stored shot
+// beanAgeDays and GET /api/library's freshness.ageDays.
 //
 // The server derives its stored bean age from this file: shots.Service's
 // PatchAnnotation installs BeanAgeForAnnotation as its age source, so every
@@ -35,9 +34,9 @@ import (
 //     frozen portion and is not a bean mix; otherwise the plain age of the bag
 //     that was open at the shot, falling back to the bean's own roast date.
 //
-// The parity fixture test (bean_age_parity_test.go) and its TypeScript twin
-// (test/bean-age-parity.test.ts) load the same fixture and assert the same
-// expected age, so any drift fails both CI jobs.
+// The fixture cases (testdata/bean-age-parity.json, bean_age_parity_test.go)
+// pin the rule. cmd/server re-derives every stored age after a library change
+// (#2481), so a stored age never goes stale.
 
 const (
 	// frozenAgeFactor is the rate frozen time ages coffee at: twenty frozen
@@ -97,7 +96,7 @@ func RoastAgeDays(roastDate string, at time.Time) (int, bool) {
 	return int(days), true
 }
 
-// frozenPortionAgeDays mirrors the browser's frozenPortionAgeDays: full
+// frozenPortionAgeDays is a frozen portion's own age (#1953): full
 // calendar age up to frozenAt, the frozen stretch at frozenAgeFactor and any
 // thawed time at full rate, floored once at the end.
 func frozenPortionAgeDays(roastDate string, portion Entity, atMs int64) (int, bool) {

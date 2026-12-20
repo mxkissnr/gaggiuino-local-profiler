@@ -25,7 +25,7 @@ type beanAgeParityFixture struct {
 
 func loadBeanAgeParityFixture(t *testing.T) beanAgeParityFixture {
 	t.Helper()
-	raw, err := os.ReadFile("../../../test/fixtures/bean-age-parity.json")
+	raw, err := os.ReadFile("testdata/bean-age-parity.json")
 	if err != nil {
 		t.Fatalf("read bean age parity fixture: %v", err)
 	}
@@ -82,6 +82,7 @@ func withLocalStamp(t *testing.T, loc *time.Location, name string, e map[string]
 	}
 }
 
+// TestBeanAgeParityFixture checks the shared bean age rule against the fixture cases (#2025); since #2481 the browser computes no age, so the fixture is Go's alone.
 func TestBeanAgeParityFixture(t *testing.T) {
 	fixture := loadBeanAgeParityFixture(t)
 	loc, err := time.LoadLocation(fixture.TimeZone)
