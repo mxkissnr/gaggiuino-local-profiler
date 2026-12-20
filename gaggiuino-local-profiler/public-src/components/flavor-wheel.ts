@@ -9,7 +9,7 @@ import { loadBeanImageBlobUrl } from '../bean-image.js';
 
 export { matchFlavors, normalizeFlavor } from '../flavor-match.js';
 
-type FlavorLang = 'en' | 'de' | 'it' | 'fr' | 'es' | 'nl';
+type FlavorLang = 'en' | 'de' | 'it' | 'fr' | 'es' | 'nl' | 'pt';
 
 interface SunburstEntry {
   id: string;
@@ -499,7 +499,7 @@ export async function openFlavorWheel(beanId: unknown): Promise<void> {
     void loadBeanImageBlobUrl(bean.id).then(url => { if (url) { centerImg.src = url; centerBtn.style.display = ''; } });
   }
 
-  const lang: FlavorLang = (['de', 'en', 'it', 'fr', 'es', 'nl'] as FlavorLang[]).includes(S.currentLang as FlavorLang) ? S.currentLang as FlavorLang : 'en';
+  const lang: FlavorLang = (['de', 'en', 'it', 'fr', 'es', 'nl', 'pt'] as FlavorLang[]).includes(S.currentLang as FlavorLang) ? S.currentLang as FlavorLang : 'en';
 
   const { unmatched } = matchFlavors(bean.flavors);
   const unmatchedWrap = document.getElementById('flavorWheelUnmatched') as HTMLElement;

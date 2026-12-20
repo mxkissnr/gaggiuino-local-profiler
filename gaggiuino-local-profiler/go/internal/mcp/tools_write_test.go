@@ -705,3 +705,66 @@ func TestSetKnownGrindStoresTheGrinderID(t *testing.T) {
 		t.Fatalf("linked = %v, want the library grinder entry still there", linked)
 	}
 }
+
+// TestAnnotateShotAnalysis: the analysis is saved apart from the notes, comes
+// back in full from get_shot, replaces the earlier one and clears with "".
+func TestAnnotateShotAnalysis(t *testing.T) {
+	ts, sqlDB, _, _, _ := newWriteServer(t, true)
+	insertShot(t, sqlDB, 27, 1000, nil, map[string]any{"coffee": "Alpha", "notes": "mine", "rating": float64(4)})
+	session := connect(t, ts.URL+Path)
+	long := strings.Repeat("Ran fast. ", 399) + "Finer next"
+
+	for _, text := range []string{"first try", long} {
+		res := call(t, session, "annotate_shot", map[string]any{"id": 27, "analysis": text, "analysis_source": "Claude Opus 5.5"})
+		if res.IsError {
+			t.Fatalf("annotate_shot failed: %s", errorText(t, res))
+		}
+		out, _ := structured(t, res)["analysis"].(map[string]any)
+		if out["text"] != text || out["source"] != "Claude Opus 5.5" || out["saved_at"] == "" {
+			t.Fatalf("output analysis = %.200v", out)
+		}
+	}
+	ann, _ := structured(t, call(t, session, "get_shot", map[string]any{"id": 27}))["annotation"].(map[string]any)
+	read, _ := ann["analysis"].(map[string]any)
+	if read["text"] != long || read["source"] != "Claude Opus 5.5" {
+		t.Fatalf("get_shot analysis = %.200v, want the full text", read)
+	}
+	if ann["notes"] != "mine" || ann["rating"] != float64(4) || ann["coffee"] != "Alpha" {
+		t.Fatalf("saving an analysis changed other fields: %.200v", ann)
+	}
+
+	res := call(t, session, "annotate_shot", map[string]any{"id": 27, "analysis": ""})
+	if res.IsError {
+		t.Fatalf("clearing failed: %s", errorText(t, res))
+	}
+	stored, err := shots.NewRepository(sqlDB).GetAnnotation(27)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	if _, ok := stored["analysis"]; ok || stored["notes"] != "mine" {
+		t.Fatalf("after clearing: %v", stored)
+	}
+}
+
+// TestAnnotateShotAnalysisRejected: a call without a source, without a text
+// or with a blank one changes nothing, the saved analysis included.
+func TestAnnotateShotAnalysisRejected(t *testing.T) {
+	ts, sqlDB, _, _, _ := newWriteServer(t, true)
+	insertShot(t, sqlDB, 28, 1000, nil, map[string]any{"analysis": map[string]any{"text": "kept", "source": "A"}})
+	session := connect(t, ts.URL+Path)
+	for _, args := range []map[string]any{
+		{"id": 28, "rating": 5, "analysis": "text"},
+		{"id": 28, "rating": 5, "analysis": "text", "analysis_source": " "},
+		{"id": 28, "rating": 5, "analysis_source": "Claude"},
+		{"id": 28, "rating": 5, "analysis": " \n ", "analysis_source": "Claude"},
+		{"id": 28, "rating": 5, "analysis": strings.Repeat("x", 4001), "analysis_source": "Claude"},
+	} {
+		if res := call(t, session, "annotate_shot", args); !res.IsError || !strings.Contains(errorText(t, res), "analysis") {
+			t.Fatalf("%.80v: want an error naming analysis", args)
+		}
+	}
+	ann, _ := shots.NewRepository(sqlDB).GetAnnotation(28)
+	if a, _ := shots.AnalysisOf(ann); len(ann) != 1 || a.Text != "kept" {
+		t.Fatalf("a refused call changed the shot: %v", ann)
+	}
+}

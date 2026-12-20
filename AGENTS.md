@@ -11,7 +11,7 @@ Checklist for AI coding agents (Codex, OpenCode, Cursor, Copilot, Gemini, Claude
 ## While you write code
 
 - **Go and TypeScript only.** The backend is Go, the browser code and the tooling are TypeScript (`.ts`, tooling `.mts`). Do not add `.js`, `.mjs` or `.cjs` files; a test fails on them. Every `innerHTML` assignment takes an `Html` value, never a raw string (ESLint rule `html-sink`).
-- **UI text goes through `t()`.** Add every new key to all six language files in `gaggiuino-local-profiler/public-src/i18n/` (`de`, `en`, `es`, `fr`, `it`, `nl`); a test fails when one of them lacks a key.
+- **UI text goes through `t()`.** Add every new key to all seven language files in `gaggiuino-local-profiler/public-src/i18n/` (`de`, `en`, `es`, `fr`, `it`, `nl`, `pt`); a test fails when one of them lacks a key.
 - **UI changes follow [docs/DESIGN.md](docs/DESIGN.md).**
 - **Fetch calls use relative URLs** (no leading `/`), so the app works behind Home Assistant ingress.
 - **Implement with tests.** If a setting can be changed in the UI, a test proves that changing it changes behaviour, not only that it saves.

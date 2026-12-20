@@ -1,0 +1,19 @@
+configuration:
+  sync_interval:
+    name: Intervalo de sincronização
+    description: Com que frequência o app verifica se há shots novos na máquina, em minutos (1 a 60).
+  preheat_time:
+    name: Tempo de aquecimento
+    description: Quanto tempo a máquina leva, depois de ligada, até ficar pronta para extrair, em minutos (1 a 120).
+  enable_orders:
+    name: Ativar pedidos
+    description: Liga o sistema de gerenciamento de pedidos. Adiciona o painel do barista e o suporte aos cartões de pedido dos clientes. Desligado por padrão.
+  debug_logging:
+    name: Log de depuração
+    description: Grava mensagens de diagnóstico detalhadas no log do app. Deixe desligado no uso normal e ligue só para investigar um problema.
+  expose_api_port:
+    name: Expor porta da API
+    description: Permite acesso direto ao app pela porta 8099, fora da barra lateral do Home Assistant. Desligar bloqueia o acesso direto pela porta 8099 (navegador e app instalado) e a primeira configuração do modo de endereço direto do cartão de pedidos, enquanto o app continua acessível pela barra lateral do Home Assistant.
+  allowed_hosts:
+    name: Nomes de host permitidos
+    description: Nomes de host extras aos quais o app responde, separados por vírgula. Só é necessário quando você acessa o app pelo seu próprio domínio atrás de um proxy reverso.

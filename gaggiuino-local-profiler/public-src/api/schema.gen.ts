@@ -269,7 +269,7 @@ export interface paths {
                     accent?: string;
                     /** @description UI theme name override */
                     theme?: string;
-                    /** @description UI language for the card text (de/en/es/fr/it/nl, unknown falls back to en) */
+                    /** @description UI language for the card text (de/en/es/fr/it/nl/pt, unknown falls back to en) */
                     lang?: string;
                 };
                 header?: never;
@@ -341,7 +341,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description UI language (de, en, es, fr, it, nl); anything else falls back to English */
+                    /** @description UI language (de, en, es, fr, it, nl, pt); anything else falls back to English */
                     lang?: string;
                 };
                 header?: never;
@@ -449,7 +449,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Legend language (de/en/es/fr/it/nl, unknown falls back to en) */
+                    /** @description Legend language (de/en/es/fr/it/nl/pt, unknown falls back to en) */
                     lang?: string;
                 };
                 header?: never;
@@ -9394,6 +9394,18 @@ export interface components {
              * @enum {string|null}
              */
             tasteTag?: "sour" | "bitter" | "balanced" | "thin" | null;
+            /** @description An AI assistant's analysis of the shot, kept apart from the user's notes. One per shot; a new one replaces it. Feeds neither the score nor the grind advice. Send null to delete it. */
+            analysis?: {
+                /** @description Plain text */
+                text: string;
+                /** @description Who wrote it, as the assistant named itself; not verified */
+                source: string;
+                /**
+                 * Format: date-time
+                 * @description When it was saved, RFC 3339 UTC; set by the server, a sent value is ignored
+                 */
+                savedAt?: string;
+            } | null;
             /** @description Set automatically when an order is completed for this shot. */
             orderedBy?: {
                 customer?: string;
@@ -9514,7 +9526,7 @@ export interface components {
             ratio: number | null;
             /** @description Extraction yield in percent (yield x TDS / dose); null without TDS, dose or yield */
             eyPct: number | null;
-            /** @description Seconds until the pressure first reached 3.5 bar (after 1 s); null when no split was found */
+            /** @description Seconds until the soak after the fill ended, or, without a soak, until the pressure first reached 3.5 bar (after 1 s); null when no split was found */
             preinfusionS: number | null;
             /** @description Seconds from the end of preinfusion to the end of the shot */
             extractionS: number | null;

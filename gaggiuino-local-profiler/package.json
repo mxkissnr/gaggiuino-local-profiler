@@ -23,7 +23,7 @@
   },
   "dependencies": {
     "barcode-detector": "3.2.5",
-    "chart.js": "4.6.1",
+    "chart.js": "4.6.3",
     "echarts": "6.1.0",
     "onnxruntime-web": "1.31.1",
     "qrcode": "1.5.4",

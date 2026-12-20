@@ -571,8 +571,8 @@ const PARAM_PATH_SOURCES: readonly ParamPathSource[] = [
 // are query strings with the leading "?". Entries may be path templates, not
 // just bare paths: each expanded path gets every variant.
 export const QUERY_VARIANTS: ReadonlyMap<string, readonly string[]> = new Map([
-    ['/api/achievements', ['?lang=en', '?lang=de', '?lang=es', '?lang=fr', '?lang=it', '?lang=nl']],
-    ['/api/shots/{id}/advice', ['?lang=en', '?lang=de', '?lang=es', '?lang=fr', '?lang=it', '?lang=nl']],
+    ['/api/achievements', ['?lang=en', '?lang=de', '?lang=es', '?lang=fr', '?lang=it', '?lang=nl', '?lang=pt']],
+    ['/api/shots/{id}/advice', ['?lang=en', '?lang=de', '?lang=es', '?lang=fr', '?lang=it', '?lang=nl', '?lang=pt']],
 ]);
 
 function idsFromEntry(entry: RecordedEntry | null, pick: (body: unknown) => FixtureId[]): FixtureId[] {

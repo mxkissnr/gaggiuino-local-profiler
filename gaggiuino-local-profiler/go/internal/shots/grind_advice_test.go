@@ -220,10 +220,11 @@ func TestShotGrindAdvice_Languages(t *testing.T) {
 	expectGrindAdvice(t, "de ok", ShotGrindAdvice(adviceShot(300, ""), nil, "de-DE"), "ok", "Mahlgrad passt – 30 s, 9.0 bar Ø")
 	expectGrindAdvice(t, "fr", ShotGrindAdvice(adviceShot(550, ""), nil, "fr"), "coarser", "Shot trop long (55 s) — moudre plus grossier")
 	expectGrindAdvice(t, "nl", ShotGrindAdvice(adviceShot(200, ""), nil, "nl"), "finer", "Shot iets te kort (20 s) — iets fijner malen")
+	expectGrindAdvice(t, "pt-BR", ShotGrindAdvice(adviceShot(550, ""), nil, "pt-BR"), "coarser", "Shot longo demais (55 s) — moa mais grosso")
 	expectGrindAdvice(t, "unknown", ShotGrindAdvice(adviceShot(150, ""), nil, "xx"), "finer", "Shot too short (15 s) — grind finer")
 }
 
-// TestShotGrindAdvice_TranslatesEveryLanguage pins that es, fr, it and nl
+// TestShotGrindAdvice_TranslatesEveryLanguage pins that es, fr, it, nl and pt
 // carry their own slight-band, ratio and taste texts instead of falling back
 // to English.
 func TestShotGrindAdvice_TranslatesEveryLanguage(t *testing.T) {
@@ -231,11 +232,14 @@ func TestShotGrindAdvice_TranslatesEveryLanguage(t *testing.T) {
 	expectGrindAdvice(t, "fr slight", ShotGrindAdvice(adviceShot(450, ""), nil, "fr"), "coarser", "Shot légèrement long (45 s) — moudre légèrement plus grossier")
 	expectGrindAdvice(t, "it taste", ShotGrindAdvice(adviceShot(300, tasteSour), nil, "it"), "finer", "Tempo giusto, ma sapeva di acido – macinare leggermente più fine")
 	expectGrindAdvice(t, "nl taste", ShotGrindAdvice(adviceShot(300, tasteBitter), nil, "nl"), "coarser", "Tijd is goed, maar smaakte bitter — iets grover malen")
+	expectGrindAdvice(t, "pt taste", ShotGrindAdvice(adviceShot(300, tasteBitter), nil, "pt"), "coarser", "O tempo está bom, mas ficou amargo — moa um pouco mais grosso")
+	expectGrindAdvice(t, "pt slight", ShotGrindAdvice(adviceShot(200, ""), nil, "pt"), "finer", "Shot um pouco curto (20 s) — moa um pouco mais fino")
 	for lang, want := range map[string]string{
 		"es": "Ratio 1:3.3 — por encima de la ventana clásica de espresso (1:1.8–2.2)",
 		"fr": "Ratio 1:3.3 — au-dessus de la fenêtre espresso classique (1:1.8–2.2)",
 		"it": "Ratio 1:3.3 — sopra la finestra classica dell'espresso (1:1.8–2.2)",
 		"nl": "Ratio 1:3.3 — boven het klassieke espressovenster (1:1.8–2.2)",
+		"pt": "Proporção 1:3.3 — acima da janela clássica do espresso (1:1.8–2.2)",
 	} {
 		shot := adviceShot(300, "")
 		shot["annotation"].(map[string]any)["dose"] = 18.0

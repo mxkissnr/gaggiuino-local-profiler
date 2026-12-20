@@ -16,6 +16,7 @@ import { openFlavorWheel, closeFlavorWheel, zoomFlavorWheelTo, highlightFlavorWh
 import { highlightSheetFlavor } from '../components/flavor-mini-wheel.js';
 import { closeDetailSheet } from '../components/detail-sheet.js';
 import { chooseShareFormat, pickCompareShot } from '../views/shots/detail-page.js';
+import { deleteShotAnalysis, openShotAnalysis } from '../views/shots/analysis.js';
 import { wireOverflowMenus } from '../components/overflow-menu.js';
 import { openDialinShot } from '../views/dialin.js';
 import { requestCloseBeanForm, editBean, deleteBean, toggleBeanActive, editGrinder, deleteGrinder,
@@ -162,6 +163,8 @@ export function wireDelegation(): void {
       case 'quick-taste':        void quickRateShot(numId(), 'tasteTag', el.dataset.val ?? '').then(renderLiveQuickRating); break;
       case 'quick-rate-dismiss': dismissLiveQuickRating(); break;
       case 'retry-annotation-save': flushAutoSave(); break;
+      case 'open-shot-analysis': openShotAnalysis(); break;
+      case 'delete-shot-analysis': void deleteShotAnalysis(); break;
       case 'reload-data':        void loadData(); break;
       // #2474: the shot page's Reload when the shot's data failed to load.
       case 'retry-shot-detail':  void updateView(); break;

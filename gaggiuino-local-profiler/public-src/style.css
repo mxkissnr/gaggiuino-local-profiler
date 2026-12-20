@@ -1264,6 +1264,7 @@
         .shot-similar[open] > summary .settings-chev { transform: rotate(45deg); }
         .shot-similar .settings-row-sub { white-space: normal; }
         .shot-rating .btn { margin-left: auto; }
+        .shot-analysis-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
         .shot-taste .settings-row-text { gap: var(--sp-2); }
         /* #2306: a Process label wraps instead of ending in an ellipsis on a phone. */
         .shot-process .settings-row-title { white-space: normal; }

@@ -136,6 +136,18 @@ components:
         tds:          { type: number, minimum: 0.1, maximum: 30, nullable: true }
         notes:        { type: string, maxLength: 2000 }
         tasteTag:     { type: string, enum: [sour, bitter, balanced, thin, null], nullable: true, description: "How the shot tasted. Feeds the grind advice, never the score. Send null or an empty string to clear" }
+        analysis:
+          type: object
+          nullable: true
+          required: [text, source]
+          description: >
+            An AI assistant's analysis of the shot, kept apart from the user's
+            notes. One per shot; a new one replaces it. Feeds neither the score
+            nor the grind advice. Send null to delete it.
+          properties:
+            text:    { type: string, minLength: 1, maxLength: 4000, description: Plain text }
+            source:  { type: string, minLength: 1, maxLength: 100, description: "Who wrote it, as the assistant named itself; not verified" }
+            savedAt: { type: string, format: date-time, description: "When it was saved, RFC 3339 UTC; set by the server, a sent value is ignored" }
         orderedBy:
           type: object
           description: Set automatically when an order is completed for this shot.
@@ -261,7 +273,7 @@ components:
         yieldG:            { type: number, nullable: true, description: Yield in grams }
         ratio:             { type: number, nullable: true, description: Yield divided by dose; null without both }
         eyPct:             { type: number, nullable: true, description: "Extraction yield in percent (yield x TDS / dose); null without TDS, dose or yield" }
-        preinfusionS:      { type: number, nullable: true, description: Seconds until the pressure first reached 3.5 bar (after 1 s); null when no split was found }
+        preinfusionS:      { type: number, nullable: true, description: "Seconds until the soak after the fill ended, or, without a soak, until the pressure first reached 3.5 bar (after 1 s); null when no split was found" }
         extractionS:       { type: number, nullable: true, description: Seconds from the end of preinfusion to the end of the shot }
         eyBand:            { type: string, nullable: true, enum: [great, ok, bad], description: "Extraction yield rating: 18-22 % great, 16-24 % ok, else bad; null without an extraction yield" }
         channeling:        { type: boolean, description: "Whether the pressure dropped by more than 1.5 bar within 3 s while above 5 bar" }
@@ -2357,7 +2369,7 @@ paths:
         - { name: format, in: query, schema: { type: string, enum: [square, story], default: square } }
         - { name: accent, in: query, schema: { type: string }, description: "Accent colour: a #rrggbb hex (the app sends its active accent) or a legacy accent name (amber, ocean, aurora, ember, forest, crema); anything else is amber" }
         - { name: theme, in: query, schema: { type: string }, description: "UI theme name override" }
-        - { name: lang, in: query, schema: { type: string }, description: "UI language for the card text (de/en/es/fr/it/nl, unknown falls back to en)" }
+        - { name: lang, in: query, schema: { type: string }, description: "UI language for the card text (de/en/es/fr/it/nl/pt, unknown falls back to en)" }
       responses:
         "200": { description: PNG image, content: { image/png: { schema: { type: string, format: binary } } } }
         "400": { description: Invalid shot ID }
@@ -2375,7 +2387,7 @@ paths:
         shot page renders both as served.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
-        - { name: lang, in: query, schema: { type: string }, description: "UI language (de, en, es, fr, it, nl); anything else falls back to English" }
+        - { name: lang, in: query, schema: { type: string }, description: "UI language (de, en, es, fr, it, nl, pt); anything else falls back to English" }
       responses:
         "200":
           description: The shot's verdict and comparative advice; either may be null
@@ -2419,7 +2431,7 @@ paths:
         chosen. (#1851)
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
-        - { name: lang, in: query, schema: { type: string }, description: "Legend language (de/en/es/fr/it/nl, unknown falls back to en)" }
+        - { name: lang, in: query, schema: { type: string }, description: "Legend language (de/en/es/fr/it/nl/pt, unknown falls back to en)" }
       responses:
         "200": { description: PNG image, content: { image/png: { schema: { type: string, format: binary } } } }
         "400": { description: Invalid shot ID }
