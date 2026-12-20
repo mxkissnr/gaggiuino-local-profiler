@@ -869,9 +869,10 @@ let _degasToken = 0;
 // (#1953, #2416); without one the tracker hides.
 export async function updateDegassing(days: number | null | undefined, beanId?: number | null): Promise<void> {
   const token = ++_degasToken;
-  const tracker = document.getElementById('degassingTracker') as HTMLElement;
-  const fill    = document.getElementById('degassingFill') as HTMLElement;
-  const label   = document.getElementById('degassingLabel') as HTMLElement;
+  const tracker = document.getElementById('degassingTracker') as HTMLElement | null;
+  const fill    = document.getElementById('degassingFill') as HTMLElement | null;
+  const label   = document.getElementById('degassingLabel') as HTMLElement | null;
+  if (!tracker || !fill || !label) return;
   if (days == null || days < 0 || days > 180) { tracker.style.display = 'none'; return; }
   // #1835/#1977/#2388: the server judges the age by the same windows as the
   // badge — per-bean override → roast level → global; the bar keeps its 42-day

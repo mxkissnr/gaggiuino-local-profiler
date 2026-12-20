@@ -345,8 +345,7 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
         let release: (v: Judged | null) => void = () => {};
         vi.mocked(library.getFreshness)
             .mockImplementationOnce(() => new Promise<Judged | null>((resolve) => { release = resolve; }))
-            .mockImplementationOnce(() => Promise.resolve(judged('old')))
-            .mockImplementationOnce(() => Promise.resolve(judged('peak')));
+            .mockImplementationOnce(() => Promise.resolve(judged('old')));
         const el = { className: '', textContent: '', title: '', style: { display: 'none' } } as unknown as HTMLElement;
 
         const earlier = renderFreshnessBadge(el, { days: 4, atShot: false }, 1);
