@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	brewEnergyKeep          = 8
+	brewEnergyKeep               = 8
 	brewEnergyMatchSlackMs int64 = 15_000
 )
 
