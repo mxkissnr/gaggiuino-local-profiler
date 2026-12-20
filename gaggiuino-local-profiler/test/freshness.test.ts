@@ -31,7 +31,6 @@ g.window       ??= { calcShotScore: () => null, getShotData: () => ({}) };
 
 const { S } = await import('../public-src/state/index.js');
 const { t } = await import('../public-src/i18n.js');
-const { shotBeanAge } = await import('../public-src/views/shots/utils.js');
 const { _shotTrackerAge, _renderFrozenPortionPills, updateDegassing, applyServedBeanAge } = await import('../public-src/views/shots/annotation.js');
 const { beanFreshBadge } = await import('../public-src/views/library/bean-card.js');
 const { renderFreshnessBadge, hideFreshnessBadge } = await import('../public-src/views/shots/detail-page.js');
@@ -167,7 +166,6 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
         const label = fakeDegassingDom();
         await updateDegassing(_shotTrackerAge(ann), 1);
         expect(label.textContent).toBe(t('degas_old', 117));
-        expect(shotBeanAge(ann, SHOT_SEC)).toEqual({ days: 117, atShot: true });
     });
 
     it('hides the tracker when the shot has no age at the shot (#2416)', async () => {
@@ -225,11 +223,11 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
         const el = { className: '', textContent: '', title: '', style: { display: 'none' } } as unknown as HTMLElement;
         const judged: Judged = { state: 'fading', windows: { degasUntil: 2, peakFrom: 5, peakUntil: 14, fadingUntil: 28 }, defaults: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 }, source: 'custom', level: null };
         freshness.answer = judged;
-        await renderFreshnessBadge(el, { days: 20, atShot: false }, 3);
+        await renderFreshnessBadge(el, 20, 3);
         freshness.answer = null;
         expect(freshness.calls.at(-1)).toEqual({ days: 20, bean: 3 });
         expect(el.className).toBe('badge badge--warn');
-        expect(el.textContent).toBe(t('freshness_badge', 20));
+        expect(el.textContent).toBe(t('bean_age_badge', 20));
         expect(el.title).toBe(`${t('degas_aging', 20)} · ${t('freshness_source_custom')}`);
         expect(el.style.display).toBe('');
         hideFreshnessBadge(el);
@@ -248,7 +246,7 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
         for (const [state, cls, textKey] of want) {
             freshness.answer = { state, windows, defaults: windows, source: 'global', level: null };
             const el = { className: '', textContent: '', title: '', style: { display: 'none' } } as unknown as HTMLElement;
-            await renderFreshnessBadge(el, { days: 0, atShot: true }, 1);
+            await renderFreshnessBadge(el, 0, 1);
             expect(el.className, state).toBe(cls);
             expect(el.className, state).toBe(freshnessBadgeClass(state));
             expect(el.textContent).toBe(t('bean_age_badge', 0));
@@ -273,20 +271,20 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
             .mockImplementationOnce(() => Promise.resolve(judged('old')));
         const el = { className: '', textContent: '', title: '', style: { display: 'none' } } as unknown as HTMLElement;
 
-        const earlier = renderFreshnessBadge(el, { days: 4, atShot: false }, 1);
-        await renderFreshnessBadge(el, { days: 60, atShot: false }, 2);
+        const earlier = renderFreshnessBadge(el, 4, 1);
+        await renderFreshnessBadge(el, 60, 2);
         expect(el.className).toBe('badge badge--err');
         release(judged('peak'));
         await earlier;
         expect(el.className).toBe('badge badge--err');
-        expect(el.textContent).toBe(t('freshness_badge', 60));
+        expect(el.textContent).toBe(t('bean_age_badge', 60));
 
         // A pending answer must not bring a hidden badge back.
         let releaseHide: (v: Judged | null) => void = () => {};
         vi.mocked(library.getFreshness).mockImplementationOnce(
             () => new Promise<Judged | null>((resolve) => { releaseHide = resolve; }),
         );
-        const pending = renderFreshnessBadge(el, { days: 9, atShot: false }, 3);
+        const pending = renderFreshnessBadge(el, 9, 3);
         hideFreshnessBadge(el);
         expect(el.style.display).toBe('none');
         releaseHide(judged('peak'));
@@ -314,10 +312,8 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
 describe('served bean age (#2481)', () => {
     it('shows the served age, not one the browser would compute in its own zone (#2481)', () => {
         S.coffeeLibrary = beanLibrary();
-        const ann = { beanId: 1, coffee: 'Test Bean', beanAgeDays: 10 };
-        expect(shotBeanAge(ann, SHOT_SEC)).toEqual({ days: 10, atShot: true });
-        expect(_shotTrackerAge(ann)).toBe(10);
-        expect(shotBeanAge({ beanId: 1, coffee: 'Test Bean' }, SHOT_SEC)).toBeNull();
+        expect(_shotTrackerAge({ beanId: 1, coffee: 'Test Bean', beanAgeDays: 10 })).toBe(10);
+        expect(_shotTrackerAge({ beanId: 1, coffee: 'Test Bean' })).toBeNull();
     });
 
     function fakeServedDom() {
