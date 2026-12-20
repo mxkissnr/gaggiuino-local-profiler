@@ -20,8 +20,8 @@ import * as machinesApi from '../api/machines.js';
 import type { MachineProfile, MachineProfileList } from '../api/types.js';
 import { esc, html, joinHtml } from '../utils.js';
 import type { Html } from '../utils.js';
-import { suggestProfileFromBean } from '../profile-suggestion.js';
-import type { ProfileSuggestion } from '../profile-suggestion.js';
+import { getProfileDraft } from '../api/library.js';
+import type { ProfileDraft } from '../api/library.js';
 import { TARGET_ICON_SVG, ICON_TRASH } from '../icons.js';
 import { confirmDialog } from '../components/confirm-dialog.js';
 import { attachDialogKeyboard } from '../components/dialog-a11y.js';
@@ -67,7 +67,7 @@ interface Phase {
   skip?: boolean;
 }
 
-interface ProfileDraft {
+interface ProfileForm {
   name: string;
   waterTemperature: number;
   recipe: { coffeeIn: number; coffeeOut: number; ratio: number };
@@ -93,6 +93,9 @@ let _profileListReqToken = 0;
 // machine ('all'/none selected), so the save sends no machineId and the
 // backend uses the default machine.
 let _formMachineId: number | null = null;
+// Bumped by every open, close and draft request: a draft answer applies only
+// while its token is still the newest (#2494).
+let _draftToken = 0;
 
 // #2154: the phase whose row is visible (0-based); the timeline marks it.
 let _selectedPhase = 0;
@@ -202,6 +205,7 @@ export async function deleteMachineProfile(id: string): Promise<void> {
 
 // ── Editor modal ──────────────────────────────────────────────────────
 export function openProfileForm(profile?: MachineProfile | null, beanId?: string | number | null): void {
+  _draftToken++;
   _formMachineId      = concreteActiveMachineId();
   S.profileEditId     = (profile?.id ?? null) as number | null;
   S.profileEditBeanId = (beanId ?? null) as number | null;
@@ -227,6 +231,7 @@ export function openProfileForm(profile?: MachineProfile | null, beanId?: string
 }
 
 export function closeProfileForm(): void {
+  _draftToken++;
   _editorKeyboard?.release();
   _editorKeyboard = null;
   _formMachineId      = null;
@@ -242,23 +247,34 @@ export function openNewProfileForm(): void {
   openProfileForm(null, null);
 }
 
-// Opened from a bean card's "Create profile" button — empty editor with the
-// bean's suggestion pre-filled, so the maintainer never has to re-type Sertao's shape.
+// Opened from a bean card's "Create profile" button — empty editor that the
+// bean's draft, fetched from the server, fills when it arrives.
 export function createProfileFromBean(beanId: number): void {
   const bean = S.coffeeLibrary.beans.find(b => b.id === beanId);
   if (!bean) return;
   openProfileForm(null, beanId);
-  const suggestion = suggestProfileFromBean(bean);
-  _applySuggestion(suggestion);
+  void _loadBeanDraft(beanId);
 }
 
 export function applyBeanSuggestion(): void {
-  const bean = S.coffeeLibrary.beans.find(b => b.id === S.profileEditBeanId);
-  if (!bean) return;
-  _applySuggestion(suggestProfileFromBean(bean));
+  const beanId = S.profileEditBeanId;
+  if (beanId == null || !S.coffeeLibrary.beans.find(b => b.id === beanId)) return;
+  void _loadBeanDraft(beanId);
 }
 
-function _applySuggestion(suggestion: ProfileSuggestion): void {
+// Stale answers are dropped; a failure keeps the form as it is.
+async function _loadBeanDraft(beanId: number): Promise<void> {
+  const token = ++_draftToken;
+  const draft = await getProfileDraft(beanId);
+  if (token !== _draftToken || S.profileEditBeanId !== beanId) return;
+  if (draft == null) {
+    window.showToast?.(t('mbk_err_generic'));
+    return;
+  }
+  _applySuggestion(draft);
+}
+
+function _applySuggestion(suggestion: ProfileDraft): void {
   (document.getElementById('profileFormName') as HTMLInputElement).value      = suggestion.name;
   (document.getElementById('profileFormWaterTemp') as HTMLInputElement).value = String(suggestion.waterTemperature);
   (document.getElementById('profileFormCoffeeIn') as HTMLInputElement).value  = String(suggestion.recipe.coffeeIn);
@@ -270,8 +286,8 @@ function _applySuggestion(suggestion: ProfileSuggestion): void {
 }
 
 // ── Phase editor (DOM-as-state, mirrors library.ts's recipe-step editor) ──
-// Accepts either the API's phase shape or a suggestion's — both are only
-// read field-by-field with `?? ''` fallbacks (see Phase).
+// Accepts the machine profile's phase shape, which the server's bean draft
+// also uses — fields are read field-by-field with `?? ''` fallbacks (see Phase).
 function _renderPhaseRows(phases: unknown[] | null | undefined): void {
   const list = document.getElementById('profilePhaseList');
   if (!list) return;
@@ -451,7 +467,7 @@ export function _collectPhases(): Phase[] {
   }));
 }
 
-function _collectProfile(): ProfileDraft {
+function _collectProfile(): ProfileForm {
   const name = (document.getElementById('profileFormName') as HTMLInputElement).value.trim();
   return {
     name,

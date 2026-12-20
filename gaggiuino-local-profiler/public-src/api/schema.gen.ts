@@ -1822,6 +1822,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/bean/{id}/profile-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A new machine profile drafted from a bean (#2494)
+         * @description The profile editor's Create profile action on a bean and its Apply bean suggestion button fill the form with this draft. Nothing is stored.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The draft */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProfileDraft"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/bean/{id}/image": {
         parameters: {
             query?: never;
@@ -10471,6 +10519,41 @@ export interface components {
             peakUntil: number;
             /** @description The last fading day; later is old */
             fadingUntil: number;
+        };
+        /** @description A new Gaggiuino profile drafted from a library bean (#2494): the fixed four-phase skeleton, gentler for a decaf or natural-process bean, and the recipe from the bean's 1:N brew ratio (18 g in; 36 g out and ratio 2 without one). The profile editor fills its form with it as served. */
+        ProfileDraft: {
+            /** @description The bean's name plus (Vorschlag), else Neues Profil */
+            name: string;
+            waterTemperature: number;
+            recipe: {
+                coffeeIn: number;
+                coffeeOut: number;
+                ratio: number;
+            };
+            phases: components["schemas"]["ProfileDraftPhase"][];
+            globalStopConditions: {
+                /** @description coffeeIn times the ratio, not rounded */
+                weight: number;
+            };
+        };
+        /** @description One phase of a profile draft in the machine profile's phase shape (#2494). A key that is absent stays absent when the editor sends the profile. */
+        ProfileDraftPhase: {
+            name: string;
+            /** @enum {string} */
+            type: "FLOW" | "PRESSURE";
+            target: {
+                start?: number;
+                end: number;
+                /** @enum {string} */
+                curve: "INSTANT" | "LINEAR";
+                /** @description Milliseconds */
+                time?: number;
+            };
+            restriction?: number;
+            /** @description Stop conditions by name; time in milliseconds */
+            stopConditions?: {
+                [key: string]: number;
+            };
         };
         /** @description A grinder's valid grind settings (#1961, #2225). stepped and stepless: settings are min + k * step, up to max; min is at least 0, step is above 0 and at most max - min, each with at most 3 decimals; a stepped scale has fewer than 500 values. dial: a reading in parts such as 8.3 (number.tick), 1.2.3 (rotation.number.click) or 12E (number + letter); min and max are readings, and a stepless dial takes in-between values after a comma (8.2,5) in steps of 1/resolution of a tick. Absent for a grinder without a scale, whose grind setting stays free text. */
         GrinderScale: {

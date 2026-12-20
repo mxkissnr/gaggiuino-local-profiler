@@ -211,10 +211,9 @@ export function shouldShowFreshBadge(stock_g: number | null | undefined, remaini
 // ── Brew ratio ────────────────────────────────────────────────────────────
 // "1:2.4" -> 2.4, the bean form's own brewRatio convention. Anything that does
 // not match (empty, freeform notes, old data predating the field) yields null
-// so callers fall back cleanly. The single brew-ratio parser (#1622) of the
-// profile suggestion and the dial-in wizard; it reads like Go's
-// parseBrewRatioTarget (go/internal/shots/score.go), which scores the bean
-// ratio target.
+// so callers fall back cleanly. The Dial-In wizard's ratio parser (#1622). The
+// profile draft from a bean comes from the server since #2494 and reads the
+// ratio with Go's parser (shots.BrewRatio), which takes 1:0 as no ratio.
 export function parseBrewRatio(brewRatio: string | number | null | undefined): number | null {
   if (!brewRatio) return null;
   const m = String(brewRatio).match(/^\s*1\s*:\s*(\d+(?:\.\d+)?)\s*$/);
