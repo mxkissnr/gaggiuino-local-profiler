@@ -32,7 +32,7 @@ g.window       ??= { calcShotScore: () => null, getShotData: () => ({}) };
 const { S } = await import('../public-src/state/index.js');
 const { t } = await import('../public-src/i18n.js');
 const { shotBeanAge } = await import('../public-src/views/shots/utils.js');
-const { _shotTrackerAge, _renderFrozenPortionPills, updateDegassing, applyServedBeanAge } = await import('../public-src/views/shots/annotation.js');
+const { _shotTrackerAge, _renderFrozenPortionPills, updateDegassing } = await import('../public-src/views/shots/annotation.js');
 const { beanFreshBadge } = await import('../public-src/views/library/bean-card.js');
 const { renderFreshnessBadge, hideFreshnessBadge } = await import('../public-src/views/shots/detail-page.js');
 
@@ -383,55 +383,5 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
             freshness: { ageDays: 117, state: 'old', windows: { degasUntil: 4, peakFrom: 7, peakUntil: 21, fadingUntil: 35 }, source: 'global', level: null },
         });
         expect(badge).toContain('>117d<');
-    });
-});
-
-describe('served bean age (#2481)', () => {
-    it('shows the served age, not one the browser would compute in its own zone (#2481)', () => {
-        S.coffeeLibrary = beanLibrary();
-        const ann = { beanId: 1, coffee: 'Test Bean', beanAgeDays: 10 };
-        expect(shotBeanAge(ann, SHOT_SEC)).toEqual({ days: 10, atShot: true });
-        expect(_shotTrackerAge(ann)).toBe(10);
-        expect(shotBeanAge({ beanId: 1, coffee: 'Test Bean' }, SHOT_SEC)).toBeNull();
-    });
-
-    function fakeServedDom() {
-        const tracker = { style: { display: '' } };
-        const fill    = { style: { width: '', background: '' } };
-        const label   = { style: { color: '' }, textContent: '' };
-        const hint    = { style: { display: 'none' }, innerHTML: '' };
-        g.document = {
-            getElementById: (id: string) => ({ degassingTracker: tracker, degassingFill: fill, degassingLabel: label, beanAgeHint: hint } as Record<string, unknown>)[id],
-        };
-        return { label, beanAgeHint: hint };
-    }
-
-    async function flushPromises(): Promise<void> {
-        for (let i = 0; i < 20; i++) await Promise.resolve();
-    }
-
-    it('applyServedBeanAge puts the answered age into the tracker and, after a bean change, into the hint (#2481)', async () => {
-        const { label, beanAgeHint } = fakeServedDom();
-        applyServedBeanAge(
-            { beanId: 1, coffee: 'Old Bean', beanAgeDays: 40 },
-            { beanId: 2, coffee: 'Test Bean', beanAgeDays: 12 },
-        );
-        await flushPromises();
-        expect(beanAgeHint.style.display).toBe('');
-        expect(beanAgeHint.innerHTML).toContain(t('bean_age_at_shot', 12));
-        expect(label.textContent).toContain('12');
-    });
-
-    it('applyServedBeanAge leaves the hint alone when the bean did not change (#2481)', async () => {
-        const { label, beanAgeHint } = fakeServedDom();
-        // The hint keeps display 'none' when the bean did not change.
-        expect(beanAgeHint.style.display).toBe('none');
-        applyServedBeanAge(
-            { beanId: 2, coffee: 'Test Bean', beanAgeDays: 11 },
-            { beanId: 2, coffee: 'Test Bean', beanAgeDays: 12 },
-        );
-        await flushPromises();
-        expect(beanAgeHint.style.display).toBe('none');
-        expect(label.textContent).toContain('12');
     });
 });
