@@ -6,7 +6,7 @@
 // now names the component the firmware reports in progress.type via
 // firmwareProgressLabel(); the codes (C_FW | F_FW | F_FS) are the firmware's
 // own REST API doc's field notes for GET /api/firmware/progress.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import type { TranslationValue } from '../public-src/i18n.js';
 
 // vitest's node environment has no browser globals; stub them through a loose
@@ -28,8 +28,9 @@ const es = (await import('../public-src/i18n/es.js')).default;
 const itLang = (await import('../public-src/i18n/it.js')).default;
 const fr = (await import('../public-src/i18n/fr.js')).default;
 const nl = (await import('../public-src/i18n/nl.js')).default;
+const pt = (await import('../public-src/i18n/pt.js')).default;
 
-const LANGS = { en, de, es, it: itLang, fr, nl };
+const LANGS = { en, de, es, it: itLang, fr, nl, pt };
 const STAGE_KEYS = [
   'settings_machine_firmware_stage_c_fw',
   'settings_machine_firmware_stage_f_fw',
@@ -47,8 +48,8 @@ describe('firmwareProgressLabel (#1085)', () => {
   S.currentLang = 'en';
 
   it('names the component the firmware reports instead of a bare percentage', () => {
-    expect(firmwareProgressLabel({ progress: 0, status: 'IN_PROGRESS', type: 'C_FW' }, 0))
-      .toBe('Controller firmware… 0%');
+    expect(firmwareProgressLabel({ progress: 1, status: 'IN_PROGRESS', type: 'C_FW' }, 1))
+      .toBe('Controller firmware… 1%');
     expect(firmwareProgressLabel({ progress: 76, status: 'IN_PROGRESS', type: 'F_FW' }, 76))
       .toBe('Frontend firmware… 76%');
     expect(firmwareProgressLabel({ progress: 12, status: 'IN_PROGRESS', type: 'F_FS' }, 12))
@@ -88,5 +89,41 @@ describe('firmwareProgressLabel (#1085)', () => {
         dict.settings_machine_firmware_stage_f_fw, 5);
       expect(staged, `${name}.js stage label`).not.toBe(formatter(dict.settings_machine_firmware_progress_label)(5));
     }
+  });
+});
+
+// #2510: on main-12fe499 F_FW and F_FS each stayed at 0 % for about two minutes
+// before running to 100 % in about ten seconds (recorded in #2509).
+describe('a stage at 0 % (#2510)', () => {
+  afterEach(() => { S.currentLang = 'en'; });
+
+  it('shows a preparing state instead of 0 % in every language', () => {
+    for (const [name, dict] of Object.entries(LANGS)) {
+      S.currentLang = name;
+      for (const [i, type] of ['C_FW', 'F_FW', 'F_FS'].entries()) {
+        const label = firmwareProgressLabel({ progress: 0, status: 'IN_PROGRESS', type }, 0);
+        expect(label, `${name} ${type}`).toBe(`${String(dict[STAGE_KEYS[i]!])} · ${String(dict.backup_progress_preparing)}`);
+        expect(label, `${name} ${type}`).not.toContain('0%');
+      }
+    }
+    S.currentLang = 'en';
+    expect(firmwareProgressLabel({ progress: 0, type: 'F_FW' }, 0)).toBe('Frontend firmware · Preparing…');
+  });
+
+  it('shows the percentage as soon as the machine reports more than 0', () => {
+    S.currentLang = 'en';
+    expect(firmwareProgressLabel({ progress: 1, type: 'F_FW' }, 1)).toBe('Frontend firmware… 1%');
+    expect(firmwareProgressLabel({ progress: 3, type: 'F_FS' }, 3)).toBe('Frontend filesystem… 3%');
+  });
+
+  it('keeps a readable label without a known stage', () => {
+    S.currentLang = 'en';
+    expect(firmwareProgressLabel({ status: 'IN_PROGRESS' }, 0)).toBe('Updating firmware · Preparing…');
+  });
+
+  it('leaves the label of a running migration alone', () => {
+    S.currentLang = 'en';
+    const migrating = { status: 'IN_PROGRESS', type: 'F_FW', migration: { active: true, operation: 'Verifying update', percent: 0 } };
+    expect(firmwareProgressLabel(migrating, 0)).toBe('Finishing update: Verifying update… 0%');
   });
 });
