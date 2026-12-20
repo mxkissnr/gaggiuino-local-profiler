@@ -49,33 +49,9 @@ export function joinHtml(parts: readonly Html[]): Html {
   return parts.join('') as Html; // every part is already Html
 }
 
-// ── Roast freshness ───────────────────────────────────────────────────────
-// Roast dates appear in two formats across the app: DD.MM.YYYY (bean form,
-// TT.MM.JJJJ placeholder) and YYYY-MM-DD (ISO, bags & imports). Returns the
-// bean's age in whole local calendar days, or null when unparseable /
-// implausible (>2 years) / in the future.
-//
-// Whole local calendar days (i.e. rounded down from local midnight of the
-// roast day) is the one plain-age rule for every browser path: the bean card
-// badge, the shelf sort, the shot badge and the degassing tracker. Counting
-// calendar dates rather than elapsed milliseconds keeps a daylight-saving
-// switch from taking a day off. The Go twin (go/internal/library/bean_age.go,
-// RoastAgeDays) and the shared parity fixture
-// (test/fixtures/bean-age-parity.json) must change together with this.
-export function roastAgeDays(str: string | null | undefined, nowMs: number = Date.now()): number | null {
-  const d = parseRoastDate(str);
-  if (!d) return null;
-  const at = new Date(nowMs);
-  const days = Math.round(
-    (Date.UTC(at.getFullYear(), at.getMonth(), at.getDate())
-      - Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000,
-  );
-  return days >= 0 && days <= 730 ? days : null;
-}
-
 // ── Date-input helpers (#473) ────────────────────────────────────────────
 // Native <input type="date"> always reads/writes ISO YYYY-MM-DD via .value
-// (roastAgeDays above already parses that alongside the legacy DD.MM.YYYY
+// (parseRoastDate below already parses that alongside the legacy DD.MM.YYYY
 // text-field format, so no backend change was needed for existing fields).
 // This normalizes either stored format into the YYYY-MM-DD a date input
 // needs to pre-fill correctly when opening an edit form; returns '' (an
@@ -223,34 +199,6 @@ const FRESHNESS_TEXT_KEYS: Record<string, string> = {
 /** i18n key (takes the age in days) naming a served freshness band. */
 export function freshnessTextKey(state: string | null | undefined): string {
   return (state != null ? FRESHNESS_TEXT_KEYS[state] : undefined) ?? 'degas_old';
-}
-
-// ── Frozen portions (freeze/thaw) ────────────────────────────────────────
-// #477: an earlier version discounted the bag's own freshness badge by the
-// total time ANY portion spent frozen — but that badge represents the whole
-// bag, including coffee that was never frozen and keeps aging normally.
-// Freezing 20 of 500g doesn't pause the other 480g's clock, so the bag-level
-// badge must always use plain roastAgeDays(), never an offset one.
-//
-// A frozen portion's OWN effective age is tracked separately here instead:
-// full calendar age up to frozenAt, frozen time at FROZEN_AGE_FACTOR (so 20
-// frozen days count as one), then normal ageing after a thaw (#1953). Rounding
-// happens once, at the end, and only by flooring.
-export const FROZEN_AGE_FACTOR = 0.05;
-
-export function frozenPortionAgeDays(
-  roastDateStr: string | null | undefined,
-  portion: { frozenAt: number; thawedAt?: number } | null | undefined,
-  nowMs: number = Date.now(),
-): number | null {
-  if (!portion || !(portion.frozenAt > 0)) return null;
-  if (nowMs < portion.frozenAt) return roastAgeDays(roastDateStr, nowMs);
-  const ageAtFreeze = roastAgeDays(roastDateStr, portion.frozenAt);
-  if (ageAtFreeze == null) return null;
-  const thawedAt = portion.thawedAt ?? 0;
-  const frozenEnd = thawedAt > portion.frozenAt ? Math.min(thawedAt, nowMs) : nowMs;
-  const elapsedMs = (frozenEnd - portion.frozenAt) * FROZEN_AGE_FACTOR + (nowMs - frozenEnd);
-  return ageAtFreeze + Math.floor(elapsedMs / 86400000);
 }
 
 // A stock-tracked bean with nothing left shouldn't nag about freshness — the

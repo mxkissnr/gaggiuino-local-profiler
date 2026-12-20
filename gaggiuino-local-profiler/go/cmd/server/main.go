@@ -314,6 +314,9 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// #2100: annotations saved before the shared rule hold the old age; re-derive
 	// them once, gated by a kv flag like the image migration below.
 	recomputeStoredBeanAgesOnce(sqlDB, shotsRepo, beanAgeLoader(libRepo))
+	// #2481: the served shot bean age is the stored one; keep it in step with
+	// every later library edit.
+	startBeanAgeRefresher(hub, changes, shotsRepo, beanAgeLoader(libRepo), beanAgeRefreshWait)
 	// #1961: same injection as the bean source above. A library read error
 	// leaves the advice on its no-scale behaviour.
 	shots.SetGrinderScaleSource(func(grinderID int64, grinder string) *grindscale.Scale {

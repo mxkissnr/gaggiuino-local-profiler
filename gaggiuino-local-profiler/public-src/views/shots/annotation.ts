@@ -7,12 +7,12 @@ import { annotateShot, getShotDefaults, deleteShotImage, shotImageUrl } from '..
 import type { AnnotateResult, ImageCrop, ShotDefaults } from '../../api/types.js';
 import { esc, formatDate, germanToIso, html, joinHtml } from '../../utils.js';
 import { renderSidebar, updateSidebarHighlighting } from '../../components/sidebar.js';
-import { shotBeanAge, beanAgeForSave, _roastDateFromLibrary, resolveBeanForAnnotation, freshnessBeanId } from './utils.js';
+import { _roastDateFromLibrary, resolveBeanForAnnotation, freshnessBeanId } from './utils.js';
 import { defaultGrinderName, TASTE_TAGS, TASTE_TAG_LABELS, tasteTagOf } from './grind.js';
 import type { TasteTag } from './grind.js';
 import { loadShotImageBlobUrl, invalidateShotImage } from '../../bean-image.js';
 import { openLightbox } from '../../components/lightbox.js';
-import { CHECK_ICON_SVG, MILK_ICON_SVG } from '../../icons.js';
+import { BEAN_ICON_SVG, CHECK_ICON_SVG, MILK_ICON_SVG } from '../../icons.js';
 import { failedQuickRating, setQuickRatingError } from '../../components/quick-rating.js';
 import { localeFor } from '../../constants.js';
 import type { BeanMixPartInput, BeanMixPartPayload } from '../../shared/bean-mix.js';
@@ -92,7 +92,6 @@ interface AnnotationPayload {
   drinkType: string | null;
   milkType: number | null;
   recipeId: number | null;
-  beanAgeDays: number | null;
   frozenPortionId: number | null;
   // #1837: null clears a previously saved mix (PatchAnnotation drops null keys).
   beanMix: BeanMixPartPayload[] | null;
@@ -219,7 +218,6 @@ function _buildAnnotationPayload(shot: AnnotationShot | undefined): AnnotationPa
     drinkType:    (document.getElementById('annDrinkType') as HTMLSelectElement | null)?.value || null,
     milkType:     (document.getElementById('annMilkType') as HTMLSelectElement | null)?.value ? parseInt((document.getElementById('annMilkType') as HTMLSelectElement).value) : null,
     recipeId:     parseInt((document.getElementById('annRecipe') as HTMLSelectElement | null)?.value as string) || null,
-    beanAgeDays:  beanAgeForSave(shotCoffee, shot?.timestamp, shotBeanId, mix ? null : frozenPortionId, shot?.annotation?.beanAgeDays),
     frozenPortionId,
     beanMix:      mix ? mix.beanMix : null,
   };
@@ -329,6 +327,8 @@ async function _performAnnotationSave(): Promise<void> {
         }
       }
       if (_stockFieldsChanged(prev, next) || (scoreChanged && next.recipeId)) void window.loadLibrary?.();
+      // #2481: the age at the shot is the server's answer to this save.
+      if (id === S.primaryShotId) applyServedBeanAge(prev, next);
       // #1957: the advice is built by updateView, so a new tag must rerun it. It
       // re-renders this panel from the saved values, so never while an edit waits.
       // A new server score or bean-target hint changes the verdict header too (#2310).
@@ -620,11 +620,9 @@ export function selectFrozenPortion(id: string | null | undefined): void {
   const beanId = beanIdAttr ? parseInt(beanIdAttr, 10) : null;
   const shot     = S.primaryShotId ? _shots().find(s => s.id === S.primaryShotId) : null;
   _renderFrozenPortionPills(beanName, shot ? shot.timestamp * 1000 : Date.now(), id || null, beanId);
-  // The tracker follows the newly picked portion's own effective age, so it
-  // matches the badge the shot will show once saved.
-  const mix = mixFields(mixParts());
-  const ann = { ...(shot?.annotation ?? {}), coffee: beanName, beanId, frozenPortionId: id ? parseInt(id, 10) : null, beanMix: mix ? mix.beanMix : null };
-  void updateDegassing(_shotTrackerAge(ann, shot?.timestamp), freshnessBeanId(ann));
+  // #2481: the tracker follows the server's answer to the save below
+  // (applyServedBeanAge); the old portion's age must not show until then.
+  void updateDegassing(null);
   scheduleAutoSave();
 }
 
@@ -838,25 +836,43 @@ export function renderStars(rating: number): void {
   });
 }
 
-// #2416: the degassing tracker shows the bean's age at the shot, the same age
-// the shot page badge shows (shotBeanAge: a frozen portion's own age, a mix's
-// first bean by calendar, else the stored age), never the age today. null when
-// the shot has no such age; the tracker then hides.
-export function _shotTrackerAge(ann: AnnotationData, shotTimestampSec: number | undefined): number | null {
-  return shotBeanAge(ann, shotTimestampSec, { relativeToNow: false })?.days ?? null;
+// #2416/#2481: the degassing tracker shows the bean's age at the shot, the
+// served age the shot page badge shows (the stored beanAgeDays the server
+// keeps current), never the age today. null when the shot has none; the
+// tracker then hides.
+export function _shotTrackerAge(ann: AnnotationData | null | undefined): number | null {
+  return ann?.beanAgeDays ?? null;
+}
+
+// #2481: after a save the tracker shows the age the server answered, and a
+// changed bean shows it as the hint under the bean select too.
+export function applyServedBeanAge(prev: AnnotationData | null | undefined, next: AnnotationData): void {
+  void updateDegassing(_shotTrackerAge(next), freshnessBeanId(next));
+  const beanChanged = (prev?.beanId ?? null) !== (next.beanId ?? null)
+    || (prev?.coffee ?? null) !== (next.coffee ?? null);
+  const hintEl = document.getElementById('beanAgeHint');
+  if (!beanChanged || !hintEl) return;
+  const days = _shotTrackerAge(next);
+  if (days != null) {
+    hintEl.innerHTML = html`${BEAN_ICON_SVG} ${tHtml('bean_age_at_shot', days)}`;
+    hintEl.style.display = '';
+  } else {
+    hintEl.style.display = 'none';
+  }
 }
 
 // Guards the tracker against a slower answer for an earlier age.
 let _degasToken = 0;
 
-// `days` is the bean's age at the shot (_shotTrackerAge, or the bean select's
-// calcBeanAgeAtShot), so the tracker and the shot page badge always agree
+// `days` is the bean's age at the shot as the server serves it (_shotTrackerAge),
+// so the tracker and the shot page badge always agree
 // (#1953, #2416); without one the tracker hides.
 export async function updateDegassing(days: number | null | undefined, beanId?: number | null): Promise<void> {
   const token = ++_degasToken;
-  const tracker = document.getElementById('degassingTracker') as HTMLElement;
-  const fill    = document.getElementById('degassingFill') as HTMLElement;
-  const label   = document.getElementById('degassingLabel') as HTMLElement;
+  const tracker = document.getElementById('degassingTracker');
+  const fill    = document.getElementById('degassingFill');
+  const label   = document.getElementById('degassingLabel');
+  if (!tracker || !fill || !label) return;
   if (days == null || days < 0 || days > 180) { tracker.style.display = 'none'; return; }
   // #1835/#1977/#2388: the server judges the age by the same windows as the
   // badge — per-bean override → roast level → global; the bar keeps its 42-day
@@ -993,7 +1009,7 @@ export function renderAnnotationPanel(shot: AnnotationShot): void {
   // #1837: after the bean select and the dose it renders row 1 from — a saved
   // mix restores its rows and takes the dose over as their sum.
   loadBeanMix(ann);
-  void updateDegassing(_shotTrackerAge(ann, shot?.timestamp), freshnessBeanId(ann));
+  void updateDegassing(_shotTrackerAge(ann), freshnessBeanId(ann));
   (document.getElementById('annTds') as HTMLInputElement).value          = String(ann.tds         || '');
   (document.getElementById('annNotes') as HTMLInputElement).value        = ann.notes        || '';
   _renderTasteTagPills(tasteTagOf(ann) ?? '');
@@ -1052,7 +1068,7 @@ export async function quickClone(): Promise<void> {
   renderGrinderField('annGrinder', 'annGrinderOther', clonedGrinder);
   renderGrindField('annGrindSetting', clonedGrinder, defaultGrinder ? suggested.grindSetting : (suggested.grindSetting || ann.grindSetting || ''));
   (document.getElementById('annDose') as HTMLInputElement).value         = String(suggested.dose         || ann.dose         || '');
-  void updateDegassing(_shotTrackerAge({ coffee: beanName, beanId }, currentShot?.timestamp), freshnessBeanId({ coffee: beanName, beanId }));
+  void updateDegassing(null); // #2481: the save answer brings the age
   // Basket/puck screen are equipment, not per-shot state — carried over from
   // the previous shot like the grinder above, rather than reset like the
   // frozen-portion choice below.
