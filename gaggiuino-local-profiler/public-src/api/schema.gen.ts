@@ -5244,6 +5244,12 @@ export interface paths {
                             systemState?: "starting" | "waiting" | "updating" | "autotuning" | "mismatch" | "error";
                             /** @description #2139: controller error code when systemState is error; absent otherwise */
                             systemErrorCode?: number;
+                            /** @description #2512: the Gaggiuino machine's own readiness state, passed through as reported (3 observed while ready); absent for older firmware and GaggiMate */
+                            readinessState?: number;
+                            /** @description #2512: seconds since the Gaggiuino machine's power-on by its own count (a firmware restart does not reset it); absent for older firmware and GaggiMate */
+                            warmupElapsedSeconds?: number;
+                            /** @description #2512: seconds left of the Gaggiuino machine's own warm-up time, 0 once warm; absent for older firmware and GaggiMate */
+                            warmupRemainingSeconds?: number;
                         } & {
                             [key: string]: unknown;
                         };

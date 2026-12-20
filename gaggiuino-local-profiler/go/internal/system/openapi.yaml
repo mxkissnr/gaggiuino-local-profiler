@@ -4190,6 +4190,9 @@ paths:
                   updatedAt: { type: integer, description: "Unix ms the status was last pushed, present only when available" }
                   systemState:     { type: string, enum: [starting, waiting, updating, autotuning, mismatch, error], description: "#2139: GaggiMate display system state when it is not ready; absent when ready, without a sys object and for Gaggiuino" }
                   systemErrorCode: { type: integer, description: "#2139: controller error code when systemState is error; absent otherwise" }
+                  readinessState:         { type: integer, description: "#2512: the Gaggiuino machine's own readiness state, passed through as reported (3 observed while ready); absent for older firmware and GaggiMate" }
+                  warmupElapsedSeconds:   { type: integer, description: "#2512: seconds since the Gaggiuino machine's power-on by its own count (a firmware restart does not reset it); absent for older firmware and GaggiMate" }
+                  warmupRemainingSeconds: { type: integer, description: "#2512: seconds left of the Gaggiuino machine's own warm-up time, 0 once warm; absent for older firmware and GaggiMate" }
                 additionalProperties: true
 
   /api/machine/profiles:

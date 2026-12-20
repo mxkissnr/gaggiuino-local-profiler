@@ -288,3 +288,53 @@ func TestDeriveAndLiveData_SystemState(t *testing.T) {
 		t.Fatalf("LiveData() = %q, %d; want error, 3", got.MachineSystemState, got.MachineSystemErrorCode)
 	}
 }
+
+// gaggiuinoWarmupStatusBody is a real GET /api/system/status response from a
+// Gaggiuino on firmware main-12fe499 (captured 2026-12-19, machine warm and
+// ready), the ground truth for the #2512 warm-up fields: a one-element array
+// whose readiness fields are JSON numbers while upTime stays a string.
+const gaggiuinoWarmupStatusBody = `[{"upTime":"2369","profileId":"4","profileName":"Adaptive","targetTemperature":"93.000000","temperature":"92.917389","pressure":"0.527953","waterLevel":"60","weight":"-259.700012","brewSwitchState":false,"steamSwitchState":false,"machineName":"GC-01","boilerTemperature":92.91739,"pumpFlow":0,"weightFlow":0,"brewActive":false,"brewSwitchActive":false,"steamActive":false,"hotWaterActive":false,"boilerOn":false,"valveOpen":false,"steamValveOn":false,"valveBOpen":false,"steamBoilerRelayOn":false,"operationMode":"HOME","startupInitFinished":true,"tofReady":true,"scalesPresent":false,"tarePending":false,"steamForgottenOn":false,"coreVersion":"12fe499","coreType":"STM32U585-PCB-PCA","pcbV2":false,"powerLineFrequency":50,"debugLoggingEnabled":false,"thermocoupleFaulted":false,"pressureSensorFaulted":false,"thermocoupleFaultReason":"","pressureSensorFaultReason":"","livePowerWatts":4,"energyWattHours":19787.94,"energyTrackedSeconds":8978667,"sessionEnergyWattHours":101.6985,"sessionEnergyTrackedSeconds":4264,"readinessState":3,"warmupElapsedSeconds":4457,"warmupRemainingSeconds":0}]`
+
+// TestRawStatusFrom_GaggiuinoWarmupFields (#2512): the real main-12fe499 body
+// yields all three warm-up fields; an older firmware body yields none.
+func TestRawStatusFrom_GaggiuinoWarmupFields(t *testing.T) {
+	got := rawStatusFromBody(t, gaggiuinoWarmupStatusBody, false)
+	if got.ReadinessState == nil || *got.ReadinessState != 3 {
+		t.Fatalf("ReadinessState = %v, want 3", got.ReadinessState)
+	}
+	if got.WarmupElapsedSeconds == nil || *got.WarmupElapsedSeconds != 4457 {
+		t.Fatalf("WarmupElapsedSeconds = %v, want 4457", got.WarmupElapsedSeconds)
+	}
+	if got.WarmupRemainingSeconds == nil || *got.WarmupRemainingSeconds != 0 {
+		t.Fatalf("WarmupRemainingSeconds = %v, want 0", got.WarmupRemainingSeconds)
+	}
+
+	old := rawStatusFromBody(t, `[{"upTime":"58","targetTemperature":"93.000000","temperature":"87.475311"}]`, false)
+	if old.ReadinessState != nil || old.WarmupElapsedSeconds != nil || old.WarmupRemainingSeconds != nil {
+		t.Fatalf("older firmware = %v / %v / %v, want all nil", old.ReadinessState, old.WarmupElapsedSeconds, old.WarmupRemainingSeconds)
+	}
+}
+
+// TestDeriveMachineState_CarriesWarmupFields (#2512): the warm-up fields reach
+// the machine status JSON when reported and leave no key behind otherwise.
+func TestDeriveMachineState_CarriesWarmupFields(t *testing.T) {
+	with := deriveMachineState(DeriveInput{Status: rawStatusFromBody(t, gaggiuinoWarmupStatusBody, false)}).MachineStatus
+	raw, err := json.Marshal(with)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	for _, want := range []string{`"readinessState":3`, `"warmupElapsedSeconds":4457`, `"warmupRemainingSeconds":0`} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("MachineStatus JSON = %s, want %s", raw, want)
+		}
+	}
+
+	without := deriveMachineState(DeriveInput{Status: rawStatusFromBody(t, `{"upTime":58}`, false)}).MachineStatus
+	raw, err = json.Marshal(without)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	if strings.Contains(string(raw), "readinessState") || strings.Contains(string(raw), "warmup") {
+		t.Fatalf("MachineStatus JSON without the fields = %s, want no warm-up keys", raw)
+	}
+}

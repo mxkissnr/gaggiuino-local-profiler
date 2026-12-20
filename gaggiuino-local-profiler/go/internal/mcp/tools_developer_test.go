@@ -1785,3 +1785,41 @@ func TestExportShotsDatasetListsAdherenceScore(t *testing.T) {
 		}
 	}
 }
+
+// TestGetPreheatHistoryMachineReadyAt (#2512): machine_ready_at is reported,
+// and ready_at is the earlier of it and stable_at, never the window.
+func TestGetPreheatHistoryMachineReadyAt(t *testing.T) {
+	const min = int64(60_000)
+	base := int64(1_700_000_000_000)
+	stableFirst := system.PreheatRun{
+		SwitchOnAt:       base,
+		SwitchOffAt:      ptrI64(base + 30*min),
+		PreheatMinutes:   15,
+		PredictedReadyAt: base + 15*min,
+		StableAt:         ptrI64(base + 5*min),
+		MachineReadyAt:   ptrI64(base + 15*min),
+	}
+	machineFirst := system.PreheatRun{
+		SwitchOnAt:       base + 100*min,
+		SwitchOffAt:      ptrI64(base + 130*min),
+		PreheatMinutes:   20,
+		PredictedReadyAt: base + 120*min,
+		MachineReadyAt:   ptrI64(base + 115*min),
+	}
+	ts := newPreheatServer(t, []system.PreheatRun{machineFirst, stableFirst})
+	session := connect(t, ts.URL+Path)
+	out := structured(t, call(t, session, "get_preheat_history", map[string]any{}))
+	runs := objects(out, "runs")
+	if len(runs) != 2 {
+		t.Fatalf("runs = %d, want 2", len(runs))
+	}
+	for i, want := range []struct{ machine, ready int64 }{{base + 115*min, base + 115*min}, {base + 15*min, base + 5*min}} {
+		r, _ := runs[i].(map[string]any)
+		if got, _ := r["machine_ready_at"].(string); got != preheatTime(want.machine) {
+			t.Fatalf("run %d machine_ready_at = %q, want %q", i, got, preheatTime(want.machine))
+		}
+		if got, _ := r["ready_at"].(string); got != preheatTime(want.ready) {
+			t.Fatalf("run %d ready_at = %q, want %q", i, got, preheatTime(want.ready))
+		}
+	}
+}
