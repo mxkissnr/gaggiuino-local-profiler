@@ -139,3 +139,41 @@ func TestPreheatReadyNotifier_StandbyWakeDoesNotRenotify(t *testing.T) {
 		t.Fatalf("notifier not re-armed for a new switch-on: %d calls, want 2", calls)
 	}
 }
+
+// TestPreheatReadyNotifier_StableBoilerAfterCountdownDoesNotRenotify (#2512):
+// on a machine that reports its own countdown, the countdown reaching 0 can
+// push "ready" before the boiler stabilises; the stability block backdating
+// SwitchOnAt must not re-arm the push for the same run.
+func TestPreheatReadyNotifier_StableBoilerAfterCountdownDoesNotRenotify(t *testing.T) {
+	fake := &fakeAdapter{}
+	fake.setStatus(okStatus(t, `{"warmupElapsedSeconds":900,"warmupRemainingSeconds":0}`, 93.5, 94, 0, 0, false, "Espresso", 1), nil)
+	p, _ := newTestPoller(t, fake)
+
+	var calls int
+	p.SetPreheatReadyNotifier(func(context.Context) bool { calls++; return true })
+	t.Cleanup(func() { p.SetPreheatReadyNotifier(nil) })
+
+	onAt := time.Now().UnixMilli() - 60_000 // still inside GLP's own window
+	p.runtime.SetMachineOn(true)
+	p.runtime.SetSwitchOnAt(&onAt)
+	p.runtime.SetMachineStatus(warmupStatus(900, 0))
+
+	p.preheatWatchTick(context.Background())
+	if calls != 1 {
+		t.Fatalf("notifier called %d times after countdown 0, want 1", calls)
+	}
+
+	for i := 0; i < tempStableMin; i++ {
+		p.runtime.PushTempHistory(93.5)
+	}
+	p.pollViaGaggiuinoStatus(context.Background())
+	snap := p.runtime.Get()
+	if snap.SwitchOnAt == nil || *snap.SwitchOnAt == onAt || !snap.StabilityReady {
+		t.Fatalf("stability block did not backdate the run: switchOnAt %v (was %d), stabilityReady %v", snap.SwitchOnAt, onAt, snap.StabilityReady)
+	}
+
+	p.preheatWatchTick(context.Background())
+	if calls != 1 {
+		t.Fatalf("notifier called %d times after the stable-boiler backdate, want still 1", calls)
+	}
+}

@@ -205,8 +205,22 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 				// Record the real stabilisation time before backdating the
 				// runtime's SwitchOnAt to "preheat complete".
 				p.markPreheatStable(t.id, now)
+				oldOnAt := *snap.SwitchOnAt
 				newOnAt := now - preheatMs
 				rt.SetSwitchOnAt(&newOnAt)
+				// #2512: on a machine that reports its own countdown the push may
+				// already have gone out for this run when the countdown hit 0, before
+				// the boiler stabilised. The backdate changes SwitchOnAt, the value
+				// the one-per-run latch is keyed on, so carry the latch over: same
+				// run, no second push. A new switch-on (or standby wake-up) has a
+				// different oldOnAt and re-arms as before.
+				if t.isDefault {
+					p.state.mu.Lock()
+					if p.state.preheatNotifiedFor == oldOnAt {
+						p.state.preheatNotifiedFor = newOnAt
+					}
+					p.state.mu.Unlock()
+				}
 				rt.SetStabilityReady(true)
 				p.savePreheatState()
 				log.Printf("system: %s: temperature stable -- preheat marked complete", machineLogTag(machine.ID, machine.Name))
