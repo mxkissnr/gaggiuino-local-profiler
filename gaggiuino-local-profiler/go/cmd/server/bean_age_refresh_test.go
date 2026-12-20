@@ -50,4 +50,3 @@ func TestBeanAgeRefresherRederivesAfterLibraryChange(t *testing.T) {
 		t.Fatalf("shot 1 stores %v (ok=%v), want 115", got, ok)
 	}
 }
-
