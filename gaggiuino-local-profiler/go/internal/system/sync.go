@@ -305,6 +305,8 @@ func (p *Poller) backfillShots(
 		if !keep {
 			continue
 		}
+		// #2511: the machine's energy meter around this brew, when the live poll saw it.
+		p.stampShotEnergy(machineID, shot)
 		// #2315: the loop owns the shot's identity: the machine's own number,
 		// its counter epoch and the global id they give.
 		shot["id"] = shots.ToGlobalShotID(machineID, epoch.Offset+i)

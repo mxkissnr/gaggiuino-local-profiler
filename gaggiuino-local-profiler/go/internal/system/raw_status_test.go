@@ -295,6 +295,55 @@ func TestDeriveAndLiveData_SystemState(t *testing.T) {
 // whose readiness fields are JSON numbers while upTime stays a string.
 const gaggiuinoWarmupStatusBody = `[{"upTime":"2369","profileId":"4","profileName":"Adaptive","targetTemperature":"93.000000","temperature":"92.917389","pressure":"0.527953","waterLevel":"60","weight":"-259.700012","brewSwitchState":false,"steamSwitchState":false,"machineName":"GC-01","boilerTemperature":92.91739,"pumpFlow":0,"weightFlow":0,"brewActive":false,"brewSwitchActive":false,"steamActive":false,"hotWaterActive":false,"boilerOn":false,"valveOpen":false,"steamValveOn":false,"valveBOpen":false,"steamBoilerRelayOn":false,"operationMode":"HOME","startupInitFinished":true,"tofReady":true,"scalesPresent":false,"tarePending":false,"steamForgottenOn":false,"coreVersion":"12fe499","coreType":"STM32U585-PCB-PCA","pcbV2":false,"powerLineFrequency":50,"debugLoggingEnabled":false,"thermocoupleFaulted":false,"pressureSensorFaulted":false,"thermocoupleFaultReason":"","pressureSensorFaultReason":"","livePowerWatts":4,"energyWattHours":19787.94,"energyTrackedSeconds":8978667,"sessionEnergyWattHours":101.6985,"sessionEnergyTrackedSeconds":4264,"readinessState":3,"warmupElapsedSeconds":4457,"warmupRemainingSeconds":0}]`
 
+// gaggiuinoHeatingStatusBody is a real GET /api/system/status response from a
+// Gaggiuino on main-12fe499, captured 2026-12-20 while heating, the ground
+// truth for the #2511 energy fields.
+const gaggiuinoHeatingStatusBody = `[{"upTime":"53","profileId":"4","profileName":"Adaptive","targetTemperature":"93.000000","temperature":"82.678741","pressure":"7.566569","waterLevel":"100","weight":"0.000000","brewSwitchState":false,"steamSwitchState":false,"machineName":"GC-01","boilerTemperature":82.67874,"pumpFlow":0,"weightFlow":0,"brewActive":false,"brewSwitchActive":false,"steamActive":false,"hotWaterActive":false,"boilerOn":true,"valveOpen":false,"steamValveOn":false,"valveBOpen":false,"steamBoilerRelayOn":false,"operationMode":"HOME","startupInitFinished":true,"tofReady":true,"scalesPresent":false,"tarePending":true,"steamForgottenOn":false,"coreVersion":"12fe499","coreType":"STM32U585-PCB-PCA","pcbV2":false,"powerLineFrequency":50,"debugLoggingEnabled":false,"thermocoupleFaulted":false,"pressureSensorFaulted":false,"thermocoupleFaultReason":"","pressureSensorFaultReason":"","livePowerWatts":1304,"energyWattHours":20468.31,"energyTrackedSeconds":8990664,"sessionEnergyWattHours":17.84826,"sessionEnergyTrackedSeconds":54,"readinessState":1,"warmupElapsedSeconds":57,"warmupRemainingSeconds":843}]`
+
+// TestRawStatusFrom_GaggiuinoEnergyFields (#2511): the real main-12fe499
+// bodies yield EnergyWh and LivePowerW; an older firmware body yields none.
+func TestRawStatusFrom_GaggiuinoEnergyFields(t *testing.T) {
+	got := rawStatusFromBody(t, gaggiuinoHeatingStatusBody, false)
+	if got.EnergyWh == nil || *got.EnergyWh != 20468.31 {
+		t.Fatalf("EnergyWh = %v, want 20468.31", got.EnergyWh)
+	}
+	if got.LivePowerW == nil || *got.LivePowerW != 1304 {
+		t.Fatalf("LivePowerW = %v, want 1304", got.LivePowerW)
+	}
+
+	warm := rawStatusFromBody(t, gaggiuinoWarmupStatusBody, false)
+	if warm.EnergyWh == nil || *warm.EnergyWh != 19787.94 {
+		t.Fatalf("EnergyWh (warm) = %v, want 19787.94", warm.EnergyWh)
+	}
+	if warm.LivePowerW == nil || *warm.LivePowerW != 4 {
+		t.Fatalf("LivePowerW (warm) = %v, want 4", warm.LivePowerW)
+	}
+}
+
+// TestRawStatusFrom_EnergyFieldsAsStrings (#2511): numeric strings parse too.
+func TestRawStatusFrom_EnergyFieldsAsStrings(t *testing.T) {
+	got := rawStatusFromBody(t, `[{"energyWattHours":"20461.00","livePowerWatts":" 1304 "}]`, false)
+	if got.EnergyWh == nil || *got.EnergyWh != 20461 {
+		t.Fatalf("EnergyWh = %v, want 20461", got.EnergyWh)
+	}
+	if got.LivePowerW == nil || *got.LivePowerW != 1304 {
+		t.Fatalf("LivePowerW = %v, want 1304", got.LivePowerW)
+	}
+}
+
+// TestRawStatusFrom_EnergyFieldsMissing (#2511): absent, unparseable and
+// negative values yield nil.
+func TestRawStatusFrom_EnergyFieldsMissing(t *testing.T) {
+	missing := rawStatusFromBody(t, `[{"temperature":"92.9"}]`, false)
+	if missing.EnergyWh != nil || missing.LivePowerW != nil {
+		t.Fatalf("missing = %v / %v, want both nil", missing.EnergyWh, missing.LivePowerW)
+	}
+	bad := rawStatusFromBody(t, `[{"energyWattHours":"n/a","livePowerWatts":-5}]`, false)
+	if bad.EnergyWh != nil || bad.LivePowerW != nil {
+		t.Fatalf("bad = %v / %v, want both nil", bad.EnergyWh, bad.LivePowerW)
+	}
+}
+
 // TestRawStatusFrom_GaggiuinoWarmupFields (#2512): the real main-12fe499 body
 // yields all three warm-up fields; an older firmware body yields none.
 func TestRawStatusFrom_GaggiuinoWarmupFields(t *testing.T) {

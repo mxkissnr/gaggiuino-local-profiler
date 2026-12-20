@@ -38,12 +38,19 @@ type rawSeries struct {
 	Values []float64 `json:"values" jsonschema:"full-resolution samples, aligned with time_s and in whole units"`
 }
 
+type rawEnergy struct {
+	Wh      float64  `json:"wh" jsonschema:"energy the machine's own meter counted between the brew-start and brew-end polls, Wh"`
+	PowerWh *float64 `json:"power_wh,omitempty" jsonschema:"the machine's live power summed over the same polls, Wh; omitted when not recorded"`
+	WindowS float64  `json:"window_s" jsonschema:"length of the polled brew window, seconds"`
+}
+
 type getShotRawOutput struct {
 	ShotID      int64       `json:"shot_id" jsonschema:"the shot's stable id"`
 	SampleCount int         `json:"sample_count" jsonschema:"number of samples in time_s and each series"`
 	TimeS       []float64   `json:"time_s" jsonschema:"full-resolution time axis, seconds"`
 	Series      []rawSeries `json:"series" jsonschema:"every recorded datapoint series, sorted by key"`
 	Truncated   bool        `json:"truncated" jsonschema:"true when the shot exceeded 3000 samples and the arrays were cut"`
+	Energy      *rawEnergy  `json:"energy,omitempty" jsonschema:"the brew's energy from the machine's energy meter, when GLP's live poll saw the brew; omitted otherwise"`
 }
 
 // rawUnits maps the known Gaggiuino datapoint keys to their unit. Anything
@@ -66,7 +73,7 @@ func registerDeveloperTools(srv *mcpsdk.Server, deps Deps) {
 	mcpsdk.AddTool(srv, &mcpsdk.Tool{
 		Name:         "get_shot_raw",
 		Title:        "Get raw shot data",
-		Description:  "Fetch one shot's full-resolution brew data: every recorded Gaggiuino datapoint series (pressure, flow, weight, temperature, targets, ...) without downsampling, for debugging and scoring analysis. The payload is large — prefer get_shot with include_curve for normal questions.",
+		Description:  "Fetch one shot's full-resolution brew data: every recorded Gaggiuino datapoint series (pressure, flow, weight, temperature, targets, ...) without downsampling, for debugging and scoring analysis. When GLP's live poll saw the brew on a machine with an energy meter, it also returns the brew's energy. The payload is large — prefer get_shot with include_curve for normal questions.",
 		Annotations:  readOnlyAnnotations("Get raw shot data"),
 		InputSchema:  getShotRawInputSchema(),
 		OutputSchema: mustSchema[getShotRawOutput](),
@@ -503,13 +510,17 @@ func getShotRaw(svc *shots.Service, in getShotRawInput) (getShotRawOutput, error
 			series[i].Values = series[i].Values[:maxRawSamples]
 		}
 	}
-	return getShotRawOutput{
+	out := getShotRawOutput{
 		ShotID:      intField(shot, "id"),
 		SampleCount: len(timeS),
 		TimeS:       timeS,
 		Series:      series,
 		Truncated:   truncated,
-	}, nil
+	}
+	if e, ok := shots.ShotEnergyOf(shot); ok {
+		out.Energy = &rawEnergy{Wh: e.Wh, PowerWh: e.PowerWh, WindowS: e.WindowS}
+	}
+	return out, nil
 }
 
 // export_shots_dataset bounds: a batch large enough to analyse in one go, but

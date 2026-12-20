@@ -207,6 +207,53 @@ func TestGetShotRawFullResolution(t *testing.T) {
 	}
 }
 
+func TestGetShotRawEnergy(t *testing.T) {
+	ts, sqlDB := newDeveloperServer(t, true, false)
+	insertShot(t, sqlDB, 34, 1000, map[string]any{
+		"datapoints": map[string]any{
+			"timeInShot": []any{0.0, 40.0, 80.0},
+			"pressure":   []any{90.0, 91.0, 92.0},
+		},
+		"glpEnergy": map[string]any{
+			"startWh": 20461.0,
+			"endWh":   20466.48,
+			"startAt": 1797000000000,
+			"endAt":   1797000030000,
+			"powerWh": 5.3149,
+		},
+	}, map[string]any{"coffee": "Alpha"})
+	session := connect(t, ts.URL+Path)
+	out := structured(t, call(t, session, "get_shot_raw", map[string]any{"id": 34}))
+
+	energy := object(out, "energy")
+	if energy == nil {
+		t.Fatalf("energy missing from get_shot_raw output: %v", out)
+	}
+	if got := numberField(t, energy, "wh"); got != 5.48 {
+		t.Fatalf("energy.wh = %v, want 5.48", got)
+	}
+	if got := numberField(t, energy, "power_wh"); got != 5.31 {
+		t.Fatalf("energy.power_wh = %v, want 5.31", got)
+	}
+	if got := numberField(t, energy, "window_s"); got != 30 {
+		t.Fatalf("energy.window_s = %v, want 30", got)
+	}
+}
+
+func TestGetShotRawNoEnergy(t *testing.T) {
+	ts, sqlDB := newDeveloperServer(t, true, false)
+	insertShot(t, sqlDB, 35, 1000, map[string]any{"datapoints": map[string]any{
+		"timeInShot": []any{0.0, 40.0, 80.0},
+		"pressure":   []any{90.0, 91.0, 92.0},
+	}}, map[string]any{"coffee": "Alpha"})
+	session := connect(t, ts.URL+Path)
+	out := structured(t, call(t, session, "get_shot_raw", map[string]any{"id": 35}))
+
+	if _, ok := out["energy"]; ok {
+		t.Fatalf("energy present for a shot without glpEnergy: %v", out)
+	}
+}
+
 func TestGetShotRawTruncates(t *testing.T) {
 	ts, sqlDB := newDeveloperServer(t, true, false)
 	n := maxRawSamples + 1

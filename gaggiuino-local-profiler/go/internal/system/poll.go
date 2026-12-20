@@ -54,7 +54,12 @@ type liveAccumState struct {
 	startTime   int64
 	profileName string
 	prevWeight  float64
-	datapoints  liveDatapoints
+	// #2511: meter reading at brew start (nil = not reported) and the live-power integral over the brew.
+	startWh      *float64
+	powerWh      float64
+	powerAt      int64
+	powerMissing bool
+	datapoints   liveDatapoints
 }
 
 // modeDatapoints is the simpler per-tick datapoint set #902's steam/flush
@@ -337,6 +342,8 @@ type machinePollState struct {
 	// or when live polling stops. nil when the machine has no machine control,
 	// the opt-in setting is off, or it is unreachable.
 	control *machines.ControlState
+	// #2511: the last brewEnergyKeep finished brews' energy meter windows, oldest first; stampShotEnergy matches an imported shot to one. Memory only, not reset on reconnect.
+	brewEnergy []brewEnergyWindow
 	// #2296: live-poll failure bookkeeping. lastPollError is the redacted
 	// error the poller last logged, so a machine that keeps failing the same
 	// way logs one line instead of one per tick; failStreak counts failed
