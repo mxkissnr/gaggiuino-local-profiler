@@ -177,3 +177,36 @@ func TestPreheatReadyNotifier_StableBoilerAfterCountdownDoesNotRenotify(t *testi
 		t.Fatalf("notifier called %d times after the stable-boiler backdate, want still 1", calls)
 	}
 }
+
+// TestPreheatReadyNotifier_BackdateDuringPushDoesNotRenotify (#2512): the
+// stability block may backdate SwitchOnAt while the ready push is in flight;
+// the latch must record that earlier value so the same run is not pushed
+// again on the next tick.
+func TestPreheatReadyNotifier_BackdateDuringPushDoesNotRenotify(t *testing.T) {
+	fake := &fakeAdapter{}
+	p, _ := newTestPoller(t, fake)
+
+	var calls int
+	p.SetPreheatReadyNotifier(func(context.Context) bool {
+		calls++
+		if calls == 1 {
+			cur := p.runtime.Get().SwitchOnAt
+			backdated := *cur - 5_000
+			p.runtime.SetSwitchOnAt(&backdated)
+		}
+		return true
+	})
+	t.Cleanup(func() { p.SetPreheatReadyNotifier(nil) })
+
+	p.runtime.SetMachineOn(true)
+	p.runtime.SetSwitchOnAt(readySwitchOnAt())
+
+	p.preheatWatchTick(context.Background())
+	if calls != 1 {
+		t.Fatalf("notifier called %d times, want 1", calls)
+	}
+	p.preheatWatchTick(context.Background())
+	if calls != 1 {
+		t.Fatalf("notifier called %d times after a backdate during the push, want still 1", calls)
+	}
+}

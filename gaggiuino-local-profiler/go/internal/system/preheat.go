@@ -361,8 +361,15 @@ func (p *Poller) maybePreheatReadyNotify(ctx context.Context) {
 		return
 	}
 	if (*h)(ctx) {
+		at := *snap.SwitchOnAt
+		// #2512: the stability block can backdate SwitchOnAt (marking the
+		// preheat complete) while the push is in flight; that earlier value
+		// is the same run, so latch it rather than the pre-send value.
+		if cur := p.runtime.Get().SwitchOnAt; cur != nil && *cur < at {
+			at = *cur
+		}
 		p.state.mu.Lock()
-		p.state.preheatNotifiedFor = *snap.SwitchOnAt
+		p.state.preheatNotifiedFor = at
 		p.state.mu.Unlock()
 	}
 }
