@@ -133,9 +133,9 @@ func TestProfileDraft_ZeroRatioReadsAsNoRatio(t *testing.T) {
 
 func TestProfileDraft_DeclineFlowTargetMatchesTheReferenceProfiles(t *testing.T) {
 	cases := map[string]struct {
-		bean       Entity
-		wantEnd    float64
-		wantRamp   float64
+		bean     Entity
+		wantEnd  float64
+		wantRamp float64
 	}{
 		"gentle":     {Entity{"name": "Sertao", "decaf": true}, 1.6, 7},
 		"non-gentle": {Entity{"name": "Standard Washed"}, 2.5, 9},
