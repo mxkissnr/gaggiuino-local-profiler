@@ -211,6 +211,20 @@ export function scanBarcode(barcode: string): Promise<Response> {
   return apiFetch(`api/library/scan/${pathSeg(barcode)}`);
 }
 
+// ── Profile draft (#2494) ────────────────────────────────────────────────
+
+export type ProfileDraft = components['schemas']['ProfileDraft'];
+
+// A new machine profile drafted from a library bean by the server (#2494).
+// null when the request fails or the bean is unknown.
+export async function getProfileDraft(beanId: number): Promise<ProfileDraft | null> {
+  try {
+    return await jsonOrNull<ProfileDraft>(await apiFetch(`api/library/bean/${pathSeg(beanId)}/profile-draft`));
+  } catch {
+    return null;
+  }
+}
+
 // ── Grind suggestions (#2329) ────────────────────────────────────────────
 
 export type GrindSuggestion = components['schemas']['GrindSuggestion'];
