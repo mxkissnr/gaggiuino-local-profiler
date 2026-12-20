@@ -403,7 +403,7 @@ describe('served bean age (#2481)', () => {
         g.document = {
             getElementById: (id: string) => ({ degassingTracker: tracker, degassingFill: fill, degassingLabel: label, beanAgeHint: hint } as Record<string, unknown>)[id],
         };
-        return { label, hint };
+        return { label, beanAgeHint: hint };
     }
 
     async function flushPromises(): Promise<void> {
@@ -411,25 +411,27 @@ describe('served bean age (#2481)', () => {
     }
 
     it('applyServedBeanAge puts the answered age into the tracker and, after a bean change, into the hint (#2481)', async () => {
-        const { label, hint } = fakeServedDom();
+        const { label, beanAgeHint } = fakeServedDom();
         applyServedBeanAge(
             { beanId: 1, coffee: 'Old Bean', beanAgeDays: 40 },
             { beanId: 2, coffee: 'Test Bean', beanAgeDays: 12 },
         );
         await flushPromises();
-        expect(hint.style.display).toBe('');
-        expect(hint.innerHTML).toContain(t('bean_age_at_shot', 12));
+        expect(beanAgeHint.style.display).toBe('');
+        expect(beanAgeHint.innerHTML).toContain(t('bean_age_at_shot', 12));
         expect(label.textContent).toContain('12');
     });
 
     it('applyServedBeanAge leaves the hint alone when the bean did not change (#2481)', async () => {
-        const { label, hint } = fakeServedDom();
+        const { label, beanAgeHint } = fakeServedDom();
+        // The hint keeps display 'none' when the bean did not change.
+        expect(beanAgeHint.style.display).toBe('none');
         applyServedBeanAge(
             { beanId: 2, coffee: 'Test Bean', beanAgeDays: 11 },
             { beanId: 2, coffee: 'Test Bean', beanAgeDays: 12 },
         );
         await flushPromises();
-        expect(hint.style.display).toBe('none');
+        expect(beanAgeHint.style.display).toBe('none');
         expect(label.textContent).toContain('12');
     });
 });
