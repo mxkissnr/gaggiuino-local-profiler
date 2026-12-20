@@ -92,30 +92,6 @@ export function _roastDateFromLibrary(
   return roastDateStr || null;
 }
 
-export interface ShotBeanAge {
-  days: number;
-  atShot: boolean;
-}
-
-export interface ShotBeanAgeOptions {
-  nowMs?: number;
-  /** Allow the "days since roast until now" read (single-shot view only). */
-  relativeToNow?: boolean;
-}
-
-// #2481: the server keeps a shot's stored beanAgeDays current with the library
-// (the shared rule in Go, re-derived after every library edit, in the
-// server's time zone), so the badge only reads it. The trailing parameters
-// no longer change the answer.
-export function shotBeanAge(
-  annotation: { beanId?: number | null; coffee?: string | null; beanAgeDays?: number | null } | null | undefined,
-  _shotTimestampSec?: number | null,
-  _opts: ShotBeanAgeOptions = {},
-): ShotBeanAge | null {
-  const days = annotation?.beanAgeDays;
-  return days != null ? { days, atShot: true } : null;
-}
-
 // ── Shot data ─────────────────────────────────────────────────────────────
 
 // getShotData(shot) reads shot.datapoints directly — only valid for a shot
