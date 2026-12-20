@@ -16,7 +16,7 @@ const fetchSpy = vi.spyOn(apiModule, 'apiFetch');
 const shotsApi = await import('../public-src/api/shots.js');
 const nextSpy = vi.spyOn(shotsApi, 'getProfileDialinNext');
 const { profileDialinOverride, openProfileDialinWizard, closeProfileDialinWizard, startProfileDialinFromList,
-  profileDialinToggleSymptom, profileDialinAcceptNext } = await import('../public-src/views/profile-dialin-wizard.js');
+  profileDialinToggleSymptom, profileDialinAcceptNext, profileDialinEnd } = await import('../public-src/views/profile-dialin-wizard.js');
 const { t } = await import('../public-src/i18n.js');
 
 type NextBody = Parameters<typeof shotsApi.getProfileDialinNext>[0];
@@ -81,6 +81,7 @@ describe('profileDialinOverride / _sendUpdatedProfile (#521 race)', () => {
       },
       pendingSymptoms: [],
       candidateShotId: null,
+      status: 'active',
     };
   });
 
@@ -372,5 +373,55 @@ describe('profile dial-in asks the server (#2482)', () => {
     expect(s.rounds.at(-1)?.appliedAdjustment).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(body.innerHTML).toContain(t('profile_dialin_converged_score'));
+  });
+
+  it('drops the accepted change when the taste picks change while the server answers', async () => {
+    const { doc } = roundDocument('');
+    g.document = doc;
+    fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
+    nextSpy.mockImplementation(fakeNext);
+    let release!: () => void;
+    nextSpy.mockImplementationOnce(b => new Promise(res => { release = () => { void fakeNext(b).then(res); }; }));
+    const suggestion = (await fakeNext({ profile: {}, shotId: 8, symptoms: ['bitter'] })).answer!.suggestion;
+    const s = S.profileDialinSession as Record<string, unknown>;
+    const reviewRound = { shotId: 8, score: 85, suggestion };
+    s.pendingSymptoms = ['bitter'];
+    s.reviewRound = reviewRound;
+    s.profile = { id: 42, name: 'P', waterTemperature: 92, phases: [] };
+
+    const commit = profileDialinAcceptNext();
+    profileDialinToggleSymptom('sour');
+    release();
+    await commit;
+    await vi.waitFor(() => { expect(nextSpy).toHaveBeenCalledTimes(2); });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect((s.rounds as unknown[]).length).toBe(1);
+    expect((s.profile as { waterTemperature: number }).waterTemperature).toBe(92);
+    expect((s.reviewRound as { shotId: number }).shotId).toBe(8);
+    expect(s.pendingSymptoms).toEqual(['bitter', 'sour']);
+  });
+
+  it('drops the accepted change when the session ends while the server answers', async () => {
+    const { doc } = roundDocument('');
+    g.document = doc;
+    fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
+    nextSpy.mockImplementation(fakeNext);
+    let release!: () => void;
+    nextSpy.mockImplementationOnce(b => new Promise(res => { release = () => { void fakeNext(b).then(res); }; }));
+    const suggestion = (await fakeNext({ profile: {}, shotId: 8, symptoms: ['bitter'] })).answer!.suggestion;
+    const s = S.profileDialinSession as Record<string, unknown>;
+    s.pendingSymptoms = ['bitter'];
+    s.reviewRound = { shotId: 8, score: 85, suggestion };
+
+    const commit = profileDialinAcceptNext();
+    profileDialinEnd();
+    release();
+    await commit;
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect((s.rounds as unknown[]).length).toBe(1);
+    expect(s.status).toBe('ended');
+    expect(s.convergenceReason).toBeUndefined();
   });
 });
