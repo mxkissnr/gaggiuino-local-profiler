@@ -167,3 +167,30 @@ func TestGetShot_PreviousShotFollowsBean(t *testing.T) {
 		t.Errorf("previousShot.id = %v, want 1", prev["id"])
 	}
 }
+
+// TestGetShot_LoadsBeanSourceOnce checks #2480: GET /api/shots/{id} reads the
+// library once for the comparable shot and both scores, and still serves the
+// same-bean shot.
+func TestGetShot_LoadsBeanSourceOnce(t *testing.T) {
+	loads := 0
+	withFakeBeanSource(t, func() (func(Shot) *Bean, error) {
+		loads++
+		return func(Shot) *Bean { return nil }, nil
+	})
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	insertShot(t, sqlDB, 1, 100, nil, "Adaptive", nil, guji())
+	insertShot(t, sqlDB, 2, 200, nil, "Adaptive", nil, santos())
+	insertShot(t, sqlDB, 3, 300, nil, "Adaptive", nil, guji())
+	loads = 0
+	rec := doJSON(t, mux, http.MethodGet, "/api/shots/3", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if loads != 1 {
+		t.Errorf("bean source loaded %d times, want 1", loads)
+	}
+	if !strings.Contains(rec.Body.String(), `"previousShotId":1`) {
+		t.Errorf("previousShotId is not 1: %s", rec.Body.String())
+	}
+}

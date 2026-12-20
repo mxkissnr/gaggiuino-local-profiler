@@ -476,6 +476,24 @@ func (r *Repository) ScoredAnnotatedShots(keep func(Shot) bool) ([]ScoredShot, e
 	return out, nil
 }
 
+// CachedScores returns the score of every given shot that still exists,
+// keyed by shot id and resolved through the score cache; nil means the shot
+// has too little data to score. Only these shots are hydrated (#2480).
+func (r *Repository) CachedScores(ids []int64) (map[int64]*int, error) {
+	out := make(map[int64]*int, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := r.scoredShotsByIDs(ids, loadBeanLookup())
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.id] = row.Score
+	}
+	return out, nil
+}
+
 // lightShot builds the "id"/"profileName"/"annotation" part of a hydrated
 // shot from SQL values, with hydrateFields' rules and decoder: an annotations row must
 // decode as an object (an error otherwise, as hydration fails), a legacy

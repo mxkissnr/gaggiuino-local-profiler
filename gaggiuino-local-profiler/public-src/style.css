@@ -1069,7 +1069,7 @@
         .machine-firmware-update-banner { display:flex; align-items:center; gap: var(--sp-3); flex-wrap:wrap; background:var(--accent); color:var(--accent-text); border-radius:var(--radius); padding: var(--sp-2) var(--sp-3); }
         .machine-firmware-update-banner span { flex:1; font-size: var(--fs-1); font-weight:500; }
         .machine-firmware-update-banner a { color:var(--accent-text); font-size: var(--fs-1); text-decoration:underline; white-space:nowrap; }
-        .machine-firmware-progress-bar { display:flex; align-items:center; gap: var(--sp-2); }
+        .machine-firmware-progress-bar { display:flex; align-items:center; gap: var(--sp-2); flex-wrap:wrap; }
         .machine-firmware-progress-bar .machine-firmware-progress-label { font-size: var(--fs-1); color:var(--gray-500); white-space:nowrap; }
         .machine-firmware-power-hint { font-size: var(--fs-1); color: var(--gray-400); }
 
@@ -3199,9 +3199,17 @@
             color: var(--gray-500);
             white-space: nowrap;
         }
+        /* Without motion a still, dimmed full bar: a still 40% would read as a value. */
         .sync-progress-track.indeterminate .sync-progress-fill {
-            width: 40% !important;
-            animation: glp-indeterminate 1.1s ease-in-out infinite;
+            width: 100% !important;
+            opacity: .4;
+        }
+        @media (prefers-reduced-motion: no-preference) {
+            .sync-progress-track.indeterminate .sync-progress-fill {
+                width: 40% !important;
+                opacity: 1;
+                animation: glp-indeterminate 1.1s ease-in-out infinite;
+            }
         }
         @keyframes glp-indeterminate {
             0% { margin-left: -40%; }

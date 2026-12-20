@@ -768,3 +768,289 @@ func TestAnnotateShotAnalysisRejected(t *testing.T) {
 		t.Fatalf("a refused call changed the shot: %v", ann)
 	}
 }
+
+// seedStockBeans stores two library beans that track stock (250 g each, no
+// bags), so list_beans reports their remaining grams (#1991).
+func seedStockBeans(t *testing.T, libRepo *library.Repository) {
+	t.Helper()
+	lib, err := libRepo.GetLibrary()
+	if err != nil {
+		t.Fatalf("GetLibrary: %v", err)
+	}
+	lib.Beans = []library.Entity{
+		{"id": int64(1), "name": "Alpha", "stock_g": float64(250), "enabled": true},
+		{"id": int64(2), "name": "Beta", "stock_g": float64(250), "enabled": true},
+	}
+	if err := libRepo.SaveLibrary(lib); err != nil {
+		t.Fatalf("SaveLibrary: %v", err)
+	}
+}
+
+// remainingByBean reads every bean's remaining_g through list_beans.
+func remainingByBean(t *testing.T, session *mcpsdk.ClientSession) map[string]float64 {
+	t.Helper()
+	res := call(t, session, "list_beans", map[string]any{"active_only": false})
+	if res.IsError {
+		t.Fatalf("list_beans failed: %s", errorText(t, res))
+	}
+	out := map[string]float64{}
+	beans, _ := structured(t, res)["beans"].([]any)
+	for _, raw := range beans {
+		bean, _ := raw.(map[string]any)
+		name, _ := bean["name"].(string)
+		out[name] = numberField(t, bean, "remaining_g")
+	}
+	return out
+}
+
+// TestAnnotateShotSetsBeanAndDose (#1991): bean_id stores the library bean's
+// id and name, dose_g the dose, and the bean's stock follows.
+func TestAnnotateShotSetsBeanAndDose(t *testing.T) {
+	ts, sqlDB, libRepo, _, _ := newWriteServer(t, true)
+	seedStockBeans(t, libRepo)
+	insertShot(t, sqlDB, 41, 1000, nil, map[string]any{"rating": float64(3)})
+	session := connect(t, ts.URL+Path)
+
+	res := call(t, session, "annotate_shot", map[string]any{"id": 41, "bean_id": 1, "dose_g": 18})
+	if res.IsError {
+		t.Fatalf("annotate_shot failed: %s", errorText(t, res))
+	}
+	out := structured(t, res)
+	if got := numberField(t, out, "bean_id"); got != 1 {
+		t.Fatalf("output bean_id = %v, want 1", got)
+	}
+	if bean, _ := out["bean"].(string); bean != "Alpha" {
+		t.Fatalf("output bean = %v, want Alpha", out["bean"])
+	}
+	if got := numberField(t, out, "dose_g"); got != 18 {
+		t.Fatalf("output dose_g = %v, want 18", got)
+	}
+	if got := numberField(t, out, "rating"); got != 3 {
+		t.Fatalf("output rating = %v, want the stored 3", got)
+	}
+
+	ann, err := shots.NewRepository(sqlDB).GetAnnotation(41)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	if ann["beanId"] != float64(1) || ann["coffee"] != "Alpha" || ann["dose"] != float64(18) {
+		t.Fatalf("stored annotation = %v, want beanId 1, coffee Alpha, dose 18", ann)
+	}
+	if got := remainingByBean(t, session); got["Alpha"] != 232 || got["Beta"] != 250 {
+		t.Fatalf("remaining = %v, want Alpha 232 and Beta 250", got)
+	}
+}
+
+// TestAnnotateShotSameBeanTwiceDeductsOnce (#1991): annotate_shot is
+// idempotent, so the same call twice leaves the stock where one call put it.
+func TestAnnotateShotSameBeanTwiceDeductsOnce(t *testing.T) {
+	ts, sqlDB, libRepo, _, _ := newWriteServer(t, true)
+	seedStockBeans(t, libRepo)
+	insertShot(t, sqlDB, 42, 1000, nil, nil)
+	session := connect(t, ts.URL+Path)
+
+	for i := 0; i < 2; i++ {
+		if res := call(t, session, "annotate_shot", map[string]any{"id": 42, "bean_id": 1, "dose_g": 18}); res.IsError {
+			t.Fatalf("annotate_shot call %d failed: %s", i+1, errorText(t, res))
+		}
+	}
+	if got := remainingByBean(t, session); got["Alpha"] != 232 || got["Beta"] != 250 {
+		t.Fatalf("remaining after two identical calls = %v, want Alpha 232 and Beta 250", got)
+	}
+}
+
+// TestAnnotateShotBeanChangeMovesTheDose (#1991): a new bean_id moves the
+// stored dose from the old bean's stock to the new one and drops what only
+// described the old bean (frozen portion, bean age, roast date).
+func TestAnnotateShotBeanChangeMovesTheDose(t *testing.T) {
+	ts, sqlDB, libRepo, _, _ := newWriteServer(t, true)
+	seedStockBeans(t, libRepo)
+	insertShot(t, sqlDB, 43, 1000, nil, map[string]any{
+		"beanId":          float64(1),
+		"coffee":          "Alpha",
+		"dose":            float64(18),
+		"frozenPortionId": float64(77),
+		"beanAgeDays":     float64(10),
+		"roastDate":       "2026-07-01",
+	})
+	session := connect(t, ts.URL+Path)
+
+	// The same bean again keeps what belongs to it.
+	if res := call(t, session, "annotate_shot", map[string]any{"id": 43, "bean_id": 1}); res.IsError {
+		t.Fatalf("annotate_shot same bean failed: %s", errorText(t, res))
+	}
+	repo := shots.NewRepository(sqlDB)
+	ann, err := repo.GetAnnotation(43)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	if ann["frozenPortionId"] != float64(77) || ann["roastDate"] != "2026-07-01" {
+		t.Fatalf("same bean = %v, want frozenPortionId and roastDate kept", ann)
+	}
+
+	if res := call(t, session, "annotate_shot", map[string]any{"id": 43, "bean_id": 2}); res.IsError {
+		t.Fatalf("annotate_shot bean change failed: %s", errorText(t, res))
+	}
+	ann, err = repo.GetAnnotation(43)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	if ann["beanId"] != float64(2) || ann["coffee"] != "Beta" || ann["dose"] != float64(18) {
+		t.Fatalf("stored annotation = %v, want beanId 2, coffee Beta, dose 18 kept", ann)
+	}
+	for _, key := range []string{"frozenPortionId", "beanAgeDays", "roastDate"} {
+		if _, has := ann[key]; has {
+			t.Fatalf("stored annotation = %v, want %s of the old bean cleared", ann, key)
+		}
+	}
+	if got := remainingByBean(t, session); got["Alpha"] != 250 || got["Beta"] != 232 {
+		t.Fatalf("remaining = %v, want Alpha 250 and Beta 232", got)
+	}
+}
+
+// TestAnnotateShotRejectsUnknownBeanAndBadDose (#1991): an unknown bean id
+// or an out-of-range dose is an error and nothing is stored.
+func TestAnnotateShotRejectsUnknownBeanAndBadDose(t *testing.T) {
+	ts, sqlDB, libRepo, _, _ := newWriteServer(t, true)
+	seedStockBeans(t, libRepo)
+	insertShot(t, sqlDB, 44, 1000, nil, map[string]any{"coffee": "Alpha", "dose": float64(18)})
+	session := connect(t, ts.URL+Path)
+
+	res := call(t, session, "annotate_shot", map[string]any{"id": 44, "bean_id": 999})
+	if !res.IsError {
+		t.Fatalf("expected isError for an unknown bean id")
+	}
+	if msg := errorText(t, res); !strings.Contains(msg, "bean 999 not found; use list_beans") {
+		t.Fatalf("unknown-bean error = %q, want it to mention list_beans", msg)
+	}
+	for _, args := range []map[string]any{
+		{"id": 44, "bean_id": 0},
+		{"id": 44, "dose_g": 0},
+		{"id": 44, "dose_g": -5},
+		{"id": 44, "dose_g": 100.5},
+	} {
+		if res := call(t, session, "annotate_shot", args); !res.IsError {
+			t.Fatalf("expected isError for %v", args)
+		}
+	}
+	ann, err := shots.NewRepository(sqlDB).GetAnnotation(44)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	if _, has := ann["beanId"]; has || ann["coffee"] != "Alpha" || ann["dose"] != float64(18) {
+		t.Fatalf("stored annotation = %v, want it unchanged", ann)
+	}
+}
+
+// TestAnnotateShotRejectsBeanAndDoseForMixedShot (#1991): a mixed shot keeps
+// its beans and dose; other fields still change.
+func TestAnnotateShotRejectsBeanAndDoseForMixedShot(t *testing.T) {
+	ts, sqlDB, libRepo, _, _ := newWriteServer(t, true)
+	seedStockBeans(t, libRepo)
+	mix := []any{
+		map[string]any{"coffee": "Alpha", "beanId": float64(1), "grams": float64(10)},
+		map[string]any{"coffee": "Beta", "beanId": float64(2), "grams": float64(8)},
+	}
+	insertShot(t, sqlDB, 45, 1000, nil, map[string]any{"coffee": "Alpha", "beanId": float64(1), "dose": float64(18), "beanMix": mix})
+	session := connect(t, ts.URL+Path)
+
+	for _, args := range []map[string]any{
+		{"id": 45, "bean_id": 2},
+		{"id": 45, "dose_g": 20},
+	} {
+		res := call(t, session, "annotate_shot", args)
+		if !res.IsError {
+			t.Fatalf("expected isError for %v on a mixed shot", args)
+		}
+		if msg := errorText(t, res); !strings.Contains(msg, "mixed shot") {
+			t.Fatalf("mixed-shot error = %q, want it to say mixed shot", msg)
+		}
+	}
+	if res := call(t, session, "annotate_shot", map[string]any{"id": 45, "rating": 5}); res.IsError {
+		t.Fatalf("annotate_shot rating on a mixed shot failed: %s", errorText(t, res))
+	}
+	ann, err := shots.NewRepository(sqlDB).GetAnnotation(45)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	if !shots.IsBeanMix(ann) || ann["dose"] != float64(18) || ann["rating"] != float64(5) {
+		t.Fatalf("stored annotation = %v, want the mix and dose kept and rating 5", ann)
+	}
+}
+
+// TestAnnotateShotSchemaBoundsBeanAndDose (#1991): the input schema carries
+// the bean id and dose bounds.
+func TestAnnotateShotSchemaBoundsBeanAndDose(t *testing.T) {
+	ts, _, _, _, _ := newWriteServer(t, true)
+	session := connect(t, ts.URL+Path)
+	tool := listToolsByName(t, session)["annotate_shot"]
+	if tool == nil {
+		t.Fatalf("annotate_shot is missing from tools/list")
+	}
+	if got := numberField(t, schemaProperty(t, tool.InputSchema, "bean_id"), "minimum"); got != 1 {
+		t.Fatalf("bean_id minimum = %v, want 1", got)
+	}
+	dose := schemaProperty(t, tool.InputSchema, "dose_g")
+	if got := numberField(t, dose, "exclusiveMinimum"); got != 0 {
+		t.Fatalf("dose_g exclusiveMinimum = %v, want 0", got)
+	}
+	if got := numberField(t, dose, "maximum"); got != 100 {
+		t.Fatalf("dose_g maximum = %v, want 100", got)
+	}
+}
+
+// TestAnnotateShotBeanOrDoseRunsLowStockHook (#1991): a bean or dose change
+// hands the shot to the annotation-saved hook (the low-stock push), like the
+// app's annotate.
+func TestAnnotateShotBeanOrDoseRunsLowStockHook(t *testing.T) {
+	ts, sqlDB, libRepo, _, _ := newWriteServer(t, true)
+	seedStockBeans(t, libRepo)
+	insertShot(t, sqlDB, 46, 1000, nil, nil)
+	got := make(chan int64, 4)
+	shots.SetAnnotationSavedHook(func(shotID int64) { got <- shotID })
+	t.Cleanup(func() { shots.SetAnnotationSavedHook(nil) })
+	session := connect(t, ts.URL+Path)
+
+	if res := call(t, session, "annotate_shot", map[string]any{"id": 46, "bean_id": 1, "dose_g": 18}); res.IsError {
+		t.Fatalf("annotate_shot failed: %s", errorText(t, res))
+	}
+	select {
+	case id := <-got:
+		if id != 46 {
+			t.Fatalf("hook shot id = %d, want 46", id)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("annotation-saved hook did not run after a bean and dose change")
+	}
+}
+
+// TestAnnotateShotBeanKeepsTheAnalysis (#1991, #2497): bean, dose and analysis
+// share one call, a bean change leaves the saved analysis alone, and a refused
+// bean stores no analysis either.
+func TestAnnotateShotBeanKeepsTheAnalysis(t *testing.T) {
+	ts, sqlDB, libRepo, _, _ := newWriteServer(t, true)
+	seedStockBeans(t, libRepo)
+	insertShot(t, sqlDB, 47, 1000, nil, nil)
+	session := connect(t, ts.URL+Path)
+
+	if res := call(t, session, "annotate_shot", map[string]any{"id": 47, "bean_id": 1, "dose_g": 18, "analysis": "ran fast", "analysis_source": "A"}); res.IsError {
+		t.Fatalf("annotate_shot with bean and analysis failed: %s", errorText(t, res))
+	}
+	res := call(t, session, "annotate_shot", map[string]any{"id": 47, "bean_id": 2})
+	if res.IsError {
+		t.Fatalf("annotate_shot bean change failed: %s", errorText(t, res))
+	}
+	if out, _ := structured(t, res)["analysis"].(map[string]any); out["text"] != "ran fast" {
+		t.Fatalf("output analysis = %v, want it kept", out)
+	}
+	if res := call(t, session, "annotate_shot", map[string]any{"id": 47, "bean_id": 999, "analysis": "other", "analysis_source": "A"}); !res.IsError {
+		t.Fatal("expected isError for an unknown bean id next to an analysis")
+	}
+	ann, err := shots.NewRepository(sqlDB).GetAnnotation(47)
+	if err != nil {
+		t.Fatalf("GetAnnotation: %v", err)
+	}
+	if a, _ := shots.AnalysisOf(ann); a.Text != "ran fast" || ann["beanId"] != float64(2) || ann["dose"] != float64(18) {
+		t.Fatalf("stored annotation = %v, want the first analysis, beanId 2 and dose 18", ann)
+	}
+}

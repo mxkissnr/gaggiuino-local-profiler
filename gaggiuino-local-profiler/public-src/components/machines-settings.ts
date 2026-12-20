@@ -880,7 +880,7 @@ function renderFirmwarePanelHtml(): Html {
     </span>
     <span class="machine-firmware-progress-bar" style="display:none">
       <span class="machine-firmware-progress-label"></span>
-      <span class="sync-progress-track"><span class="sync-progress-fill"></span></span>
+      <span class="sync-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="${tHtml('machine_system_updating')}"><span class="sync-progress-fill"></span></span>
     </span>
     <span class="machine-firmware-power-hint" style="display:none">${escapeHtml(t('settings_machine_firmware_keep_powered'))}</span>
   </span>`;
@@ -1033,6 +1033,14 @@ export function firmwareFailedStageKey(p: FirmwareProgress): string | null {
   return FIRMWARE_STAGE_KEYS[String(p.type || '').toUpperCase()] ?? null;
 }
 
+// #2510: on main-12fe499 the two frontend stages each reported 0 % for about
+// two minutes before the first percent came. Showing that 0 % reads as stuck,
+// so a stage without progress is shown as preparing. A running migration keeps
+// its own label and percentage.
+function isFirmwareStagePreparing(progress: FirmwareProgress | null | undefined, pct: number): boolean {
+  return pct === 0 && !isMigrationBusy(progress?.migration);
+}
+
 // Named stage when the firmware reports a type this build knows, the plain
 // "updating firmware" label otherwise -- an unrecognised (or absent) type
 // must still render something sane rather than an empty label.
@@ -1042,6 +1050,9 @@ export function firmwareProgressLabel(progress: FirmwareProgress | null | undefi
     return t('settings_machine_firmware_migration_label', op, pct);
   }
   const stageKey = FIRMWARE_STAGE_KEYS[String(progress?.type || '').toUpperCase()];
+  if (isFirmwareStagePreparing(progress, pct)) {
+    return `${t(stageKey ?? 'machine_system_updating')} · ${t('backup_progress_preparing')}`;
+  }
   return stageKey
     ? t('settings_machine_firmware_progress_stage_label', t(stageKey), pct)
     : t('settings_machine_firmware_progress_label', pct);
@@ -1061,7 +1072,13 @@ function renderFirmwareProgressBar(row: HTMLElement, progress: FirmwareProgress 
   }
   const label = bar.querySelector('.machine-firmware-progress-label');
   const fill = bar.querySelector<HTMLElement>('.sync-progress-fill');
+  const track = bar.querySelector<HTMLElement>('.sync-progress-track');
   const pct = firmwareProgressPercent(progress);
+  const preparing = isFirmwareStagePreparing(progress, pct);
+  // While preparing the bar has no value: it moves, and aria-valuenow is absent.
+  track?.classList.toggle('indeterminate', preparing);
+  if (preparing) track?.removeAttribute('aria-valuenow');
+  else track?.setAttribute('aria-valuenow', String(pct));
   if (fill) fill.style.width = `${pct}%`;
   if (label) label.textContent = firmwareProgressLabel(progress, pct);
   bar.style.display = '';
