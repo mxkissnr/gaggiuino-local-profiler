@@ -289,8 +289,52 @@ func TestPatchAnnotation_ChangedCoffeeWithBeanIDKeepsSentBeanID(t *testing.T) {
 	if ann["beanId"] != float64(5) {
 		t.Fatalf("beanId = %v, want the sent 5 kept", ann["beanId"])
 	}
-	if ann["beanAgeDays"] != float64(9) {
-		t.Fatalf("beanAgeDays = %v, want the stored 9 kept while a bean is linked", ann["beanAgeDays"])
+	if v, present := ann["beanAgeDays"]; present {
+		t.Fatalf("beanAgeDays = %v, want the old bean's age dropped (#2481)", v)
+	}
+}
+
+// TestPatchAnnotation_UnresolvedAgeFollowsTheBean (#2481): clients need not
+// send beanAgeDays, so when no age resolves the stored one stays with its bean
+// and goes when the patch names another bean.
+func TestPatchAnnotation_UnresolvedAgeFollowsTheBean(t *testing.T) {
+	mix := func(mainID, otherID float64) []any {
+		return []any{
+			map[string]any{"beanId": mainID, "coffee": "Main", "grams": float64(12)},
+			map[string]any{"beanId": otherID, "coffee": "Other", "grams": float64(6)},
+		}
+	}
+	nameOnly := map[string]any{"coffee": "Kenya", "beanAgeDays": float64(9)}
+	tests := []struct {
+		name   string
+		stored map[string]any
+		patch  map[string]any
+		want   any
+	}{
+		{"other bean", beanLinkedAnnotation(), map[string]any{"coffee": "Ethiopia", "beanId": float64(5), "beanMix": nil}, nil},
+		{"other bean of the same name", beanLinkedAnnotation(), map[string]any{"coffee": "Kenya", "beanId": float64(5)}, nil},
+		{"other main bean of a mix", beanLinkedAnnotation(), map[string]any{"coffee": "Ethiopia", "beanId": float64(5), "beanMix": mix(5, 3)}, nil},
+		{"other bean with an age sent", beanLinkedAnnotation(), map[string]any{"coffee": "Ethiopia", "beanId": float64(5), "beanAgeDays": float64(4)}, float64(4)},
+		{"same bean", beanLinkedAnnotation(), map[string]any{"coffee": "Kenya", "beanId": float64(3), "beanMix": nil}, float64(9)},
+		{"same bean renamed", beanLinkedAnnotation(), map[string]any{"coffee": "Kenya AA", "beanId": float64(3)}, float64(9)},
+		{"same bean left the library", beanLinkedAnnotation(), map[string]any{"coffee": "Kenya", "beanId": nil}, float64(9)},
+		{"same main bean of a mix", beanLinkedAnnotation(), map[string]any{"coffee": "Kenya", "beanId": float64(3), "beanMix": mix(3, 5)}, float64(9)},
+		{"name-only bean gets its id", nameOnly, map[string]any{"coffee": "kenya", "beanId": float64(3)}, float64(9)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, repo, sqlDB := newTestHandlers(t)
+			insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, tc.stored)
+			fixedBeanAgeSource(t, 0, false, nil)
+
+			ann, err := NewService(repo).PatchAnnotation(1, tc.patch)
+			if err != nil {
+				t.Fatalf("PatchAnnotation: %v", err)
+			}
+			if ann["beanAgeDays"] != tc.want {
+				t.Fatalf("beanAgeDays = %v, want %v", ann["beanAgeDays"], tc.want)
+			}
+		})
 	}
 }
 
