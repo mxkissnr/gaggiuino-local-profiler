@@ -168,8 +168,9 @@ func TestGetShot_PreviousShotFollowsBean(t *testing.T) {
 	}
 }
 
-// #2480: GET /api/shots/{id} reads the library once for the comparable shot
-// and both scores, and still serves the same-bean shot.
+// TestGetShot_LoadsBeanSourceOnce checks #2480: GET /api/shots/{id} reads the
+// library once for the comparable shot and both scores, and still serves the
+// same-bean shot.
 func TestGetShot_LoadsBeanSourceOnce(t *testing.T) {
 	loads := 0
 	withFakeBeanSource(t, func() (func(Shot) *Bean, error) {

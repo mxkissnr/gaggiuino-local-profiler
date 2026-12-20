@@ -255,7 +255,7 @@ func BenchmarkListShots(b *testing.B) {
 	}
 }
 
-// BenchmarkGetShotDetail measures GET /api/shots/{id} for the newest of n
+// BenchmarkGetShotDetail (#2480) measures GET /api/shots/{id} for the newest of n
 // same-profile shots that all name one bean (#2480): "match" finds the
 // comparable shot right before it, "nomatch" names a bean no earlier shot
 // has, so every earlier shot is checked. Run:
