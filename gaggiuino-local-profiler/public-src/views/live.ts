@@ -59,8 +59,8 @@ interface LiveMessage {
   machineWarnings?: string[];
   machineUpdateAvailable?: boolean;
   // #2139: the GaggiMate display's system state when it is not ready (''
-  // when ready, without a sys object and for Gaggiuino), and the controller
-  // error code for 'error' (0 = none).
+  // when ready or without a sys object), and the controller error code for
+  // 'error' (0 = none). #2513: 'reheating' or 'cooling' for a Gaggiuino.
   machineSystemState?: string;
   machineSystemErrorCode?: number;
   isSteaming?: boolean;
@@ -961,8 +961,9 @@ const LIVE_BADGE_VARIANTS: Record<string, string> = {
 };
 
 // #2139: the GaggiMate display's own system state (firmware v1.9.0+) while it
-// is reachable but not ready. The backend sends only these six states; a
-// controller error adds its code when the machine reports one.
+// is reachable but not ready; a controller error adds its code when the machine
+// reports one. #2513: reheating and cooling come from a warmed-up Gaggiuino
+// whose boiler is off the brew temperature. The backend sends only these states.
 const MACHINE_SYSTEM_STATE_KEYS: Record<string, string> = {
   starting: 'machine_system_starting',
   waiting: 'machine_system_waiting',
@@ -970,6 +971,8 @@ const MACHINE_SYSTEM_STATE_KEYS: Record<string, string> = {
   autotuning: 'machine_system_autotuning',
   mismatch: 'machine_system_mismatch',
   error: 'machine_system_error',
+  reheating: 'machine_system_reheating',
+  cooling: 'machine_warn_temperature',
 };
 
 export function machineSystemStateLabel(state: string, code?: number | null): string {
