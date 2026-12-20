@@ -66,6 +66,16 @@ type MachineStatus struct {
 	// every Gaggiuino, so Gaggiuino's /api/machine/status stays byte-identical.
 	SystemState     string `json:"systemState,omitempty"`
 	SystemErrorCode int    `json:"systemErrorCode,omitempty"`
+	// #2512: the Gaggiuino machine's own warm-up state, reported in
+	// /api/system/status by firmware main-12fe499 and newer.
+	// WarmupRemainingSeconds counts the machine's warm-up setting down from
+	// power-on (a firmware restart does not reset it). ReadinessState is
+	// carried as reported; GLP does not interpret its values. nil = not
+	// reported (older firmware, GaggiMate), so omitempty keeps those
+	// responses byte-identical.
+	ReadinessState         *int `json:"readinessState,omitempty"`
+	WarmupElapsedSeconds   *int `json:"warmupElapsedSeconds,omitempty"`
+	WarmupRemainingSeconds *int `json:"warmupRemainingSeconds,omitempty"`
 }
 
 // RawStatus is the subset of a raw /api/system/status poll's fields
@@ -89,6 +99,10 @@ type RawStatus struct {
 	UpdateAvailable   bool
 	SystemState       string
 	SystemErrorCode   int
+	// #2512: the machine's own warm-up state, nil when not reported.
+	ReadinessState         *int
+	WarmupElapsedSeconds   *int
+	WarmupRemainingSeconds *int
 }
 
 // DeriveInput bundles one poll tick's raw REST status plus whatever's
@@ -199,6 +213,10 @@ func deriveMachineState(in DeriveInput) DeriveResult {
 		UpdateAvailable:   in.Status.UpdateAvailable,
 		SystemState:       in.Status.SystemState,
 		SystemErrorCode:   in.Status.SystemErrorCode,
+
+		ReadinessState:         in.Status.ReadinessState,
+		WarmupElapsedSeconds:   in.Status.WarmupElapsedSeconds,
+		WarmupRemainingSeconds: in.Status.WarmupRemainingSeconds,
 	}
 
 	if in.Status.PumpFlow != nil && in.SensorSnap == nil {

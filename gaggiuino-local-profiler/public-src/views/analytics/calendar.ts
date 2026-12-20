@@ -76,17 +76,22 @@ function _wireStreakHover(grid: HTMLElement, figure: HTMLElement, longest: Calen
   figure.addEventListener('blur', () => paint(false));
 }
 
+// #2485: the day sheet's count and mean are the report's, the same the
+// calendar cell draws, so the sheet never averages a partial shot list.
+export function _calendarDaySub(day: CalendarReport['days'][number] | undefined): string {
+  const count = day?.count ?? 0;
+  const avg = day?.avgScore ?? null;
+  return `${count} ${t('analytics_unit_shots', count)}${avg !== null ? ` · Ø ${avg}` : ''}`;
+}
+
 export function openCalendarDayDetail(day: string, anchor: HTMLElement | DetailAnchorPoint | null): void {
-  // The day's shot ids come from the Go report; the rows below are display
-  // data read off the loaded shot list.
-  const ids = new Set(_analyticsReport()?.calendar.days.find(d => d.date === day)?.shotIds ?? []);
+  // The day's figures and shot ids come from the Go report; the rows below
+  // are display data read off the loaded shot list.
+  const entry = _analyticsReport()?.calendar.days.find(d => d.date === day);
+  const ids = new Set(entry?.shotIds ?? []);
   const shots = (S.allShots as ShotRow[]).filter(s => ids.has(s.id));
   const locale = localeFor(S.currentLang);
-  const scores = shots
-    .map(s => (window.calcShotScore ? window.calcShotScore(s) : null))
-    .filter((sc): sc is number => sc !== null);
-  const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
-  const sub = `${shots.length} ${t('analytics_unit_shots', shots.length)}${avg !== null ? ` · Ø ${avg}` : ''}`;
+  const sub = _calendarDaySub(entry);
   const rows = shots.map(s => {
     const time = new Date(s.timestamp * 1000).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
     const name = s.annotation?.coffee || s.profile?.name || s.profileName || '';

@@ -868,7 +868,7 @@ export interface paths {
         };
         /**
          * Full coffee library (beans, grinders, baskets, puck screens, recipes, milks)
-         * @description Grinders are enriched with a computed `wear` field on read (not stored).
+         * @description Grinders are enriched with a computed `wear` field and recipes with computed `shotCount` and `avgScore` fields on read (not stored).
          */
         get: {
             parameters: {
@@ -5244,6 +5244,12 @@ export interface paths {
                             systemState?: "starting" | "waiting" | "updating" | "autotuning" | "mismatch" | "error";
                             /** @description #2139: controller error code when systemState is error; absent otherwise */
                             systemErrorCode?: number;
+                            /** @description #2512: the Gaggiuino machine's own readiness state, passed through as reported (3 observed while ready); absent for older firmware and GaggiMate */
+                            readinessState?: number;
+                            /** @description #2512: seconds since the Gaggiuino machine's power-on by its own count (a firmware restart does not reset it); absent for older firmware and GaggiMate */
+                            warmupElapsedSeconds?: number;
+                            /** @description #2512: seconds left of the Gaggiuino machine's own warm-up time, 0 once warm; absent for older firmware and GaggiMate */
+                            warmupRemainingSeconds?: number;
                         } & {
                             [key: string]: unknown;
                         };
@@ -10464,6 +10470,10 @@ export interface components {
             notes?: string;
             profileName?: string;
             beanName?: string;
+            /** @description Computed on read by GET /api/library (not stored): non-trashed shots whose annotation links this recipe, every machine. */
+            shotCount?: number;
+            /** @description Computed on read by GET /api/library (not stored): mean score of the linked shots that have a score; null when none has one. */
+            avgScore?: number | null;
             steps?: {
                 text?: string;
                 duration_s?: number | null;

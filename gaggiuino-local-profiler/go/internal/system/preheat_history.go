@@ -63,6 +63,11 @@ type PreheatRun struct {
 	ReadyByTargetAt   *int64          `json:"readyByTargetAt"`
 	PlannedSwitchOnAt *int64          `json:"plannedSwitchOnAt"`
 	Samples           []PreheatSample `json:"samples"`
+	// MachineReadyAt is when a Gaggiuino that reports its own warm-up state
+	// (#2512) was first polled with its countdown at 0 during this run; a run
+	// on an already warm machine gets its first poll's time. nil for machines
+	// without that state.
+	MachineReadyAt *int64 `json:"machineReadyAt,omitempty"`
 }
 
 // readyByPair is the ready-by target captured at the moment
@@ -169,6 +174,9 @@ func (s *preheatHistoryStore) trimRunsLocked(id int64) {
 // openPreheatRun starts recording a run for machine id at the real switch-on
 // time now.
 func (p *Poller) openPreheatRun(id int64, now int64) {
+	// #2512: the same window ready-by plans with (taken before the history
+	// lock, which never nests with p.state.mu).
+	minutes := p.preheatMinutesFor(id)
 	p.preheatHist.mu.Lock()
 	defer p.preheatHist.mu.Unlock()
 	s := &p.preheatHist
@@ -176,7 +184,6 @@ func (p *Poller) openPreheatRun(id int64, now int64) {
 	// At most one open run per machine: a leftover one is finalised rather
 	// than dropped.
 	s.finalizeOpenRunLocked(id, now)
-	minutes := loadPreheatMinutes()
 	run := PreheatRun{
 		MachineID:        id,
 		SwitchOnAt:       now,
@@ -238,6 +245,17 @@ func (p *Poller) markPreheatStable(id int64, now int64) {
 	if run := p.preheatHist.open[id]; run != nil && run.StableAt == nil {
 		at := now
 		run.StableAt = &at
+	}
+}
+
+// markMachineWarmupDone stamps machine id's open run's MachineReadyAt once,
+// on the first poll whose machine warm-up countdown reads 0 (#2512).
+func (p *Poller) markMachineWarmupDone(id int64, now int64) {
+	p.preheatHist.mu.Lock()
+	defer p.preheatHist.mu.Unlock()
+	if run := p.preheatHist.open[id]; run != nil && run.MachineReadyAt == nil {
+		at := now
+		run.MachineReadyAt = &at
 	}
 }
 
@@ -308,6 +326,7 @@ func copyPreheatRun(r PreheatRun) PreheatRun {
 	out := r
 	out.SwitchOffAt = copyInt64Ptr(r.SwitchOffAt)
 	out.StableAt = copyInt64Ptr(r.StableAt)
+	out.MachineReadyAt = copyInt64Ptr(r.MachineReadyAt)
 	out.ReadyByTargetAt = copyInt64Ptr(r.ReadyByTargetAt)
 	out.PlannedSwitchOnAt = copyInt64Ptr(r.PlannedSwitchOnAt)
 	if r.Samples != nil {

@@ -1218,6 +1218,8 @@ components:
         notes:         { type: string, maxLength: 1000 }
         profileName:   { type: string, maxLength: 200 }
         beanName:      { type: string, maxLength: 200 }
+        shotCount:     { type: integer, description: "Computed on read by GET /api/library (not stored): non-trashed shots whose annotation links this recipe, every machine." }
+        avgScore:      { type: number, nullable: true, description: "Computed on read by GET /api/library (not stored): mean score of the linked shots that have a score; null when none has one." }
         steps:
           type: array
           maxItems: 30
@@ -2573,7 +2575,7 @@ paths:
     get:
       tags: [Library]
       summary: Full coffee library (beans, grinders, baskets, puck screens, recipes, milks)
-      description: Grinders are enriched with a computed `wear` field on read (not stored).
+      description: Grinders are enriched with a computed `wear` field and recipes with computed `shotCount` and `avgScore` fields on read (not stored).
       responses:
         "200":
           description: Library object
@@ -4188,6 +4190,9 @@ paths:
                   updatedAt: { type: integer, description: "Unix ms the status was last pushed, present only when available" }
                   systemState:     { type: string, enum: [starting, waiting, updating, autotuning, mismatch, error], description: "#2139: GaggiMate display system state when it is not ready; absent when ready, without a sys object and for Gaggiuino" }
                   systemErrorCode: { type: integer, description: "#2139: controller error code when systemState is error; absent otherwise" }
+                  readinessState:         { type: integer, description: "#2512: the Gaggiuino machine's own readiness state, passed through as reported (3 observed while ready); absent for older firmware and GaggiMate" }
+                  warmupElapsedSeconds:   { type: integer, description: "#2512: seconds since the Gaggiuino machine's power-on by its own count (a firmware restart does not reset it); absent for older firmware and GaggiMate" }
+                  warmupRemainingSeconds: { type: integer, description: "#2512: seconds left of the Gaggiuino machine's own warm-up time, 0 once warm; absent for older firmware and GaggiMate" }
                 additionalProperties: true
 
   /api/machine/profiles:

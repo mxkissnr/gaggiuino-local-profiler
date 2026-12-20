@@ -586,3 +586,127 @@ func TestPreheatState_OtherMachineSurvivesRestart(t *testing.T) {
 		t.Errorf("default machine got a target %v, want none", *st.ReadyByTargetAt)
 	}
 }
+
+// warmupStatus is a fresh machine status carrying the #2512 warm-up countdown.
+func warmupStatus(elapsed, remaining int) *MachineStatus {
+	return &MachineStatus{UpdatedAt: time.Now().UnixMilli(), WarmupElapsedSeconds: &elapsed, WarmupRemainingSeconds: &remaining}
+}
+
+// TestBuildPreheatResponse_MachineCountdown (#2512): a machine that reports
+// its own warm-up countdown drives elapsed, remaining, pct and ready instead
+// of GLP's preheat window, and PreheatInfo follows the same status.
+func TestBuildPreheatResponse_MachineCountdown(t *testing.T) {
+	p, _ := newTestPoller(t, &fakeAdapter{})
+	onAt := time.Now().UnixMilli() - 2*60_000 // GLP's window alone: 18 min left
+	p.runtime.SetMachineOn(true)
+	p.runtime.SetSwitchOnAt(&onAt)
+	p.runtime.SetMachineStatus(warmupStatus(300, 600))
+
+	st := p.PreheatStatus()
+	if st.Ready || st.Elapsed != 300 || st.Remaining != 600 {
+		t.Fatalf("status = ready %v, elapsed %d, remaining %d; want false, 300, 600", st.Ready, st.Elapsed, st.Remaining)
+	}
+	if st.Pct < 0.333 || st.Pct > 0.334 {
+		t.Fatalf("Pct = %v, want 1/3", st.Pct)
+	}
+	if st.StabilityReady == nil || *st.StabilityReady {
+		t.Fatalf("StabilityReady = %v, want present and false", st.StabilityReady)
+	}
+	if ready, mins := p.PreheatInfo(); ready || mins != 10 {
+		t.Fatalf("PreheatInfo() = (%v, %d), want (false, 10)", ready, mins)
+	}
+
+	p.runtime.SetMachineStatus(warmupStatus(900, 0))
+	st = p.PreheatStatus()
+	if !st.Ready || st.Remaining != 0 || st.Pct != 1 {
+		t.Fatalf("done status = ready %v, remaining %d, pct %v; want true, 0, 1", st.Ready, st.Remaining, st.Pct)
+	}
+	if ready, mins := p.PreheatInfo(); !ready || mins != 1 {
+		t.Fatalf("PreheatInfo() = (%v, %d), want (true, 1)", ready, mins)
+	}
+
+	// A stable boiler ends a running countdown early (whichever comes first).
+	p.runtime.SetMachineStatus(warmupStatus(300, 600))
+	p.runtime.SetStabilityReady(true)
+	st = p.PreheatStatus()
+	if !st.Ready || st.Remaining != 0 || st.Pct != 1 || st.StabilityReady == nil || !*st.StabilityReady {
+		t.Fatalf("stable status = ready %v, remaining %d, pct %v, stabilityReady %v; want true, 0, 1, true", st.Ready, st.Remaining, st.Pct, st.StabilityReady)
+	}
+}
+
+// TestBuildPreheatResponse_MachineCountdownFallsBack (#2512): a stale, partial
+// or negative countdown leaves GLP's own window in charge, and a machine in
+// standby stays off whatever its last status said.
+func TestBuildPreheatResponse_MachineCountdownFallsBack(t *testing.T) {
+	p, _ := newTestPoller(t, &fakeAdapter{})
+	onAt := time.Now().UnixMilli() - 2*60_000
+	p.runtime.SetMachineOn(true)
+	p.runtime.SetSwitchOnAt(&onAt)
+	window := loadPreheatMinutes()*60 - 120
+
+	stale := warmupStatus(300, 0)
+	stale.UpdatedAt -= 11_000
+	remainingOnly := warmupStatus(300, 0)
+	remainingOnly.WarmupElapsedSeconds = nil
+	for name, ms := range map[string]*MachineStatus{
+		"stale":          stale,
+		"remaining only": remainingOnly,
+		"negative":       warmupStatus(300, -5),
+		"older firmware": {UpdatedAt: time.Now().UnixMilli()},
+	} {
+		p.runtime.SetMachineStatus(ms)
+		st := p.PreheatStatus()
+		if st.Ready || st.Remaining < window-2 || st.Remaining > window {
+			t.Errorf("%s: ready %v, remaining %d; want GLP's window (~%d s)", name, st.Ready, st.Remaining, window)
+		}
+	}
+
+	p.runtime.SetMachineStatus(warmupStatus(900, 0))
+	p.runtime.SetStandby(true)
+	if st := p.PreheatStatus(); st.Ready || !st.Standby || st.Remaining != loadPreheatMinutes()*60 {
+		t.Fatalf("standby status = ready %v, standby %v, remaining %d; want the off response", st.Ready, st.Standby, st.Remaining)
+	}
+}
+
+// TestBuildPreheatResponse_MachineCountdownPerMachine (#2512): each machine's
+// status reads its own countdown; the default machine without one keeps its
+// window.
+func TestBuildPreheatResponse_MachineCountdownPerMachine(t *testing.T) {
+	p, _ := newTestPoller(t, &fakeAdapter{})
+	onAt := time.Now().UnixMilli() - 2*60_000
+	p.runtime.SetMachineOn(true)
+	p.runtime.SetSwitchOnAt(&onAt)
+	other := liveTarget{id: 2}
+	p.runtimeFor(other).SetMachineStatus(warmupStatus(900, 0))
+
+	if st := p.buildPreheatResponseFor(other); !st.Ready || st.MachineID != 2 {
+		t.Fatalf("machine 2 status = ready %v, machine %d; want true, 2", st.Ready, st.MachineID)
+	}
+	if st := p.PreheatStatus(); st.Ready || st.Remaining < loadPreheatMinutes()*60-122 {
+		t.Fatalf("default status = ready %v, remaining %d; want its own window", st.Ready, st.Remaining)
+	}
+}
+
+// TestSetReadyByTarget_UsesMachineWarmupMinutes (#2512): ready-by plans the
+// switch-on the machine's own warm-up time ahead when known, preheat_time
+// ahead otherwise, per machine.
+func TestSetReadyByTarget_UsesMachineWarmupMinutes(t *testing.T) {
+	p, _ := newTestPoller(t, &fakeAdapter{})
+	def := p.defaultTarget()
+	p.state.mu.Lock()
+	p.state.machine(def.id).warmupMinutes = 15
+	p.state.mu.Unlock()
+
+	target := time.Now().UnixMilli() + 60*60_000
+	p.SetReadyByTarget(def, &target)
+	if st := p.PreheatStatus(); st.PlannedSwitchOnAt == nil || *st.PlannedSwitchOnAt != target-15*60_000 {
+		t.Fatalf("PlannedSwitchOnAt = %v, want target - 15 min", st.PlannedSwitchOnAt)
+	}
+
+	other := liveTarget{id: 2}
+	p.SetReadyByTarget(other, &target)
+	want := target - int64(loadPreheatMinutes())*60_000
+	if st := p.buildPreheatResponseFor(other); st.PlannedSwitchOnAt == nil || *st.PlannedSwitchOnAt != want {
+		t.Fatalf("machine 2 PlannedSwitchOnAt = %v, want target - preheat_time", st.PlannedSwitchOnAt)
+	}
+}

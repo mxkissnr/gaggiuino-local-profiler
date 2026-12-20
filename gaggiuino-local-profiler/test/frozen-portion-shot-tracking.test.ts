@@ -93,6 +93,15 @@ describe('_stockFieldsChanged (#1411, #1958)', () => {
     it('is false when only the rating changed on a bean-carrying shot', () => {
         expect(_stockFieldsChanged({ coffee: 'Bean A', beanId: 1, dose: 18 }, { coffee: 'Bean A', beanId: 1, dose: 18, rating: 5 })).toBe(false);
     });
+
+    it('is true when only the linked recipe changed (#2485)', () => {
+        expect(_stockFieldsChanged({ recipeId: 1 }, { recipeId: 2 })).toBe(true);
+        expect(_stockFieldsChanged({ recipeId: 1 }, { recipeId: null })).toBe(true);
+    });
+
+    it('is false when the recipe only differs between null and missing', () => {
+        expect(_stockFieldsChanged({}, { recipeId: null })).toBe(false);
+    });
 });
 
 // _renderFrozenPortionPills() reads/writes DOM nodes by id — stub only what

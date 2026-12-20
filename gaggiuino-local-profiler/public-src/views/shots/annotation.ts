@@ -166,10 +166,12 @@ export function annotationSaveErrorText(offline: boolean): string {
 // #1411: the server books milk stock and frozen-portion counts while it
 // saves; bean stock (#1958) derives from the bean, the dose and the mix, so the
 // library only needs a reload when one of those fields changed.
+// #2485: a recipe's shot count and average come with the library too, so the linked recipe counts as well.
 export function _stockFieldsChanged(prev: AnnotationData | null | undefined, next: AnnotationData | null | undefined): boolean {
   const key = (a: AnnotationData | null | undefined): string =>
     [a?.drinkType || '', String(a?.milkType ?? ''), String(a?.frozenPortionId ?? ''),
-      a?.coffee || '', String(a?.beanId ?? ''), String(a?.dose ?? ''), JSON.stringify(a?.beanMix ?? null)].join('|');
+      a?.coffee || '', String(a?.beanId ?? ''), String(a?.dose ?? ''), JSON.stringify(a?.beanMix ?? null),
+      String(a?.recipeId ?? '')].join('|');
   return key(prev) !== key(next);
 }
 
@@ -326,7 +328,7 @@ async function _performAnnotationSave(): Promise<void> {
           }
         }
       }
-      if (_stockFieldsChanged(prev, next)) void window.loadLibrary?.();
+      if (_stockFieldsChanged(prev, next) || (scoreChanged && next.recipeId)) void window.loadLibrary?.();
       // #1957: the advice is built by updateView, so a new tag must rerun it. It
       // re-renders this panel from the saved values, so never while an edit waits.
       // A new server score or bean-target hint changes the verdict header too (#2310).

@@ -186,6 +186,16 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 	rt.SetCurrentTemps(zeroToNil(derived.Temperature), zeroToNil(derived.TargetTemperature))
 
 	snap := rt.Get()
+	// #2512: the first poll of a run on which the machine's own warm-up
+	// countdown reads 0 stamps the run's machine ready time.
+	if w := derived.WarmupRemainingSeconds; w != nil && *w == 0 && !snap.Standby {
+		p.markMachineWarmupDone(t.id, now)
+	}
+	// #2512: a machine that reports its warm-up state has a warm-up setting
+	// worth reading for ready-by planning (once per reachable stretch).
+	if derived.WarmupRemainingSeconds != nil {
+		p.maybeFetchWarmupMinutes(ctx, machine, adapter)
+	}
 	if derived.Temperature > 0 && !result.IsBrewing {
 		// #1498: standby readings are cold/idle — never let them into the temp
 		// history or the open run's samples.
@@ -200,8 +210,22 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 				// Record the real stabilisation time before backdating the
 				// runtime's SwitchOnAt to "preheat complete".
 				p.markPreheatStable(t.id, now)
+				oldOnAt := *snap.SwitchOnAt
 				newOnAt := now - preheatMs
 				rt.SetSwitchOnAt(&newOnAt)
+				// #2512: on a machine that reports its own countdown the push may
+				// already have gone out for this run when the countdown hit 0, before
+				// the boiler stabilised. The backdate changes SwitchOnAt, the value
+				// the one-per-run latch is keyed on, so carry the latch over: same
+				// run, no second push. A new switch-on (or standby wake-up) has a
+				// different oldOnAt and re-arms as before.
+				if t.isDefault {
+					p.state.mu.Lock()
+					if p.state.preheatNotifiedFor == oldOnAt {
+						p.state.preheatNotifiedFor = newOnAt
+					}
+					p.state.mu.Unlock()
+				}
 				rt.SetStabilityReady(true)
 				p.savePreheatState()
 				log.Printf("system: %s: temperature stable -- preheat marked complete", machineLogTag(machine.ID, machine.Name))
@@ -426,6 +450,10 @@ func rawStatusFrom(s machines.Status, hasWaterSensor bool) RawStatus {
 		UpdateAvailable:   m["up"] == true,
 		SystemState:       systemState,
 		SystemErrorCode:   systemErrorCode,
+
+		ReadinessState:         intField("readinessState"),
+		WarmupElapsedSeconds:   intField("warmupElapsedSeconds"),
+		WarmupRemainingSeconds: intField("warmupRemainingSeconds"),
 	}
 }
 
