@@ -100,7 +100,7 @@ function _hasHistory(): boolean {
 }
 
 function _currentHash(): string {
-  const compare = S.compareShotId !== null && S.shots.some(s => s.id === S.compareShotId) ? S.compareShotId : null;
+  const compare = S.compareShotId !== null && S.compareShotId !== S.primaryShotId && S.shots.some(s => s.id === S.compareShotId) ? S.compareShotId : null;
   return routeHash(S.currentMode, S.primaryShotId, compare);
 }
 

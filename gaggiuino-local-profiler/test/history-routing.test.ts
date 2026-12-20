@@ -395,6 +395,22 @@ describe('routed shot outside the machine filter (#2408)', () => {
     expect(h.hash).toBe('#/shots/41');
   });
 
+  it('leaves a comparison with the open shot itself out of the address', async () => {
+    // Trashing shot A can move the open shot onto shot B while B stays the
+    // comparison (adjacent shots); #/shots/B/compare/B is not a valid route.
+    const { h, S, route, showCompare } = await boot('#/shots/42');
+    route.startRouting(() => false, undefined, showCompare);
+    S.primaryShotId = 42;
+    S.compareShotId = 42;
+    route.syncRoute();
+    expect(h.hash).toBe('#/shots/42');
+    expect(route.parseRoute(h.hash)).toEqual({ mode: 'shots', shotId: 42, compareId: null });
+    S.currentMode = 'analytics';
+    route.syncRoute();
+    expect(h.entries.map(e => e.hash)).toEqual(['#/shots/42', '#/analytics']);
+    expect(h.index).toBe(1);
+  });
+
   it('waits for shot B on a later page', async () => {
     const { h, S, route, showCompare, showToast } = await boot('#/shots/41/compare/7');
     twoMachines(S, false, false);
