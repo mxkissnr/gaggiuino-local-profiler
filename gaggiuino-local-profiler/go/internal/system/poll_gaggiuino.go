@@ -243,7 +243,7 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 	p.state.mu.Lock()
 	sl := p.state.slotsLocked(t)
 	if result.IsBrewing && sl.liveAccum == nil {
-		sl.liveAccum = &liveAccumState{startTime: now, profileName: result.ProfileName, prevWeight: derived.Weight}
+		sl.liveAccum = &liveAccumState{startTime: now, profileName: result.ProfileName, prevWeight: derived.Weight, startWh: rawStatus.EnergyWh, powerAt: now}
 		log.Printf("system: %s: brew started: profile %s", machineLogTag(machine.ID, machine.Name), result.ProfileName)
 		debugLogf("Brew started detail: brewSwitchState=%v sensorBrewActive=%v upTime=%d",
 			rawStatus.Brewing, sensorSnap != nil && sensorSnap.BrewActive, rawStatus.UpTime)
@@ -253,9 +253,16 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 		log.Printf("system: %s: brew finished", machineLogTag(machine.ID, machine.Name))
 		debugLogf("Brew finished detail: brewSwitchState=%v sensorBrewActive=%v upTime=%d",
 			rawStatus.Brewing, sensorSnap != nil && sensorSnap.BrewActive, rawStatus.UpTime)
+		if w, ok := finishBrewEnergy(sl.liveAccum, now, rawStatus.EnergyWh, rawStatus.LivePowerW); ok {
+			ms := p.state.machine(machine.ID)
+			ms.brewEnergy = appendBrewEnergy(ms.brewEnergy, w)
+		}
 		sl.liveAccum = nil
 		sl.liveSeq++
 		brewJustFinished = true
+	}
+	if result.IsBrewing && sl.liveAccum != nil {
+		sl.liveAccum.addPower(now, rawStatus.LivePowerW)
 	}
 	if result.IsBrewing && sl.liveAccum != nil && !liveAccumFull(sl.liveAccum.datapoints.TimeInShot) {
 		acc := sl.liveAccum
@@ -458,6 +465,8 @@ func rawStatusFrom(s machines.Status, hasWaterSensor bool) RawStatus {
 		ReadinessState:         intField("readinessState"),
 		WarmupElapsedSeconds:   intField("warmupElapsedSeconds"),
 		WarmupRemainingSeconds: intField("warmupRemainingSeconds"),
+		EnergyWh:               looseFloatPtr(m["energyWattHours"]),
+		LivePowerW:             looseFloatPtr(m["livePowerWatts"]),
 	}
 }
 

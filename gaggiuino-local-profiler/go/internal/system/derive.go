@@ -116,6 +116,9 @@ type RawStatus struct {
 	ReadinessState         *int
 	WarmupElapsedSeconds   *int
 	WarmupRemainingSeconds *int
+	// #2511: the machine's own energy meter, nil when not reported.
+	EnergyWh   *float64
+	LivePowerW *float64
 }
 
 // DeriveInput bundles one poll tick's raw REST status plus whatever's
