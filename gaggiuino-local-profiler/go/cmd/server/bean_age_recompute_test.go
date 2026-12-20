@@ -163,6 +163,22 @@ func TestRecomputeStoredBeanAgesOnce_RunsOnlyOnce(t *testing.T) {
 	}
 }
 
+// TestRecomputeStoredBeanAgesOnce_RunsAgainAfterV1 (#2481): an install that
+// already ran the v1 pass gets one more.
+func TestRecomputeStoredBeanAgesOnce_RunsAgainAfterV1(t *testing.T) {
+	sqlDB, libRepo := newBeanAgeRecomputeApp(t)
+	seedShot(t, sqlDB, 1, map[string]any{"beanId": 1, "coffee": "Alpha", "frozenPortionId": 7, "beanAgeDays": float64(115)})
+	if err := db.SetKVBool(sqlDB, "bean_ages_recomputed_v1", true); err != nil {
+		t.Fatalf("SetKVBool: %v", err)
+	}
+
+	recomputeStoredBeanAgesOnce(sqlDB, shots.NewRepository(sqlDB), beanAgeLoader(libRepo))
+
+	if got, _ := storedAge(t, sqlDB, 1); got == 115 {
+		t.Fatal("shot 1 still stores the old age")
+	}
+}
+
 // TestRecomputeStoredBeanAgesOnce_FailedLoadRetries: a failing library load
 // leaves the values alone and the flag unset, so the next start retries.
 func TestRecomputeStoredBeanAgesOnce_FailedLoadRetries(t *testing.T) {

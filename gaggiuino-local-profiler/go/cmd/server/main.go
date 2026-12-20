@@ -931,8 +931,9 @@ func beanAgeLoader(libRepo *library.Repository) func() (func(map[string]any, int
 
 // beanAgesRecomputedKey gates the one-time #2100 pass. The kv table is not part
 // of a backup restore, so a restored database runs the pass again — which is
-// harmless, because it only rewrites values that differ.
-const beanAgesRecomputedKey = "bean_ages_recomputed_v1"
+// harmless, because it only rewrites values that differ. v2 (#2481): library
+// edits made between the v1 pass and that release left stored ages behind.
+const beanAgesRecomputedKey = "bean_ages_recomputed_v2" //gitleaks:allow (kv flag name, not a secret)
 
 // recomputeStoredBeanAgesOnce re-derives every stored annotation age with the
 // shared rule once, then sets the kv flag. It never fails buildApp: every error
