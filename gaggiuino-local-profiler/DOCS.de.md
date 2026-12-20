@@ -161,6 +161,10 @@ Die Werkzeuge zum Lesen kommen mit dem Hauptschalter. Die Schreibwerkzeuge haben
 
 Der Server bietet außerdem zwei Prompts, die dem Assistenten einen fertigen Plan an die Hand geben: `dial_in_bean` und `analyse_shot`.
 
+### Bohne und Dosis eines Shots setzen
+
+Mit eingeschalteten Schreibwerkzeugen kann ein Assistent mit `annotate_shot` auch setzen, welche Bohne ein Shot hatte und wie viel davon (`bean_id` und `dose_g`). Die Bohne wird über ihre Bibliotheks-ID gewählt (aus `list_beans`), damit Bestand der Packung, Bohnenalter des Shots und die Statistiken pro Bohne genauso nachziehen, wie wenn du die Bohne in der App auswählst. Eine unbekannte Bohne wird abgelehnt, ebenso eine Dosis, die nicht über 0 g und höchstens bei 100 g liegt. Ein Shot mit mehreren Bohnen behält Bohnen und Dosis; die änderst du in der App.
+
 ### Eine Analyse am Shot speichern
 
 Mit eingeschalteten Schreibwerkzeugen kann ein Assistent seine Analyse eines Shots mit `annotate_shot` speichern (`analysis`, bis zu 4000 Zeichen, und `analysis_source`, der Name, den er sich selbst gibt). Die Shot-Seite zeigt sie als **KI-Analyse** in der Karte „Notizen & Bewertung“, getrennt von deinen eigenen Notizen, mit diesem Namen und dem Datum; ein Tipp öffnet den ganzen Text, dort lässt sie sich auch löschen. Ein Shot hat eine Analyse, eine neue ersetzt sie. Den Namen kann GLP nicht prüfen. Die Analyse ändert nie deine Notizen, die Bewertung, das Geschmacks-Tag, den Score oder den Mahlgrad-Rat. Sie ist Teil eines Backups, aber nicht der CSV-, `.shot`- oder Shot-Spende-Dateien.

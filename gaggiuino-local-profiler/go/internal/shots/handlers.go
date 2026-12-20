@@ -715,8 +715,16 @@ func (h *Handlers) annotate(w http.ResponseWriter, r *http.Request) {
 		score, usedBeanTarget = d.Score, d.UsedBeanTarget
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "annotation": ann, "score": score, "usedBeanTarget": usedBeanTarget})
+	RunAnnotationSavedHook(id)
+}
+
+// RunAnnotationSavedHook hands shotID to the installed annotation-saved hook
+// on its own goroutine; without a hook it does nothing. annotate calls it
+// after every successful save, the MCP annotate_shot tool after a save that
+// set the bean or the dose (#1991), so both send the same low-stock push.
+func RunAnnotationSavedHook(shotID int64) {
 	if hook := annotationSavedHook.Load(); hook != nil {
-		httputil.SafeGo("shots: low-stock notification", func() { (*hook)(id) })
+		httputil.SafeGo("shots: low-stock notification", func() { (*hook)(shotID) })
 	}
 }
 
