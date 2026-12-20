@@ -133,6 +133,7 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/library/bean/{id}/delete", h.deleteBean)
 	mux.HandleFunc("POST /api/library/bean/{id}/toggle-active", h.toggleBeanActive)
 	mux.HandleFunc("POST /api/library/bean/{id}/known-grind", h.knownGrind)
+	mux.HandleFunc("GET /api/library/bean/{id}/profile-draft", h.getProfileDraft)
 	mux.HandleFunc("GET /api/library/bean/{id}/image", h.getBeanImage)
 	mux.HandleFunc("POST /api/library/bean/{id}/image", h.postBeanImage)
 

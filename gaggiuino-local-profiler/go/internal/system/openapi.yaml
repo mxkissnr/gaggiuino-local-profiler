@@ -1193,6 +1193,50 @@ components:
         peakUntil:   { type: integer, description: "The last peak day" }
         fadingUntil: { type: integer, description: "The last fading day; later is old" }
 
+    ProfileDraft:
+      type: object
+      description: "A new Gaggiuino profile drafted from a library bean (#2494): the fixed four-phase skeleton, gentler for a decaf or natural-process bean, and the recipe from the bean's 1:N brew ratio (18 g in; 36 g out and ratio 2 without one). The profile editor fills its form with it as served."
+      required: [name, waterTemperature, recipe, phases, globalStopConditions]
+      properties:
+        name:             { type: string, description: "The bean's name plus (Vorschlag), else Neues Profil" }
+        waterTemperature: { type: number }
+        recipe:
+          type: object
+          required: [coffeeIn, coffeeOut, ratio]
+          properties:
+            coffeeIn:  { type: number }
+            coffeeOut: { type: number }
+            ratio:     { type: number }
+        phases:
+          type: array
+          items: { $ref: '#/components/schemas/ProfileDraftPhase' }
+        globalStopConditions:
+          type: object
+          required: [weight]
+          properties:
+            weight: { type: number, description: "coffeeIn times the ratio, not rounded" }
+
+    ProfileDraftPhase:
+      type: object
+      description: "One phase of a profile draft in the machine profile's phase shape (#2494). A key that is absent stays absent when the editor sends the profile."
+      required: [name, type, target]
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [FLOW, PRESSURE] }
+        target:
+          type: object
+          required: [end, curve]
+          properties:
+            start: { type: number }
+            end:   { type: number }
+            curve: { type: string, enum: [INSTANT, LINEAR] }
+            time:  { type: number, description: "Milliseconds" }
+        restriction: { type: number }
+        stopConditions:
+          type: object
+          description: "Stop conditions by name; time in milliseconds"
+          additionalProperties: { type: number }
+
     GrinderScale:
       type: object
       required: [type, min, max]
@@ -3011,6 +3055,19 @@ paths:
       responses:
         "200": { description: Updated bean, content: { application/json: { schema: { $ref: '#/components/schemas/Bean' } } } }
         "400": { description: grinder or grindSetting missing }
+        "404": { description: Not found }
+
+  /api/library/bean/{id}/profile-draft:
+    get:
+      tags: [Library]
+      summary: "A new machine profile drafted from a bean (#2494)"
+      description: >
+        The profile editor's Create profile action on a bean and its Apply
+        bean suggestion button fill the form with this draft. Nothing is stored.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: The draft, content: { application/json: { schema: { $ref: '#/components/schemas/ProfileDraft' } } } }
         "404": { description: Not found }
 
   /api/library/bean/{id}/image:
