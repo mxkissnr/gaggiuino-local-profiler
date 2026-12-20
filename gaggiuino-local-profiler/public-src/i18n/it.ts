@@ -164,6 +164,7 @@ const it: Partial<Translations> = {
     machine_system_updating:'Aggiornamento in corso', machine_system_autotuning:'Autotune in corso',
     machine_system_mismatch:'Firmware non compatibili', machine_system_error:'Errore del controller',
     machine_system_error_code:(c)=>`Errore del controller ${c}`,
+    machine_system_reheating:'Torna in temperatura …',
     lib_beans:'Grani', lib_grinders:'Macinini',
     lib_add_bean:'+ Aggiungi grani', lib_add_grinder:'+ Aggiungi macinino',
     lib_bean_name:'Nome *', lib_bean_roaster:'Torrefazione', lib_bean_roast_date:'Data torrefazione', lib_bean_notes:'Note',

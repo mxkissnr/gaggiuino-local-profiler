@@ -182,6 +182,10 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 		SysState:   sysState,
 	})
 	derived := result.MachineStatus
+	// #2513: only a machine that reports readinessState can get a state here.
+	if state := warmSystemState(&derived, rt.Get().MachineStatus); state != "" {
+		derived.SystemState = state
+	}
 	rt.SetMachineStatus(&derived)
 	rt.SetCurrentTemps(zeroToNil(derived.Temperature), zeroToNil(derived.TargetTemperature))
 

@@ -166,6 +166,7 @@ const pt: Partial<Translations> = {
     machine_system_updating:'Atualizando firmware', machine_system_autotuning:'Autotune em andamento',
     machine_system_mismatch:'Firmware incompatível', machine_system_error:'Erro no controlador',
     machine_system_error_code:(c)=>`Erro no controlador ${c}`,
+    machine_system_reheating:'Reaquecendo …',
     lib_beans:'Cafés', lib_grinders:'Moedores',
     lib_add_bean:'+ Adicionar café', lib_add_grinder:'+ Adicionar moedor',
     lib_bean_name:'Nome *', lib_bean_roaster:'Torrefação', lib_bean_roast_date:'Data da torra', lib_bean_notes:'Notas',

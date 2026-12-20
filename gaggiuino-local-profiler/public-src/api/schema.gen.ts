@@ -5238,13 +5238,13 @@ export interface paths {
                             /** @description Unix ms the status was last pushed, present only when available */
                             updatedAt?: number;
                             /**
-                             * @description #2139: GaggiMate display system state when it is not ready; absent when ready, without a sys object and for Gaggiuino
+                             * @description #2139: GaggiMate display system state when it is not ready; absent when ready and without a sys object. #2513: reheating or cooling for a Gaggiuino that reports readinessState, while its warmed-up boiler is below or far above the brew temperature
                              * @enum {string}
                              */
-                            systemState?: "starting" | "waiting" | "updating" | "autotuning" | "mismatch" | "error";
+                            systemState?: "starting" | "waiting" | "updating" | "autotuning" | "mismatch" | "error" | "reheating" | "cooling";
                             /** @description #2139: controller error code when systemState is error; absent otherwise */
                             systemErrorCode?: number;
-                            /** @description #2512: the Gaggiuino machine's own readiness state, passed through as reported (3 observed while ready); absent for older firmware and GaggiMate */
+                            /** @description #2512: the Gaggiuino machine's own readiness state, passed through as reported (observed on main-12fe499: 0 briefly after power-on, 1 warming up, 2 reheating, 3 warm and idle, 5 steaming, 6 flushing); absent for older firmware and GaggiMate */
                             readinessState?: number;
                             /** @description #2512: seconds since the Gaggiuino machine's power-on by its own count (a firmware restart does not reset it); absent for older firmware and GaggiMate */
                             warmupElapsedSeconds?: number;
@@ -10893,10 +10893,10 @@ export interface components {
             /** @description #1409: GaggiMate reports a firmware update; always false for Gaggiuino */
             machineUpdateAvailable: boolean;
             /**
-             * @description #2139: the GaggiMate display's system state (sys.s, firmware v1.9.0+) when it is not ready; empty when ready, without a sys object and for Gaggiuino
+             * @description #2139: the GaggiMate display's system state (sys.s, firmware v1.9.0+) when it is not ready; empty when ready and without a sys object. #2513: reheating or cooling for a Gaggiuino that reports readinessState, while its warmed-up boiler is below or far above the brew temperature
              * @enum {string}
              */
-            machineSystemState: "" | "starting" | "waiting" | "updating" | "autotuning" | "mismatch" | "error";
+            machineSystemState: "" | "starting" | "waiting" | "updating" | "autotuning" | "mismatch" | "error" | "reheating" | "cooling";
             /** @description #2139: the controller error code (sys.c) when machineSystemState is error, else 0 */
             machineSystemErrorCode: number;
             machineControl: components["schemas"]["MachineControlState"] | null;
