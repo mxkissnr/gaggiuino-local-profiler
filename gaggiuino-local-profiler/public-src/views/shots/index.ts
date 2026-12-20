@@ -14,7 +14,7 @@ import {
 import { renderSidebar, updateSidebarHighlighting } from '../../components/sidebar.js';
 import { resolveHeldRoute } from '../../components/route.js';
 import { apiPortClosedHtml, tokenRateLimitedHtml }            from '../../components/api-port-notice.js';
-import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindLabel, shotBeanAge, freshnessBeanId } from './utils.js';
+import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindLabel, freshnessBeanId } from './utils.js';
 import type { ShotLike } from './utils.js';
 import { formatTimeWindow } from '../library/profile-time-target.js';
 import { mapShotDatapoints } from '../../utils.js';
@@ -832,14 +832,11 @@ export async function updateView(): Promise<void> {
   showCoffeeRow('beanVal', 'beanDefaultHint', beanLabel(ann, true), beanLabel(prefill, true));
   showCoffeeRow('grinderVal', 'grinderDefaultHint', grinderLabel, prefill?.grinder || '');
 
-  // Freshness badge — #1788: follows the library's current roast date instead
-  // of the beanAgeDays frozen into the annotation at save time, so correcting a
-  // bag's roast date also fixes shots saved before the correction. The stored
-  // value is only the fallback for a bean that has left the library; the last
-  // resort stays "days since roast until now" (single-shot view only).
+  // Freshness badge (#1788, #2481): the bean's age at the shot as the server
+  // serves it (the stored beanAgeDays, kept current with the library).
   const freshEl  = _el('freshnessBadge');
-  const beanAge  = shotBeanAge(ann, shotA.timestamp, { relativeToNow: !shotB });
-  if (!shotB && beanAge != null && beanAge.days >= 0 && beanAge.days <= 365) {
+  const beanAge  = ann.beanAgeDays ?? null;
+  if (!shotB && beanAge != null && beanAge >= 0 && beanAge <= 365) {
     void renderFreshnessBadge(freshEl, beanAge, freshnessBeanId(ann));
   } else { hideFreshnessBadge(freshEl); }
 
