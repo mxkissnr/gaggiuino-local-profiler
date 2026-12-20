@@ -450,3 +450,28 @@ func TestPollViaGaggiuinoStatus_MachineWarmupDoneMarksRun(t *testing.T) {
 		})
 	}
 }
+
+// TestPollViaGaggiuinoStatus_StableEndsMachineCountdown (#2512): on a machine
+// that reports its own countdown a stable boiler still marks the preheat
+// complete (whichever comes first) and is recorded in the run.
+func TestPollViaGaggiuinoStatus_StableEndsMachineCountdown(t *testing.T) {
+	fake := &fakeAdapter{}
+	fake.setStatus(okStatus(t, `{"readinessState":1,"warmupElapsedSeconds":300,"warmupRemainingSeconds":600}`, 93.5, 94, 0, 0, false, "Espresso", 1), nil)
+	p := newPreheatHistoryPoller(t, fake)
+
+	realOn := time.Now().UnixMilli() - 300_000
+	p.openPreheatRun(1, realOn)
+	p.runtime.SetSwitchOnAt(&realOn)
+	for i := 0; i < tempStableMin; i++ {
+		p.runtime.PushTempHistory(93.5)
+	}
+
+	p.pollViaGaggiuinoStatus(context.Background())
+
+	if run := p.PreheatHistory()[0]; run.StableAt == nil || run.MachineReadyAt != nil {
+		t.Fatalf("run = stable %v, machine ready %v; want stable set, machine ready unset", run.StableAt, run.MachineReadyAt)
+	}
+	if st := p.PreheatStatus(); !st.Ready || st.Remaining != 0 {
+		t.Fatalf("status = ready %v, remaining %d; want ready by the stable boiler", st.Ready, st.Remaining)
+	}
+}

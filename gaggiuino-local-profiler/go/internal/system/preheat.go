@@ -50,27 +50,19 @@ type PreheatStatus struct {
 // methods).
 func (p *Poller) PreheatStatus() PreheatStatus { return p.buildPreheatResponse() }
 
-// PreheatInfo reports whether the default machine is currently within its
-// configured preheat window, and how many minutes remain if not. Exported for
+// PreheatInfo reports whether the default machine is warmed up, and how many
+// whole minutes remain (at least 1), read from the same status GET
+// /api/preheat serves, so the barista push, the orders broadcast and MCP
+// get_machine_status never disagree with the Live tab. Exported for
 // internal/orders' shop-open broadcast (see internal/orders/handlers.go's
 // PreheatInfoFunc).
 func (p *Poller) PreheatInfo() (ready bool, remainingMin int) {
-	preheatMins := loadPreheatMinutes()
-	preheatMs := int64(preheatMins) * 60_000
-	snap := p.runtime.Get()
-	machineOff := snap.Standby || (!snap.MachineOn && p.defaultSwitchEntity() != "")
-	if machineOff || snap.SwitchOnAt == nil {
-		return false, preheatMins
+	st := p.buildPreheatResponse()
+	remainingMin = int(math.Ceil(float64(st.Remaining) / 60))
+	if remainingMin < 1 {
+		remainingMin = 1
 	}
-	remainingMs := preheatMs - (time.Now().UnixMilli() - *snap.SwitchOnAt)
-	if remainingMs < 0 {
-		remainingMs = 0
-	}
-	remainingMinutes := int(math.Ceil(float64(remainingMs) / 60000))
-	if remainingMinutes < 1 {
-		remainingMinutes = 1
-	}
-	return remainingMs == 0, remainingMinutes
+	return st.Ready, remainingMin
 }
 
 func (p *Poller) defaultSwitchEntity() string {
@@ -79,6 +71,31 @@ func (p *Poller) defaultSwitchEntity() string {
 		return ""
 	}
 	return switchEntityOf(machine)
+}
+
+// machineWarmupMaxAgeMS is how old the machine's last reported warm-up
+// countdown (#2512) may be before the preheat status falls back to GLP's own
+// window: the live poll refreshes it every second, so an older value means
+// the machine stopped answering. Same 10 s as GET /api/machine/status's stale
+// flag.
+const machineWarmupMaxAgeMS = 10_000
+
+// machineWarmup returns the machine's own warm-up countdown (#2512) from a
+// fresh status, in seconds. ok is false when the status lacks either field
+// (older Gaggiuino firmware, GaggiMate), holds a negative value, or is older
+// than machineWarmupMaxAgeMS.
+func machineWarmup(ms *MachineStatus, nowMs int64) (elapsed, remaining int, ok bool) {
+	if ms == nil || ms.WarmupElapsedSeconds == nil || ms.WarmupRemainingSeconds == nil {
+		return 0, 0, false
+	}
+	if nowMs-ms.UpdatedAt > machineWarmupMaxAgeMS {
+		return 0, 0, false
+	}
+	elapsed, remaining = *ms.WarmupElapsedSeconds, *ms.WarmupRemainingSeconds
+	if elapsed < 0 || remaining < 0 {
+		return 0, 0, false
+	}
+	return elapsed, remaining, true
 }
 
 // buildPreheatResponse is shared by GET /api/preheat and
@@ -104,6 +121,28 @@ func (p *Poller) buildPreheatResponseFor(t liveTarget) PreheatStatus {
 	p.state.mu.Unlock()
 
 	machineOff := snap.Standby || (!snap.MachineOn && t.switchEntity != "")
+	// #2512: a Gaggiuino that reports its own warm-up countdown counts that
+	// down instead of GLP's window. It runs from the machine's real power-on
+	// (a power-on outside Home Assistant and a GLP restart included). Ready is
+	// whichever comes first: the countdown reaching 0 or the stable-boiler
+	// check below marking the preheat complete.
+	if !machineOff {
+		if elapsed, remaining, ok := machineWarmup(snap.MachineStatus, time.Now().UnixMilli()); ok {
+			ready := remaining == 0 || snap.StabilityReady
+			pct := 1.0
+			if ready {
+				remaining = 0
+			} else {
+				pct = float64(elapsed) / float64(elapsed+remaining)
+			}
+			stabilityReady := snap.StabilityReady
+			return PreheatStatus{
+				Ready: ready, Standby: snap.Standby, Elapsed: elapsed, Remaining: remaining, Pct: pct, PreheatTime: preheatMins,
+				StabilityReady: &stabilityReady, Temp: snap.CurrentTemp, TargetTemp: snap.CurrentTargetTemp,
+				ReadyByTargetAt: readyByTargetAt, PlannedSwitchOnAt: plannedSwitchOnAt, MachineID: t.id,
+			}
+		}
+	}
 	if machineOff || snap.SwitchOnAt == nil {
 		return PreheatStatus{
 			Ready: false, Standby: snap.Standby, Elapsed: 0, Remaining: preheatMins * 60, Pct: 0,

@@ -114,7 +114,7 @@ func registerDeveloperTools(srv *mcpsdk.Server, deps Deps) {
 	mcpsdk.AddTool(srv, &mcpsdk.Tool{
 		Name:         "get_preheat_history",
 		Title:        "Get preheat history",
-		Description:  "Return the past preheat runs of the default machine: when it was switched on, the configured preheat window, when GLP predicted it ready versus when the temperature actually stabilised, the ready-by targets, and optionally the warm-up temperature curve, to analyse and tune the preheat and ready-by logic. At most the last 30 runs are kept.",
+		Description:  "Return the past preheat runs of the default machine: when it was switched on, the configured preheat window, when GLP predicted it ready versus when the temperature actually stabilised and, on Gaggiuino firmware that reports it, when the machine's own warm-up countdown ended, the ready-by targets, and optionally the warm-up temperature curve, to analyse and tune the preheat and ready-by logic. At most the last 30 runs are kept.",
 		Annotations:  readOnlyAnnotations("Get preheat history"),
 		InputSchema:  getPreheatHistorySchema(),
 		OutputSchema: mustSchema[getPreheatHistoryOutput](),
@@ -695,7 +695,8 @@ type preheatRunOutput struct {
 	PreheatMinutes       int                   `json:"preheat_minutes" jsonschema:"the configured preheat window, minutes"`
 	PredictedReadyAt     string                `json:"predicted_ready_at" jsonschema:"when the preheat window predicted the machine ready, RFC 3339 UTC"`
 	StableAt             string                `json:"stable_at,omitempty" jsonschema:"when the temperature actually stabilised, RFC 3339 UTC; omitted if it never did"`
-	ReadyAt              string                `json:"ready_at" jsonschema:"the earlier of stable_at and predicted_ready_at, RFC 3339 UTC"`
+	MachineReadyAt       string                `json:"machine_ready_at,omitempty" jsonschema:"when the machine's own warm-up countdown reached 0, RFC 3339 UTC; omitted for machines that do not report one"`
+	ReadyAt              string                `json:"ready_at" jsonschema:"when GLP reported the machine ready: the earlier of stable_at and machine_ready_at when the machine reports its own countdown, else the earlier of stable_at and predicted_ready_at, RFC 3339 UTC"`
 	StableVsPredictedMin *float64              `json:"stable_vs_predicted_min,omitempty" jsonschema:"stable_at minus predicted_ready_at in minutes; negative means it stabilised earlier; omitted without a stable time"`
 	ReadyByTargetAt      string                `json:"ready_by_target_at,omitempty" jsonschema:"the ready-by target time, RFC 3339 UTC; omitted unless the run was started for a ready-by target"`
 	PlannedSwitchOnAt    string                `json:"planned_switch_on_at,omitempty" jsonschema:"the switch-on time planned to hit the ready-by target, RFC 3339 UTC; omitted unless the run was started for a ready-by target"`
@@ -740,7 +741,8 @@ func getPreheatHistory(deps Deps, in getPreheatHistoryInput) (getPreheatHistoryO
 }
 
 // toPreheatRunOutput resolves one run's millisecond timestamps to RFC 3339 and
-// derives ready_at (the earlier of the predicted and stable times),
+// derives ready_at (the earlier of the stable time and the machine's own
+// ready time when recorded, #2512, else of the stable and predicted times),
 // stable_vs_predicted_min and, for a ready-by run, ready_before_target_min.
 func toPreheatRunOutput(run system.PreheatRun, includeSamples bool) preheatRunOutput {
 	out := preheatRunOutput{
@@ -754,6 +756,10 @@ func toPreheatRunOutput(run system.PreheatRun, includeSamples bool) preheatRunOu
 		out.SwitchOffAt = formatMillis(*run.SwitchOffAt)
 	}
 	readyAt := run.PredictedReadyAt
+	if run.MachineReadyAt != nil {
+		out.MachineReadyAt = formatMillis(*run.MachineReadyAt)
+		readyAt = *run.MachineReadyAt
+	}
 	if run.StableAt != nil {
 		out.StableAt = formatMillis(*run.StableAt)
 		diff := float64(*run.StableAt-run.PredictedReadyAt) / 60000
