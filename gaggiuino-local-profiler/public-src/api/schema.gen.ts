@@ -868,7 +868,7 @@ export interface paths {
         };
         /**
          * Full coffee library (beans, grinders, baskets, puck screens, recipes, milks)
-         * @description Grinders are enriched with a computed `wear` field on read (not stored).
+         * @description Grinders are enriched with a computed `wear` field and recipes with computed `shotCount` and `avgScore` fields on read (not stored).
          */
         get: {
             parameters: {
@@ -10470,6 +10470,10 @@ export interface components {
             notes?: string;
             profileName?: string;
             beanName?: string;
+            /** @description Computed on read by GET /api/library (not stored): non-trashed shots whose annotation links this recipe, every machine. */
+            shotCount?: number;
+            /** @description Computed on read by GET /api/library (not stored): mean score of the linked shots that have a score; null when none has one. */
+            avgScore?: number | null;
             steps?: {
                 text?: string;
                 duration_s?: number | null;

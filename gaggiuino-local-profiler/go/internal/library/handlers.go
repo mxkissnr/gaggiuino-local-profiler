@@ -313,6 +313,22 @@ func (h *Handlers) getLibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	lib.Grinders = grinders
 
+	// Recipes carry their linked-shot count and mean score (#2485), read
+	// time only, so the recipe badge never averages a partial shot list.
+	if len(lib.Recipes) > 0 {
+		tallies, err := recipeTallies(h.shotsRepo)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		recipes := make([]Entity, len(lib.Recipes))
+		for i, rc := range lib.Recipes {
+			id, _ := beanRefID(rc["id"])
+			recipes[i] = withRecipeStats(rc, tallies[id])
+		}
+		lib.Recipes = recipes
+	}
+
 	// Bags get the same read-time, non-persisted enrichment as grinders'
 	// wear above — consumedG/remainingG/current per bag, computed by
 	// SimulateBagQueue, so the frontend never replays doseRows itself (see

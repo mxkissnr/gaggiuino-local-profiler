@@ -13,7 +13,6 @@ import { markFieldInvalid } from '../../components/field-error.js';
 import { bindFormAutosave } from '../../components/form-autosave.js';
 import { _renderBeanSelect } from '../shots/annotation.js';
 import type { Recipe } from '../../api/types.js';
-import type { ShotMeta } from '../../state/index.js';
 
 
 // state/index.ts's CoffeeLibrary types the recipe collection as Recipe[] but
@@ -26,17 +25,6 @@ interface RecipeState {
 }
 function _state(): RecipeState {
   return S;
-}
-
-// Shot rows are typed metadata-only (ShotMeta); this section reads the
-// annotation's recipeId and the score, so name them here — same convention as
-// views/shots/index.ts.
-interface RecipeShotRow extends ShotMeta {
-  annotation?: { recipeId?: number | null } | null;
-  score?: number | null;
-}
-function _shots(): RecipeShotRow[] {
-  return S.shots;
 }
 
 const BREW_METHOD_LABELS: Record<string, string> = {
@@ -78,14 +66,11 @@ export function renderRecipeList(): void {
             ${s.duration_s ? html`<span class="lib-recipe-step-dur">${esc(s.duration_s)} s</span>` : html``}
           </span>`))}</span>`
       : html``;
-    const linkedShots = _shots().filter(s => s.annotation?.recipeId === r.id);
-    const shotCount   = linkedShots.length;
-    // #1625: only scored shots count towards the average — an unscored shot is
-    // not a 0 and must not drag it down. The badge still shows every linked shot.
-    const scoredShots = linkedShots.filter(s => typeof s.score === 'number' && Number.isFinite(s.score));
-    const avgScore    = scoredShots.length > 0
-      ? (scoredShots.reduce((sum, s) => sum + (s.score ?? 0), 0) / scoredShots.length).toFixed(1)
-      : null;
+    // #2485: count and mean come from the server (GET /api/library), so
+    // the badge does not depend on which shots the browser has loaded.
+    // #1625 holds there: only scored shots count towards the mean.
+    const shotCount   = r.shotCount ?? 0;
+    const avgScore    = typeof r.avgScore === 'number' ? r.avgScore.toFixed(1) : null;
     const shotsBadge  = shotCount > 0
       ? html`<span class="badge lib-recipe-shots">${tHtml('lib_recipe_shots', shotCount)}${avgScore !== null ? html` · Ø ${esc(avgScore)}` : html``}</span>`
       : html``;
@@ -250,7 +235,12 @@ async function _persistRecipe(): Promise<boolean> {
     lib.recipes = recipes;
     if (editId) {
       const idx = recipes.findIndex(r => r.id === editId);
-      if (idx !== -1) recipes[idx] = saved;
+      const prev = idx !== -1 ? recipes[idx] : undefined;
+      if (prev) {
+        // The save response has no read-time stats; keep the server's
+        // last values until the next library load (#2485).
+        recipes[idx] = { ...saved, shotCount: prev.shotCount ?? 0, avgScore: prev.avgScore ?? null };
+      }
     } else {
       recipes.push(saved);
     }
