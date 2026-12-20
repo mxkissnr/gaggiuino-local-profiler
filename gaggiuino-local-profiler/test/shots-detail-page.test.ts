@@ -947,7 +947,7 @@ describe('A/B comparison on the shot page (#2276)', () => {
   it('shows the freshness badge of a single shot only', () => {
     // The badge described shot A, so a comparison hides it.
     expect(read('views/shots/index.ts')).toContain(
-      'if (!shotB && beanAge != null && beanAge.days >= 0 && beanAge.days <= 365) {',
+      'if (!shotB && beanAge != null && beanAge >= 0 && beanAge <= 365) {',
     );
   });
 });
