@@ -164,6 +164,7 @@ const nl: Partial<Translations> = {
     machine_system_updating:'Firmware-update bezig', machine_system_autotuning:'Autotune bezig',
     machine_system_mismatch:'Firmware komt niet overeen', machine_system_error:'Controllerfout',
     machine_system_error_code:(c)=>`Controllerfout ${c}`,
+    machine_system_reheating:'Warmt weer op …',
     lib_beans:'Bonen', lib_grinders:'Molens',
     lib_add_bean:'+ Boon toevoegen', lib_add_grinder:'+ Molen toevoegen',
     lib_bean_name:'Naam *', lib_bean_roaster:'Brander', lib_bean_roast_date:'Roosdatum', lib_bean_notes:'Notities',

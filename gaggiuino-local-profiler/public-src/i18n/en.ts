@@ -164,6 +164,7 @@ const en: Translations = {
     machine_system_updating:'Updating firmware', machine_system_autotuning:'Autotune running',
     machine_system_mismatch:'Firmware mismatch', machine_system_error:'Controller error',
     machine_system_error_code:(c)=>`Controller error ${c}`,
+    machine_system_reheating:'Reheating …',
     lib_beans:'Beans', lib_grinders:'Grinders',
     lib_add_bean:'+ Add bean', lib_add_grinder:'+ Add grinder',
     lib_bean_name:'Name *', lib_bean_roaster:'Roaster', lib_bean_roast_date:'Roast date', lib_bean_notes:'Notes',
