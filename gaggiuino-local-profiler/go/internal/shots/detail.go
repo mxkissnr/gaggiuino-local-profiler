@@ -227,6 +227,13 @@ func (s PhaseSeries) pumpOff(i int) bool {
 // scale weight alone, a deliberate divergence that keeps stored scores
 // unchanged.
 func shotYield(shot Shot) (float64, bool) {
+	return shotYieldWith(shot, func() map[string]any { return DatapointsMap(shot) })
+}
+
+// shotYieldWith is shotYield with the decoded datapoints supplied by the
+// caller; datapoints is only called when the annotation holds no yield, so
+// ComputeShotMetrics hands over the map it already decoded (#2480).
+func shotYieldWith(shot Shot, datapoints func() map[string]any) (float64, bool) {
 	if shot == nil {
 		return 0, false
 	}
@@ -236,7 +243,7 @@ func shotYield(shot Shot) (float64, bool) {
 			return v, true
 		}
 	}
-	d := DatapointsMap(shot)
+	d := datapoints()
 	// wArr replicates the `d.shotWeight || d.weight || []` truthiness quirk
 	// — see scoreSeries.weight's doc comment in score.go.
 	var wRaw any
@@ -336,7 +343,7 @@ func ComputeShotMetrics(shot Shot) ShotMetrics {
 		m.HasDose = true
 	}
 
-	if y, ok := shotYield(shot); ok {
+	if y, ok := shotYieldWith(shot, func() map[string]any { return d }); ok {
 		m.YieldG = y
 		m.HasYield = true
 	}

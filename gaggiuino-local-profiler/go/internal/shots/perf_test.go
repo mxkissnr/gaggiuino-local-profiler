@@ -254,3 +254,38 @@ func BenchmarkListShots(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkGetShotDetail measures GET /api/shots/{id} for the newest of n
+// same-profile shots that all name one bean (#2480): "match" finds the
+// comparable shot right before it, "nomatch" names a bean no earlier shot
+// has, so every earlier shot is checked. Run:
+//
+//	go test ./internal/shots -run '^$' -bench BenchmarkGetShotDetail -benchmem
+func BenchmarkGetShotDetail(b *testing.B) {
+	for _, n := range []int{200, 5000} {
+		for _, c := range []struct{ name, last string }{{"match", "Guji"}, {"nomatch", "Santos"}} {
+			b.Run("shots="+strconv.Itoa(n)+"/"+c.name, func(b *testing.B) {
+				h, _, sqlDB := newTestHandlers(b)
+				mux := newMux(h)
+				seedManyShots(b, sqlDB, n)
+				if _, err := sqlDB.Exec(`UPDATE annotations SET data = json_set(data, '$.coffee', 'Guji')`); err != nil {
+					b.Fatal(err)
+				}
+				if _, err := sqlDB.Exec(`UPDATE annotations SET data = json_set(data, '$.coffee', ?) WHERE shot_id = ?`, c.last, n); err != nil {
+					b.Fatal(err)
+				}
+				path := "/api/shots/" + strconv.Itoa(n)
+				doJSON(b, mux, http.MethodGet, path, nil) // warm caches
+
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					rec := doJSON(b, mux, http.MethodGet, path, nil)
+					if rec.Code != http.StatusOK {
+						b.Fatalf("status = %d", rec.Code)
+					}
+				}
+			})
+		}
+	}
+}
