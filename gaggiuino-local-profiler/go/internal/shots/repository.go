@@ -286,9 +286,12 @@ func (r *Repository) countExcludingTrash(filter string, args ...any) (int, error
 }
 
 // GrinderUse is one non-trashed shot's grinder-wear input, read without
-// hydrating the shot (#1616): the three values the library's burr-wear
-// computation reads.
+// hydrating the shot (#1616): the values the library's burr-wear computation
+// reads, plus the shot's recipe link, so GET /api/library needs one read of
+// the history for both (#2480).
 type GrinderUse struct {
+	// ShotID is the shot's id column.
+	ShotID int64
 	// Timestamp is the shot's timestamp column.
 	Timestamp int64
 	// Grinder is the annotation's "grinder" when that is a JSON string,
@@ -299,6 +302,9 @@ type GrinderUse struct {
 	GrinderID int64
 	// Dose is the annotation's "dose" as decoded JSON (nil when absent).
 	Dose any
+	// RecipeID is the annotation's "recipeId" as decoded JSON (nil when
+	// absent); the library decides which values are an id.
+	RecipeID any
 }
 
 // GrinderUses returns every non-trashed shot's GrinderUse — the
@@ -308,13 +314,11 @@ type GrinderUse struct {
 // and a different summation order can change the rounded gram total.
 func (r *Repository) GrinderUses() ([]GrinderUse, error) {
 	rows, err := r.db.Query(`
-		WITH uses AS MATERIALIZED (
-			SELECT s.timestamp AS ts, ` + hydratedAnnotationSQL + ` AS ann
-			FROM shots s LEFT JOIN annotations a ON a.shot_id = s.id
-			WHERE s.id NOT IN (SELECT shot_id FROM trash)
-		)
-		SELECT ts, ann -> '$.grinder', ann -> '$.dose', ann -> '$.grinderId'
-		FROM uses ORDER BY ts ASC`)
+		SELECT s.id, s.timestamp,
+		       json_extract(` + hydratedAnnotationSQL + `, '$.grinder', '$.dose', '$.grinderId', '$.recipeId')
+		FROM shots s LEFT JOIN annotations a ON a.shot_id = s.id
+		WHERE s.id NOT IN (SELECT shot_id FROM trash)
+		ORDER BY s.timestamp ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("shots: listing grinder uses: %w", err)
 	}
@@ -322,17 +326,17 @@ func (r *Repository) GrinderUses() ([]GrinderUse, error) {
 
 	var out []GrinderUse
 	for rows.Next() {
-		var ts int64
-		var grinder, dose, grinderID sql.NullString
-		if err := rows.Scan(&ts, &grinder, &dose, &grinderID); err != nil {
+		var u GrinderUse
+		var values sql.NullString
+		if err := rows.Scan(&u.ShotID, &u.Timestamp, &values); err != nil {
 			return nil, fmt.Errorf("shots: scanning grinder use: %w", err)
 		}
-		u := GrinderUse{Timestamp: ts}
-		if v, ok := decodeJSONValue(grinder).(string); ok {
-			u.Grinder = v
+		if v, _ := decodeJSONValue(values).([]any); len(v) == 4 {
+			u.Grinder, _ = v[0].(string)
+			u.Dose = v[1]
+			u.GrinderID = AnnotationGrinderID(map[string]any{"grinderId": v[2]})
+			u.RecipeID = v[3]
 		}
-		u.Dose = decodeJSONValue(dose)
-		u.GrinderID = AnnotationGrinderID(map[string]any{"grinderId": decodeJSONValue(grinderID)})
 		out = append(out, u)
 	}
 	return out, rows.Err()

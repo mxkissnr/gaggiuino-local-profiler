@@ -298,8 +298,10 @@ func (h *Handlers) getLibrary(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
+	// One read of the history serves the grinder wear and the recipe counts
+	// (#2480).
 	var uses []shots.GrinderUse
-	if len(lib.Grinders) > 0 {
+	if len(lib.Grinders) > 0 || len(lib.Recipes) > 0 {
 		uses, err = h.shotsRepo.GrinderUses()
 		if err != nil {
 			internalError(w, err)
@@ -316,7 +318,7 @@ func (h *Handlers) getLibrary(w http.ResponseWriter, r *http.Request) {
 	// Recipes carry their linked-shot count and mean score (#2485), read
 	// time only, so the recipe badge never averages a partial shot list.
 	if len(lib.Recipes) > 0 {
-		tallies, err := recipeTallies(h.shotsRepo)
+		tallies, err := recipeTallies(h.shotsRepo, uses)
 		if err != nil {
 			internalError(w, err)
 			return
