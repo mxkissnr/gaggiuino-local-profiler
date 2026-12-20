@@ -438,7 +438,10 @@ func (p *Poller) resetProbeKeyFor(machineID int64, epoch shots.ShotEpoch, latest
 //     a reset needs every readable machine shot 1..latest to be newer than
 //     every shot GLP holds in this epoch. One older shot means the numbers
 //     were not re-issued from 1 ("no reset"); there is nothing to import
-//     then anyway, since latest lies below GLP's shots.
+//     then anyway, since latest lies below GLP's shots. Only real dates
+//     (shots.DatedTimestamp) tell older from newer: a shot of a machine
+//     whose clock is not set counts seconds since power-on, so it proves
+//     neither (#2484).
 //
 // Anything else is resetUnknown. Only a "no reset" verdict is remembered;
 // a reset changes the epoch, and an unknown answer is asked again.
@@ -521,10 +524,10 @@ func (p *Poller) counterResetByTime(
 	fetch func(ctx context.Context, native int64) (map[string]any, int, error),
 ) (resetVerdict, bool, error) {
 	newest, err := p.shots.NewestStoredTimestamp(machineID, epoch.Epoch)
-	if err != nil || newest <= 0 {
+	if err != nil || !shots.DatedTimestamp(newest) {
 		return resetUnknown, false, err
 	}
-	readNewer := false
+	readNewer, readUndated := false, false
 	for native := int64(1); native <= latestNative; native++ {
 		if native > resetProbeMaxReads {
 			return resetUnknown, false, nil
@@ -537,15 +540,16 @@ func (p *Poller) counterResetByTime(
 			return resetUnknown, true, ferr
 		}
 		ts := shots.TimestampOf(shot)
-		if ts <= 0 {
-			return resetUnknown, false, nil
+		if !shots.DatedTimestamp(ts) {
+			readUndated = true
+			continue
 		}
 		if ts <= newest {
 			return resetNo, false, nil
 		}
 		readNewer = true
 	}
-	if readNewer {
+	if readNewer && !readUndated {
 		return resetYes, false, nil
 	}
 	return resetUnknown, false, nil

@@ -759,3 +759,20 @@ func TestGaggiMateSlogToShot_ScaleWeightSource(t *testing.T) {
 		})
 	}
 }
+
+// TestGaggiMateSlogToShot_UnsetClockKeepsRawTimestamp: the firmware writes
+// time() into the header's startEpoch when the shot starts; without a set
+// clock that is the seconds since power-on (#2484). The parser hands the raw
+// value on, because the shots package marks such a shot "date unknown" and
+// the sync recognises the shot by it.
+func TestGaggiMateSlogToShot_UnsetClockKeepsRawTimestamp(t *testing.T) {
+	data := buildGaggiMateSlog(t, 7, 0x3FFF, 250, []gaggiMateTestSample{gaggiMateV7Sample(0), gaggiMateV7Sample(250)})
+	binary.LittleEndian.PutUint32(data[24:28], 916)
+	slog, err := gaggiMateParseSlog(data)
+	if err != nil {
+		t.Fatalf("gaggiMateParseSlog: %v", err)
+	}
+	if got := gaggiMateSlogToShot(slog, 3)["timestamp"]; got != int64(916) {
+		t.Fatalf("timestamp = %#v, want the raw 916", got)
+	}
+}
