@@ -865,6 +865,84 @@ components:
         band: { $ref: '#/components/schemas/DialinBand' }
         converged: { type: boolean }
 
+    ProfileDialinAdjustment:
+      type: object
+      description: The profile change an accepted Profile Dial-In round applied (#2482).
+      required: [phaseIndex, field, delta]
+      properties:
+        phaseIndex: { type: integer, nullable: true, description: "Phase index; null for a field on the profile itself" }
+        field: { type: string, description: "Dotted field path, e.g. stopConditions.time" }
+        delta: { type: number }
+
+    ProfileDialinRequest:
+      type: object
+      description: >
+        The Profile Dial-In wizard's session for POST /api/dialin/profile-next
+        (#2482): the current profile, the accepted rounds (oldest first), the
+        shot and taste symptoms of the round under review, and an optional
+        manual value for the suggested field.
+      required: [profile, shotId, symptoms]
+      properties:
+        profile: { type: object, additionalProperties: true, description: "The machine profile as GET /api/machine/profile/{id} returns it" }
+        rounds:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [shotId, symptom, appliedAdjustment]
+            properties:
+              shotId: { type: integer, minimum: 1 }
+              symptom: { type: string }
+              appliedAdjustment:
+                nullable: true
+                allOf:
+                  - $ref: '#/components/schemas/ProfileDialinAdjustment'
+        shotId: { type: integer, minimum: 1 }
+        symptoms:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items: { type: string, enum: [balanced, sour, bitter, watery, channeling] }
+        override: { type: number, nullable: true, description: "Manual value for the suggested field; must lie within its min and max" }
+
+    ProfileDialinSuggestion:
+      type: object
+      description: >
+        The change for the round under review (#2482). reason is the wizard's
+        text key; min and max bound a manual value for field.
+      required: [type, symptom, phaseIndex, phaseName, field, unit, oldValue, newValue, delta, min, max, reason]
+      properties:
+        type: { type: string, enum: [adjust, hold, at-limit, insufficient-data] }
+        symptom: { type: string }
+        phaseIndex: { type: integer, nullable: true }
+        phaseName: { type: string, nullable: true }
+        field: { type: string, nullable: true }
+        unit: { type: string }
+        oldValue: { type: number, nullable: true }
+        newValue: { type: number, nullable: true }
+        delta: { type: number }
+        min: { type: number, nullable: true }
+        max: { type: number, nullable: true }
+        reason: { type: string }
+
+    ProfileDialinAnswer:
+      type: object
+      description: >
+        The Profile Dial-In wizard's next step (#2482): the suggestion, the
+        change to record for the round (null unless type is adjust), the
+        profile to send to the machine, and whether the session ends with
+        this round (convergenceReason is its text key, empty otherwise).
+      required: [suggestion, appliedAdjustment, nextProfile, converged, convergenceReason]
+      properties:
+        suggestion: { $ref: '#/components/schemas/ProfileDialinSuggestion' }
+        appliedAdjustment:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/ProfileDialinAdjustment'
+        nextProfile: { type: object, additionalProperties: true }
+        converged: { type: boolean }
+        convergenceReason: { type: string }
+
     GrindCombo:
       type: object
       description: One grinder and grind setting a bean was pulled at, with the average score of those shots (#2329).
@@ -2418,6 +2496,29 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/DialinSuggestion' }
         "400": { description: "Invalid JSON body, a shot id below 1 or more than 50 rounds" }
+
+  /api/dialin/profile-next:
+    post:
+      tags: [Shots]
+      summary: The Profile Dial-In wizard's next profile change
+      description: >
+        Picks the profile change for the round's taste symptoms, applies it
+        (or the manual override, which must lie within the field's limits)
+        to the sent profile and reports whether the session converged, using
+        the server's score of each round's shot (#2482). Nothing is stored;
+        the wizard sends nextProfile to the machine itself.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfileDialinRequest' }
+      responses:
+        "200":
+          description: The next step
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileDialinAnswer' }
+        "400": { description: "Invalid JSON body, no profile, a shot id below 1, unknown or no symptoms, more than 50 rounds, or an override outside the field's limits" }
 
   /api/shots/{id}/chart.png:
     get:
