@@ -583,6 +583,8 @@ For any URL that isn't one of the 3 built-ins or a domain you've added, the impo
 2. **JSON-LD** — many shops embed a `schema.org/Product` block (`<script type="application/ld+json">`) with name, image, description and price, regardless of the storefront platform.
 3. **Webpage metadata** — as a last resort, the `og:title`/`og:image`/`og:description` meta tags almost every product page sets, plus `og:site_name` as a roaster guess and `og:price:amount`/`product:price:amount` for price, with the same flavor-keyword and origin-country detection run on the combined text. If that text is too thin to find anything (short, or no origin/flavor hit), the visible page body is scanned as well (capped, preferring a `<main>`/`<article>` container) without discarding anything the meta tags already found.
 
+Prices are stored in euros. When the shop names another currency, the price field stays empty and the form says which currency the shop uses.
+
 The import result shows which of these methods produced the data (e.g. "Source: generic Shopify (shop.example.com)", "Source: JSON-LD (…)", "Source: webpage metadata (…)"). Anything other than a built-in parser is best-effort — always review the pre-filled fields before saving.
 
 Every import is also checked against your existing library for a likely duplicate — the same URL imported before, or a bean with the same name and roaster — and shows a non-blocking "⚠ May already be in your library: …" hint if one is found; you can still import anyway (e.g. a new bag of the same bean).

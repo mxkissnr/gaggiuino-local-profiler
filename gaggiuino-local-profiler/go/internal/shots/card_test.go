@@ -913,3 +913,17 @@ func TestWrapToWidth_TwoLinesMax(t *testing.T) {
 		t.Errorf("short sentence wrapped to %q, want one unchanged line", got)
 	}
 }
+
+// The card draws the pump-flow target from the same series as every other view.
+func TestCardDrawsTargetPumpFlow(t *testing.T) {
+	dp := map[string]any{
+		"timeInShot":     []any{0.0, 10.0, 20.0, 30.0},
+		"pumpFlow":       []any{10.0, 20.0, 20.0, 20.0},
+		"targetPumpFlow": []any{20.0, 20.0, 20.0, 20.0},
+	}
+	shot := Shot{"id": int64(1), "timestamp": int64(1700000000), "duration": 30.0, "datapoints": dp}
+	svg := newCardModel(shot, nil, "square", "", "dark", "en", cardDeps{}).svg()
+	if want := cardText("en", "target_flow"); !strings.Contains(svg, want) {
+		t.Errorf("share card has no %q legend entry", want)
+	}
+}

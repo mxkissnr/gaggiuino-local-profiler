@@ -715,6 +715,7 @@ const nl: Partial<Translations> = {
     lib_url_unsupported:'Site niet ondersteund',
     lib_url_shop_blocked:'Deze winkel staat op dit moment geen automatische verzoeken toe.',
     lib_url_shop_blocked_manual:'Vul de gegevens handmatig in of probeer het later opnieuw.',
+    lib_import_foreign_price:c=>`De prijs in de winkel is in ${c}. GLP bewaart prijzen in euro, daarom is het prijsveld leeg gebleven.`,
     lib_url_shop_blocked_partial:'Deze winkel heeft zijn productgegevens geblokkeerd, daarom zijn alleen de gegevens van de productpagina ingevuld. Voor alle gegevens sluit je het formulier en plak je de productgegevens onder het adresveld.',
     lib_url_paste_hint:'Open de productgegevens in je browser, kopieer alle tekst en plak die hier.',
     lib_url_paste_link:'Productgegevens openen',

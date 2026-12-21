@@ -420,12 +420,12 @@ func badges() []badge {
 				}
 				ann, _ := s["annotation"].(map[string]any)
 				dose, doseOK := asFloat64(ann["dose"])
-				price, priceOK := asFloat64(bean["price_eur"])
-				weight, weightOK := asFloat64(bean["weight"])
-				if !doseOK || !priceOK || !weightOK || !(price > 0) || !(weight > 0) || !(dose > 0) {
+				if !doseOK || !(dose > 0) {
 					continue
 				}
-				if (price/weight)*dose < priceLowThresholdEUR {
+				ts, _ := asInt64(s["timestamp"])
+				perGram, ok := library.PricePerGram(bean, ts*1000)
+				if ok && perGram*dose < priceLowThresholdEUR {
 					return true
 				}
 			}

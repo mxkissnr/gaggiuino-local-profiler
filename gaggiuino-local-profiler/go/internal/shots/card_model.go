@@ -226,7 +226,7 @@ func (c *cardModel) svg() string {
 	}
 	temp := tenthsSeries(dp, "temperature")
 	tgtPress := tenthsSeries(dp, "targetPressure")
-	tgtFlow := tenthsSeries(dp, "targetFlow")
+	tgtFlow := tenthsSeries(dp, "targetPumpFlow")
 	tgtTemp := tenthsSeries(dp, "targetTemperature")
 
 	nPts := cardMaxInt(len(pressure), len(flow), len(temp), 1)

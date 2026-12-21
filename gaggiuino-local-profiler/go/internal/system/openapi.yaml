@@ -5903,6 +5903,7 @@ paths:
                   - type: object
                     properties:
                       importMethod: { type: string, description: "e.g. builtin:<id>, custom-shopify, generic-shopify, jsonld, opengraph" }
+                      priceCurrency: { type: string, description: "The shop's currency when it is not EUR; price_eur is null then." }
                       extraBrewRecipes:
                         type: array
                         items: { type: object }
@@ -5986,6 +5987,7 @@ paths:
                   - type: object
                     properties:
                       importMethod: { type: string, description: "e.g. builtin:<id>, custom-shopify, generic-shopify" }
+                      priceCurrency: { type: string, description: "The shop's currency when it is not EUR; price_eur is null then." }
                       extraBrewRecipes:
                         type: array
                         items: { type: object }

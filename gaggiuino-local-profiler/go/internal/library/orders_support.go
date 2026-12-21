@@ -172,6 +172,22 @@ func bagAtTime(bags []any, shotMs int64) Entity {
 	return nil
 }
 
+// PricePerGram is the EUR price per gram of the bag that was in use at shotMs.
+// A bag without its own price uses the bean's; ok is false without a price or
+// a bag weight.
+func PricePerGram(bean Entity, shotMs int64) (float64, bool) {
+	bag := bagAtTime(bagsOf(bean), shotMs)
+	price, _ := scoreBeanFloat(bag["price_eur"])
+	if price <= 0 {
+		price, _ = scoreBeanFloat(bean["price_eur"])
+	}
+	grams, _ := scoreBeanFloat(bag["stock_g"])
+	if price <= 0 || grams <= 0 {
+		return 0, false
+	}
+	return price / grams, true
+}
+
 // sameBag is an object-reference identity check (`bag === activeBag`), NOT a
 // value comparison of the bags' fields. Comparing by openedAt value instead
 // (#901 code review) is wrong: two bags of the same bean that both predate

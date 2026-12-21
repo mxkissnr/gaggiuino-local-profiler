@@ -387,3 +387,31 @@ describe('shop import: pasting product data', () => {
     expect(api.importFromPaste).not.toHaveBeenCalled();
   });
 });
+
+describe('shop import: prices in another currency', () => {
+  const variants = [{ title: '250 g', price: 1200 }, { title: '1 kg', price: 4000 }];
+
+  it('labels the sizes with the shop\'s currency, leaves the price empty and says why', async () => {
+    api.importFromUrl.mockResolvedValue(resp(200, { name: 'Red Brick', price_eur: null, priceCurrency: 'GBP', variants }));
+    el('urlImportInput').value = BLOCKED_URL;
+
+    await importFromUrl();
+    expect(el('variantPickerList').innerHTML).toContain('12.00 GBP');
+    el('variantPickerConfirm').dispatchClick();
+
+    expect(el('beanFormName').value).toBe('Red Brick');
+    expect(el('beanFormPrice').value).toBe('');
+    expect(el('beanFormImportNotice').innerHTML).toContain('GBP');
+  });
+
+  it('still fills a price in euros', async () => {
+    api.importFromUrl.mockResolvedValue(resp(200, { name: 'Red Brick', price_eur: 12, variants }));
+    el('urlImportInput').value = BLOCKED_URL;
+
+    await importFromUrl();
+    expect(el('variantPickerList').innerHTML).toContain('12.00 €');
+    el('variantPickerConfirm').dispatchClick();
+
+    expect(el('beanFormPrice').value).toBe('12.00');
+  });
+});

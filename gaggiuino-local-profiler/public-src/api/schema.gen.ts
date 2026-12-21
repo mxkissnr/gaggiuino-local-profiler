@@ -9213,6 +9213,8 @@ export interface paths {
                         "application/json": components["schemas"]["Bean"] & {
                             /** @description e.g. builtin:<id>, custom-shopify, generic-shopify, jsonld, opengraph */
                             importMethod?: string;
+                            /** @description The shop's currency when it is not EUR; price_eur is null then. */
+                            priceCurrency?: string;
                             /** @description Candidate recipes parsed from the page's brew-guide accordion, if any (#451). */
                             extraBrewRecipes?: Record<string, never>[];
                             duplicateWarning?: {
@@ -9322,6 +9324,8 @@ export interface paths {
                         "application/json": components["schemas"]["Bean"] & {
                             /** @description e.g. builtin:<id>, custom-shopify, generic-shopify */
                             importMethod?: string;
+                            /** @description The shop's currency when it is not EUR; price_eur is null then. */
+                            priceCurrency?: string;
                             /** @description Candidate recipes parsed from the page's brew-guide accordion, if any (#451). */
                             extraBrewRecipes?: Record<string, never>[];
                             duplicateWarning?: {

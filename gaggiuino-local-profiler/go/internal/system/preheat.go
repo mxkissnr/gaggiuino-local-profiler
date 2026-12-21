@@ -299,11 +299,14 @@ func (p *Poller) checkReadyByPreheatFor(ctx context.Context, t liveTarget) {
 	if readyByTargetAt == nil || plannedSwitchOnAt == nil {
 		return
 	}
-	if p.runtimeFor(t).Get().MachineOn {
-		return
-	}
 	now := time.Now()
 	if now.UnixMilli() < *plannedSwitchOnAt {
+		return
+	}
+	// Already on at the planned time: the target is met. Keeping it would
+	// switch the machine on again after the user turns it off.
+	if p.runtimeFor(t).Get().MachineOn {
+		p.clearReadyByTarget(t)
 		return
 	}
 	if readyByExpired(*readyByTargetAt, now) {

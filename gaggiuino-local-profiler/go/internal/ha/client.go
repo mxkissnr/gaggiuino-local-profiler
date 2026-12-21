@@ -140,8 +140,9 @@ func nullableString(s string) any {
 }
 
 // GetSwitchState returns the switch state for entity: nil means "unknown" —
-// no token configured, no entity given, the entity id is malformed, or the
-// call failed — which every caller (poll.go's checkAndApplyMachinePower)
+// no token configured, no entity given, the entity id is malformed, the call
+// failed, or HA reports anything but on/off ("unavailable" and "unknown"
+// while HA restarts or the plug is offline) — which every caller (poll.go's checkAndApplyMachinePower)
 // treats as "skip this tick, don't act on it".
 func (c *Client) GetSwitchState(ctx context.Context, entity string) *bool {
 	if !c.enabled() || entity == "" {
@@ -155,6 +156,9 @@ func (c *Client) GetSwitchState(ctx context.Context, entity string) *bool {
 		State string `json:"state"`
 	}
 	if err := c.get(ctx, "/states/"+entity, &st); err != nil {
+		return nil
+	}
+	if st.State != "on" && st.State != "off" {
 		return nil
 	}
 	on := st.State == "on"
