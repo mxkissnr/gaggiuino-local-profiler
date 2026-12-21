@@ -232,6 +232,12 @@ describe('maintenance task rows (#1923)', () => {
     expect((html.match(/data-action="open-maint-task"/g) || []).length).toBe(1);
   });
 
+  it('says how long ago a task without an interval was done', () => {
+    const html = renderOne('custom_hose', { daysSince: 4, lastDate: '2026-01-01T00:00:00.000Z' });
+    expect(html).toContain('4 Days');
+    expect(html).not.toContain('Never done');
+  });
+
   it('leaves no inline interval, threshold, done or disable markup on the row', () => {
     const html = renderOne('backflush', { threshold_shots: 40, shotsSince: 12 });
 

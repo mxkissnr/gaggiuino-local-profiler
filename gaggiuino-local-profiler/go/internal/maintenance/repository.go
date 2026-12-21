@@ -257,7 +257,8 @@ type LogEntry struct {
 
 // GetMaintenanceLog returns the maintenance log: machineID == 0 means
 // "every machine" (the optional-param convention), a positive value scopes
-// to that one machine.
+// to that one machine plus the shared equipment (IsGlobalTask), whose entries
+// count for every machine. The log holds at most 500 rows.
 func (r *Repository) GetMaintenanceLog(machineID int64) ([]LogEntry, error) {
 	// Resolve grinder names BEFORE opening the maintenance_log cursor
 	// below, and keep it that way: a second query issued while an earlier
@@ -303,17 +304,9 @@ func (r *Repository) GetMaintenanceLog(machineID int64) ([]LogEntry, error) {
 		}
 	}
 
-	var rows *sql.Rows
-	if machineID != 0 {
-		rows, err = r.db.Query(
-			`SELECT id, ts, date, task, machine, shot_count, notes, machine_id FROM maintenance_log WHERE machine_id = ? ORDER BY ts DESC`,
-			machineID,
-		)
-	} else {
-		rows, err = r.db.Query(
-			`SELECT id, ts, date, task, machine, shot_count, notes, machine_id FROM maintenance_log ORDER BY ts DESC`,
-		)
-	}
+	rows, err := r.db.Query(
+		`SELECT id, ts, date, task, machine, shot_count, notes, machine_id FROM maintenance_log ORDER BY ts DESC`,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("maintenance: listing log: %w", err)
 	}
@@ -325,6 +318,9 @@ func (r *Repository) GetMaintenanceLog(machineID int64) ([]LogEntry, error) {
 		var machine, notes sql.NullString
 		if err := rows.Scan(&e.ID, &e.TS, &e.Date, &e.Task, &machine, &e.ShotCountAtTime, &notes, &e.MachineID); err != nil {
 			return nil, fmt.Errorf("maintenance: scanning log row: %w", err)
+		}
+		if machineID != 0 && e.MachineID != machineID && !IsGlobalTask(e.Task) {
+			continue
 		}
 		e.Machine = machine.String
 		e.Notes = notes.String

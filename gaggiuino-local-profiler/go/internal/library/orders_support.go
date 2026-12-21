@@ -267,6 +267,21 @@ func GetActiveMilks(lib Library) []Entity {
 	return out
 }
 
+// MilkIDByName returns the id of the named milk (case-insensitive), 0 when there
+// is none.
+func MilkIDByName(repo *Repository, name string) int64 {
+	lib, err := repo.GetLibrary()
+	if err != nil {
+		return 0
+	}
+	for _, m := range lib.Milks {
+		if lowerOrEmptyAny(m["name"]) == lowerOrEmpty(name) {
+			return annotationID(m["id"])
+		}
+	}
+	return 0
+}
+
 // DeductMilkByName deducts ml from the named milk: case-insensitive name
 // match, clamped at 0, no-op if no match or the deduction amount isn't
 // positive. Returns (Entity, true) for the updated milk on success.

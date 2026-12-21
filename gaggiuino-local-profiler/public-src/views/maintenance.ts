@@ -150,7 +150,10 @@ let _freshDone: { task: string; machineId: string } | null = null;
 let _lastLogEntries: MaintLogEntry[] = [];
 
 function _effectiveScope(): MaintScope {
-  if ((S.machines || []).length <= 1) return S.activeMachineId === 'all' ? 1 : (S.activeMachineId ?? 1);
+  // The only machine need not have id 1: machine 1 may have been deleted.
+  if ((S.machines || []).length <= 1) {
+    return typeof S.activeMachineId === 'number' ? S.activeMachineId : (S.machines?.[0]?.id ?? 1);
+  }
   return _maintScope;
 }
 
@@ -414,6 +417,8 @@ export function _maintCountText(task: string, d: MaintTaskData): string {
   if (hasShots) return `${d.shotsSince} / ${d.threshold_shots} ${t('maint_by_shots')}`;
   if (hasDays) return `${d.daysSince ?? '?'} / ${d.threshold_days} ${t('maint_by_days')}`;
   if (hasG) return `${d.gramsSince ?? 0}g / ${d.threshold_g}g`;
+  // Done before, but without an interval to measure against.
+  if (d.daysSince != null) return `${d.daysSince} ${t('maint_by_days')}`;
   return t('maint_never_done');
 }
 
@@ -526,7 +531,9 @@ export async function saveMaintThreshold(task: string, field: string, value: str
   const parsed = value === '' || value == null ? null : parseInt(value, 10);
   try {
     const r = await saveMaintenanceThreshold(task, _writeMachineId(machineId), { [field]: parsed });
-    if (!r.ok) window.showToast?.(t('error_generic', r.status));
+    if (r.ok) return;
+    window.showToast?.(t('error_generic', r.status));
+    await refreshMaintenanceView(); // show the stored interval again
   } catch (e) {
     window.showToast?.(t('error_generic', (e as Error).message));
   }

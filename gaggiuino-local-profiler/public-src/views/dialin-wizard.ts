@@ -593,6 +593,7 @@ function _renderRound(s: DialinSession): Html {
   return html`<div class="dw-round">
     <div class="dw-round-label">${tHtml('dialin_wizard_round_label', roundNum)}</div>
     <div class="dw-grind-display">${esc(String(s.pendingGrind ?? ''))}</div>
+    ${s.dose ? html`<div class="dw-score-meta">${esc(`${s.dose} g → ${(Number(s.dose) * s.targetRatio).toFixed(1)} g · 1:${s.targetRatio}`)}</div>` : html``}
     ${candidate ? html`
       <div class="dw-candidate">
         <div class="section-title">${tHtml('dialin_wizard_candidate_title')}</div>

@@ -560,17 +560,14 @@ export function selectTasteTag(id: string): void {
 
 // ── Frozen-portion pill (which pool of this bean's stock a shot used) ──────
 
-// Bags/portions active as of a given shot's timestamp — mirrors the
-// activeBag resolution in boot/annotation.ts's annCoffee change handler (openedAt <=
-// shotMs, most recent first), so the frozen-portion choices reflect what
-// was actually in the freezer at brew time, not just "now". Only portions
-// with remaining stock are offered (a fully-thawed one has nothing left to
-// pick).
+// The portions of every bag that existed at the shot's time: portions stay in
+// the freezer when a newer bag is added. Only portions with remaining stock are
+// offered (a fully-thawed one has nothing left to pick).
 function _activeFrozenPortionsForBean(bean: LibraryRow | null | undefined, shotMs: number): FrozenPortion[] {
   if (!bean) return [];
   const bags = Array.isArray(bean.bags) ? bean.bags as LibraryRow[] : [];
-  const activeBag = bags.filter(b => ((b.openedAt as number) || 0) <= shotMs).sort((a, b) => (b.openedAt as number) - (a.openedAt as number))[0];
-  const portions = Array.isArray(activeBag?.frozenPortions) ? activeBag.frozenPortions as FrozenPortion[] : [];
+  const portions = bags.filter(b => ((b.openedAt as number) || 0) <= shotMs)
+    .flatMap(b => Array.isArray(b.frozenPortions) ? b.frozenPortions as FrozenPortion[] : []);
   return portions.filter(p => (Number.isFinite(p.remainingCount) ? p.remainingCount as number : p.portionCount) > 0);
 }
 
@@ -754,8 +751,10 @@ export function _renderBeanSelect(selectedName: string | null, selectedBeanId: n
     const stale = allBeans.find(b => b.name === selectedName);
     options.push({ name: selectedName, id: stale ? stale.id as number : null, empty: false });
   }
-  const byId = selectedBeanId != null ? options.find(o => o.id === selectedBeanId) : null;
-  const selected = byId ? byId.name : selectedName;
+  // Two beans can share a name, so exactly one option is marked: the one with
+  // this id, else the first with this name.
+  const selected = (selectedBeanId != null ? options.find(o => o.id === selectedBeanId) : undefined)
+    ?? options.find(o => o.name === selectedName);
   // #946: built via the DOM API rather than an innerHTML string — every value
   // is already esc()'d, but the innerHTML sink makes CodeQL re-raise
   // js/xss-through-dom on every code move (#760, #93). textContent/value
@@ -764,7 +763,7 @@ export function _renderBeanSelect(selectedName: string | null, selectedBeanId: n
   frag.append(new Option('', ''));
   for (const o of options) {
     const label = o.name + (o.empty ? ` (${t('lib_milk_empty')})` : '');
-    const opt = new Option(label, o.name, false, o.name === selected);
+    const opt = new Option(label, o.name, false, o === selected);
     if (o.id != null) (opt.dataset as Record<string, unknown>).beanId = o.id;
     frag.append(opt);
   }

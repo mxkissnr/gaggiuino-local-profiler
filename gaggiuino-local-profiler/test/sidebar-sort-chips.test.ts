@@ -9,7 +9,7 @@ g.localStorage ??= { getItem: () => null, setItem: () => {} };
 g.navigator ??= { language: 'en-US' };
 
 const { S } = await import('../public-src/state/index.js');
-const { setSortMode } = await import('../public-src/components/sidebar.js');
+const { setSortMode, sortedShots } = await import('../public-src/components/sidebar.js');
 
 interface FakeChip {
   id: string;
@@ -84,5 +84,24 @@ describe('#2093 shot list sort chips', () => {
     setSortMode('duration');
     expect(chip('sortDur').getAttribute('aria-pressed')).toBe('true');
     expect(chip('sortScore').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('lists the highest value first under the down arrow, for every sort', () => {
+    S.shots = [
+      { id: 1, timestamp: 1, duration: 300, score: 60, annotation: { rating: 5 } },
+      { id: 2, timestamp: 2, duration: 200, score: 95, annotation: {} },
+      { id: 3, timestamp: 3, duration: 400, score: 80, annotation: { rating: 2 } },
+    ];
+    const w = (g.window ??= {}) as { calcShotScore?: unknown };
+    w.calcShotScore = (s: { score: number }) => s.score;
+    const order = { score: [2, 3, 1], rating: [1, 3, 2], duration: [3, 1, 2] } as const;
+    for (const [mode, ids] of Object.entries(order)) {
+      S.currentSort = mode;
+      S.sortAsc = false;
+      expect(sortedShots().map(s => s.id), mode).toEqual(ids);
+      S.sortAsc = true;
+      expect(sortedShots().map(s => s.id), mode).toEqual([...ids].reverse());
+    }
+    delete w.calcShotScore;
   });
 });

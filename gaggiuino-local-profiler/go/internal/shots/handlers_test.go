@@ -1646,3 +1646,24 @@ func TestWithMetrics_PinsEveryFigure(t *testing.T) {
 		t.Errorf("phases/EY = %v/%v/%v, want 5/23/great", full["preinfusionS"], full["extractionS"], full["eyBand"])
 	}
 }
+
+// TestListShots_ServesExtractionPressure: /shots.json carries the app's own
+// pressure figure for the integration, the extraction's mean and not one over
+// pre-infusion and tail.
+func TestListShots_ServesExtractionPressure(t *testing.T) {
+	h, repo, _ := newTestHandlers(t)
+	mux := newMux(h)
+	if err := repo.Upsert(Shot{"id": int64(1), "timestamp": int64(1), "duration": int64(300), "machineId": int64(1),
+		"datapoints": map[string]any{"timeInShot": []any{10, 100, 200, 300}, "pressure": []any{20, 80, 90, 10}}}); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/shots.json?limit=10", nil))
+	var list []map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0]["avgPressureBar"] != 8.5 {
+		t.Errorf("/shots.json = %v; want one shot with avgPressureBar 8.5", list)
+	}
+}

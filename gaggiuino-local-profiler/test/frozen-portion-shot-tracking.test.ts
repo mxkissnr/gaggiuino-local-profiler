@@ -164,6 +164,19 @@ describe('_renderFrozenPortionPills', () => {
         expect(hidden.value).toBe('100');
     });
 
+    it('keeps offering an older bag\'s portions after a newer bag was added', () => {
+        S.coffeeLibrary = library([{
+            id: 1, name: 'Flower Power',
+            bags: [
+                { id: 1, openedAt: 1000, frozenPortions: [{ id: 100, portionCount: 4, remainingCount: 4 }] },
+                { id: 2, openedAt: 1500 },
+            ],
+        }]);
+        const { container } = fakePanelDom();
+        _renderFrozenPortionPills('Flower Power', 2000, null);
+        expect(container.innerHTML).toContain('data-id="100"');
+    });
+
     it('resolves to the bag active at the given shot timestamp, not just the newest bag', () => {
         const bean = {
             id: 1, name: 'Flower Power',

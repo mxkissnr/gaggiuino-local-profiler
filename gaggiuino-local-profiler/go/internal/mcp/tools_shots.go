@@ -432,7 +432,7 @@ func getShot(svc *shots.Service, in getShotInput) (getShotOutput, error) {
 			BestScore:        advice.BestScore,
 		}
 	}
-	if advice := shots.ShotGrindAdvice(shot, detail.TimeTarget, "en"); advice != nil {
+	if advice := shots.ShotGrindAdvice(shot, detail.Targets(), "en"); advice != nil {
 		out.GrindAdvice = &grindAdvice{Type: advice.Type, Text: advice.Text}
 	}
 	if in.IncludeCurve {

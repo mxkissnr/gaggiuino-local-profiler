@@ -265,22 +265,12 @@ func (r *Repository) timestamps(filter string, args ...any) ([]int64, error) {
 	return out, rows.Err()
 }
 
-// CountExcludingTrash counts the non-trashed shots of every machine: the
-// counting rule the maintenance log shares with the maintenance stats
-// (TimestampsExcludingTrash, #2318).
-func (r *Repository) CountExcludingTrash() (int, error) {
-	return r.countExcludingTrash(``)
-}
-
-// CountExcludingTrashByMachine is CountExcludingTrash scoped to one machine,
-// matching TimestampsExcludingTrashByMachine's filter.
-func (r *Repository) CountExcludingTrashByMachine(machineID int64) (int, error) {
-	return r.countExcludingTrash(` AND machine_id = ?`, machineID)
-}
-
-func (r *Repository) countExcludingTrash(filter string, args ...any) (int, error) {
+// CountExcludingTrash counts the non-trashed shots pulled up to untilSec (Unix
+// seconds) on one machine, or on every machine when machineID is 0.
+func (r *Repository) CountExcludingTrash(machineID, untilSec int64) (int, error) {
 	var n int
-	if err := r.db.QueryRow(`SELECT COUNT(*) FROM shots WHERE id NOT IN (SELECT shot_id FROM trash)`+filter, args...).Scan(&n); err != nil {
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM shots WHERE id NOT IN (SELECT shot_id FROM trash)
+		AND timestamp <= ? AND (? = 0 OR machine_id = ?)`, untilSec, machineID, machineID).Scan(&n); err != nil {
 		return 0, fmt.Errorf("shots: counting non-trashed shots: %w", err)
 	}
 	return n, nil
@@ -366,14 +356,16 @@ func (r *Repository) GetAnnotation(shotID int64) (map[string]any, error) {
 	return ann, nil
 }
 
-// GetLatestID returns the newest shot id, extended with a sinceSec lower bound
+// GetLatestUnorderedID returns the newest shot id that no order has claimed yet
+// (no orderedBy.orderId in its annotation), so two orders never share one shot
+// and the second does not overwrite the first one's customer. It is extended with a sinceSec lower bound
 // (#1197). machineID == 0 means global latest, across every machine; a
 // positive machineID scopes to that one machine. When sinceSec > 0 only shots
 // whose Unix-seconds timestamp is at or after it are considered — order
 // fulfillment uses this so a completed order is not matched to an unrelated
 // older shot. sinceSec == 0 means no time filter. ok is false when there is no
 // matching shot.
-func (r *Repository) GetLatestID(machineID, sinceSec int64) (id int64, ok bool, err error) {
+func (r *Repository) GetLatestUnorderedID(machineID, sinceSec int64) (id int64, ok bool, err error) {
 	// Only literal SQL fragments (never caller input) are concatenated; the
 	// machineID/sinceSec values ride along as bound args.
 	var conds []string
@@ -386,7 +378,8 @@ func (r *Repository) GetLatestID(machineID, sinceSec int64) (id int64, ok bool, 
 		conds = append(conds, "timestamp >= ?")
 		args = append(args, sinceSec)
 	}
-	conds = append(conds, "id NOT IN (SELECT shot_id FROM trash)")
+	conds = append(conds, "id NOT IN (SELECT shot_id FROM trash)",
+		"id NOT IN (SELECT shot_id FROM annotations WHERE json_valid(data) AND json_extract(data, '$.orderedBy.orderId') IS NOT NULL)")
 	query := "SELECT id FROM shots WHERE " + strings.Join(conds, " AND ") +
 		" ORDER BY timestamp DESC, id DESC LIMIT 1"
 	row := r.db.QueryRow(query, args...)
@@ -877,6 +870,12 @@ var annotationMu sync.Mutex
 // into an annotation writer.
 func (r *Repository) UpdateAnnotation(shotID int64, fn func(ann map[string]any) error) (map[string]any, error) {
 	return r.updateAnnotation(shotID, fn, nil)
+}
+
+// UpdateAnnotationWithStock is UpdateAnnotation that also books the milk and
+// frozen-portion change fn makes, through the same hook as PatchAnnotation.
+func (r *Repository) UpdateAnnotationWithStock(shotID int64, fn func(ann map[string]any) error) (map[string]any, error) {
+	return r.updateAnnotation(shotID, fn, stockHook())
 }
 
 // updateAnnotation is the locked read-modify-write behind UpdateAnnotation

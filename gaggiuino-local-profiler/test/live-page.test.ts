@@ -306,7 +306,7 @@ describe('warm-up countdown (#2153)', () => {
 });
 
 describe('reference chip (#2153)', () => {
-  const SHOT = { id: 7, timestamp: 1700000000, hasChartData: true, profileName: 'Turbo', annotation: { score: 89 } };
+  const SHOT = { id: 7, timestamp: 1700000000, hasChartData: true, profileName: 'Turbo', score: 89, annotation: {} };
 
   it('names the reference on the chip, or says there is none', () => {
     S.shots = [SHOT] as typeof S.shots;
