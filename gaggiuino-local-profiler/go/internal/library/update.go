@@ -28,7 +28,7 @@ func UpdateBean(repo *Repository, id int64, body Entity, doseRows []shots.Annota
 		return nil, false, err
 	}
 	var bean Entity
-	regionChanged := false
+	needsGeocode := false
 	err := repo.Update(func(lib *Library) error {
 		idx := findEntityIndex(lib.Beans, id)
 		if idx == -1 {
@@ -58,6 +58,7 @@ func UpdateBean(repo *Repository, id int64, body Entity, doseRows []shots.Annota
 		if v, present := trimMaxOrUndefined(body, "notes", 1000); present {
 			bean["notes"] = v
 		}
+		oldOrigin, _ := bean["origin"].(string)
 		if _, present := body["origins"]; present {
 			origins := sanitizeOrigins(body["origins"])
 			bean["origins"] = origins
@@ -149,9 +150,15 @@ func UpdateBean(repo *Repository, id int64, body Entity, doseRows []shots.Annota
 			bean["region"] = newRegion
 			if newRegion != oldRegion {
 				bean["location"] = nil
-				regionChanged = true
 			}
 		}
+		// The country is part of the lookup. A bean without a location is looked
+		// up again on every save, because an earlier lookup may have failed; a
+		// known miss comes from the cache.
+		if origin, _ := bean["origin"].(string); origin != oldOrigin {
+			bean["location"] = nil
+		}
+		needsGeocode = bean["location"] == nil
 		if _, present := body["stock_g"]; present {
 			bean["stock_g"] = floatOrNilFalsy(body["stock_g"])
 		}
@@ -196,7 +203,7 @@ func UpdateBean(repo *Repository, id int64, body Entity, doseRows []shots.Annota
 	if err != nil {
 		return nil, false, err
 	}
-	if regionChanged {
+	if needsGeocode {
 		region, _ := bean["region"].(string)
 		origin, _ := bean["origin"].(string)
 		maybeGeocode(id, region, origin)

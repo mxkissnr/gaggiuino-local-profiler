@@ -405,8 +405,8 @@ export async function toggleMachinePower(): Promise<void> {
         const sr = await getSwitch(machineId).catch(() => null);
         if (sr?.ok && S.activeMachineId === machineId) updatePowerButton(await sr.json() as SwitchPayload);
       })(); }, 2000);
-    }
-  } catch (e) { console.error('Power toggle Fehler:', e); }
+    } else showToast(t('error_generic', r.status));
+  } catch (e) { showToast(t('error_generic', (e as Error).message)); }
   finally {
     btn.disabled = false;
   }
@@ -429,9 +429,12 @@ export async function triggerSync(): Promise<void> {
       setTimeout(() => { btn.textContent = t('btn_sync'); btn.disabled = false; }, 3000);
       return;
     }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     await new Promise(res => setTimeout(res, 2500));
     if (window.loadData) await window.loadData();
     await updateStatus();
+  } catch (e) {
+    showToast(t('error_generic', (e as Error).message));
   } finally {
     if (!rateLimited) {
       btn.disabled = false;

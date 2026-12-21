@@ -618,9 +618,10 @@ func buildCurve(shot shots.Shot, points int) *shotCurve {
 	add("target_pressure", "bar", toFloats(d["targetPressure"]))
 	add("target_flow", "ml/s", toFloats(d["targetPumpFlow"]))
 	add("target_temperature", "C", toFloats(d["targetTemperature"]))
+	times := downsample(scaleTenths(toFloats(d["timeInShot"])), points)
 	return &shotCurve{
-		Points: points,
-		TimeS:  downsample(scaleTenths(toFloats(d["timeInShot"])), points),
+		Points: len(times), // a short shot has fewer samples than asked for
+		TimeS:  times,
 		Series: series,
 	}
 }

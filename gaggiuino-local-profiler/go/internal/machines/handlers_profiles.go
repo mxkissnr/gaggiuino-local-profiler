@@ -279,7 +279,11 @@ func (h *Handlers) getMachineProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if name := profileName(machine.Type, profile); name != "" {
-		if err := h.profilesRepo.UpsertSynced(machine.ID, id, name, profile, false); err != nil {
+		var flags struct {
+			Utility bool `json:"utility"`
+		}
+		_ = json.Unmarshal(profile, &flags)
+		if err := h.profilesRepo.UpsertSynced(machine.ID, id, name, profile, flags.Utility); err != nil {
 			slog.Warn("caching fetched profile locally failed", "machineId", machine.ID, "profileId", id, "err", err)
 		}
 	}

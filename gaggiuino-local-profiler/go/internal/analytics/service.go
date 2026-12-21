@@ -97,6 +97,12 @@ func (s *Service) Samples(machineID int64, keep func(shot shots.Shot, beans []li
 	}
 	beans := lib.Beans
 	samples := []Sample{}
+	spelling := map[string]string{} // lower-case grinder name -> name shown
+	for _, g := range lib.Grinders {
+		if name, _ := g["name"].(string); strings.TrimSpace(name) != "" {
+			spelling[strings.ToLower(strings.TrimSpace(name))] = strings.TrimSpace(name)
+		}
+	}
 	err = s.shots.EachScoredExcludingTrash(
 		func(shot shots.Shot) *shots.Bean { return library.ScoreBean(shot, beans) },
 		func(shot shots.Shot, score *int) error {
@@ -109,7 +115,14 @@ func (s *Service) Samples(machineID int64, keep func(shot shots.Shot, beans []li
 			if keep != nil && !keep(shot, beans) {
 				return nil
 			}
-			samples = append(samples, sampleOf(shot, score, lib))
+			sample := sampleOf(shot, score, lib)
+			// One grinder in different spellings is one grinder.
+			key := strings.ToLower(sample.Grinder)
+			if _, known := spelling[key]; !known {
+				spelling[key] = sample.Grinder
+			}
+			sample.Grinder = spelling[key]
+			samples = append(samples, sample)
 			return nil
 		})
 	if err != nil {
@@ -157,7 +170,8 @@ func sampleOf(shot shots.Shot, score *int, lib library.Library) Sample {
 	ann := annotationOf(shot)
 	s.Grind, s.GrindNum = grindOf(ann["grindSetting"])
 	s.BeanKey, s.BeanName, s.BeanID = BeanGroup(shot, lib.Beans)
-	s.Grinder, _ = ann["grinder"].(string)
+	grinder, _ := ann["grinder"].(string)
+	s.Grinder = strings.TrimSpace(grinder)
 	s.BasketKey, s.BasketName = equipmentLabelOf(ann["basketId"], lib.Baskets)
 	s.PuckScreenKey, s.PuckScreenName = equipmentLabelOf(ann["puckScreenId"], lib.PuckScreens)
 	s.TempStability = shots.TempStabilityDev(shot)

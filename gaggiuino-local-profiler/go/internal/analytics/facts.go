@@ -107,6 +107,27 @@ func circularMinutes(a, b float64) float64 {
 	return math.Min(raw, 1440-raw)
 }
 
+// unwrapMinutes returns the minutes of the day as one span without a jump at
+// midnight: the day is cut in its longest shot-free stretch, and minutes before
+// the cut count into the next day (up to 2879).
+func unwrapMinutes(mins []float64) []float64 {
+	s := make([]float64, len(mins))
+	copy(s, mins)
+	sort.Float64s(s)
+	cut, longest := s[0], s[0]+1440-s[len(s)-1]
+	for i := 1; i < len(s); i++ {
+		if gap := s[i] - s[i-1]; gap > longest {
+			cut, longest = s[i], gap
+		}
+	}
+	for i, m := range s {
+		if m < cut {
+			s[i] = m + 1440
+		}
+	}
+	return s
+}
+
 func median(values []float64) float64 {
 	if len(values) == 0 {
 		return 0
@@ -145,7 +166,8 @@ func factOddHour(sorted []Sample) (Fact, bool) {
 	for i, s := range sorted {
 		mins[i] = minuteOfDay(s.Timestamp)
 	}
-	med := median(mins)
+	mins = unwrapMinutes(mins)
+	med := math.Mod(median(mins), 1440)
 	var best *Sample
 	bestDist := -1.0
 	for i := range sorted {
@@ -168,8 +190,8 @@ func factOddHour(sorted []Sample) (Fact, bool) {
 	at := best.Timestamp
 	f.At = &at
 	f.Score = best.Score
-	f.Values["p10"] = percentile(mins, 0.1)
-	f.Values["p90"] = percentile(mins, 0.9)
+	f.Values["p10"] = math.Mod(percentile(mins, 0.1), 1440)
+	f.Values["p90"] = math.Mod(percentile(mins, 0.9), 1440)
 	return f, true
 }
 

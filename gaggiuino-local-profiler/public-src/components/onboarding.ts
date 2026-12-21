@@ -130,10 +130,12 @@ export async function loadDemoData(): Promise<void> {
       if (window.loadData) await window.loadData();
       if (window.loadLibrary) await window.loadLibrary();
       updateDemoBadge(true);
-    } else if (btn) {
-      btn.disabled = false; btn.textContent = t('onboarding_demo_btn');
+    } else {
+      if (btn) { btn.disabled = false; btn.textContent = t('onboarding_demo_btn'); }
+      showToast(t('error_generic', r.status));
     }
-  } catch {
+  } catch (e) {
+    showToast(t('error_generic', (e as Error).message));
     if (btn) { btn.disabled = false; btn.textContent = t('onboarding_demo_btn'); }
   }
 }
@@ -146,7 +148,7 @@ export async function endDemo(): Promise<void> {
       updateDemoBadge(false);
       if (window.loadData) await window.loadData();
       if (window.loadLibrary) await window.loadLibrary();
-    }
+    } else showToast(t('error_generic', r.status));
   } catch (e) {
     showToast(t('error_generic', (e as Error).message));
   }

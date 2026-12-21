@@ -13,6 +13,7 @@ import { toggleTrash, flushAutoSave } from '../views/shots.js';
 import { loadDemoData, endDemo } from '../components/onboarding.js';
 import { handleTopbarMachineIconClick, bindEasterEggPanelEscape } from '../components/topbar-machine-icon.js';
 import { renderWhatsNewCard } from '../components/whats-new.js';
+import { dialogOpen } from '../components/dialog-a11y.js';
 import { installNumberComma } from '../components/number-comma.js';
 
 export function wireAppShell(): void {
@@ -21,7 +22,7 @@ export function wireAppShell(): void {
 
   // ── Keyboard navigation: left/right arrows between shots ──────────────
   document.addEventListener('keydown', e => {
-    if (S.currentMode !== 'shots') return;
+    if (S.currentMode !== 'shots' || dialogOpen()) return;
     // Ignore if focus is in an input/textarea
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;

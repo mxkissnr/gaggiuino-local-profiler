@@ -591,3 +591,25 @@ func TestGetMachineProfile_OnlineServesLiveBodyAndCachesIt(t *testing.T) {
 		t.Errorf("stored data = %s, want the live body cached", row.Data)
 	}
 }
+
+type utilityProfileAdapter struct{ fakeBlockingAdapter }
+
+func (utilityProfileAdapter) GetProfile(context.Context, *Machine, string) (json.RawMessage, error) {
+	return json.RawMessage(`{"id":"bf","label":"Backflush","utility":true,"phases":[]}`), nil
+}
+
+// Opening a backflush profile must not turn it into a brew profile.
+func TestGetMachineProfile_KeepsTheUtilityFlag(t *testing.T) {
+	registry, sqlDB := newTestRegistry(t)
+	profilesRepo := NewProfilesRepository(sqlDB)
+	h := &Handlers{registry: registry, gaggimate: utilityProfileAdapter{}, profilesRepo: profilesRepo}
+	machine, err := registry.CreateMachine(MachineInput{Name: strPtr("GM"), Type: strPtr("gaggimate"), Host: strPtr("http://192.0.2.1")})
+	if err != nil {
+		t.Fatalf("CreateMachine: %v", err)
+	}
+	doRequest(newMux(h), httptest.NewRequest(http.MethodGet, "/api/machine/profile/bf?machineId="+strconv.FormatInt(machine.ID, 10), nil))
+	row, err := profilesRepo.GetByRemoteID(machine.ID, "bf")
+	if err != nil || row == nil || !row.Utility {
+		t.Fatalf("row = %+v, %v; want the utility flag kept", row, err)
+	}
+}

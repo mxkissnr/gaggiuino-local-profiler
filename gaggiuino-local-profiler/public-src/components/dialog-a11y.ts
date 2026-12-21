@@ -90,6 +90,10 @@ export function attachDialogKeyboard(
   };
 }
 
+export function dialogOpen(): boolean {
+  return _stack.length > 0;
+}
+
 // #2275: the browser or phone Back button closes the topmost open dialog the
 // way Escape does. False when no dialog is open.
 export function closeTopDialog(): boolean {

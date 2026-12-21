@@ -180,7 +180,8 @@ type pollGlobalState struct {
 	defaultSyncRerun bool
 	// otherSyncInFlight is the #773 per-machine single-run guard for non-default
 	// machines (syncOtherMachines, #1146), keyed by machine id — one slot per
-	// machine, so a slow backfill on one machine never blocks another's.
+	// machine, so a slow backfill on one machine never blocks another's. An
+	// entry means a sync runs; true asks it to run once more (a new shot).
 	// Lazy-initialized: nil until the first sync.
 	otherSyncInFlight map[int64]bool
 }
