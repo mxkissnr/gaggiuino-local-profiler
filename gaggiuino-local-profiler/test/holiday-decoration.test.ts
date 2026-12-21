@@ -22,6 +22,7 @@ const CSS_PATH = join(here, '..', 'public-src', 'style.css');
 const CSS = readFileSync(CSS_PATH, 'utf-8');
 
 const g = globalThis as unknown as Record<string, unknown>;
+g.navigator ??= { language: 'en-US' };
 
 class FakeElement {
   id = '';
