@@ -3,6 +3,7 @@ package maintenance
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -239,14 +240,17 @@ func (h *Handlers) taskDone(w http.ResponseWriter, r *http.Request) {
 // and cmd/server's firmware-update hook (a task outside this package) reuses
 // the exact same scoping rather than duplicating it.
 func ShotCountFor(shotsRepo *shots.Repository, task string, machineID int64) (int64, error) {
-	// COUNT(*) instead of loading every shot just for len() (#1616).
-	var n int
-	var err error
+	return shotCountUntil(shotsRepo, task, machineID, math.MaxInt64)
+}
+
+// shotCountUntil is ShotCountFor up to untilSec (Unix seconds), so a back-dated
+// entry records the count of its own day and not today's.
+func shotCountUntil(shotsRepo *shots.Repository, task string, machineID, untilSec int64) (int64, error) {
 	if IsGlobalTask(task) {
-		n, err = shotsRepo.CountExcludingTrash()
-	} else {
-		n, err = shotsRepo.CountExcludingTrashByMachine(machineID)
+		machineID = 0
 	}
+	// COUNT(*) instead of loading every shot just for len() (#1616).
+	n, err := shotsRepo.CountExcludingTrash(machineID, untilSec)
 	if err != nil {
 		return 0, fmt.Errorf("maintenance: counting shots for %s: %w", task, err)
 	}
@@ -299,25 +303,22 @@ func (h *Handlers) taskThreshold(w http.ResponseWriter, r *http.Request) {
 	// concurrent edit to another nor freeze GetMaintenance's defaults into the
 	// DB. The in-memory t/maint copy below still drives the returned stats.
 	delta := Task{}
-	if v, present := body["threshold_shots"]; present {
-		c := clampThreshold(v, 1, 10000)
-		t["threshold_shots"] = c
-		delta["threshold_shots"] = c
+	keys := []string{"threshold_shots", "threshold_days"}
+	if strings.HasPrefix(task, "grinder_") {
+		keys = append(keys, "threshold_g")
 	}
-	if v, present := body["threshold_days"]; present {
-		// Custom tasks are user-defined and may legitimately track something
-		// done on a multi-year cadence (e.g. "replace water line" every 5
-		// years) — 3650 (10y) headroom for those. The built-in static/
-		// grinder_* tasks keep the original 365 (1y) cap: raising it for
-		// them too would be a silent behavior change for existing installs
-		// no one asked for.
-		max := int64(365)
-		if isCustomTask(task) {
-			max = 3650
+	for _, key := range keys {
+		v, present := body[key]
+		if !present {
+			continue
 		}
-		c := clampThreshold(v, 1, max)
-		t["threshold_days"] = c
-		delta["threshold_days"] = c
+		c, ok := parseThreshold(key, v)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "Invalid "+key)
+			return
+		}
+		t[key] = c
+		delta[key] = c
 	}
 	if v, present := body["disabled"]; present {
 		if b, ok := v.(bool); ok {
@@ -347,13 +348,6 @@ func (h *Handlers) taskThreshold(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if strings.HasPrefix(task, "grinder_") {
-		if v, present := body["threshold_g"]; present {
-			c := clampThreshold(v, 1, 100000)
-			t["threshold_g"] = c
-			delta["threshold_g"] = c
-		}
-	}
 	maint[task] = t
 	if err := h.repo.SaveTask(machineID, task, delta); err != nil {
 		internalError(w, err)
@@ -367,14 +361,22 @@ func (h *Handlers) taskThreshold(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, stats)
 }
 
-// clampThreshold returns v when it parses as an integer within [lo, hi],
-// and nil otherwise.
-func clampThreshold(v any, lo, hi int64) any {
-	n, ok := jsParseIntAny(v)
-	if !ok || n < lo || n > hi {
-		return nil
+// thresholdMax is the largest value each interval accepts; the smallest is 1.
+// The task sheet's inputs carry the same limits.
+var thresholdMax = map[string]int64{"threshold_shots": 10000, "threshold_days": 3650, "threshold_g": 100000}
+
+// parseThreshold reads one interval from a request body. An absent or empty
+// value clears it (nil). Anything else must be a whole number in range; ok is
+// false otherwise, so a typo never silently deletes the interval.
+func parseThreshold(key string, v any) (value any, ok bool) {
+	if v == nil || v == "" {
+		return nil, true
 	}
-	return n
+	n, ok := jsParseIntAny(v)
+	if !ok || n < 1 || n > thresholdMax[key] {
+		return nil, false
+	}
+	return n, true
 }
 
 // jsParseIntAny mirrors JS's parseInt over a body/query value; see jsnum.ParseIntAny.
@@ -416,13 +418,16 @@ func (h *Handlers) postLog(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Invalid task")
 		return
 	}
-	// An explicit date back-dates the entry: it means that day at 12:00 UTC.
-	// A malformed or future date (later than today UTC) is rejected. No date
-	// means "now".
+	// An explicit earlier date back-dates the entry: it means that day at 12:00
+	// UTC. No date, or today's, means "now". The date is the browser's local
+	// one, which can be a day ahead of UTC (up to UTC+14), so only a date that
+	// is in the future everywhere is rejected, like a malformed one.
 	at := time.Now()
+	now := at.UTC()
+	countUntil := int64(math.MaxInt64)
 	date, _ := body["date"].(string)
 	if date != "" {
-		if !dateRe.MatchString(date) || date > time.Now().UTC().Format("2006-01-02") {
+		if !dateRe.MatchString(date) || date > now.Add(14*time.Hour).Format("2006-01-02") {
 			writeError(w, http.StatusBadRequest, "Invalid date")
 			return
 		}
@@ -431,13 +436,16 @@ func (h *Handlers) postLog(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "Invalid date")
 			return
 		}
-		at = parsed.Add(12 * time.Hour)
+		if date < now.Format("2006-01-02") {
+			at = parsed.Add(12 * time.Hour)
+			countUntil = at.Unix()
+		}
 	}
 	notes, _ := body["notes"].(string)
 	if runes := []rune(notes); len(runes) > 500 {
 		notes = string(runes[:500])
 	}
-	shotCount, err := ShotCountFor(h.shotsRepo, task, machineID)
+	shotCount, err := shotCountUntil(h.shotsRepo, task, machineID, countUntil)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -503,11 +511,14 @@ func (h *Handlers) customCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "task with this key already exists")
 		return
 	}
-	task := Task{
-		"label":           label,
-		"lastDate":        nil,
-		"threshold_shots": clampThreshold(body["threshold_shots"], 1, 10000),
-		"threshold_days":  clampThreshold(body["threshold_days"], 1, 3650),
+	task := Task{"label": label, "lastDate": nil}
+	for _, field := range []string{"threshold_shots", "threshold_days"} {
+		v, ok := parseThreshold(field, body[field])
+		if !ok {
+			writeError(w, http.StatusBadRequest, "Invalid "+field)
+			return
+		}
+		task[field] = v
 	}
 	if err := h.repo.SaveTask(machineID, key, task); err != nil {
 		internalError(w, err)

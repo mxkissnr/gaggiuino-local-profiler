@@ -54,8 +54,8 @@ func TestShotGrindAdvice_UntaggedBands(t *testing.T) {
 		{550, "coarser", "Shot too long (55 s) — grind coarser"},
 	}
 	for _, c := range cases {
-		expectGrindAdvice(t, "untagged", ShotGrindAdvice(adviceShot(c.duration, ""), nil, "en"), c.wantType, c.text)
-		expectGrindAdvice(t, "unknown tag", ShotGrindAdvice(adviceShot(c.duration, "astringent"), nil, "en"), c.wantType, c.text)
+		expectGrindAdvice(t, "untagged", ShotGrindAdvice(adviceShot(c.duration, ""), ScoreTargets{}, "en"), c.wantType, c.text)
+		expectGrindAdvice(t, "unknown tag", ShotGrindAdvice(adviceShot(c.duration, "astringent"), ScoreTargets{}, "en"), c.wantType, c.text)
 	}
 }
 
@@ -69,11 +69,11 @@ func TestShotGrindAdvice_AbortedUnderEightSeconds(t *testing.T) {
 		{"de", "", "de", "Nach 7 s abgebrochen – kein Score", 70},
 	}
 	for _, c := range cases {
-		expectGrindAdvice(t, c.label, ShotGrindAdvice(adviceShot(c.duration, c.tag), nil, c.lang), "none", c.wantText)
+		expectGrindAdvice(t, c.label, ShotGrindAdvice(adviceShot(c.duration, c.tag), ScoreTargets{}, c.lang), "none", c.wantText)
 	}
 	// 8 s is the first scored second: the aborted sentence stops there.
-	expectGrindAdvice(t, "8 s", ShotGrindAdvice(adviceShot(80, ""), nil, "en"), "finer", "Shot too short (8 s) — grind finer")
-	if got := ShotGrindAdvice(adviceShot(0, ""), nil, "en"); got != nil {
+	expectGrindAdvice(t, "8 s", ShotGrindAdvice(adviceShot(80, ""), ScoreTargets{}, "en"), "finer", "Shot too short (8 s) — grind finer")
+	if got := ShotGrindAdvice(adviceShot(0, ""), ScoreTargets{}, "en"); got != nil {
 		t.Errorf("no duration: advice = %+v, want nil", got)
 	}
 }
@@ -104,7 +104,7 @@ func TestShotGrindAdvice_PhaseTimeSkipsDuration(t *testing.T) {
 	}
 	for _, c := range cases {
 		shot := phaseTimeShot(c.duration, c.tag, c.exit)
-		expectGrindAdvice(t, c.label, ShotGrindAdvice(shot, nil, c.lang), c.wantType, c.wantText)
+		expectGrindAdvice(t, c.label, ShotGrindAdvice(shot, ScoreTargets{}, c.lang), c.wantType, c.wantText)
 	}
 }
 
@@ -142,7 +142,7 @@ func TestShotGrindAdvice_TasteTable(t *testing.T) {
 	}
 	for _, row := range table {
 		for tag, w := range map[string]want{tasteSour: row.sour, tasteBitter: row.bitter, tasteBalanced: row.balanced, tasteThin: row.thin} {
-			expectGrindAdvice(t, tag, ShotGrindAdvice(adviceShot(row.duration, tag), nil, "en"), w.typ, w.text)
+			expectGrindAdvice(t, tag, ShotGrindAdvice(adviceShot(row.duration, tag), ScoreTargets{}, "en"), w.typ, w.text)
 		}
 	}
 }
@@ -150,7 +150,7 @@ func TestShotGrindAdvice_TasteTable(t *testing.T) {
 func TestShotGrindAdvice_TasteNeverOverridesChanneling(t *testing.T) {
 	// 9 -> 6 bar within one second is channeling.
 	for _, tag := range tasteTags {
-		got := ShotGrindAdvice(adviceShot(300, tag, 9, 9, 9, 9, 9, 6), nil, "en")
+		got := ShotGrindAdvice(adviceShot(300, tag, 9, 9, 9, 9, 9, 6), ScoreTargets{}, "en")
 		expectGrindAdvice(t, tag, got, "warning", "Channeling detected — check puck prep (distribution & tamping)")
 		if got.Icon != "channeling" {
 			t.Errorf("%s: icon = %q, want channeling", tag, got.Icon)
@@ -164,7 +164,7 @@ func TestShotGrindAdvice_TasteNeverOverridesRatio(t *testing.T) {
 		shot := adviceShot(300, tag)
 		shot["annotation"].(map[string]any)["dose"] = 18.0
 		shot["datapoints"].(map[string]any)["shotWeight"] = []any{0.0, 300.0, 600.0}
-		got := ShotGrindAdvice(shot, nil, "en")
+		got := ShotGrindAdvice(shot, ScoreTargets{}, "en")
 		expectGrindAdvice(t, tag, got, "warning", "Ratio 1:3.3 — above the classic espresso window (1:1.8–2.2)")
 		if got.Icon != "ratio" {
 			t.Errorf("%s: icon = %q, want ratio", tag, got.Icon)
@@ -175,23 +175,23 @@ func TestShotGrindAdvice_TasteNeverOverridesRatio(t *testing.T) {
 func TestShotGrindAdvice_ProfileWindowMovesEdges(t *testing.T) {
 	// A 40-50 s window: edges 33 / 38 / 57 / 65 s.
 	win := &TimeTarget{MinS: 40, MaxS: 50}
-	expectGrindAdvice(t, "45 s", ShotGrindAdvice(adviceShot(450, ""), win, "en"), "ok", "Grind setting is good – 45 s, 9.0 bar Ø")
-	expectGrindAdvice(t, "29 s", ShotGrindAdvice(adviceShot(290, ""), win, "en"), "finer", "Shot too short (29 s) — grind finer")
-	expectGrindAdvice(t, "58 s", ShotGrindAdvice(adviceShot(580, ""), win, "en"), "coarser", "Shot slightly long (58 s) — grind slightly coarser")
-	expectGrindAdvice(t, "64 s", ShotGrindAdvice(adviceShot(640, ""), win, "en"), "coarser", "Shot slightly long (64 s) — grind slightly coarser")
+	expectGrindAdvice(t, "45 s", ShotGrindAdvice(adviceShot(450, ""), ScoreTargets{Time: win}, "en"), "ok", "Grind setting is good – 45 s, 9.0 bar Ø")
+	expectGrindAdvice(t, "29 s", ShotGrindAdvice(adviceShot(290, ""), ScoreTargets{Time: win}, "en"), "finer", "Shot too short (29 s) — grind finer")
+	expectGrindAdvice(t, "58 s", ShotGrindAdvice(adviceShot(580, ""), ScoreTargets{Time: win}, "en"), "coarser", "Shot slightly long (58 s) — grind slightly coarser")
+	expectGrindAdvice(t, "64 s", ShotGrindAdvice(adviceShot(640, ""), ScoreTargets{Time: win}, "en"), "coarser", "Shot slightly long (64 s) — grind slightly coarser")
 	// An inverted window counts as none.
-	expectGrindAdvice(t, "inverted", ShotGrindAdvice(adviceShot(450, ""), &TimeTarget{MinS: 50, MaxS: 40}, "en"), "coarser", "Shot slightly long (45 s) — grind slightly coarser")
+	expectGrindAdvice(t, "inverted", ShotGrindAdvice(adviceShot(450, ""), ScoreTargets{Time: &TimeTarget{MinS: 50, MaxS: 40}}, "en"), "coarser", "Shot slightly long (45 s) — grind slightly coarser")
 }
 
 func TestShotGrindAdvice_NoExtraction(t *testing.T) {
 	for _, tag := range append([]string{""}, tasteTags...) {
-		got := ShotGrindAdvice(adviceShot(300, tag, 0, 0, 0, 0, 0, 0), nil, "en")
+		got := ShotGrindAdvice(adviceShot(300, tag, 0, 0, 0, 0, 0, 0), ScoreTargets{}, "en")
 		expectGrindAdvice(t, "zeros "+tag, got, "none", "No extraction recorded.")
 	}
 	// A pump that never ran (#2242): pressure but no flow, water or weight.
 	shot := adviceShot(300, "")
 	shot["datapoints"].(map[string]any)["pumpFlow"] = []any{0.0, 0.0, 0.0}
-	expectGrindAdvice(t, "pump never ran", ShotGrindAdvice(shot, nil, "en"), "none", "No extraction recorded.")
+	expectGrindAdvice(t, "pump never ran", ShotGrindAdvice(shot, ScoreTargets{}, "en"), "none", "No extraction recorded.")
 }
 
 // TestShotPressure_OneWindowForVerdictAndProcess is #2413: the verdict and
@@ -205,35 +205,35 @@ func TestShotPressure_OneWindowForVerdictAndProcess(t *testing.T) {
 	if !m.HasAvgPressure || math.Abs(m.AvgPressureBar-8.8) > 1e-9 {
 		t.Fatalf("AvgPressureBar = %v (has %v), want 8.8 (samples from 5 bar)", m.AvgPressureBar, m.HasAvgPressure)
 	}
-	expectGrindAdvice(t, "pre-infusion", ShotGrindAdvice(shot, nil, "en"), "ok", "Grind setting is good – 30 s, 8.8 bar Ø")
+	expectGrindAdvice(t, "pre-infusion", ShotGrindAdvice(shot, ScoreTargets{}, "en"), "ok", "Grind setting is good – 30 s, 8.8 bar Ø")
 
 	low := adviceShot(300, "", 1, 3, 3, 3, 3)
 	lm := ComputeShotMetrics(low)
 	if !lm.HasAvgPressure || math.Abs(lm.AvgPressureBar-3) > 1e-9 {
 		t.Fatalf("low AvgPressureBar = %v (has %v), want 3 (samples above 1.5 bar)", lm.AvgPressureBar, lm.HasAvgPressure)
 	}
-	expectGrindAdvice(t, "below 5 bar", ShotGrindAdvice(low, nil, "en"), "ok", "Grind setting is good – 30 s, 3.0 bar Ø")
+	expectGrindAdvice(t, "below 5 bar", ShotGrindAdvice(low, ScoreTargets{}, "en"), "ok", "Grind setting is good – 30 s, 3.0 bar Ø")
 }
 
 func TestShotGrindAdvice_Languages(t *testing.T) {
-	expectGrindAdvice(t, "de", ShotGrindAdvice(adviceShot(150, ""), nil, "de"), "finer", "Bezug zu kurz (15 s) – feiner mahlen")
-	expectGrindAdvice(t, "de ok", ShotGrindAdvice(adviceShot(300, ""), nil, "de-DE"), "ok", "Mahlgrad passt – 30 s, 9.0 bar Ø")
-	expectGrindAdvice(t, "fr", ShotGrindAdvice(adviceShot(550, ""), nil, "fr"), "coarser", "Shot trop long (55 s) — moudre plus grossier")
-	expectGrindAdvice(t, "nl", ShotGrindAdvice(adviceShot(200, ""), nil, "nl"), "finer", "Shot iets te kort (20 s) — iets fijner malen")
-	expectGrindAdvice(t, "pt-BR", ShotGrindAdvice(adviceShot(550, ""), nil, "pt-BR"), "coarser", "Shot longo demais (55 s) — moa mais grosso")
-	expectGrindAdvice(t, "unknown", ShotGrindAdvice(adviceShot(150, ""), nil, "xx"), "finer", "Shot too short (15 s) — grind finer")
+	expectGrindAdvice(t, "de", ShotGrindAdvice(adviceShot(150, ""), ScoreTargets{}, "de"), "finer", "Bezug zu kurz (15 s) – feiner mahlen")
+	expectGrindAdvice(t, "de ok", ShotGrindAdvice(adviceShot(300, ""), ScoreTargets{}, "de-DE"), "ok", "Mahlgrad passt – 30 s, 9.0 bar Ø")
+	expectGrindAdvice(t, "fr", ShotGrindAdvice(adviceShot(550, ""), ScoreTargets{}, "fr"), "coarser", "Shot trop long (55 s) — moudre plus grossier")
+	expectGrindAdvice(t, "nl", ShotGrindAdvice(adviceShot(200, ""), ScoreTargets{}, "nl"), "finer", "Shot iets te kort (20 s) — iets fijner malen")
+	expectGrindAdvice(t, "pt-BR", ShotGrindAdvice(adviceShot(550, ""), ScoreTargets{}, "pt-BR"), "coarser", "Shot longo demais (55 s) — moa mais grosso")
+	expectGrindAdvice(t, "unknown", ShotGrindAdvice(adviceShot(150, ""), ScoreTargets{}, "xx"), "finer", "Shot too short (15 s) — grind finer")
 }
 
 // TestShotGrindAdvice_TranslatesEveryLanguage pins that es, fr, it, nl and pt
 // carry their own slight-band, ratio and taste texts instead of falling back
 // to English.
 func TestShotGrindAdvice_TranslatesEveryLanguage(t *testing.T) {
-	expectGrindAdvice(t, "es slight", ShotGrindAdvice(adviceShot(200, ""), nil, "es"), "finer", "Shot ligeramente corto (20 s) — moler ligeramente más fino")
-	expectGrindAdvice(t, "fr slight", ShotGrindAdvice(adviceShot(450, ""), nil, "fr"), "coarser", "Shot légèrement long (45 s) — moudre légèrement plus grossier")
-	expectGrindAdvice(t, "it taste", ShotGrindAdvice(adviceShot(300, tasteSour), nil, "it"), "finer", "Tempo giusto, ma sapeva di acido – macinare leggermente più fine")
-	expectGrindAdvice(t, "nl taste", ShotGrindAdvice(adviceShot(300, tasteBitter), nil, "nl"), "coarser", "Tijd is goed, maar smaakte bitter — iets grover malen")
-	expectGrindAdvice(t, "pt taste", ShotGrindAdvice(adviceShot(300, tasteBitter), nil, "pt"), "coarser", "O tempo está bom, mas ficou amargo — moa um pouco mais grosso")
-	expectGrindAdvice(t, "pt slight", ShotGrindAdvice(adviceShot(200, ""), nil, "pt"), "finer", "Shot um pouco curto (20 s) — moa um pouco mais fino")
+	expectGrindAdvice(t, "es slight", ShotGrindAdvice(adviceShot(200, ""), ScoreTargets{}, "es"), "finer", "Shot ligeramente corto (20 s) — moler ligeramente más fino")
+	expectGrindAdvice(t, "fr slight", ShotGrindAdvice(adviceShot(450, ""), ScoreTargets{}, "fr"), "coarser", "Shot légèrement long (45 s) — moudre légèrement plus grossier")
+	expectGrindAdvice(t, "it taste", ShotGrindAdvice(adviceShot(300, tasteSour), ScoreTargets{}, "it"), "finer", "Tempo giusto, ma sapeva di acido – macinare leggermente più fine")
+	expectGrindAdvice(t, "nl taste", ShotGrindAdvice(adviceShot(300, tasteBitter), ScoreTargets{}, "nl"), "coarser", "Tijd is goed, maar smaakte bitter — iets grover malen")
+	expectGrindAdvice(t, "pt taste", ShotGrindAdvice(adviceShot(300, tasteBitter), ScoreTargets{}, "pt"), "coarser", "O tempo está bom, mas ficou amargo — moa um pouco mais grosso")
+	expectGrindAdvice(t, "pt slight", ShotGrindAdvice(adviceShot(200, ""), ScoreTargets{}, "pt"), "finer", "Shot um pouco curto (20 s) — moa um pouco mais fino")
 	for lang, want := range map[string]string{
 		"es": "Ratio 1:3.3 — por encima de la ventana clásica de espresso (1:1.8–2.2)",
 		"fr": "Ratio 1:3.3 — au-dessus de la fenêtre espresso classique (1:1.8–2.2)",
@@ -244,11 +244,27 @@ func TestShotGrindAdvice_TranslatesEveryLanguage(t *testing.T) {
 		shot := adviceShot(300, "")
 		shot["annotation"].(map[string]any)["dose"] = 18.0
 		shot["datapoints"].(map[string]any)["shotWeight"] = []any{0.0, 300.0, 600.0}
-		expectGrindAdvice(t, lang+" ratio", ShotGrindAdvice(shot, nil, lang), "warning", want)
+		expectGrindAdvice(t, lang+" ratio", ShotGrindAdvice(shot, ScoreTargets{}, lang), "warning", want)
 	}
 }
 
 func TestShotGrindAdvice_RoundsHalvesUp(t *testing.T) {
 	// 22.5 s prints as 23 s, like the page's toFixed(0) did.
-	expectGrindAdvice(t, "22.5 s", ShotGrindAdvice(adviceShot(225, ""), nil, "en"), "finer", "Shot slightly short (23 s) — grind slightly finer")
+	expectGrindAdvice(t, "22.5 s", ShotGrindAdvice(adviceShot(225, ""), ScoreTargets{}, "en"), "finer", "Shot slightly short (23 s) — grind slightly finer")
+}
+
+// TestShotGrindAdvice_RatioAgainstBeanTarget: a bean with its own brew ratio is
+// judged against that ratio, not the classic window.
+func TestShotGrindAdvice_RatioAgainstBeanTarget(t *testing.T) {
+	shot := adviceShot(300, "")
+	shot["annotation"].(map[string]any)["dose"] = 18.0
+	shot["datapoints"].(map[string]any)["shotWeight"] = []any{0.0, 300.0, 504.0} // 1:2.8
+	for _, c := range []struct{ ratio, typ, text string }{
+		{"1:2.8", "ok", "Grind setting is good – 30 s, 9.0 bar Ø"},
+		{"1:3.5", "warning", "Ratio 1:2.8 — below this bean's target (1:3.5)"},
+		{"1:2", "warning", "Ratio 1:2.8 — above this bean's target (1:2.0)"},
+		{"", "warning", "Ratio 1:2.8 — above the classic espresso window (1:1.8–2.2)"},
+	} {
+		expectGrindAdvice(t, "target "+c.ratio, ShotGrindAdvice(shot, ScoreTargets{Bean: &Bean{BrewRatio: c.ratio}}, "en"), c.typ, c.text)
+	}
 }

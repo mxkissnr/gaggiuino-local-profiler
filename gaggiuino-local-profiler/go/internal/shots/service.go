@@ -190,8 +190,8 @@ const (
 // annotationStockHook books the library side effects of a PatchAnnotation
 // (milk stock, frozen-portion counts, #1411). It is installed by cmd/server
 // because this package cannot import internal/library. It only runs for
-// PatchAnnotation: never for UpdateAnnotation (orders' orderedBy) or
-// SaveAnnotation (restore and sync). It may add server-owned keys to next, which
+// PatchAnnotation and UpdateAnnotationWithStock (a completed order): never for
+// UpdateAnnotation or SaveAnnotation (restore and sync). It may add server-owned keys to next, which
 // are then saved too.
 var annotationStockHook atomic.Pointer[func(prev, next map[string]any) error]
 
@@ -204,6 +204,14 @@ func SetAnnotationStockHook(fn func(prev, next map[string]any) error) {
 		return
 	}
 	annotationStockHook.Store(&fn)
+}
+
+// stockHook returns the installed annotation stock hook, nil without one.
+func stockHook() func(prev, next map[string]any) error {
+	if h := annotationStockHook.Load(); h != nil {
+		return *h
+	}
+	return nil
 }
 
 // PatchAnnotation merges patch into the shot's stored annotation (#1273):
@@ -229,10 +237,6 @@ func SetAnnotationStockHook(fn func(prev, next map[string]any) error) {
 // patch names another one (#2481, see namesOtherBean). The grinderId follows
 // the merged grinder name the same way (#2328, see applyGrinderID).
 func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[string]any, error) {
-	var after func(prev, next map[string]any) error
-	if h := annotationStockHook.Load(); h != nil {
-		after = *h
-	}
 	ageOf := s.loadBeanAge(shotID)
 	grinders, haveGrinders := loadGrinders()
 	return s.repo.updateAnnotation(shotID, func(ann map[string]any) error {
@@ -277,7 +281,7 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 			applyGrinderID(ann, prevGrinder, prevGrinderID, grinders)
 		}
 		return nil
-	}, after)
+	}, stockHook())
 }
 
 // patchChangesCoffeeOnly reports whether the patch changes the coffee name

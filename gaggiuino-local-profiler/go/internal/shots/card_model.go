@@ -46,13 +46,13 @@ type cardVerdict struct {
 // change and the compared-shot line from cmp (nil: none). Like the shot page,
 // the card shows the delta and the line only when both shots have a score.
 // Nothing is read from the request query (#2311, #2327).
-func shotCardVerdict(shot Shot, target *TimeTarget, lang string, cmp *Comparison) cardVerdict {
+func shotCardVerdict(shot Shot, targets ScoreTargets, lang string, cmp *Comparison) cardVerdict {
 	var v cardVerdict
 	if cmp != nil && cmp.ScoreDelta != nil {
 		v.delta = cmp.ScoreDelta
 		v.vs = comparisonText(lang, cmp)
 	}
-	if a := ShotGrindAdvice(shot, target, lang); a != nil {
+	if a := ShotGrindAdvice(shot, targets, lang); a != nil {
 		v.text = a.Text
 		if a.Type == "finer" || a.Type == "coarser" {
 			v.kind = a.Type

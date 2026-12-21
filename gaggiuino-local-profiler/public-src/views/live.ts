@@ -116,7 +116,6 @@ interface LiveShotAnnotation {
   basketId?: number | null;
   puckScreenId?: number | null;
   recipeId?: number | null;
-  score?: number | null;
 }
 
 // #2247: which machine the Live tab shows. 'default' stands for the default
@@ -655,7 +654,7 @@ export function refShotChoices(): RefShotChoice[] {
         // #1853: a mixed shot names every bean, like the shot list does; a
         // single-bean shot keeps its plain coffee name.
         sub: beanLabel(ann),
-        score: ann.score ?? null,
+        score: (s.score as number | null | undefined) ?? null,
       };
     });
 }
@@ -665,7 +664,7 @@ function _refChipLabel(): string {
   if (id == null) return t('ref_none');
   const shot = S.shots.find(s => s.id === id);
   if (!shot) return `#${id}`;
-  const score = ((shot.annotation as LiveShotAnnotation | undefined) || {}).score;
+  const score = shot.score as number | null | undefined;
   return `${formatDate(shot.timestamp * 1000, localeFor(S.currentLang))}${score != null ? ` · ${score}` : ''}`;
 }
 

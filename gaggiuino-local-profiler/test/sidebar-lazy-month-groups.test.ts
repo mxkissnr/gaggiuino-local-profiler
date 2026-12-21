@@ -222,6 +222,17 @@ describe('sidebar lazy month groups (#969)', () => {
     }
   });
 
+  it('a bean filter opens the months with matches and hides the others', () => {
+    for (const s of S.shots) s.annotation = { coffee: s.id === 5 ? 'Guji' : 'Santos' };
+    S.beanFilter = { id: 99, name: 'Guji' };
+    renderSidebar();
+    const shown = collect(shotsEl, n => n.classList.contains('shot-wrapper') && n.style.display !== 'none').map(n => n.id);
+    expect(shown).toEqual(['wrapper-5']);
+    expect(monthBody(KEY_B).style.display).toBe('');
+    expect(monthBody(KEY_A).style.display).toBe('none');
+    expect(monthBody(KEY_C).style.display).toBe('none');
+  });
+
   it('toggleMonthGroup builds a collapsed month on first expand, and does not rebuild on later toggles', () => {
     renderSidebar();
     expect(countWrappers()).toBe(3);

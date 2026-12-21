@@ -1,6 +1,8 @@
 package maintenance
 
 import (
+	"encoding/json"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
 	"net/http"
 	"strings"
 	"testing"
@@ -267,23 +269,38 @@ func TestTaskDone_CallsTaskDoneHookAfterSave(t *testing.T) {
 	}
 }
 
-func TestTaskThreshold_ClampsAndRejectsOutOfRange(t *testing.T) {
-	h, _, _, _ := newTestHandlers(t)
+// TestTaskThreshold_RangeAndRejection: every task accepts up to ten years, an
+// empty value clears the interval, and an out-of-range one is refused without
+// touching the stored interval.
+func TestTaskThreshold_RangeAndRejection(t *testing.T) {
+	h, repo, _, _ := newTestHandlers(t)
 	mux := newMux(h)
-
-	rec := doJSON(t, mux, http.MethodPost, "/api/maintenance/backflush/threshold", mustMarshal(t, map[string]any{
-		"threshold_shots": 50, "threshold_days": 99999,
-	}))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d; body=%s", rec.Code, rec.Body.String())
+	for _, c := range []struct {
+		days   any
+		status int
+		want   any
+	}{
+		{400, http.StatusOK, 400.0},
+		{99999, http.StatusBadRequest, 400.0},
+		{0, http.StatusBadRequest, 400.0},
+		{"abc", http.StatusBadRequest, 400.0},
+		{nil, http.StatusOK, nil},
+	} {
+		rec := doJSON(t, mux, http.MethodPost, "/api/maintenance/gaskets/threshold", mustMarshal(t, map[string]any{"threshold_days": c.days}))
+		if rec.Code != c.status {
+			t.Errorf("days %v: status = %d; want %d; body=%s", c.days, rec.Code, c.status, rec.Body.String())
+		}
+		maint, err := repo.GetMaintenance(1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := maint["gaskets"]["threshold_days"]; got != c.want {
+			t.Errorf("days %v: stored %v; want %v", c.days, got, c.want)
+		}
 	}
-	stats := decodeBody(t, rec.Body.Bytes())
-	backflush, _ := stats["backflush"].(map[string]any)
-	if backflush["threshold_shots"] != float64(50) {
-		t.Errorf("threshold_shots = %v", backflush["threshold_shots"])
-	}
-	if backflush["threshold_days"] != nil {
-		t.Errorf("threshold_days = %v; want nil (99999 is out of the 1-365 range)", backflush["threshold_days"])
+	rec := doJSON(t, mux, http.MethodPost, "/api/maintenance/custom", mustMarshal(t, map[string]any{"label": "Hose", "threshold_days": 99999}))
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("custom task: status = %d; want 400", rec.Code)
 	}
 }
 
@@ -631,17 +648,93 @@ func TestMaintenanceLog_PostBackDatedStoresDateAndTS(t *testing.T) {
 	}
 }
 
-// TestMaintenanceLog_PostFutureDate400 rejects a date later than today UTC.
+// TestMaintenanceLog_PostFutureDate400 rejects a date that is in the future in
+// every time zone.
 func TestMaintenanceLog_PostFutureDate400(t *testing.T) {
 	h, _, _, _ := newTestHandlers(t)
 	mux := newMux(h)
 
-	tomorrow := time.Now().UTC().AddDate(0, 0, 1).Format("2006-01-02")
+	tomorrow := time.Now().UTC().AddDate(0, 0, 2).Format("2006-01-02")
 	rec := doJSON(t, mux, http.MethodPost, "/api/maintenance/log", mustMarshal(t, map[string]any{
 		"task": "backflush", "date": tomorrow,
 	}))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d; want 400; body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestMaintenanceLog_PostLocalTodayAheadOfUTC: just after midnight east of UTC
+// the browser's date is a day ahead; the entry is logged as now.
+func TestMaintenanceLog_PostLocalTodayAheadOfUTC(t *testing.T) {
+	h, _, _, _ := newTestHandlers(t)
+	date := time.Now().UTC().Add(14 * time.Hour).Format("2006-01-02")
+	rec := doJSON(t, newMux(h), http.MethodPost, "/api/maintenance/log", mustMarshal(t, map[string]any{"task": "backflush", "date": date}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	var e LogEntry
+	if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Now().Unix() - e.TS; d < 0 || d > 60 {
+		t.Errorf("ts is %d s from now; want now", d)
+	}
+}
+
+// TestMaintenanceLog_BackDatedCountsShotsOfThatDay: a back-dated entry records
+// the shots pulled up to then, on its own machine.
+func TestMaintenanceLog_BackDatedCountsShotsOfThatDay(t *testing.T) {
+	h, _, _, _ := newTestHandlers(t)
+	day := time.Date(2026, 1, 15, 8, 0, 0, 0, time.UTC).Unix()
+	for i, ts := range []int64{day - 86400, day, day + 86400} {
+		if err := h.shotsRepo.Upsert(shots.Shot{"id": int64(i + 1), "timestamp": ts, "datapoints": []any{}, "machineId": int64(1)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for date, want := range map[string]int64{"2026-01-15": 2, "": 3} {
+		rec := doJSON(t, newMux(h), http.MethodPost, "/api/maintenance/log", mustMarshal(t, map[string]any{"task": "backflush", "date": date}))
+		var e LogEntry
+		if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil {
+			t.Fatal(err)
+		}
+		if e.ShotCountAtTime != want {
+			t.Errorf("date %q: shot count = %d; want %d", date, e.ShotCountAtTime, want)
+		}
+	}
+}
+
+// TestMaintenanceLog_MachineScopeKeepsSharedEquipment: one machine's log holds
+// its own entries and the shared equipment's, each stamped with the machine it
+// was done for, and no other machine's.
+func TestMaintenanceLog_MachineScopeKeepsSharedEquipment(t *testing.T) {
+	h, repo, libRepo, _ := newTestHandlers(t)
+	if _, err := h.registry.GetDefaultMachine(); err != nil {
+		t.Fatal(err)
+	}
+	m2, err := h.registry.CreateMachine(machines.MachineInput{
+		Name: strPtr("Second"), Type: strPtr("gaggiuino"), Host: strPtr("http://secondmachine.local"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []struct {
+		task string
+		id   int64
+	}{{"waterfilter", 1}, {"descaling", 1}, {"backflush", m2.ID}} {
+		if _, err := MarkTaskDone(repo, h.shotsRepo, libRepo, h.registry, d.task, "", d.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := repo.GetMaintenanceLog(m2.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, e := range entries {
+		got[e.Task] = e.Machine
+	}
+	if _, shared := got["waterfilter"]; len(got) != 2 || !shared || got["backflush"] != "secondmachine.local" {
+		t.Errorf("machine 2's log = %v; want waterfilter and backflush on secondmachine.local", got)
 	}
 }
 

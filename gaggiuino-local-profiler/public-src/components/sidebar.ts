@@ -401,7 +401,10 @@ function _buildPendingMonthBodies(): void {
 export function filterShots(query: string): void {
   S.currentFilter = query;
   const q = query.trim().toLowerCase();
-  if (q) _buildPendingMonthBodies();
+  // The bean filter narrows the list like a search does, so months open and
+  // empty ones hide for both.
+  const filtering = !!q || !!S.beanFilter;
+  if (filtering) _buildPendingMonthBodies();
   // #969: one id->shot lookup instead of a linear S.shots.find() per wrapper
   // — the per-row find made filtering O(n^2) over the whole list on every
   // keystroke.
@@ -441,7 +444,7 @@ export function filterShots(query: string): void {
     const count = sep.children[0] as HTMLElement | undefined;
     if (count) count.textContent = String(visible);
   });
-  // #439: while actively searching, force every month group open so matches
+  // #439: while searching or filtering, force every month group open so matches
   // nested inside a collapsed month are actually visible; hide the
   // header+body pair entirely if none of its shots match, and restore the
   // session's collapse state once the query is cleared (parity with the
@@ -449,7 +452,7 @@ export function filterShots(query: string): void {
   document.querySelectorAll<HTMLElement>('#shots .sidebar-month-body').forEach(body => {
     const key = body.id.replace('monthGroup-', '');
     const header = document.querySelector(`[data-action="toggle-month-group"][data-id="${key}"]`);
-    if (q) {
+    if (filtering) {
       const hasVisible = [...body.children].some(c => (c as HTMLElement).style.display !== 'none');
       body.style.display = hasVisible ? '' : 'none';
       if (header) (header as HTMLElement).style.display = hasVisible ? '' : 'none';
@@ -487,13 +490,13 @@ export function sortedShots(): SidebarShot[] {
     return S.sortAsc ? list : list.reverse();
   if (S.currentSort === 'score')
     return list.sort((a, b) => dir * (
-      ((window.calcShotScore ? window.calcShotScore(b) : null) ?? -1) -
-      ((window.calcShotScore ? window.calcShotScore(a) : null) ?? -1)
+      ((window.calcShotScore ? window.calcShotScore(a) : null) ?? -1) -
+      ((window.calcShotScore ? window.calcShotScore(b) : null) ?? -1)
     ));
   if (S.currentSort === 'rating')
-    return list.sort((a, b) => dir * ((b.annotation?.rating || 0) - (a.annotation?.rating || 0)));
+    return list.sort((a, b) => dir * ((a.annotation?.rating || 0) - (b.annotation?.rating || 0)));
   if (S.currentSort === 'duration')
-    return list.sort((a, b) => dir * ((b.duration || 0) - (a.duration || 0)));
+    return list.sort((a, b) => dir * ((a.duration || 0) - (b.duration || 0)));
   return list.reverse();
 }
 

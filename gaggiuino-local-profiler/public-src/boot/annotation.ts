@@ -44,7 +44,9 @@ export function wireAnnotationPanel(): void {
       const hintEl = document.getElementById('beanAgeHint');
       if (!name || !S.coffeeLibrary) { if (hintEl) hintEl.style.display = 'none'; _renderFrozenPortionPills(null, Date.now(), null); return; }
 
-      const bean = S.coffeeLibrary.beans?.find((b): b is Bean => b.name === name);
+      // The chosen option's id decides, since two beans can share a name.
+      const beanId = Number((annCoffee as unknown as HTMLSelectElement).selectedOptions?.[0]?.dataset.beanId) || null;
+      const bean = S.coffeeLibrary.beans?.find((b): b is Bean => beanId != null ? b.id === beanId : b.name === name);
       if (!bean) { if (hintEl) hintEl.style.display = 'none'; _renderFrozenPortionPills(null, Date.now(), null); return; }
 
       // Prefill grinder/grind setting/dose from this bean's own history

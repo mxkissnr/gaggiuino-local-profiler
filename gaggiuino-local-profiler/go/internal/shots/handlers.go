@@ -262,6 +262,11 @@ func (h *Handlers) listShots(w http.ResponseWriter, r *http.Request) {
 		out = make([]Shot, len(rows))
 		for i, row := range rows {
 			out[i] = withScore(row.Shot, ScoreDetail{Score: row.Score, UsedBeanTarget: row.UsedBeanTarget})
+			// The integration's pressure sensor shows the app's figure (the
+			// extraction's mean), not a mean over pre-infusion and tail.
+			if p, ok := extractionPressure(divAll(extractScoreSeries(row.Shot["datapoints"]).pressure, 10)); ok {
+				out[i]["avgPressureBar"] = p
+			}
 		}
 	}
 	today, err := h.service.CountToday(time.Now())
@@ -499,7 +504,7 @@ func (h *Handlers) getAdvice(w http.ResponseWriter, r *http.Request) {
 	lang := r.URL.Query().Get("lang")
 	resp := map[string]any{"verdict": nil, "comparative": nil, "compare": nil}
 	detail := h.service.DetailScorer()
-	if a := ShotGrindAdvice(shot, detail(shot).TimeTarget, lang); a != nil {
+	if a := ShotGrindAdvice(shot, detail(shot).Targets(), lang); a != nil {
 		resp["verdict"] = map[string]any{"type": a.Type, "icon": a.Icon, "text": a.Text}
 	}
 	// #2327: the earlier shot the page compares this one with (ghost curve,
@@ -583,7 +588,7 @@ func (h *Handlers) getCard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
-	verdict := shotCardVerdict(shot, shotDetail.TimeTarget, lang, cmp)
+	verdict := shotCardVerdict(shot, shotDetail.Targets(), lang, cmp)
 
 	png, err := renderShareCard(shot, shotDetail.Score, format, accent, theme, lang, verdict, h.card)
 	if err != nil {

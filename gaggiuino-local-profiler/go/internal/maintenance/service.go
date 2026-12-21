@@ -62,7 +62,7 @@ func MarkTaskDone(repo *Repository, shotsRepo *shots.Repository, libRepo *librar
 	if err := repo.SaveTask(machineID, task, save); err != nil {
 		return nil, err
 	}
-	if _, err := repo.AddMaintenanceLogEntry(task, notes, machineHostname(registry), shotCount, machineID, time.Now()); err != nil {
+	if _, err := repo.AddMaintenanceLogEntry(task, notes, machineHostnameFor(registry, machineID), shotCount, machineID, time.Now()); err != nil {
 		return nil, err
 	}
 	// The task is saved: run the host's task-done hook (#2138, a GaggiMate
@@ -139,7 +139,7 @@ func ApplyMachineServiceLog(repo *Repository, shotsRepo *shots.Repository, regis
 			return false, err
 		}
 		if !logged {
-			if _, err := repo.AddMaintenanceLogEntry(task, autoSyncNote, machineHostname(registry), shotCount, machineID, at); err != nil {
+			if _, err := repo.AddMaintenanceLogEntry(task, autoSyncNote, machineHostnameFor(registry, machineID), shotCount, machineID, at); err != nil {
 				return false, err
 			}
 		}
