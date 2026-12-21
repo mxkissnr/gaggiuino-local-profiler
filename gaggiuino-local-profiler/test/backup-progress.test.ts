@@ -114,7 +114,7 @@ describe('apiFetchToBlob', () => {
     })));
 
     const res = await apiFetchToBlob('api/debug/export-db', {});
-    expect(res).toEqual({ ok: true, status: 200, blob });
+    expect(res).toMatchObject({ ok: true, status: 200, blob });
   });
 });
 

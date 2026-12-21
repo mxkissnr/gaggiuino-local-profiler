@@ -63,6 +63,36 @@ func do(h http.Handler, method, target, body, remoteAddr string) *httptest.Respo
 	return rec
 }
 
+// download requests the file the way the app does inside Home Assistant.
+func download(h http.Handler, id int64) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, backupURL(id, "/download"), nil)
+	req.RemoteAddr = "172.30.32.2:1234"
+	req.Header.Set("X-Ingress-Path", "/api/hassio_ingress/x")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestDownload_LANGetsNoSecrets(t *testing.T) {
+	e, h := newHandlerEnv(t, gaggiuinoMachine(1))
+	client := &fakeClient{docs: []string{currentMachineDoc()}}
+	e.clients[1] = client
+	entry := e.seedBackup(1, KindManual)
+	rec := do(h, http.MethodGet, backupURL(entry.ID, "/download"), "", "")
+	if rec.Code != http.StatusOK || rec.Header().Get(secretsHeader) != secretsMissing {
+		t.Fatalf("status = %d, %s = %q", rec.Code, secretsHeader, rec.Header().Get(secretsHeader))
+	}
+	doc, err := parseDocument(rec.Body.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range secretPaths {
+		if _, found := valueAt(doc, path); found {
+			t.Errorf("the file holds %v", path)
+		}
+	}
+}
+
 func decodeEntry(t *testing.T, body []byte) Entry {
 	t.Helper()
 	var e Entry
@@ -553,7 +583,7 @@ func TestDownload_MergesTheMachinesCurrentSecrets(t *testing.T) {
 	e.clients[2] = client
 
 	entry := e.seedBackup(2, KindManual)
-	rec := do(h, http.MethodGet, backupURL(entry.ID, "/download"), "", "")
+	rec := download(h, entry.ID)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
 	}
@@ -690,7 +720,7 @@ func TestDownload_FallsBackToTheSecretFreeFile(t *testing.T) {
 				t.Fatalf("reading the stored row: found %v, err %v", found, err)
 			}
 
-			rec := do(h, http.MethodGet, backupURL(entry.ID, "/download"), "", "")
+			rec := download(h, entry.ID)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
 			}
@@ -730,7 +760,7 @@ func TestDownload_RefusesWhileBusy(t *testing.T) {
 		e.clients[1] = client
 		entry := e.seedBackup(1, KindManual)
 
-		rec := do(h, http.MethodGet, backupURL(entry.ID, "/download"), "", "")
+		rec := download(h, entry.ID)
 		if rec.Code != http.StatusConflict || errorCode(t, rec.Body.Bytes()) != codeMachineBusy {
 			t.Fatalf("status = %d %s, want 409 machine_busy", rec.Code, rec.Body.String())
 		}
@@ -745,7 +775,7 @@ func TestDownload_RefusesWhileBusy(t *testing.T) {
 		e.clients[1] = client
 		entry := e.seedBackup(1, KindManual)
 
-		rec := do(h, http.MethodGet, backupURL(entry.ID, "/download"), "", "")
+		rec := download(h, entry.ID)
 		if rec.Code != http.StatusConflict || errorCode(t, rec.Body.Bytes()) != codeMachineBusy {
 			t.Fatalf("status = %d %s, want 409 machine_busy", rec.Code, rec.Body.String())
 		}
@@ -766,7 +796,7 @@ func TestDownload_RefusesWhileBusy(t *testing.T) {
 		mu := e.repo.machineLock(1)
 		mu.Lock()
 
-		rec := do(h, http.MethodGet, backupURL(first.ID, "/download"), "", "")
+		rec := download(h, first.ID)
 		if rec.Code != http.StatusConflict || errorCode(t, rec.Body.Bytes()) != codeOperationRunning {
 			t.Fatalf("status with the lock held = %d %s, want 409 operation_running", rec.Code, rec.Body.String())
 		}
@@ -774,14 +804,14 @@ func TestDownload_RefusesWhileBusy(t *testing.T) {
 			t.Error("a locked machine was contacted")
 		}
 
-		rec = do(h, http.MethodGet, backupURL(second.ID, "/download"), "", "")
+		rec = download(h, second.ID)
 		if rec.Code != http.StatusOK || rec.Header().Get(secretsHeader) != secretsMerged {
 			t.Fatalf("machine 2 status = %d %q, want 200 merged (body %s)",
 				rec.Code, rec.Header().Get(secretsHeader), rec.Body.String())
 		}
 
 		mu.Unlock()
-		rec = do(h, http.MethodGet, backupURL(first.ID, "/download"), "", "")
+		rec = download(h, first.ID)
 		if rec.Code != http.StatusOK || rec.Header().Get(secretsHeader) != secretsMerged {
 			t.Fatalf("status after unlocking = %d %q, want 200 merged (body %s)",
 				rec.Code, rec.Header().Get(secretsHeader), rec.Body.String())

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -182,7 +183,7 @@ func fetchLatestRelease(ctx context.Context, prefix string) (*githubRelease, err
 			return nil, fmt.Errorf("github releases API returned HTTP %d", resp.StatusCode)
 		}
 		var releases []githubRelease
-		err = json.NewDecoder(resp.Body).Decode(&releases)
+		err = json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&releases)
 		resp.Body.Close()
 		if err != nil || len(releases) == 0 {
 			break // no more pages / malformed page — treat as "no more results"

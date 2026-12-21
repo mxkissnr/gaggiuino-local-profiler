@@ -29,7 +29,7 @@ class FakeEl {
 }
 
 const IDS = [
-  'mqttHost', 'mqttPort', 'mqttUsername', 'mqttPassword', 'mqttPrefix',
+  'mqttHost', 'mqttPort', 'mqttUsername', 'mqttPassword', 'mqttPrefix', 'mqttTls',
   'mqttPasswordRemove', 'mqttPasswordRemoveRow', 'mqttDiscoveryHint',
   'mqttSettingsCard', 'mqttConnFields', 'mqttSettingsResult',
 ];
@@ -48,7 +48,7 @@ function mockLoad() {
   fetchSpy
     .mockResolvedValueOnce({
       ok: true,
-      json: () => Promise.resolve({ transport: 'mqtt', host: '', port: 0, username: '', prefix: 'gaggiuino' }),
+      json: () => Promise.resolve({ transport: 'mqtt', host: '', port: 0, username: '', prefix: 'gaggiuino', tls: false }),
     } as unknown as Response)
     .mockResolvedValueOnce({
       ok: true,
@@ -85,10 +85,21 @@ describe('MQTT settings password field (#1431)', () => {
         port: 1883,
         username: 'homeassistant',
         prefix: 'gaggiuino',
+        tls: false,
         useDiscoveredPassword: true,
       }),
     });
     expect(JSON.parse(fetchSpy.mock.calls[2]?.[1]?.body as string)).not.toHaveProperty('password');
+  });
+
+  it('posts the TLS choice', async () => {
+    mockLoad();
+
+    await loadMqttSettings();
+    els.mqttTls!.checked = true;
+    await saveMqttSettings();
+
+    expect(JSON.parse(fetchSpy.mock.calls[2]?.[1]?.body as string)).toHaveProperty('tls', true);
   });
 
   it('posts a typed password and no discovery flag', async () => {
@@ -107,6 +118,7 @@ describe('MQTT settings password field (#1431)', () => {
         port: 1883,
         username: 'homeassistant',
         prefix: 'gaggiuino',
+        tls: false,
         password: 'typed-secret',
       }),
     });
@@ -146,6 +158,7 @@ describe('MQTT settings password field (#1431)', () => {
         port: 1883,
         username: 'homeassistant',
         prefix: 'gaggiuino',
+        tls: false,
         useDiscoveredPassword: true,
       }),
     });

@@ -94,40 +94,7 @@ func (h *Handlers) postSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	s := h.repo.GetSettings()
 
-	if arr, ok := body["disabledProviders"].([]any); ok {
-		valid := map[string]bool{}
-		for _, p := range builtinProviders {
-			valid[p.id] = true
-		}
-		out := []string{}
-		for _, v := range arr {
-			if id, ok := v.(string); ok && valid[id] {
-				out = append(out, id)
-			}
-		}
-		s.DisabledProviders = out
-	}
-
-	if arr, ok := body["customShopifyDomains"].([]any); ok {
-		seen := map[string]bool{}
-		out := []string{}
-		for _, v := range arr {
-			d, ok := v.(string)
-			if !ok {
-				continue
-			}
-			host := normalizeCustomDomain(d)
-			if host == "" || seen[host] {
-				continue
-			}
-			seen[host] = true
-			out = append(out, host)
-		}
-		if len(out) > 20 {
-			out = out[:20]
-		}
-		s.CustomShopifyDomains = out
-	}
+	s = mergeSettings(s, body)
 
 	if err := h.repo.SaveSettings(s); err != nil {
 		httputil.InternalError(w, "importer", err)

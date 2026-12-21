@@ -300,10 +300,16 @@ func (h *Handlers) placeOrder(w http.ResponseWriter, r *http.Request) {
 	} else {
 		haUserID = trimMax(strField(body, "haUserId"), 100)
 	}
+	notifyService := strField(body, "notifyService")
+	if auth.IsKioskRequest(r) {
+		// A guest tablet orders for whoever stands in front of it: it may not
+		// pick a notify target or place an order as a Home Assistant user.
+		haUserID, notifyService = "", ""
+	}
 
 	order, err := h.service.PlaceOrder(PlaceOrderInput{
 		Item: item, Note: strField(body, "note"), Customer: customer,
-		NotifyService: strField(body, "notifyService"), Variant: strField(body, "variant"),
+		NotifyService: notifyService, Variant: strField(body, "variant"),
 		Machine: strField(body, "machine"), HAUserID: haUserID, BeanID: body["beanId"],
 	})
 	if err != nil {

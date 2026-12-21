@@ -60,7 +60,7 @@ const MACHINES = [
 ];
 const GOOD = '{"format":"gaggiuino-settings","version":1}';
 const GOOD_DOC = { format: 'gaggiuino-settings', version: 1 };
-const NO_SECRETS = 'The machine did not answer, so this file has no Wi-Fi or MQTT passwords.';
+const NO_SECRETS = 'This file has no Wi-Fi or MQTT passwords. They are only included when you open GLP in Home Assistant and the machine answers.';
 const NOT_SETTINGS = 'This file is not a Gaggiuino settings backup.';
 
 const entry = (over: Partial<MachineBackup> = {}): MachineBackup => ({

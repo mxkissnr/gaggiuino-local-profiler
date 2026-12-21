@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/auth"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 )
 
@@ -45,6 +46,9 @@ func (h *Handlers) listMachines(w http.ResponseWriter, r *http.Request) {
 func (h *Handlers) createMachine(w http.ResponseWriter, r *http.Request) {
 	var in MachineInput
 	if !decodeJSONBody(w, r, &in) {
+		return
+	}
+	if !switchEntityChangeAllowed(w, r, nil, in.SwitchEntity) {
 		return
 	}
 	machine, err := CreateMachineChecked(r.Context(), h.registry, in)
@@ -95,6 +99,9 @@ func (h *Handlers) updateMachine(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONBody(w, r, &in) {
 		return
 	}
+	if !switchEntityChangeAllowed(w, r, existing.SwitchEntity, in.SwitchEntity) {
+		return
+	}
 	machine, found, err := UpdateMachineChecked(r.Context(), h.registry, id, in, h.disconnectLiveForHost)
 	if err != nil {
 		var verr *ValidationError
@@ -111,6 +118,25 @@ func (h *Handlers) updateMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	h.registry.LogRegistrySnapshot()
 	writeJSON(w, http.StatusOK, machine)
+}
+
+// switchEntityChangeAllowed answers 403 and returns false when next would
+// change the machine's switch entity and the request is not an owner request
+// (auth.IsOwnerRequest): the entity decides what GLP switches in Home
+// Assistant. Sending the current value back, as the form does, is no change.
+func switchEntityChangeAllowed(w http.ResponseWriter, r *http.Request, current, next *string) bool {
+	if next == nil || auth.IsOwnerRequest(r) {
+		return true
+	}
+	stored := ""
+	if current != nil {
+		stored = *current
+	}
+	if *next == stored {
+		return true
+	}
+	writeError(w, http.StatusForbidden, "The switch entity can only be changed when GLP is opened in Home Assistant")
+	return false
 }
 
 func (h *Handlers) deleteMachine(w http.ResponseWriter, r *http.Request) {

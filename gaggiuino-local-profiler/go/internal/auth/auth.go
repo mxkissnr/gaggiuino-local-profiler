@@ -285,6 +285,7 @@ func RequireToken(token string, tickets *TicketStore, kiosk *KioskKeyStore) func
 			// falls through to the 401 below.
 			if !authenticated && kioskRouteAllowed(r) && kiosk.Valid(r.Header.Get("X-GLP-Token")) {
 				authenticated = true
+				r = withKiosk(r)
 			}
 			// #735: EventSource can't send custom headers, so /api/events —
 			// and only that route — also accepts a credential in the query.

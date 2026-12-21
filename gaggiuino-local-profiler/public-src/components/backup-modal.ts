@@ -378,7 +378,10 @@ export function openBackupExportModal(): void {
             showProgress(t('backup_progress_download', 100), 100);
             const filename = `glp-backup-${backupTimestamp()}.zip`;
             await shareOrDownloadBlob(res.blob, filename, { title: filename });
-            if (window.showToast) window.showToast(t('backup_progress_done'));
+            // The server leaves the broker login out for a session that did not
+            // come through Home Assistant; say so, the file looks complete.
+            const noMqttLogin = wantsSecrets && res.headers.get('X-GLP-Mqtt-Login') === 'omitted';
+            if (window.showToast) window.showToast(t(noMqttLogin ? 'backup_done_no_mqtt_login' : 'backup_progress_done'));
             closeBackupModal();
         } catch (e) { setBusy(false); hideProgress(); setError(t('backup_error', (e as Error).message)); }
     };

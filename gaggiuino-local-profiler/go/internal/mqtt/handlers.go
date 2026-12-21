@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/auth"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
 )
@@ -146,6 +147,12 @@ func (h *Handlers) postSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) applyToMachine(w http.ResponseWriter, r *http.Request) {
+	// This sends the stored broker password to the machine's address, which any
+	// API token holder can change.
+	if !auth.IsOwnerRequest(r) {
+		httputil.WriteError(w, http.StatusForbidden, "only available when GLP is opened in Home Assistant")
+		return
+	}
 	if err := h.registry.EnsureDefaultMachine(); err != nil {
 		httputil.InternalError(w, "mqtt", err)
 		return
@@ -168,6 +175,10 @@ func (h *Handlers) applyToMachine(w http.ResponseWriter, r *http.Request) {
 	settings := h.repo.GetSettings()
 	if settings.Host == "" {
 		httputil.WriteError(w, http.StatusBadRequest, "no MQTT broker configured yet")
+		return
+	}
+	if settings.TLS {
+		httputil.WriteError(w, http.StatusBadRequest, "the machine cannot use an encrypted broker connection, set its broker on the machine itself")
 		return
 	}
 

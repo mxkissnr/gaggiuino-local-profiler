@@ -63,6 +63,7 @@ export async function loadMqttSettings(): Promise<void> {
     const removeCb = document.getElementById('mqttPasswordRemove') as HTMLInputElement | null;
     if (removeCb) removeCb.checked = false;
     (document.getElementById('mqttPrefix') as HTMLInputElement).value    = settings.prefix || 'gaggiuino';
+    (document.getElementById('mqttTls') as HTMLInputElement).checked = settings.tls;
 
     const hint = document.getElementById('mqttDiscoveryHint');
     if (hint) hint.innerHTML = _discovery.available ? html`${CHECK_ICON_SVG} ${tHtml('settings_mqtt_discovered')}` : tHtml('settings_mqtt_not_discovered');
@@ -97,6 +98,7 @@ export async function saveMqttSettings(): Promise<void> {
     port:      parseInt((document.getElementById('mqttPort') as HTMLInputElement).value, 10) || 1883,
     username:  (document.getElementById('mqttUsername') as HTMLInputElement).value.trim(),
     prefix:    (document.getElementById('mqttPrefix') as HTMLInputElement).value.trim() || 'gaggiuino',
+    tls:       (document.getElementById('mqttTls') as HTMLInputElement).checked,
   };
   const removeCb = document.getElementById('mqttPasswordRemove') as HTMLInputElement | null;
   if (removeCb && removeCb.checked) {

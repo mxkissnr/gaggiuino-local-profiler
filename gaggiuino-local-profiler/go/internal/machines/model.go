@@ -3,6 +3,7 @@ package machines
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 )
 
 // Machine is the registry row shape — the JSON shape returned by every
@@ -58,9 +59,18 @@ const maxNameLen = 100
 const maxHostLen = 255
 const maxSwitchEntityLen = 200
 
+// switchEntityRe accepts exactly one entity id. Home Assistant also takes
+// "all" and comma-separated lists as entity_id, which must never get there.
+var switchEntityRe = regexp.MustCompile(`^[a-z0-9_]+\.[a-z0-9_]+$`)
+
+// validSwitchEntity reports whether s is one entity id, or empty (none set).
+func validSwitchEntity(s string) bool {
+	return s == "" || (len(s) <= maxSwitchEntityLen && switchEntityRe.MatchString(s))
+}
+
 // validate applies the field-level checks: 1-100 chars for name, one of
 // "gaggiuino"/"gaggimate" for type, at most 255 chars for host (empty
-// allowed, #718), at most 200 chars for switchEntity, and validateTheme for
+// allowed, #718), a single entity id for switchEntity, and validateTheme for
 // theme. requireCore gates the POST-only "name/type/host must be present"
 // rule the PUT partial shape doesn't have.
 func (m MachineInput) validate(requireCore bool) error {
@@ -80,8 +90,8 @@ func (m MachineInput) validate(requireCore bool) error {
 	if m.Host != nil && len(*m.Host) > maxHostLen {
 		return fmt.Errorf("host must be at most %d characters", maxHostLen)
 	}
-	if m.SwitchEntity != nil && len(*m.SwitchEntity) > maxSwitchEntityLen {
-		return fmt.Errorf("switchEntity must be at most %d characters", maxSwitchEntityLen)
+	if m.SwitchEntity != nil && !validSwitchEntity(*m.SwitchEntity) {
+		return fmt.Errorf("switchEntity must be a single entity id of at most %d characters, like switch.coffee_machine", maxSwitchEntityLen)
 	}
 	if m.Theme != nil {
 		if err := validateTheme(*m.Theme); err != nil {

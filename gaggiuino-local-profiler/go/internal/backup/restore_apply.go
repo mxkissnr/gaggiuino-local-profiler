@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/img"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/importer"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machinebackups"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/orders"
@@ -213,7 +214,7 @@ func (h *Handlers) applyKVSettings(kv map[string]any) error {
 		}
 	}
 	if s, ok := kv["import_settings"].(map[string]any); ok {
-		if err := saveImportSettings(d.DB, s); err != nil {
+		if err := importer.NewRepository(d.DB).RestoreSettings(s); err != nil {
 			return err
 		}
 	}

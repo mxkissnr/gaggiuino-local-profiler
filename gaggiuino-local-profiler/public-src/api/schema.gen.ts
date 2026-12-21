@@ -6777,7 +6777,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description { transport: 'websocket'|'mqtt', host, port, username, hasPassword, prefix } — hasPassword replaces the stored password, which is never echoed back (#1050) */
+                /** @description { transport: 'websocket'|'mqtt', host, port, username, hasPassword, prefix, tls } — hasPassword replaces the stored password, which is never echoed back (#1050) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -6853,8 +6853,15 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description No MQTT broker configured yet */
+                /** @description No MQTT broker configured yet, or the saved connection uses TLS, which the machine does not support */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Under the Supervisor, only available through Home Assistant Ingress */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -7314,7 +7321,7 @@ export interface paths {
         };
         /**
          * Download a stored backup in the machine's native format, with the machine's current secrets merged in
-         * @description GLP reads the secrets from the backup's own machine right before answering and never stores them. If that machine cannot be read the stored document without secrets is returned instead. A client must warn the user according to X-GLP-Secrets: merged means the file holds the Wi-Fi password, MQTT credentials and tokens in plain text; missing means it holds none and a restore from it does not carry them.
+         * @description GLP reads the secrets from the backup's own machine right before answering and never stores them. If the request did not come through Home Assistant Ingress, or that machine cannot be read, the stored document without secrets is returned instead. A client must warn the user according to X-GLP-Secrets: merged means the file holds the Wi-Fi password, MQTT credentials and tokens in plain text; missing means it holds none and a restore from it does not carry them.
          */
         get: {
             parameters: {
@@ -8952,7 +8959,7 @@ export interface paths {
                     "application/json": {
                         /** @description Omit for a full export (default); an empty array exports only the envelope. */
                         sections?: ("shots" | "maintenance" | "orders" | "machines" | "settings" | "secrets")[];
-                        /** @description If given and non-empty, an encrypted `secrets` field (API token + MQTT credentials) is added to the bundle — only if 'secrets' is also in `sections` (or `sections` is omitted). */
+                        /** @description If given and non-empty, an encrypted `secrets` field (API token + MQTT credentials) is added to the bundle — only if 'secrets' is also in `sections` (or `sections` is omitted). Under the Supervisor the MQTT credentials are only included for a request through Home Assistant Ingress. */
                         passphrase?: string;
                     };
                 };
@@ -8963,6 +8970,8 @@ export interface paths {
                     headers: {
                         /** @description Approximate upper-ish bound on the response body size in bytes (decimal ASCII, like Content-Length), for a client-side determinate progress bar. NOT exact — the body is DEFLATE-compressed and the per-shot term is a constant guess; clients clamp displayed progress at 99 % until the stream ends and treat a missing/zero/non-numeric value as indeterminate. Stat-only on the server (no image or shot row is opened to compute it). */
                         "X-GLP-Backup-Estimate"?: number;
+                        /** @description omitted when a passphrase was given but the MQTT credentials were left out because the request did not come through Home Assistant Ingress; absent otherwise */
+                        "X-GLP-Mqtt-Login"?: "omitted";
                         [name: string]: unknown;
                     };
                     content: {
@@ -11461,6 +11470,8 @@ export interface components {
             /** @description Whether a password is stored (never the password itself, #1050) */
             hasPassword: boolean;
             prefix: string;
+            /** @description Whether GLP connects to the broker over TLS */
+            tls: boolean;
         };
         /** @description POST /api/mqtt/settings request body (go/internal/mqtt's parseSettings). Only transport is required; every other field is optional and keeps its current value (or schema default) when omitted. password is write-only (absent keeps the stored password unchanged, #1050) and clearPassword wipes it regardless (#1062). */
         MqttSettingsInput: {
@@ -11476,6 +11487,8 @@ export interface components {
             /** @description Write-only: with an empty or absent password, use the password of the broker found through Supervisor discovery. */
             useDiscoveredPassword?: boolean;
             prefix?: string;
+            /** @description Connect over TLS and verify the broker's certificate; defaults to false. Turning it off drops the stored password. */
+            tls?: boolean;
         };
         /** @description GET/POST /api/mcp/settings response (go/internal/mcp's SettingsView): the stored MCP toggles plus developerToolsAvailable, which reports whether this build offers the developer tools at all (the GLP_DEV_BUILD channel — allowDeveloperTools can only be stored true on such a build). */
         McpSettings: {

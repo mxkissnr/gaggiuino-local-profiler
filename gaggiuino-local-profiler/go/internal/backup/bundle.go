@@ -34,7 +34,7 @@ const glpVersion = "3.12.0"
 // images are added by writeBundleJSON. The returned map's values are
 // marshalled straight into the bundle JSON, so this stays the single
 // source of truth for those sections' shapes.
-func (d Dependencies) gatherSmallSections(passphrase string) (map[string]any, error) {
+func (d Dependencies) gatherSmallSections(passphrase string, includeMqttLogin bool) (map[string]any, error) {
 	lib, err := d.LibRepo.GetLibrary()
 	if err != nil {
 		return nil, err
@@ -142,7 +142,7 @@ func (d Dependencies) gatherSmallSections(passphrase string) (map[string]any, er
 		}
 		username, _ := rawMqtt["username"].(string)
 		password, _ := rawMqtt["password"].(string)
-		if username != "" || password != "" {
+		if includeMqttLogin && (username != "" || password != "") {
 			secretPayload["mqtt"] = map[string]any{"username": username, "password": password}
 		}
 		if len(secretPayload) > 0 {
