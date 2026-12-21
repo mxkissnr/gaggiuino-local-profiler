@@ -65,7 +65,7 @@ Das zentrale Stück. Es synchronisiert den Shot-Verlauf von Gaggiuino- und Gaggi
 
 ### GLP HA-Integration
 
-Ein Custom Component, das die App alle 60 Sekunden abfragt (konfigurierbar). Es stellt alle GLP-Daten als native HA-Sensoren bereit — Shot-Anzahl, letztes Profil, Score, Dauer, Gewicht, Wartungsstatus, Aufwärmstatus usw. — sodass sie in Automationen, Energie-Dashboards und Lovelace-Dashboards verwendet werden können.
+Ein Custom Component, das die App alle 60 Sekunden abfragt. Es stellt alle GLP-Daten als native HA-Sensoren bereit — Shot-Anzahl, letztes Profil, Score, Dauer, Gewicht, Wartungsstatus, Aufwärmstatus usw. — sodass sie in Automationen, Energie-Dashboards und Lovelace-Dashboards verwendet werden können.
 
 Installation über den Marketplace (HA 2026.11+) oder HACS: [github.com/mxkissnr/glp-integration](https://github.com/mxkissnr/glp-integration)
 
