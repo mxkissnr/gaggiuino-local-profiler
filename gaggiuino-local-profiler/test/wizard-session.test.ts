@@ -142,7 +142,7 @@ describe('new shot detection by id (#2483)', () => {
     return { awaitingShotSince: null, dismissedShotIds: [], rounds: [], candidateShotId: null };
   }
 
-  afterEach(() => { S.allShots = []; });
+  afterEach(() => { S.allShots = []; S.allShotsLoaded = false; });
 
   it('picks up the new shot when the machine clock is 5 minutes behind', () => {
     const now = Math.floor(Date.now() / 1000);
@@ -199,6 +199,7 @@ describe('new shot detection by id (#2483)', () => {
   });
 
   it('ignores demo shots when a real machine-1 shot arrives', () => {
+    S.allShotsLoaded = true;
     const now = Math.floor(Date.now() / 1000);
     // Demo seed, stored under machine 1 (the machine_id default).
     S.allShots = [{ id: 900_000_001, machineId: 1, timestamp: now - 60 }];
@@ -223,6 +224,37 @@ describe('new shot detection by id (#2483)', () => {
     s.awaitingAfterIds = { '1': 5 };
     checkForCandidate(s, [{ id: 900_000_002, machineId: 1 }]);
     expect(s.candidateShotId).toBeNull();
+  });
+
+  // #2538: the shot list fills in the background; a machine with no loaded
+  // shot has no mark, so its history must not count as new once it arrives.
+  it('does not offer old shots of a machine whose shots load later', () => {
+    S.allShotsLoaded = false;
+    S.allShots = [{ id: 41, machineId: 1 }];
+    const now = Math.floor(Date.now() / 1000);
+    const s = waitingSession();
+    startAwaitingShot(s);
+    checkForCandidate(s, [
+      { id: 41, machineId: 1 },
+      { id: 20000005, machineId: 2, timestamp: now - 86400 },
+    ]);
+    expect(s.candidateShotId).toBeNull();
+    checkForCandidate(s, [
+      { id: 41, machineId: 1 },
+      { id: 20000005, machineId: 2, timestamp: now - 86400 },
+      { id: 20000006, machineId: 2, timestamp: now + 5 },
+    ]);
+    expect(s.candidateShotId).toBe(20000006);
+  });
+
+  it('finds the first shot of a machine without shots when its clock is behind', () => {
+    S.allShotsLoaded = true;
+    S.allShots = [];
+    const now = Math.floor(Date.now() / 1000);
+    const s = waitingSession();
+    startAwaitingShot(s);
+    checkForCandidate(s, [{ id: 1, machineId: 1, timestamp: now - 300 }]);
+    expect(s.candidateShotId).toBe(1);
   });
 
   it('does nothing while not waiting', () => {
