@@ -230,17 +230,17 @@ describe('new shot detection by id (#2483)', () => {
   // shot has no mark, so its history must not count as new once it arrives.
   it('does not offer old shots of a machine whose shots load later', () => {
     S.allShotsLoaded = false;
-    S.allShots = [{ id: 41, machineId: 1 }];
     const now = Math.floor(Date.now() / 1000);
+    S.allShots = [{ id: 41, machineId: 1, timestamp: now - 3600 }];
     const s = waitingSession();
     startAwaitingShot(s);
     checkForCandidate(s, [
-      { id: 41, machineId: 1 },
+      { id: 41, machineId: 1, timestamp: now - 3600 },
       { id: 20000005, machineId: 2, timestamp: now - 86400 },
     ]);
     expect(s.candidateShotId).toBeNull();
     checkForCandidate(s, [
-      { id: 41, machineId: 1 },
+      { id: 41, machineId: 1, timestamp: now - 3600 },
       { id: 20000005, machineId: 2, timestamp: now - 86400 },
       { id: 20000006, machineId: 2, timestamp: now + 5 },
     ]);
