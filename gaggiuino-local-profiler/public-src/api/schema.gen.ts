@@ -11000,7 +11000,7 @@ export interface components {
             pct?: number;
             /** @description Configured preheat time in minutes */
             preheatTime?: number;
-            /** @description True when preheat finished early because the boiler temperature had stabilised at the target. Omitted when the machine is off or was never switched on. */
+            /** @description True when the machine is ready and the boiler temperature had stabilised at the target. A machine that reports its own warm-up countdown is ready only when that countdown ends (#2536). Omitted when the machine is off or was never switched on. */
             stabilityReady?: boolean;
             /** @description Current boiler temperature °C */
             temp?: number | null;
