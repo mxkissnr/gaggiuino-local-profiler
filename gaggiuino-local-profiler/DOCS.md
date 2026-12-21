@@ -65,7 +65,7 @@ The central piece. It syncs shot history from Gaggiuino and GaggiMate machines, 
 
 ### GLP HA Integration
 
-A custom component that polls the app every 60 s (configurable). It exposes all GLP data as native HA sensors — shot count, last shot profile, score, duration, weight, maintenance status, preheat state, etc. — so they can be used in automations, energy dashboards, and Lovelace dashboards.
+A custom component that polls the app every 60 s. It exposes all GLP data as native HA sensors — shot count, last shot profile, score, duration, weight, maintenance status, preheat state, etc. — so they can be used in automations, energy dashboards, and Lovelace dashboards.
 
 Install via the Marketplace (HA 2026.11+) or HACS: [github.com/mxkissnr/glp-integration](https://github.com/mxkissnr/glp-integration)
 
