@@ -153,6 +153,8 @@
                blue that stays legible as small text on both themes
                (lightened here for the dark surfaces, darkened below). */
             --ice:    #9fd8f5;
+            /* #2532: the holiday snow, almost white on dark pages, ice blue on light ones. */
+            --snow:   color-mix(in srgb, var(--ice) 15%, var(--paper));
 
             /* ── Accent (amber-americano default) ──
                #1019: these are amber-americano's own values (see
@@ -257,6 +259,7 @@
             --score-low: #92451b;
             --err:    #a83526;
             --ice:    #1f6d95;
+            --snow:   var(--ice);
             --night-from: #dfe6f5;
             --on-fill: #fff;
         }
