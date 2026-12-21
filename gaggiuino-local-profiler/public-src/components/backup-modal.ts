@@ -50,6 +50,7 @@ interface BackupPreview {
     maintenanceLogTotal?: number;
     orders?: number;
     ordersTotal?: number;
+    annotationsSkipped?: number;
     machines?: number;
     pendingProfileChanges?: number;
     settings?: boolean;
@@ -270,6 +271,7 @@ function restoreMqttChecked(): boolean {
 function sectionSummaryLines(p: BackupPreview, sections: string[]): string[] {
     const lines: string[] = [];
     if (sections.includes('shots'))       lines.push(p.library ? `${t('backup_preview_shots', p.shots)} · ${t('backup_preview_library')}` : t('backup_preview_shots', p.shots));
+    if (sections.includes('shots') && (p.annotationsSkipped ?? 0) > 0) lines.push(t('backup_preview_annotations_skipped', p.annotationsSkipped));
     if (sections.includes('maintenance')) lines.push(`${t('backup_preview_maintenance', p.maintenance, p.maintenanceTotal)}, ${t('backup_preview_maintenance_log', p.maintenanceLog, p.maintenanceLogTotal)}`);
     if (sections.includes('orders'))      lines.push(t('backup_preview_orders', p.orders, p.ordersTotal));
     if (sections.includes('machines'))    lines.push(t('backup_preview_machines', p.machines));

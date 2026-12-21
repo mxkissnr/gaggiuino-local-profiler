@@ -65,6 +65,9 @@ interface GmProfile extends Loose<Pick<MachineProfile, 'id' | 'label' | 'descrip
 // ── State ─────────────────────────────────────────────────────────────────
 
 let _profile: GmProfile | null = null;
+
+// Exported for testing.
+export function _currentGmProfile(): GmProfile | null { return _profile; }
 let _currentPhaseIdx = 0; // the phase whose fields show (#2154: both types)
 let _stopsOpen = false;   // #2154: the selected phase's stop conditions fold
 let _saving = false;
@@ -874,7 +877,13 @@ function _bindInputs(): void {
         break;
       case 'gm-std-vol-target': {
         const val = num();
-        _setPhase(idx, { targets: val > 0 ? [{ type: 'volumetric', operator: 'gte', value: val }] : [] });
+        // Only the weight stop is edited here; the phase's other stops stay.
+        const targets = [...(ph().targets || [])];
+        const at = targets.findIndex(tg => tg.type === 'volumetric');
+        if (val <= 0) { if (at >= 0) targets.splice(at, 1); }
+        else if (at >= 0) targets[at] = { ...targets[at], value: val };
+        else targets.push({ type: 'volumetric', operator: 'gte', value: val });
+        _setPhase(idx, { targets });
         break;
       }
       case 'gm-pro-target-value': {

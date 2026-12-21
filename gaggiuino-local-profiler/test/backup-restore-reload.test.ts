@@ -211,6 +211,13 @@ describe('restore dialog (#2287, #2288)', () => {
     });
   });
 
+  it('names the shot notes left out as invalid, and only when there are any', async () => {
+    await runRestore({ shots: 3 }, { shots: 3, library: true, annotationsSkipped: 2 }, ['shots']);
+    expect(String(alertMsg)).toContain('The notes and ratings of 2 shots are invalid and are left out');
+    await runRestore({ shots: 3 }, { shots: 3, library: true, annotationsSkipped: 0 }, ['shots']);
+    expect(String(alertMsg)).not.toContain('invalid');
+  });
+
   describe('restore MQTT choice (#2288)', () => {
     it("offers the choice only when the dry run reports MQTT settings", async () => {
       await runRestore({ settings: true, mqttPresent: false }, { settings: true }, ['settings']);

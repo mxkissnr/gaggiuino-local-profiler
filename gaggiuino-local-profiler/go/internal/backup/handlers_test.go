@@ -1495,3 +1495,16 @@ func TestRestore_ResultReportsSectionCounts(t *testing.T) {
 		t.Error("result carries sectionsPresent, a preview-only field")
 	}
 }
+
+func TestRestorePreview_CountsSkippedAnnotations(t *testing.T) {
+	h, _, _ := newTestHandlers(t)
+	rec := doJSON(t, newMux(h), http.MethodPost, "/api/restore", mustMarshal(t, map[string]any{
+		"glp_backup": true, "dryRun": true, "sections": []string{"shots"},
+		"shots":       []any{},
+		"annotations": map[string]any{"1": map[string]any{"rating": 4}, "2": map[string]any{"rating": 99}, "x": map[string]any{}},
+	}))
+	preview, _ := decodeBody(t, rec.Body.Bytes())["preview"].(map[string]any)
+	if preview["annotationsSkipped"] != float64(2) {
+		t.Errorf("annotationsSkipped = %v, want 2; body=%s", preview["annotationsSkipped"], rec.Body.String())
+	}
+}

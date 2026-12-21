@@ -708,3 +708,17 @@ func TestRoute_SettingsPost_BrokerChangeDropsStoredPassword(t *testing.T) {
 		t.Fatalf("new password = %q, want new-secret", got)
 	}
 }
+
+// Without the machine's own settings there is nothing to merge onto; the MQTT
+// fields alone would replace the rest.
+func TestRoute_ApplyToMachine_UnreadableSettings(t *testing.T) {
+	ad := &fakeAdapter{proxy: true} // GetSettings answers null
+	_, repo, m := newRoutes(t, ad, fakeSupervisor{err: errors.New("x")})
+	repo.SaveSettings(Settings{Transport: TransportMQTT, Host: "192.168.1.50", Port: 1883, Prefix: "gaggiuino"})
+	if rec := do(t, m, http.MethodPost, "/api/mqtt/apply-to-machine", ""); rec.Code != http.StatusBadGateway {
+		t.Errorf("status = %d, want 502", rec.Code)
+	}
+	if ad.updated != nil {
+		t.Errorf("settings were written: %s", ad.updated)
+	}
+}

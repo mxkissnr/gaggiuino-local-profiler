@@ -30,6 +30,9 @@ func TestBroadcastShopState_OpenedSendsNotify(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			w.Write([]byte(`[]`)) // no person entities -> every recipient stays included
 			return
+		case "/api/config":
+			w.Write([]byte(`{"language":"nl"}`))
+			return
 		}
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -67,8 +70,8 @@ func TestBroadcastShopState_OpenedSendsNotify(t *testing.T) {
 	if gotMessage == "" {
 		t.Fatal("expected a notify.mobile_app_test call, got none")
 	}
-	if !strings.Contains(gotMessage, "bereit") {
-		t.Errorf("message = %q, want the 'ready' wording (PreheatInfoFunc reports ready=true)", gotMessage)
+	if !strings.Contains(gotMessage, "De machine is klaar") {
+		t.Errorf("message = %q, want the 'ready' wording in Home Assistant's language (PreheatInfoFunc reports ready=true)", gotMessage)
 	}
 }
 

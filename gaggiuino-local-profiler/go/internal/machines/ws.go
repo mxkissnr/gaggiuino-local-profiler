@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/coder/websocket"
@@ -239,18 +240,24 @@ func wsGetProfileByID(ctx context.Context, baseURL string, id uint32) (*proto.Pr
 	return &profile, nil
 }
 
-func wsCreateProfile(ctx context.Context, baseURL string, profile ProfileInput) (proto.SavedProfileDto, error) {
+// wsCreateProfile creates profile. The answer is the machine's whole list; the
+// new entry is the one with this name whose id is not in before.
+func wsCreateProfile(ctx context.Context, baseURL string, profile ProfileInput, before map[string]bool) (proto.SavedProfileDto, error) {
 	wire := profile.ToWireProfile()
 	var dict proto.SavedProfilesDto
 	if err := wsSendAndWait(ctx, baseURL, actionCreateNewProfile, wire.Marshal(), dict.Unmarshal); err != nil {
 		return proto.SavedProfileDto{}, err
 	}
-	for _, p := range dict.Profiles {
-		if p.Name == profile.Name {
-			return p, nil
+	var created *proto.SavedProfileDto
+	for i, p := range dict.Profiles {
+		if p.Name == profile.Name && !before[strconv.Itoa(int(p.ID))] && (created == nil || p.ID > created.ID) {
+			created = &dict.Profiles[i]
 		}
 	}
-	return proto.SavedProfileDto{}, fmt.Errorf("machine did not confirm the new profile in its profile list")
+	if created == nil {
+		return proto.SavedProfileDto{}, fmt.Errorf("machine did not confirm the new profile in its profile list")
+	}
+	return *created, nil
 }
 
 func wsUpdateProfile(ctx context.Context, baseURL string, profile ProfileInput) (proto.SavedProfileDto, error) {

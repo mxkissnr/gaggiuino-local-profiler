@@ -621,6 +621,7 @@ const de: Partial<Translations> = {
     backup_passphrase_hint:'Nur du kennst dieses Passwort — GLP speichert es nirgends. Vergisst du es, bleibt der Rest des Backups nutzbar, nur Token und MQTT-Login können dann nicht wiederhergestellt werden.',
     backup_preview_shots:(n)=>`${n} Shots`,
     backup_preview_library:'Bibliothek',
+    backup_preview_annotations_skipped:n=>n===1?'Notizen und Bewertung von 1 Shot sind ungültig und werden ausgelassen':`Notizen und Bewertungen von ${n} Shots sind ungültig und werden ausgelassen`,
     backup_preview_maintenance:(valid,total)=>`${valid} von ${total} Wartungseinträgen`,
     backup_preview_maintenance_log:(valid,total)=>`${valid} von ${total} Protokoll-Einträgen`,
     backup_preview_orders:(valid,total)=>`${valid} von ${total} Bestellungen`,

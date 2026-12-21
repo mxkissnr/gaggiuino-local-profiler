@@ -63,8 +63,8 @@ type Client struct {
 	token          string
 	http           *http.Client
 
-	langOnce sync.Once
-	lang     string
+	langMu sync.Mutex
+	lang   string // "" until HA has answered once
 }
 
 // NewClientFromEnv derives the HA API base and token from the environment:
@@ -193,36 +193,33 @@ var haSupportedLangs = map[string]bool{"de": true, "en": true, "it": true, "fr":
 
 // GetHaLanguage returns the HA instance's configured language, cached for the
 // process lifetime (HA's own language setting doesn't change without a
-// restart). Falls back to "en", not "de", on any failure or an unrecognized
-// language: a standalone-Docker user with no Supervisor token used to get
-// German notifications by construction regardless of their own locale.
-//
-// No caller outside this package's own tests yet (#901 code review): this
-// is prep for the preheat notification's localized push text, which
-// go/internal/system/preheat.go's header comment documents as deliberately
-// deferred (needs a read dependency on internal/orders' settings) rather
-// than out of scope entirely — kept, not removed, for the same reason that
-// file's own preheatNotifySent field is kept.
+// restart). A failed read is not cached. Falls back to "en", not "de", on any
+// failure or an unrecognized language: a standalone-Docker user with no
+// Supervisor token used to get German notifications by construction
+// regardless of their own locale.
 func (c *Client) GetHaLanguage(ctx context.Context) string {
-	c.langOnce.Do(func() {
-		c.lang = "en"
-		if !c.enabled() {
-			return
-		}
-		var cfg struct {
-			Language string `json:"language"`
-		}
-		if err := c.get(ctx, "/config", &cfg); err != nil {
-			return
-		}
-		lang := strings.ToLower(cfg.Language)
-		if len(lang) > 2 {
-			lang = lang[:2]
-		}
-		if haSupportedLangs[lang] {
-			c.lang = lang
-		}
-	})
+	if !c.enabled() {
+		return "en"
+	}
+	c.langMu.Lock()
+	defer c.langMu.Unlock()
+	if c.lang != "" {
+		return c.lang
+	}
+	var cfg struct {
+		Language string `json:"language"`
+	}
+	if err := c.get(ctx, "/config", &cfg); err != nil || cfg.Language == "" {
+		return "en"
+	}
+	c.lang = "en"
+	lang := strings.ToLower(cfg.Language)
+	if len(lang) > 2 {
+		lang = lang[:2]
+	}
+	if haSupportedLangs[lang] {
+		c.lang = lang
+	}
 	return c.lang
 }
 

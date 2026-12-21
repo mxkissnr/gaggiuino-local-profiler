@@ -185,12 +185,14 @@ function goToMenu(): void {
   showStep('menu');
 }
 
-function changeName(): void {
+// Exported for testing.
+export function changeName(): void {
   state.guestName = '';
   state.selectedDrink = null;
   state.selectedVariants = [];
   const input = byId<HTMLInputElement>('nameInput');
   input.value = '';
+  byId<HTMLInputElement>('noteInput').value = '';
   byId<HTMLButtonElement>('nameNext').disabled = true;
   renderSelection();
   showStep('name');
@@ -265,6 +267,7 @@ function resetToName(): void {
   state.selectedVariants = [];
   const input = byId<HTMLInputElement>('nameInput');
   input.value = '';
+  byId<HTMLInputElement>('noteInput').value = '';
   byId<HTMLButtonElement>('nameNext').disabled = true;
   renderSelection();
   showStep('name');

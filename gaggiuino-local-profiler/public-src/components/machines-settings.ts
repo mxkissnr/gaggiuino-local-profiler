@@ -70,10 +70,8 @@ let _formInSheet = false;
 
 // #1044: the currently-editing gaggiuino machine's full 'system' settings
 // category, as last fetched by loadReleaseChannel() -- kept so
-// _saveReleaseChannel() can post the whole object back with only
-// releaseChannel changed (see that function's own comment for why a full
-// round trip, not a bare {releaseChannel} partial). Null while a fetch is in
-// flight or after a failed one.
+// _saveReleaseChannel() can tell whether the channel changed. Null while a
+// fetch is in flight or after a failed one.
 let _machineSystemSettings: Record<string, unknown> | null = null;
 // The machine id those settings belong to. _saveReleaseChannel() refuses to
 // post when it does not match the machine being saved (or is null), so a fast
@@ -391,6 +389,16 @@ export function applyActiveMachineChange(): void {
     if (last) S.primaryShotId = last.id;
     S.compareShotId = null;
   }
+  // A machine without shots shows the empty state, not the other machine's
+  // shot. Before the first load there is nothing to decide yet.
+  if (S.allShots?.length) {
+    const hasShots = S.shots.length > 0;
+    if (!hasShots) S.primaryShotId = S.compareShotId = null;
+    const empty = document.getElementById('empty-state');
+    const chartArea = document.getElementById('chart-area');
+    if (empty) empty.style.display = hasShots ? 'none' : 'flex';
+    if (chartArea) chartArea.style.display = hasShots ? 'flex' : 'none';
+  }
   // #2451: the sidebar render ends in syncRoute, so it runs once the shown
   // shot is chosen; before, the address kept the previous machine's shot.
   if (window.renderSidebar) window.renderSidebar();
@@ -611,7 +619,7 @@ export function onMachineTypeChange(): void {
 // route, consumed here for the one field this form edits (releaseChannel).
 // Keeps the whole
 // fetched object in _machineSystemSettings so _saveReleaseChannel() below
-// can post it back with only releaseChannel changed.
+// knows the channel the form started with.
 async function loadReleaseChannel(machineId: number): Promise<void> {
   const select = document.getElementById('machineFormReleaseChannel') as HTMLSelectElement | null;
   if (!select) return;
@@ -657,9 +665,13 @@ async function _saveReleaseChannel(machineId: string | number): Promise<void> {
   // machine, and posting it would overwrite that machine's channel here.
   if (!_machineSystemSettings || _machineSystemSettingsMachineId !== Number(machineId)) return;
   const channel = parseInt(select.value, 10);
-  const payload = { ..._machineSystemSettings, machineId: Number(machineId), releaseChannel: channel };
+  if (channel === Number(_machineSystemSettings.releaseChannel)) return;
   try {
-    await machinesApi.saveMachineSettings('system', payload);
+    // The machine takes the whole block, so read it again: the copy from when
+    // the form opened would undo settings changed since.
+    const current = await machinesApi.getMachineSettings(Number(machineId), 'system');
+    if (!current) return;
+    await machinesApi.saveMachineSettings('system', { ...current, machineId: Number(machineId), releaseChannel: channel });
   } catch { /* best-effort -- the main machine record already saved either way */ }
 }
 

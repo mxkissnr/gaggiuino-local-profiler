@@ -19,6 +19,11 @@ class FakeEl {
   textContent = '';
   style: Record<string, string> = {};
   disabled = false;
+  setAttribute(): void {}
+  removeAttribute(): void {}
+  addEventListener(): void {}
+  removeEventListener(): void {}
+  focus(): void {}
   constructor() {
     this.value = '';
     this.innerHTML = '';
@@ -37,7 +42,7 @@ const okJson = (body: unknown) => Promise.resolve({ ok: true, json: () => Promis
 const errorJson = (status: number, body: unknown) =>
   Promise.resolve({ ok: false, status, json: () => Promise.resolve(body) });
 
-const { openMachineForm } = await import('../public-src/components/machines-settings.js');
+const { openMachineForm, saveMachineForm } = await import('../public-src/components/machines-settings.js');
 
 type MachineFormArg = NonNullable<Parameters<typeof openMachineForm>[0]>;
 
@@ -90,5 +95,40 @@ describe('opening the form of a machine without host asks for no machine setting
     openMachineForm({ id: 1, name: 'Gaggiuino', type: 'gaggiuino', host: 'gaggiuino.local' }, { inline: true });
     await vi.waitFor(() => expect(calls).toContain('api/machine/settings?machineId=1&category=system'));
     expect(calls.filter(u => u.startsWith('api/machine/settings'))).toHaveLength(1);
+  });
+});
+
+// The machine takes the whole system block, so saving the form must neither
+// write it for nothing nor send back the copy from when the form opened.
+describe('saving the form writes the release channel only when it changed', () => {
+  let system: Record<string, unknown>;
+  let posted: Record<string, unknown>[];
+
+  beforeEach(async () => {
+    for (const key of Object.keys(elements)) delete elements[key];
+    system = { releaseChannel: 1, mqttHost: 'old' };
+    posted = [];
+    g.fetch = (url: string, opts?: RequestInit) => {
+      if (!String(url).startsWith('api/machine/settings')) return okJson(String(url) === 'api/machines' && !opts?.method ? [] : { id: 7 });
+      if (opts?.method === 'POST') {
+        posted.push(JSON.parse(opts.body as string) as Record<string, unknown>);
+        return okJson({});
+      }
+      return okJson({ ...system });
+    };
+    openMachineForm(machine);
+    await vi.waitFor(() => expect(fakeElement('machineFormReleaseChannel').value).toBe('1'));
+  });
+
+  it('writes nothing for an unchanged channel', async () => {
+    await saveMachineForm();
+    expect(posted).toEqual([]);
+  });
+
+  it('keeps settings changed since the form was opened', async () => {
+    system.mqttHost = 'new';
+    fakeElement('machineFormReleaseChannel').value = '2';
+    await saveMachineForm();
+    expect(posted).toEqual([{ releaseChannel: 2, mqttHost: 'new', machineId: 7 }]);
   });
 });

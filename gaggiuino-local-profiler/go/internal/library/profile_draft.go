@@ -32,6 +32,7 @@ package library
 // Moved from the frontend in #2494; the editor renders the draft as served.
 
 import (
+	"fmt"
 	"math"
 	"net/http"
 	"strings"
@@ -84,8 +85,21 @@ func numPtr(v float64) *float64 {
 	return &v
 }
 
-// profileDraftFor builds the profile draft for a library bean.
-func profileDraftFor(bean Entity) ProfileDraft {
+// profileDraftNames are a draft's name per UI language: for a bean without a
+// name, and the pattern for one with a name.
+var profileDraftNames = map[string][2]string{
+	"de": {"Neues Profil", "%s (Vorschlag)"},
+	"en": {"New profile", "%s (suggestion)"},
+	"it": {"Nuovo profilo", "%s (suggerimento)"},
+	"fr": {"Nouveau profil", "%s (suggestion)"},
+	"es": {"Nuevo perfil", "%s (sugerencia)"},
+	"nl": {"Nieuw profiel", "%s (voorstel)"},
+	"pt": {"Novo perfil", "%s (sugestão)"},
+}
+
+// profileDraftFor builds the profile draft for a library bean, named in lang
+// (English for an unknown one).
+func profileDraftFor(bean Entity, lang string) ProfileDraft {
 	gentle := boolOf(bean["decaf"]) || strings.ToLower(strOf(bean["process"])) == "natural"
 
 	ratio, ok := shots.BrewRatio(strOf(bean["brewRatio"]))
@@ -110,9 +124,18 @@ func profileDraftFor(bean Entity) ProfileDraft {
 		declineEnd = 1.6
 	}
 
-	name := "Neues Profil"
+	// The roaster's own temperature wins over the general rule.
+	if t, ok := scoreBeanFloat(bean["brewTempC"]); ok && t > 0 {
+		waterTemperature = t
+	}
+
+	names, ok := profileDraftNames[lang]
+	if !ok {
+		names = profileDraftNames["en"]
+	}
+	name := names[0]
 	if n := strOf(bean["name"]); n != "" {
-		name = n + " (Vorschlag)"
+		name = fmt.Sprintf(names[1], n)
 	}
 
 	return ProfileDraft{
@@ -204,5 +227,5 @@ func (h *Handlers) getProfileDraft(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, profileDraftFor(bean))
+	writeJSON(w, http.StatusOK, profileDraftFor(bean, r.URL.Query().Get("lang")))
 }

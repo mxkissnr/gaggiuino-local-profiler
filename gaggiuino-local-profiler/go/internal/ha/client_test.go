@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -166,5 +167,36 @@ func TestGetSwitchState_OnlyOnAndOffAreKnown(t *testing.T) {
 	state = "off"
 	if got := c.GetSwitchState(context.Background(), "switch.machine"); got == nil || *got {
 		t.Errorf("state off = %v, want false", got)
+	}
+}
+
+// One failed read, for example while HA restarts, must not fix the language to
+// English until the next app start.
+func TestGetHaLanguage_FailureIsNotCached(t *testing.T) {
+	up := false
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		if !up {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"language": "de"})
+	})
+	if lang := c.GetHaLanguage(context.Background()); lang != "en" {
+		t.Errorf("while HA is down = %q, want en", lang)
+	}
+	up = true
+	if lang := c.GetHaLanguage(context.Background()); lang != "de" {
+		t.Errorf("after HA is back = %q, want de", lang)
+	}
+}
+
+func TestNotifyText_EveryLanguageHasEveryKey(t *testing.T) {
+	for lang := range haSupportedLangs {
+		for key, en := range notifyTextCatalog["en"] {
+			text := notifyTextCatalog[lang][key]
+			if text == "" || strings.Count(text, "%s") != strings.Count(en, "%s") || strings.Count(text, "%d") != strings.Count(en, "%d") {
+				t.Errorf("%s/%s = %q does not match %q", lang, key, text, en)
+			}
+		}
 	}
 }

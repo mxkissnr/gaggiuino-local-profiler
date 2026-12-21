@@ -265,7 +265,7 @@ export function applyBeanSuggestion(): void {
 // Stale answers are dropped; a failure keeps the form as it is.
 async function _loadBeanDraft(beanId: number): Promise<void> {
   const token = ++_draftToken;
-  const draft = await getProfileDraft(beanId);
+  const draft = await getProfileDraft(beanId, S.currentLang);
   if (token !== _draftToken || S.profileEditBeanId !== beanId) return;
   if (draft == null) {
     window.showToast?.(t('mbk_err_generic'));
@@ -439,14 +439,29 @@ function optionalKey<K extends string>(key: K, v: number | undefined): { [P in K
   return v === undefined ? {} : { [key]: v } as { [P in K]?: number };
 }
 
+// A blank target.start carries over the end of the previous phase when both
+// have the same type (PRESSURE/PRESSURE or FLOW/FLOW); the first phase, or one
+// after a type change, starts at 0. Skipped phases do not run, so they carry
+// nothing on. The machine reads a missing start as 0, so the number is sent.
+function _resolveStarts(phases: Phase[]): Phase[] {
+  let prev: Phase | null = null;
+  return phases.map(p => {
+    const carryOver: number = prev !== null && prev.type === p.type ? (prev.target?.end ?? 0) : 0;
+    const start = p.target?.start ?? carryOver;
+    const resolved: Phase = { ...p, target: { ...p.target, start, end: p.target?.end ?? start } };
+    if (!p.skip) prev = resolved;
+    return resolved;
+  });
+}
+
 // Exported for testing — reads phase rows from the DOM (module-level
 // document global), no separate JS state kept in sync.
 export function _collectPhases(): Phase[] {
-  return [...document.querySelectorAll<HTMLElement>('#profilePhaseList .pp-row')].map(row => ({
+  return _resolveStarts([...document.querySelectorAll<HTMLElement>('#profilePhaseList .pp-row')].map(row => ({
     name: row.querySelector<HTMLInputElement>('.pp-name')?.value.trim() || '',
     type: row.querySelector<HTMLSelectElement>('.pp-type')?.value || 'FLOW',
     target: {
-      start:  _num(row, '.pp-target-start'),
+      ...optionalKey('start', _optionalNumber(row, '.pp-target-start')),
       end:    _num(row, '.pp-target-end'),
       curve:  row.querySelector<HTMLSelectElement>('.pp-target-curve')?.value || 'LINEAR',
       time:   _num(row, '.pp-target-time'),
@@ -464,7 +479,7 @@ export function _collectPhases(): Phase[] {
       waterPumpedInPhase: _num(row, '.pp-stop-water-pumped'),
     },
     skip: !!row.querySelector<HTMLInputElement>('.pp-skip')?.checked,
-  }));
+  })));
 }
 
 function _collectProfile(): ProfileForm {
@@ -535,17 +550,10 @@ function _curveInterpolate(curve: string | number | undefined, frac: number): nu
 export function _synthesizeSeries(phases: Phase[]): SeriesPoint[] {
   const points: SeriesPoint[] = [];
   let tMs = 0;
-  let prevType: string | number | null | undefined = null;
-  let prevEnd: number | null = null;
-  for (const p of phases) {
+  for (const p of _resolveStarts(phases)) {
     if (p.skip) continue;
     const target = p.target || {};
-    // A blank target.start should carry over the previous phase's resolved
-    // end value when both phases share the same type (PRESSURE/PRESSURE or
-    // FLOW/FLOW) — otherwise a phase-type change or the first phase has no
-    // sensible carry-over and falls back to 0, as before.
-    const carryOver: number = prevType !== null && prevType === p.type ? (prevEnd ?? 0) : 0;
-    const start: number    = target.start ?? carryOver;
+    const start: number    = target.start ?? 0;
     const end: number      = target.end ?? start;
     const duration: number = _phaseMs(p);
     const steps: number    = Math.max(2, Math.round(duration / 250));
@@ -555,8 +563,6 @@ export function _synthesizeSeries(phases: Phase[]): SeriesPoint[] {
       points.push({ x: (tMs + frac * duration) / 1000, y: value, type: p.type });
     }
     tMs += duration;
-    prevType = p.type;
-    prevEnd  = end;
   }
   return points;
 }

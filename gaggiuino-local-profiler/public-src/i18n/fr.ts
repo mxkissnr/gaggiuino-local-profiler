@@ -632,6 +632,7 @@ const fr: Partial<Translations> = {
     backup_passphrase_hint:'Toi seul connais ce mot de passe — GLP ne le stocke jamais. Si tu l\'oublies, le reste de la sauvegarde reste utilisable, seuls le jeton et les identifiants MQTT ne pourront pas être restaurés.',
     backup_preview_shots:(n)=>`${n} shot${n!==1?'s':''}`,
     backup_preview_library:'bibliothèque',
+    backup_preview_annotations_skipped:n=>n===1?'Les notes et l’évaluation de 1 shot ne sont pas valides et sont omises':`Les notes et évaluations de ${n} shots ne sont pas valides et sont omises`,
     backup_preview_maintenance:(valid,total)=>`${valid} sur ${total} entrées d'entretien`,
     backup_preview_maintenance_log:(valid,total)=>`${valid} sur ${total} entrées de journal`,
     backup_preview_orders:(valid,total)=>`${valid} sur ${total} commandes`,
