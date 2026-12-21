@@ -717,3 +717,37 @@ func TestSetReadyByTarget_UsesMachineWarmupMinutes(t *testing.T) {
 		t.Fatalf("machine 2 PlannedSwitchOnAt = %v, want target - preheat_time", st.PlannedSwitchOnAt)
 	}
 }
+
+// TestCheckReadyByPreheat_AlreadyOnConsumesTarget: a machine switched on by
+// hand before the planned time meets the target. The target must not survive to
+// switch the machine on again after the user turns it off.
+func TestCheckReadyByPreheat_AlreadyOnConsumesTarget(t *testing.T) {
+	p, calls := newPreheatStatePollerWithHA(t, &fakeAdapter{})
+	def := p.defaultTarget()
+	set := func(planned int64) {
+		target := planned + 20*60_000
+		p.state.mu.Lock()
+		p.state.readyByTargetAt, p.state.plannedSwitchOnAt = &target, &planned
+		p.state.mu.Unlock()
+	}
+
+	// On, but before the planned time: the target stays.
+	p.runtimeFor(def).SetMachineOn(true)
+	set(time.Now().UnixMilli() + 5*60_000)
+	p.checkReadyByPreheat(context.Background())
+	if p.PreheatStatus().ReadyByTargetAt == nil {
+		t.Fatal("target cleared before the planned time")
+	}
+
+	// On at the planned time, then switched off by hand.
+	set(time.Now().UnixMilli() - 1000)
+	p.checkReadyByPreheat(context.Background())
+	p.runtimeFor(def).SetMachineOn(false)
+	p.checkReadyByPreheat(context.Background())
+	if *calls != 0 {
+		t.Errorf("HA service calls = %d, want 0 after the user switched off", *calls)
+	}
+	if p.PreheatStatus().ReadyByTargetAt != nil {
+		t.Error("target still pending although the machine was on at the planned time")
+	}
+}

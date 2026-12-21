@@ -715,6 +715,7 @@ const it: Partial<Translations> = {
     lib_url_unsupported:'Sito non supportato',
     lib_url_shop_blocked:'Questo negozio al momento non consente richieste automatiche.',
     lib_url_shop_blocked_manual:'Inserisci i dati a mano o riprova più tardi.',
+    lib_import_foreign_price:c=>`Il prezzo del negozio è in ${c}. GLP salva i prezzi in euro, quindi il campo del prezzo è rimasto vuoto.`,
     lib_url_shop_blocked_partial:'Questo negozio ha bloccato i dati del prodotto, quindi sono stati inseriti solo i dati della pagina del prodotto. Per tutti i dati chiudi il modulo e incolla i dati del prodotto sotto il campo dell\'indirizzo.',
     lib_url_paste_hint:'Apri i dati del prodotto nel browser, copia tutto il testo e incollalo qui.',
     lib_url_paste_link:'Apri i dati del prodotto',

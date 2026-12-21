@@ -150,3 +150,21 @@ func TestGetHaLanguage_UnrecognizedFallsBackToEnglish(t *testing.T) {
 		t.Errorf("GetHaLanguage = %q, want en for an unrecognized language", lang)
 	}
 }
+
+// Only on/off are answers. HA reports "unavailable"/"unknown" while it restarts
+// or the plug is offline; read as off, they stopped live polling mid-shot.
+func TestGetSwitchState_OnlyOnAndOffAreKnown(t *testing.T) {
+	state := ""
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(map[string]string{"state": state})
+	})
+	for _, state = range []string{"unavailable", "unknown", ""} {
+		if got := c.GetSwitchState(context.Background(), "switch.machine"); got != nil {
+			t.Errorf("state %q = %v, want nil", state, *got)
+		}
+	}
+	state = "off"
+	if got := c.GetSwitchState(context.Background(), "switch.machine"); got == nil || *got {
+		t.Errorf("state off = %v, want false", got)
+	}
+}

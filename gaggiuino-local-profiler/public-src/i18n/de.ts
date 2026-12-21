@@ -700,6 +700,7 @@ const de: Partial<Translations> = {
     lib_url_error:'Fehler beim Importieren', lib_url_unsupported:'Nicht unterstützte Website',
     lib_url_shop_blocked:'Dieser Shop lässt automatische Abfragen gerade nicht zu.',
     lib_url_shop_blocked_manual:'Trage die Angaben von Hand ein oder versuche es später noch einmal.',
+    lib_import_foreign_price:c=>`Der Preis im Shop ist in ${c}. GLP speichert Preise in Euro, deshalb ist das Preisfeld leer geblieben.`,
     lib_url_shop_blocked_partial:'Dieser Shop hat seine Produktdaten gesperrt, deshalb sind nur die Angaben der Produktseite eingetragen. Für alle Angaben schließe das Formular und füge die Produktdaten unter dem Adressfeld ein.',
     lib_url_paste_hint:'Öffne die Produktdaten in deinem Browser, kopiere den gesamten Text und füge ihn hier ein.',
     lib_url_paste_link:'Produktdaten öffnen',

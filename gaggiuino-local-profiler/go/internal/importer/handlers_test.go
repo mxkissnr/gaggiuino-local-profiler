@@ -370,3 +370,32 @@ func TestImportSettings_PostDisabledProviderFallsToGeneric(t *testing.T) {
 		t.Fatalf("body = %v", body)
 	}
 }
+
+// GLP stores euros: a price in another currency is left out and the currency is
+// reported, whichever of the three sources the bean came from.
+func TestImportURL_ForeignCurrency(t *testing.T) {
+	jsonLD := func(currency string) string {
+		return `<html><head><script type="application/ld+json">{"@type":"Product","name":"Huila","offers":{"price":"14.90","priceCurrency":"` + currency + `"}}</script></head></html>`
+	}
+	og := func(currency string) string {
+		return `<html><head><meta property="og:title" content="Kenya AA"><meta property="og:price:amount" content="14.90"><meta property="og:price:currency" content="` + currency + `"></head></html>`
+	}
+	for _, currency := range []string{"GBP", "EUR"} {
+		check := func(name string, body map[string]any) {
+			t.Helper()
+			if currency == "EUR" {
+				if body["price_eur"] != 14.9 || body["priceCurrency"] != nil {
+					t.Errorf("%s EUR: price_eur = %v, priceCurrency = %v", name, body["price_eur"], body["priceCurrency"])
+				}
+			} else if body["price_eur"] != nil || body["priceCurrency"] != currency {
+				t.Errorf("%s %s: price_eur = %v, priceCurrency = %v", name, currency, body["price_eur"], body["priceCurrency"])
+			}
+		}
+		_, _, m := newHandlers(t, nil, htmlResp(jsonLD(currency)))
+		check("jsonld", jsonBody(t, do(t, m, http.MethodGet, urlq("https://blog.example/coffee/huila"), "")))
+		_, _, m = newHandlers(t, nil, htmlResp(og(currency)))
+		check("opengraph", jsonBody(t, do(t, m, http.MethodGet, urlq("https://blog.example/coffee/kenya"), "")))
+		_, _, m = newHandlers(t, nil, jsonResp(map[string]any{"title": "Red Brick", "vendor": "Shop", "price": 1490}), htmlResp(og(currency)))
+		check("shopify", jsonBody(t, do(t, m, http.MethodGet, urlq("https://shop.example/products/red-brick"), "")))
+	}
+}

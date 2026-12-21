@@ -715,6 +715,7 @@ const en: Translations = {
     lib_url_unsupported:'Unsupported website',
     lib_url_shop_blocked:'This shop does not allow automatic requests right now.',
     lib_url_shop_blocked_manual:'Enter the details by hand or try again later.',
+    lib_import_foreign_price:c=>`The shop's price is in ${c}. GLP stores prices in euros, so the price field was left empty.`,
     lib_url_shop_blocked_partial:'This shop blocked its product data, so only the details from the product page were filled in. For all details, close the form and paste the product data below the address field.',
     lib_url_paste_hint:'Open the product data in your browser, copy all of the text and paste it here.',
     lib_url_paste_link:'Open product data',

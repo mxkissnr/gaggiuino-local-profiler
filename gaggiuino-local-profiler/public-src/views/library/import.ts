@@ -66,6 +66,8 @@ interface UrlImportData {
   brewTimeS?: number | string | null;
   brewNotes?: string;
   price_eur?: number | string;
+  /** The shop's currency when it is not EUR; the price is then left empty. */
+  priceCurrency?: string;
   importMethod?: string | null;
   duplicateWarning?: { name: string } | null;
   extraBrewRecipes?: ExtraRecipe[] | null;
@@ -163,11 +165,11 @@ function _showShopBlocked(sourceUrl: string, productDataUrl: string | null | und
 }
 
 // One hint line under the import notice; shown even when the method label is
-// empty, because the partial import is exactly what the user must read.
-function _appendPartialImportHint(): void {
+// empty, because the hint is exactly what the user must read.
+function _appendImportHint(text: string): void {
   const el = document.getElementById('beanFormImportNotice');
   if (!el) return;
-  el.insertAdjacentHTML('beforeend', html`<div class="lib-import-notice-hint">${esc(t('lib_url_shop_blocked_partial'))}</div>`);
+  el.insertAdjacentHTML('beforeend', html`<div class="lib-import-notice-hint">${esc(text)}</div>`);
   el.style.display = '';
 }
 
@@ -180,14 +182,15 @@ function _fillFromImport(data: UrlImportData, sourceUrl: string | null): void {
     _applyUrlImport(data, variant);
     input.value = '';
     _field('urlImportRow').style.display = 'none';
+    if (data.priceCurrency) _appendImportHint(t('lib_import_foreign_price', data.priceCurrency));
     // A generic shop can block only the product JSON: the page still filled the
     // form (Max, 05.11.), and the product data holds more than the page, so the
     // paste path stays offered next to the filled form.
     if (data.productDataUrl && sourceUrl && _showShopBlocked(sourceUrl, data.productDataUrl, true)) {
-      _appendPartialImportHint();
+      _appendImportHint(t('lib_url_shop_blocked_partial'));
     }
   };
-  if (Array.isArray(data.variants) && data.variants.length > 1) openVariantPicker(data.variants, finish);
+  if (Array.isArray(data.variants) && data.variants.length > 1) openVariantPicker(data.variants, finish, data.priceCurrency);
   else finish(null);
 }
 
@@ -362,7 +365,7 @@ function _applyUrlImport(data: UrlImportData, variant: ImportVariant | null): vo
   if (data.brewRatio)         _field('beanFormBrewRatio').value = data.brewRatio;
   if (data.brewTimeS != null) _field('beanFormBrewTime').value  = String(data.brewTimeS);
   if (data.brewNotes)         _field('beanFormBrewNotes').value = data.brewNotes;
-  if (variant) {
+  if (variant && !data.priceCurrency) {
     _field('beanFormPrice').value = (variant.price / 100).toFixed(2);
   } else if (data.price_eur) {
     _field('beanFormPrice').value = String(data.price_eur);
@@ -377,7 +380,7 @@ let _variantPickerConfirmHandler: (() => void) | null = null;
 
 // Exported as a test hook (like _runScanLoop/_submitManualScan below) so the
 // picker's handler management can be exercised directly.
-export function openVariantPicker(variants: ImportVariant[], onPick: (variant: ImportVariant) => void): void {
+export function openVariantPicker(variants: ImportVariant[], onPick: (variant: ImportVariant) => void, currency?: string): void {
   const [firstVariant] = variants;
   if (!firstVariant) return;
   const row  = document.getElementById('variantPickerRow');
@@ -387,7 +390,7 @@ export function openVariantPicker(variants: ImportVariant[], onPick: (variant: I
   list.innerHTML = joinHtml(variants.map((v, i) => html`
     <label class="lib-variant-picker-option">
       <input type="radio" name="variantPick" value="${esc(i)}" ${i === 0 ? html`checked` : html``}>
-      ${esc(v.title || '?')} — ${esc((v.price / 100).toFixed(2))} €
+      ${esc(v.title || '?')} — ${esc((v.price / 100).toFixed(2))} ${esc(currency || '€')}
     </label>`));
   row.style.display = '';
   if (_variantPickerConfirmHandler) confirmBtn.removeEventListener('click', _variantPickerConfirmHandler);
