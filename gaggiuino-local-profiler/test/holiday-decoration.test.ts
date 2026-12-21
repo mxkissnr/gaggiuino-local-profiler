@@ -20,6 +20,8 @@ vi.mock('../public-src/machine-icon.js', () => ({
 const here = dirname(fileURLToPath(import.meta.url));
 const CSS_PATH = join(here, '..', 'public-src', 'style.css');
 const CSS = readFileSync(CSS_PATH, 'utf-8');
+const TOKENS_PATH = join(here, '..', 'public-src', 'tokens.css');
+const TOKENS = readFileSync(TOKENS_PATH, 'utf-8');
 
 const g = globalThis as unknown as Record<string, unknown>;
 g.navigator ??= { language: 'en-US' };
@@ -329,5 +331,47 @@ describe('holiday decoration styles', () => {
     layerRule?.walkDecls((decl) => { decls.set(decl.prop, decl.value.trim()); });
     expect(decls.get('pointer-events')).toBe('none');
     expect(decls.get('z-index')).toBe('var(--z-holiday)');
+  });
+
+  it('the snow only animates transforms', () => {
+    const root = postcss.parse(CSS, { from: CSS_PATH });
+    const names = ['holiday-sway', 'holiday-fall', 'holiday-fly'];
+    const found = new Set<string>();
+    root.walkAtRules('keyframes', (atRule) => {
+      if (!names.includes(atRule.params.trim())) return;
+      found.add(atRule.params.trim());
+      atRule.walkDecls((decl) => {
+        expect(decl.prop, `${atRule.params} ${decl.prop}`).toBe('transform');
+      });
+    });
+    expect([...found].sort()).toEqual([...names].sort());
+  });
+
+  it('the snow has its own colour per theme', () => {
+    const tokens = postcss.parse(TOKENS, { from: TOKENS_PATH });
+    const snowIn = (selector: string): string[] => {
+      const values: string[] = [];
+      tokens.walkRules((rule) => {
+        if (rule.parent?.type !== 'root' || rule.selector.trim() !== selector) return;
+        rule.walkDecls('--snow', (decl) => { values.push(decl.value.trim()); });
+      });
+      return values;
+    };
+    const dark = snowIn(':root');
+    const light = snowIn('[data-theme="light"]');
+    expect(dark).toHaveLength(1);
+    expect(dark[0]).toBe('color-mix(in srgb, var(--ice) 15%, var(--paper))');
+    expect(light).toEqual(['var(--ice)']);
+
+    const root = postcss.parse(CSS, { from: CSS_PATH });
+    let gradients = 0;
+    root.walkRules(/^\.holiday-snow i:nth-child\(\d+\)$/, (rule) => {
+      rule.walkDecls('background-image', (decl) => {
+        gradients++;
+        expect(decl.value).toContain('var(--snow)');
+        expect(decl.value).not.toContain('var(--ice)');
+      });
+    });
+    expect(gradients).toBe(3);
   });
 });
