@@ -156,7 +156,7 @@ export function openProfileDialinWizard(profile: DialinProfile | null | undefine
       awaitingShotSince: null,
       status: 'active',
     };
-    startAwaitingShot(S.profileDialinSession);
+    startAwaitingShot(S.profileDialinSession as ProfileDialinSession);
     wizard.persist();
   }
   const modal = document.getElementById('profileDialinWizardModal') as HTMLElement;
