@@ -453,10 +453,10 @@ func TestPollViaGaggiuinoStatus_MachineWarmupDoneMarksRun(t *testing.T) {
 	}
 }
 
-// TestPollViaGaggiuinoStatus_StableEndsMachineCountdown (#2512): on a machine
-// that reports its own countdown a stable boiler still marks the preheat
-// complete (whichever comes first) and is recorded in the run.
-func TestPollViaGaggiuinoStatus_StableEndsMachineCountdown(t *testing.T) {
+// TestPollViaGaggiuinoStatus_StableKeepsMachineCountdown (#2536): on a machine
+// that reports its own countdown a stable boiler records its time but does not
+// end the run early; the countdown reaching 0 does.
+func TestPollViaGaggiuinoStatus_StableKeepsMachineCountdown(t *testing.T) {
 	fake := &fakeAdapter{}
 	fake.setStatus(okStatus(t, `{"readinessState":1,"warmupElapsedSeconds":300,"warmupRemainingSeconds":600}`, 93.5, 94, 0, 0, false, "Espresso", 1), nil)
 	p := newPreheatHistoryPoller(t, fake)
@@ -473,8 +473,24 @@ func TestPollViaGaggiuinoStatus_StableEndsMachineCountdown(t *testing.T) {
 	if run := p.PreheatHistory()[0]; run.StableAt == nil || run.MachineReadyAt != nil {
 		t.Fatalf("run = stable %v, machine ready %v; want stable set, machine ready unset", run.StableAt, run.MachineReadyAt)
 	}
+	if st := p.PreheatStatus(); st.Ready || st.Remaining != 600 {
+		t.Fatalf("status = ready %v, remaining %d; want false, 600 while the countdown runs", st.Ready, st.Remaining)
+	}
+	if on := p.runtime.Get().SwitchOnAt; on == nil || *on != realOn {
+		t.Fatalf("SwitchOnAt = %v, want unchanged %d", on, realOn)
+	}
+	if p.runtime.Get().StabilityReady {
+		t.Fatalf("StabilityReady = true, want false while the countdown runs")
+	}
+
+	fake.setStatus(okStatus(t, `{"readinessState":3,"warmupElapsedSeconds":900,"warmupRemainingSeconds":0}`, 93.5, 94, 0, 0, false, "Espresso", 1), nil)
+	p.pollViaGaggiuinoStatus(context.Background())
+
+	if run := p.PreheatHistory()[0]; run.MachineReadyAt == nil {
+		t.Fatalf("run = machine ready %v, want set after the countdown ended", run.MachineReadyAt)
+	}
 	if st := p.PreheatStatus(); !st.Ready || st.Remaining != 0 {
-		t.Fatalf("status = ready %v, remaining %d; want ready by the stable boiler", st.Ready, st.Remaining)
+		t.Fatalf("status = ready %v, remaining %d; want true, 0 after the countdown ended", st.Ready, st.Remaining)
 	}
 }
 

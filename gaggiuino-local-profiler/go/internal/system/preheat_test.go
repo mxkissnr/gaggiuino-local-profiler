@@ -625,12 +625,19 @@ func TestBuildPreheatResponse_MachineCountdown(t *testing.T) {
 		t.Fatalf("PreheatInfo() = (%v, %d), want (true, 1)", ready, mins)
 	}
 
-	// A stable boiler ends a running countdown early (whichever comes first).
+	// #2536: a stable boiler does not end a running countdown early.
 	p.runtime.SetMachineStatus(warmupStatus(300, 600))
 	p.runtime.SetStabilityReady(true)
 	st = p.PreheatStatus()
+	if st.Ready || st.Remaining != 600 || st.Pct < 0.333 || st.Pct > 0.334 || st.StabilityReady == nil || *st.StabilityReady {
+		t.Fatalf("stable status = ready %v, remaining %d, pct %v, stabilityReady %v; want false, 600, 1/3, false", st.Ready, st.Remaining, st.Pct, st.StabilityReady)
+	}
+
+	// Once the countdown ends, the stable flag is reported as stabilityReady.
+	p.runtime.SetMachineStatus(warmupStatus(900, 0))
+	st = p.PreheatStatus()
 	if !st.Ready || st.Remaining != 0 || st.Pct != 1 || st.StabilityReady == nil || !*st.StabilityReady {
-		t.Fatalf("stable status = ready %v, remaining %d, pct %v, stabilityReady %v; want true, 0, 1, true", st.Ready, st.Remaining, st.Pct, st.StabilityReady)
+		t.Fatalf("stable done status = ready %v, remaining %d, pct %v, stabilityReady %v; want true, 0, 1, true", st.Ready, st.Remaining, st.Pct, st.StabilityReady)
 	}
 }
 

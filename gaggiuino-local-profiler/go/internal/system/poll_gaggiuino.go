@@ -209,31 +209,36 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 		}
 		if !snap.Standby && snap.SwitchOnAt != nil && derived.TargetTemperature > 0 &&
 			derived.Temperature >= derived.TargetTemperature-2 && rt.IsTempStable() {
-			preheatMs := int64(loadPreheatMinutes()) * 60_000
-			if now-*snap.SwitchOnAt < preheatMs {
-				// Record the real stabilisation time before backdating the
-				// runtime's SwitchOnAt to "preheat complete".
-				p.markPreheatStable(t.id, now)
-				oldOnAt := *snap.SwitchOnAt
-				newOnAt := now - preheatMs
-				rt.SetSwitchOnAt(&newOnAt)
-				// #2512: on a machine that reports its own countdown the push may
-				// already have gone out for this run when the countdown hit 0, before
-				// the boiler stabilised. The backdate changes SwitchOnAt, the value
-				// the one-per-run latch is keyed on, so carry the latch over: same
-				// run, no second push. A new switch-on (or standby wake-up) has a
-				// different oldOnAt and re-arms as before.
-				if t.isDefault {
-					p.state.mu.Lock()
-					if p.state.preheatNotifiedFor == oldOnAt {
-						p.state.preheatNotifiedFor = newOnAt
+			// Record the real stabilisation time before backdating the
+			// runtime's SwitchOnAt to "preheat complete". markPreheatStable only
+			// stamps the first time, so calling it on every poll is safe.
+			p.markPreheatStable(t.id, now)
+			// #2536: a running machine countdown decides when the machine is
+			// ready; a stable boiler does not end it early.
+			if _, remaining, ok := machineWarmup(&derived, now); !ok || remaining == 0 {
+				preheatMs := int64(loadPreheatMinutes()) * 60_000
+				if now-*snap.SwitchOnAt < preheatMs {
+					oldOnAt := *snap.SwitchOnAt
+					newOnAt := now - preheatMs
+					rt.SetSwitchOnAt(&newOnAt)
+					// #2512: on a machine that reports its own countdown the push may
+					// already have gone out for this run when the countdown hit 0, before
+					// the boiler stabilised. The backdate changes SwitchOnAt, the value
+					// the one-per-run latch is keyed on, so carry the latch over: same
+					// run, no second push. A new switch-on (or standby wake-up) has a
+					// different oldOnAt and re-arms as before.
+					if t.isDefault {
+						p.state.mu.Lock()
+						if p.state.preheatNotifiedFor == oldOnAt {
+							p.state.preheatNotifiedFor = newOnAt
+						}
+						p.state.mu.Unlock()
 					}
-					p.state.mu.Unlock()
+					rt.SetStabilityReady(true)
+					p.savePreheatState()
+					log.Printf("system: %s: temperature stable -- preheat marked complete", machineLogTag(machine.ID, machine.Name))
+					p.publishPreheat(t)
 				}
-				rt.SetStabilityReady(true)
-				p.savePreheatState()
-				log.Printf("system: %s: temperature stable -- preheat marked complete", machineLogTag(machine.ID, machine.Name))
-				p.publishPreheat(t)
 			}
 		}
 	} else if result.IsBrewing {
