@@ -1,6 +1,6 @@
 # Development Stats
 
-Generated 2026-12-12 by `scripts/dev-stats.mts`. Re-run it any time to refresh these numbers — they are computed live from git history, not hand-maintained.
+Generated 2026-12-21 by `scripts/dev-stats.mts`. Re-run it any time to refresh these numbers — they are computed live from git history, not hand-maintained.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dev-stats/section-divider-dark.svg">
@@ -9,22 +9,22 @@ Generated 2026-12-12 by `scripts/dev-stats.mts`. Re-run it any time to refresh t
 
 ## Timeline
 
-The GLP ecosystem (this app + 3 companion repos) has been in development since **2026-05-20** — **207 days** as of the last commit (2026-12-12).
+The GLP ecosystem (this app + 3 companion repos) has been in development since **2026-05-20** — **216 days** as of the last commit (2026-12-21).
 
 | Repo | First commit | Last commit | Commits | AI co-authored |
 |---|---|---|---|---|
-| gaggiuino-local-profiler | 2026-05-20 | 2026-12-12 | 2938 | 2453 (83%) |
-| glp-integration | 2026-05-22 | 2026-12-07 | 335 | 230 (69%) |
+| gaggiuino-local-profiler | 2026-05-20 | 2026-12-21 | 2492 | 2021 (81%) |
+| glp-integration | 2026-05-22 | 2026-12-21 | 347 | 238 (69%) |
 | glp-lovelace-card | 2026-05-24 | 2026-10-20 | 184 | 132 (72%) |
 | glp-order-card | 2026-05-25 | 2026-10-20 | 170 | 120 (71%) |
-| **Combined** | **2026-05-20** | **2026-12-12** | **3627** | **2935 (81%)** |
+| **Combined** | **2026-05-20** | **2026-12-21** | **3193** | **2511 (79%)** |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dev-stats/commits-per-repo-dark.svg">
   <img src="docs/dev-stats/commits-per-repo-light.svg" alt="Commits per repo" width="100%">
 </picture>
 
-Combined line changes (insertions + deletions across all commits): **987.791**, of which **913.479** landed in AI-co-authored commits.
+Combined line changes (insertions + deletions across all commits): **958.172**, of which **882.089** landed in AI-co-authored commits.
 
 Commits without an AI co-author line are presumed human-only (manual fixes, merges, config tweaks) — not independently verified.
 
@@ -35,15 +35,15 @@ Commits without an AI co-author line are presumed human-only (manual fixes, merg
 
 ## Hours of development (lower-bound estimate)
 
-Clustering each repo's commit timestamps into working sessions — commits within 2h of each other join the same session, and each session gets a 30-minute lead-in credited ahead of its first commit — gives a combined **968.8 hours** across all four repos.
+Clustering each repo's commit timestamps into working sessions — commits within 2h of each other join the same session, and each session gets a 30-minute lead-in credited ahead of its first commit — gives a combined **968.0 hours** across all four repos.
 
 | Repo | Hours (session-clustered) |
 |---|---|
-| gaggiuino-local-profiler | 702.6 |
-| glp-integration | 127.7 |
+| gaggiuino-local-profiler | 696.7 |
+| glp-integration | 132.7 |
 | glp-lovelace-card | 72.0 |
 | glp-order-card | 66.6 |
-| **Combined** | **968.8** |
+| **Combined** | **968.0** |
 
 This is a **lower-bound estimate derived from git commit timestamps only**, not measured time — it undercounts real work because a long AI-agentic session (orchestration, agent dispatch, review between infrequent commits) can run for hours between commits.
 
@@ -56,12 +56,12 @@ This is a **lower-bound estimate derived from git commit timestamps only**, not 
 
 | Model | Commits |
 |---|---|
-| DeepSeek V4.1 Flash | 1370 |
+| DeepSeek V4.1 Flash | 939 |
 | Claude Sonnet 5 | 829 |
 | Claude Sonnet 4.6 | 355 |
-| Claude Opus 5.5 | 154 |
+| Claude Opus 5.5 | 159 |
 | Claude Opus 5 | 55 |
-| Claude Sonnet 5.5 | 51 |
+| Claude Sonnet 5.5 | 53 |
 | Claude Opus 4.8 | 47 |
 | Claude Fable 5 | 41 |
 | Claude (version not recorded) | 12 |
@@ -96,7 +96,7 @@ This assumes a continuous subscription for the whole span — it does not accoun
 
 | Model | Commits | Cost |
 |---|---|---|
-| DeepSeek V4.1 Flash | 1370 | not tracked |
+| DeepSeek V4.1 Flash | 939 | not tracked |
 | DeepSeek V4 Flash | 9 | not tracked |
 | Big Pickle | 4 | not tracked |
 
