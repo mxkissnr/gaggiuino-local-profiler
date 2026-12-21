@@ -328,6 +328,11 @@ func SuggestProfileAdjustment(symptoms []string, profile map[string]any, history
 		}
 		step := profileDialinStep(r, history)
 		next := roundProfileDialinValue(math.Min(r.max, math.Max(r.min, r.current+r.direction*step)), r.unit)
+		// #2537: a value already beyond the limit clamps back against the
+		// direction, which is no change; offer the current value unrounded.
+		if (next-r.current)*r.direction < 0 {
+			next = r.current
+		}
 		s := r.suggestion(primary, next)
 		if s.Delta != 0 {
 			return s
