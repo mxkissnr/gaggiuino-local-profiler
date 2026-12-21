@@ -178,6 +178,23 @@ describe('holiday decoration', () => {
     expect(layer?.innerHTML).toContain('holiday-figures');
   });
 
+  it('a train runs between two tunnels', async () => {
+    const { renderHolidayDecoration } = await loadModule();
+    renderHolidayDecoration(new Date(2026, 11, 24, 12, 0));
+    const layer = layers()[0];
+    const markup = layer?.innerHTML ?? '';
+    const tracks = [...markup.matchAll(/<div class="holiday-track">/g)];
+    expect(tracks).toHaveLength(1);
+    const tunnels = [...markup.matchAll(/<div class="holiday-tunnel( holiday-tunnel--end)?">/g)];
+    expect(tunnels).toHaveLength(2);
+    expect(tunnels.filter((m) => m[1] === ' holiday-tunnel--end')).toHaveLength(1);
+    const trackAt = tracks[0]?.index ?? -1;
+    expect(trackAt).toBeGreaterThan(Math.max(...tunnels.map((m) => m.index ?? -1)));
+    const trackEnd = markup.indexOf('</div>', trackAt);
+    expect(markup.slice(trackAt, trackEnd)).toContain('class="holiday-train"');
+    expect(markup.match(/class="holiday-train"/g)).toHaveLength(1);
+  });
+
   it('adds nothing outside the season', async () => {
     const { renderHolidayDecoration } = await loadModule();
     renderHolidayDecoration(new Date(2026, 11, 24));
@@ -283,6 +300,24 @@ describe('holiday decoration styles', () => {
     expect(namesFigures).toBe(false);
   });
 
+  it('reduced motion lets the train stand still', () => {
+    const root = postcss.parse(CSS, { from: CSS_PATH });
+    let found = false;
+    root.walkAtRules('media', (atRule) => {
+      if (!/prefers-reduced-motion\s*:\s*reduce/.test(atRule.params)) return;
+      atRule.walkRules((rule) => {
+        if (!rule.selectors.some((s) => s.endsWith('.holiday-train'))) return;
+        const decls = new Map<string, string>();
+        rule.walkDecls((decl) => { decls.set(decl.prop, decl.value.trim()); });
+        expect(decls.get('animation')).toBe('none');
+        expect(decls.get('transform')).toBeTruthy();
+        expect(decls.get('display')).not.toBe('none');
+        found = true;
+      });
+    });
+    expect(found).toBe(true);
+  });
+
   it('a running shot hides and pauses snow and sleigh', async () => {
     const root = postcss.parse(CSS, { from: CSS_PATH });
     let matched = false;
@@ -320,6 +355,22 @@ describe('holiday decoration styles', () => {
     expect(liveBtn.classList.contains('live-brewing')).toBe(false);
   });
 
+  it('a running shot stops the train but keeps it visible', () => {
+    const root = postcss.parse(CSS, { from: CSS_PATH });
+    let found = false;
+    root.walkRules((rule) => {
+      if (!rule.selector.includes('#btnLive.live-brewing')) return;
+      if (!rule.selectors.some((s) => s.endsWith('.holiday-train'))) return;
+      const decls = new Map<string, string>();
+      rule.walkDecls((decl) => { decls.set(decl.prop, decl.value.trim()); });
+      expect(decls.get('animation-play-state')).toBe('paused');
+      expect(decls.has('visibility')).toBe(false);
+      expect(decls.has('display')).toBe(false);
+      found = true;
+    });
+    expect(found).toBe(true);
+  });
+
   it('the layer never takes clicks', () => {
     const root = postcss.parse(CSS, { from: CSS_PATH });
     let layerRule: Rule | undefined;
@@ -335,7 +386,7 @@ describe('holiday decoration styles', () => {
 
   it('the snow only animates transforms', () => {
     const root = postcss.parse(CSS, { from: CSS_PATH });
-    const names = ['holiday-sway', 'holiday-fall', 'holiday-fly'];
+    const names = ['holiday-sway', 'holiday-fall', 'holiday-fly', 'holiday-train'];
     const found = new Set<string>();
     root.walkAtRules('keyframes', (atRule) => {
       if (!names.includes(atRule.params.trim())) return;

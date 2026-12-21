@@ -3583,6 +3583,9 @@
             --holiday-sack: color-mix(in srgb, var(--amber-deep) 45%, var(--paper));
             --holiday-sack-line: color-mix(in srgb, var(--amber-deep) 60%, var(--scrim));
             --holiday-deer: color-mix(in srgb, var(--amber-deep) 70%, var(--scrim));
+            --holiday-figures-w: calc(var(--sp-3) + var(--holiday-ground) * 92 / 48);
+            --holiday-tunnel-w: calc(var(--holiday-ground) * 76 / 48);
+            --holiday-dark: calc(var(--holiday-ground) * 24 / 48);
             position: fixed;
             inset: 0;
             z-index: var(--z-holiday);
@@ -3663,13 +3666,41 @@
             bottom: 0;
             height: var(--holiday-ground);
         }
-        .holiday-figures svg, .holiday-sleigh svg {
+        .holiday-tunnel { position: absolute; bottom: 0; left: var(--holiday-figures-w); height: var(--holiday-ground); }
+        .holiday-tunnel--end { left: auto; right: 0; transform: scaleX(-1); }
+        .holiday-track {
+            position: absolute;
+            overflow: hidden;
+            inset: auto calc(var(--holiday-tunnel-w) * 43 / 76) 0 calc(var(--holiday-figures-w) + var(--holiday-tunnel-w) * 43 / 76);
+            height: var(--holiday-ground);
+            container-type: inline-size;
+            mask-image: linear-gradient(90deg, transparent 10%, var(--scrim) 100%), linear-gradient(var(--scrim), var(--scrim)), linear-gradient(270deg, transparent 10%, var(--scrim) 100%);
+            mask-size: var(--holiday-dark) 100%, calc(100% - 2 * var(--holiday-dark)) 100%, var(--holiday-dark) 100%;
+            mask-position: left, center, right;
+            mask-repeat: no-repeat;
+            background: linear-gradient(var(--gray-600), var(--gray-600)) 0 100% / 100% 2px no-repeat;
+        }
+        .holiday-train {
+            position: absolute;
+            left: 0;
+            bottom: 1px;
+            height: 36px;
+            animation: holiday-train 56s linear 3s infinite both;
+        }
+        @keyframes holiday-train {
+            from { transform: translateX(-100%); }
+            48%  { transform: translateX(100cqw); }
+            50%  { transform: translateX(100cqw) scaleX(-1); }
+            98%, to { transform: translateX(-100%) scaleX(-1); }
+        }
+        .holiday-train svg, .holiday-tunnel svg, .holiday-figures svg, .holiday-sleigh svg {
             display: block;
             height: 100%;
             width: auto;
         }
         @media (prefers-reduced-motion: reduce) {
             .holiday-snow, .holiday-sleigh { display: none; }
+            .holiday-train { animation: none; transform: translateX(calc(50cqw - 50%)); }
         }
         /* While a shot runs the snow and sleigh hide and pause, not
            display: none -- that would restart the sleigh after the shot. */
@@ -3679,6 +3710,8 @@
             visibility: hidden;
             animation-play-state: paused;
         }
+        /* The train stays in view and waits for the shot to end. */
+        body:has(#btnLive.live-brewing) .holiday-train { animation-play-state: paused; }
         /* Room for the figures (#2532): the page ends above their strip.
            Desktop body is a border-box flex row of 100vh, so padding shortens
            list and page; on phones #main and #sidebar are fixed, so they get
@@ -3686,7 +3719,8 @@
         body:has(#holidayLayer) { padding-bottom: var(--holiday-ground); }
         @media (max-width: 768px) {
             :root { --holiday-ground: 40px; }
-            .holiday-figures { bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px)); }
+            .holiday-figures, .holiday-track, .holiday-tunnel { bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px)); }
+            .holiday-train { height: 30px; animation-duration: 32s; }
             .holiday-sleigh { height: 48px; }
             body:has(#holidayLayer) :is(#main, #sidebar) { bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + var(--holiday-ground)); height: auto !important; }
             body:has(#holidayLayer) :is(#main, #sidebar.sidebar-drawer-mode) { padding-bottom: 0; }
