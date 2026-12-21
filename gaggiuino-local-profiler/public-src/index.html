@@ -1596,6 +1596,20 @@
                 <option value="none" data-i18n="settings_home_country_none">Nicht auf der Karte zeigen</option>
             </select>
         </div>
+        <!-- #2532: stored per device, wired by the holiday decoration module; shown all year so it can be found before December -->
+        <div class="settings-card">
+            <h3 class="card-title" data-i18n="settings_holiday_title">Weihnachtsdeko</h3>
+            <p class="settings-card-desc" id="holidayDecorationDesc" data-i18n="settings_holiday_desc">Schnee, Baum, Schneemann und ein Schlitten voller Kaffeesäcke, jedes Jahr vom 1. Dezember bis 6. Januar. Während eines Shots pausiert der Schnee. Gilt nur für dieses Gerät.</p>
+            <div class="orders-broadcast-list">
+                <div class="orders-broadcast-row">
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="holidayDecorationToggle" checked aria-describedby="holidayDecorationDesc">
+                        <span class="toggle-track"></span>
+                    </label>
+                    <label for="holidayDecorationToggle" data-i18n="settings_holiday_show">Weihnachtsdeko anzeigen</label>
+                </div>
+            </div>
+        </div>
         </section>
         <section class="settings-page" data-settings-page="notifications" hidden>
         <!-- #1956: popup switches, rendered by boot/popups.ts -->
