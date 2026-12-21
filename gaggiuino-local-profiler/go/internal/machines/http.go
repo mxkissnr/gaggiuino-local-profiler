@@ -245,16 +245,16 @@ func errorSnippet(body []byte) string {
 // for a non-2xx machine response. It carries the status code so a
 // caller can branch on a specific response (e.g. gaggiuino_adapter.go's
 // GetServiceLog treating a 404 as "this firmware has no such endpoint")
-// without matching on message text; Error() renders the identical
-// "machine responded <code>: <snippet>" string these helpers have always
-// returned.
+// without matching on message text. Error() leaves Body out: these errors
+// reach API responses, and the host is whatever address the caller saved, so
+// the body would let a client read pages of any LAN host through GLP.
 type machineHTTPError struct {
 	Status int
 	Body   string
 }
 
 func (e *machineHTTPError) Error() string {
-	return fmt.Sprintf("machine responded %d: %s", e.Status, e.Body)
+	return fmt.Sprintf("machine responded %d", e.Status)
 }
 
 // ── loose value coercion, mirroring JS's parseFloat/parseInt/!!/||null

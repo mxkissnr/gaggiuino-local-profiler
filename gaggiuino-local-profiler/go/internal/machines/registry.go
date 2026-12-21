@@ -539,6 +539,9 @@ func restorableMachines(in []Machine) []validated {
 		name := m.Name
 		typ := m.Type
 		host := m.Host
+		if m.SwitchEntity != nil && !validSwitchEntity(*m.SwitchEntity) {
+			m.SwitchEntity = nil // drop the unusable switch, keep the machine
+		}
 		input := MachineInput{Name: &name, Type: &typ, Host: &host, SwitchEntity: m.SwitchEntity, Theme: m.Theme}
 		if err := input.validate(true); err != nil {
 			continue

@@ -6,7 +6,6 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
@@ -371,6 +370,9 @@ func (h *Handlers) getNotifyMapping(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"mapping": mapping, "customers": customers})
 }
 
+// maxNotifyMappings bounds the stored user -> notify service map.
+const maxNotifyMappings = 500
+
 func (h *Handlers) postNotifyMapping(w http.ResponseWriter, r *http.Request) {
 	body, ok := decodeJSONBody(w, r)
 	if !ok {
@@ -388,8 +390,10 @@ func (h *Handlers) postNotifyMapping(w http.ResponseWriter, r *http.Request) {
 		}
 		if svc == "" {
 			delete(mapping, haUserID)
-		} else if strings.HasPrefix(svc, "notify.") {
-			mapping[haUserID] = svc
+		} else if valid, ok := NormalizeNotifyService(svc).(string); ok && len(haUserID) <= 100 {
+			if _, exists := mapping[haUserID]; exists || len(mapping) < maxNotifyMappings {
+				mapping[haUserID] = valid
+			}
 		}
 	}
 	if err := h.repo.SaveNotifyMapping(mapping); err != nil {

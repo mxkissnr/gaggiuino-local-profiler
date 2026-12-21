@@ -14,15 +14,11 @@ import (
 // content-type's extension when Optimize converted the format (mode
 // ModeUpload only) — so the caller persists the right value.
 //
-// On a decode/re-encode failure of an otherwise magic-valid JPEG the raw
-// bytes are stored, but with their APP1 (EXIF/XMP) and APP13 (IPTC) segments
-// stripped by hand first, so location data never survives an upload; a JPEG
-// whose segment stream cannot be parsed at all is rejected ("", false). For
-// every other format the original bytes are stored untouched, so metadata is
-// only ever stripped when Optimize succeeded on a JPEG/PNG or when a JPEG fell
-// back to the hand-stripped path. The byte-identical cases are the GIF
-// passthrough, the WebP passthrough in ModePreserve, and the raw fallback of a
-// non-JPEG on Optimize failure. No thumbnail is written on any fallback path,
+// On a decode/re-encode failure of an otherwise magic-valid image the raw
+// bytes are stored, but with their metadata stripped by hand first
+// (stripMetadata), so location data never survives an upload; an image whose
+// container cannot be parsed and may hold metadata is rejected ("", false).
+// Only a GIF is stored byte-identical. No thumbnail is written on any fallback path,
 // and any stale thumbnail for the stored extension is removed so ServePath
 // falls back to the new full image.
 func Save(dir, prefix string, id int64, data []byte, contentType string, mode Mode) (ext string, ok bool) {
@@ -39,13 +35,11 @@ func Save(dir, prefix string, id int64, data []byte, contentType string, mode Mo
 
 	res, err := Optimize(data, srcExt, mode)
 	if err != nil {
-		if srcExt == "jpg" {
-			stripped, sok := stripJPEGMetadata(data)
-			if !sok {
-				return "", false
-			}
-			data = stripped
+		stripped, sok := stripMetadata(data, srcExt)
+		if !sok {
+			return "", false
 		}
+		data = stripped
 		if werr := os.WriteFile(Path(dir, id, srcExt, prefix), data, 0o644); werr != nil {
 			return "", false
 		}
@@ -78,25 +72,28 @@ func Save(dir, prefix string, id int64, data []byte, contentType string, mode Mo
 // destination path (whose extension the caller has already validated and
 // recorded in the DB row inside the restore transaction) and runs the bytes
 // through Optimize in ModePreserve — downscale + metadata strip for
-// JPEG/PNG, byte-identical passthrough for WebP/GIF — plus a ".thumb"
+// JPEG/PNG, metadata strip for WebP, byte-identical passthrough for GIF — plus a ".thumb"
 // sibling. The path's extension is never changed, so the in-tx DB reference
 // stays consistent.
 //
 // A restore must never lose the user's own image, so when Optimize fails the
-// bytes are written as-is — with a JPEG's APP1/APP13 segments stripped by hand
-// when the stream parses, and left raw with a logged warning when it does not.
+// bytes are written as-is — with the metadata stripped by hand when the
+// container parses, and left raw with a logged warning when it does not.
 func WriteOptimized(path string, data []byte, srcExt string) (finalExt string, err error) {
 	if !KnownExt(srcExt) || len(data) == 0 || len(data) > MaxBytes {
 		return "", os.WriteFile(path, data, 0o644)
 	}
+	if srcExt == "webp" { // Optimize passes a WebP through undecoded
+		if stripped, sok := stripMetadata(data, srcExt); sok {
+			data = stripped
+		}
+	}
 	res, oerr := Optimize(data, srcExt, ModePreserve)
 	if oerr != nil {
-		if srcExt == "jpg" {
-			if stripped, sok := stripJPEGMetadata(data); sok {
-				data = stripped
-			} else {
-				log.Printf("img: restore %s: could not strip metadata, storing raw: %v", path, oerr)
-			}
+		if stripped, sok := stripMetadata(data, srcExt); sok {
+			data = stripped
+		} else {
+			log.Printf("img: restore %s: could not strip metadata, storing raw: %v", path, oerr)
 		}
 		if werr := os.WriteFile(path, data, 0o644); werr != nil {
 			return "", werr

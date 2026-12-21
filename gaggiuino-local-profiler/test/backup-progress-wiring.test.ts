@@ -131,6 +131,7 @@ g.document = doc;
 g.window = g;
 const showToast = vi.fn();
 g.showToast = showToast;
+const i18n = await import('../public-src/i18n.js');
 g.location = { reload: vi.fn() };
 
 const { openBackupExportModal, openBackupRestoreModal } = await import('../public-src/components/backup-modal.js');
@@ -180,11 +181,24 @@ describe('backup-modal.ts progress wiring (#960)', () => {
     onProgress?.(42, 100);
     expect(doc.getElementById('backupModalProgressLabel').textContent).toContain('42');
 
-    resolveBlob({ ok: true, status: 200, blob: new Blob(['x']) });
+    resolveBlob({ ok: true, status: 200, blob: new Blob(['x']), headers: new Headers() });
     await flushPromises();
     expect(confirm.disabled).toBe(false);
     expect(cancel.disabled).toBe(false);
     expect(close.disabled).toBe(false);
+  });
+
+  it('says so when the backup was made without the MQTT login', async () => {
+    transport.apiFetchToBlob.mockResolvedValue({
+      ok: true, status: 200, blob: new Blob(['x']), headers: new Headers({ 'X-GLP-Mqtt-Login': 'omitted' }),
+    });
+    openBackupExportModal();
+    doc.getElementById('backupSecretsCb').checked = true;
+    doc.getElementById('backupPassphraseInput').value = 'pw';
+    doc.getElementById('backupPassphraseConfirm').value = 'pw';
+    doc.getElementById('backupModalConfirmBtn').onclick?.();
+    await flushPromises();
+    expect(showToast).toHaveBeenCalledWith(i18n.t('backup_done_no_mqtt_login'));
   });
 
   it('disables the modal buttons and the header close while a restore upload is pending, updates the bar, then re-enables', async () => {
@@ -273,7 +287,7 @@ describe('backup modal Escape during a transfer (#2358)', () => {
     expect(doc.getElementById('backupModalCancelBtn').disabled).toBe(true);
     expect(doc.getElementById('backupModalProgress').style.display).toBe('');
 
-    resolveBlob({ ok: true, status: 200, blob: new Blob(['x']) });
+    resolveBlob({ ok: true, status: 200, blob: new Blob(['x']), headers: new Headers() });
     await flushPromises();
     expect(doc.keydown).toHaveLength(0);
   });
@@ -345,7 +359,7 @@ describe('status.ts Dev Tools progress wiring (#960)', () => {
     onProgress?.(25, 100);
     expect(btn.textContent).toContain('25');
 
-    resolveBlob({ ok: true, status: 200, blob: new Blob(['x']) });
+    resolveBlob({ ok: true, status: 200, blob: new Blob(['x']), headers: new Headers() });
     await pending;
     expect(btn.disabled).toBe(false);
     expect(btn.textContent).toBe('Export DB');
@@ -376,7 +390,7 @@ describe('status.ts Dev Tools progress wiring (#960)', () => {
 
 describe('api/system.ts transfer transport (#1110)', () => {
   it('requestBackup drives the export bar off the X-GLP-Backup-Estimate header', async () => {
-    transport.apiFetchToBlob.mockResolvedValue({ ok: true, status: 200, blob: new Blob() });
+    transport.apiFetchToBlob.mockResolvedValue({ ok: true, status: 200, blob: new Blob(), headers: new Headers() });
     await systemModule.requestBackup({ sections: ['shots'] });
     expect(transport.apiFetchToBlob).toHaveBeenCalledWith(
       'api/backup',
@@ -391,7 +405,7 @@ describe('api/system.ts transfer transport (#1110)', () => {
   });
 
   it('exportDevDb and importDevDb target the Dev Tools debug endpoints with progress', async () => {
-    transport.apiFetchToBlob.mockResolvedValue({ ok: true, status: 200, blob: new Blob() });
+    transport.apiFetchToBlob.mockResolvedValue({ ok: true, status: 200, blob: new Blob(), headers: new Headers() });
     transport.apiUpload.mockResolvedValue(uploadResult({}));
     await systemModule.exportDevDb(() => {});
     await systemModule.importDevDb(new ArrayBuffer(4), () => {});

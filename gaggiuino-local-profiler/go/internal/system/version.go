@@ -3,6 +3,7 @@ package system
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -137,7 +138,7 @@ func (v *versionChecker) fetchLatestTag(ctx context.Context) (string, bool) {
 	var data struct {
 		TagName string `json:"tag_name"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&data); err != nil {
 		return "", false
 	}
 	tag := strings.TrimPrefix(data.TagName, "v")

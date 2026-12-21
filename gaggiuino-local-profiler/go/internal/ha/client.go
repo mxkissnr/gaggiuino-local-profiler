@@ -171,6 +171,14 @@ func (c *Client) CallHaService(ctx context.Context, domain, service string, data
 	if !c.enabled() {
 		return fmt.Errorf("HA token unavailable")
 	}
+	// entity_id also accepts "all" and lists; only ever address one entity of
+	// the service's own domain.
+	if v, present := data["entity_id"]; present {
+		entity, _ := v.(string)
+		if !entityIDRe.MatchString(entity) || !strings.HasPrefix(entity, domain+".") {
+			return fmt.Errorf("ha: %q is not a %s entity", entity, domain)
+		}
+	}
 	_, err := c.post(ctx, "/services/"+domain+"/"+service, data)
 	return err
 }
@@ -356,7 +364,7 @@ func (c *Client) getFrom(ctx context.Context, base, path string, out any) error 
 	if resp.StatusCode != http.StatusOK {
 		return errStatus(resp.StatusCode)
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	return json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(out)
 }
 
 func (c *Client) post(ctx context.Context, path string, body any) (*http.Response, error) {

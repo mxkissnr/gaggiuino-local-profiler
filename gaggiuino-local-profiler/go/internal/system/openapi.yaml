@@ -2271,7 +2271,7 @@ components:
 
     MqttSettings:
       type: object
-      required: [transport, host, port, username, hasPassword, prefix]
+      required: [transport, host, port, username, hasPassword, prefix, tls]
       description: >
         GET/POST /api/mqtt/settings response (go/internal/mqtt's SettingsView):
         the redacted view, which reports hasPassword instead of the stored
@@ -2285,6 +2285,7 @@ components:
         username: { type: string }
         hasPassword: { type: boolean, description: "Whether a password is stored (never the password itself, #1050)" }
         prefix: { type: string }
+        tls: { type: boolean, description: "Whether GLP connects to the broker over TLS" }
 
     MqttSettingsInput:
       type: object
@@ -2304,6 +2305,7 @@ components:
         clearPassword: { type: boolean, description: "Write-only: wipe the stored password regardless of the password field (#1062)." }
         useDiscoveredPassword: { type: boolean, description: "Write-only: with an empty or absent password, use the password of the broker found through Supervisor discovery." }
         prefix: { type: string }
+        tls: { type: boolean, description: "Connect over TLS and verify the broker's certificate; defaults to false. Turning it off drops the stored password." }
 
     # ── MCP ────────────────────────────────────────────────────────────────
 
@@ -4759,7 +4761,7 @@ paths:
       summary: Current live-data transport settings (Settings-page WebSocket/MQTT toggle + broker connection)
       responses:
         "200":
-          description: "{ transport: 'websocket'|'mqtt', host, port, username, hasPassword, prefix } — hasPassword replaces the stored password, which is never echoed back (#1050)"
+          description: "{ transport: 'websocket'|'mqtt', host, port, username, hasPassword, prefix, tls } — hasPassword replaces the stored password, which is never echoed back (#1050)"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MqttSettings' }
@@ -4781,7 +4783,8 @@ paths:
       summary: One-click apply — points the default machine's own MQTT client (system.mqtt* settings, proxied by #597) at the already-saved broker, so the connection details don't need to be entered twice
       responses:
         "200": { description: Updated machine settings }
-        "400": { description: No MQTT broker configured yet }
+        "400": { description: "No MQTT broker configured yet, or the saved connection uses TLS, which the machine does not support" }
+        "403": { description: "Under the Supervisor, only available through Home Assistant Ingress" }
         "501": { description: machine type does not support the settings proxy }
         "502": { description: Machine unreachable or returned an error }
 
@@ -4952,8 +4955,9 @@ paths:
       summary: Download a stored backup in the machine's native format, with the machine's current secrets merged in
       description: >
         GLP reads the secrets from the backup's own machine right before answering and
-        never stores them. If that machine cannot be read the stored document without
-        secrets is returned instead. A client must warn the user according to
+        never stores them. If the request did not come through Home Assistant Ingress, or
+        that machine cannot be read, the stored document without secrets is returned
+        instead. A client must warn the user according to
         X-GLP-Secrets: merged means the file holds the Wi-Fi password, MQTT credentials
         and tokens in plain text; missing means it holds none and a restore from it does
         not carry them.
@@ -5695,7 +5699,8 @@ paths:
                     If given and non-empty, an encrypted `secrets` field
                     (API token + MQTT credentials) is added to the bundle —
                     only if 'secrets' is also in `sections` (or `sections`
-                    is omitted).
+                    is omitted). Under the Supervisor the MQTT credentials are
+                    only included for a request through Home Assistant Ingress.
                   type: string
       responses:
         "200":
@@ -5712,6 +5717,9 @@ paths:
                 indeterminate. Stat-only on the server (no image or shot
                 row is opened to compute it).
               schema: { type: integer }
+            X-GLP-Mqtt-Login:
+              description: "omitted when a passphrase was given but the MQTT credentials were left out because the request did not come through Home Assistant Ingress; absent otherwise"
+              schema: { type: string, enum: [omitted] }
           content:
             application/zip:
               schema: { type: string, format: binary }

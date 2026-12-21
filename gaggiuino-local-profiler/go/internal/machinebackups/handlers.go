@@ -297,6 +297,12 @@ func (h *Handlers) downloadBody(w http.ResponseWriter, r *http.Request, entry En
 			entry.ID, entry.MachineID, redact.Redact(reason))
 		return data, secretsMissing, true
 	}
+	// The API token is no proof of ownership (see auth.IsOwnerRequest), and this
+	// file holds the Wi-Fi password in plain text: Ingress only, also on a
+	// standalone install. A restore takes the secrets from the machine anyway.
+	if !auth.IsIngressRequest(r) {
+		return withoutSecrets("not requested through Home Assistant Ingress")
+	}
 	m, err := h.deps.Machines.GetMachine(entry.MachineID)
 	if err != nil {
 		httputil.InternalError(w, "machinebackups", err)

@@ -2,6 +2,7 @@ package mqtt
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -54,8 +55,9 @@ const mqttHostGuardTimeout = 5 * time.Second
 // netguard.GuardedDialer (also used by internal/machines/http.go and
 // internal/importer/fetch.go) via SetCustomOpenConnectionFn, which
 // replaces paho's own openConnection entirely — this app only ever adds a
-// "tcp://" broker (see AddBroker below), so openGuardedMQTTConnection
-// doesn't need to handle paho's ws/wss/unix branches.
+// "tcp://" or "ssl://" broker (see AddBroker below), so
+// openGuardedMQTTConnection doesn't need to handle paho's ws/wss/unix
+// branches. For "ssl://" it verifies the certificate against the system roots.
 var mqttDialer = netguard.NewGuardedDialer(machines.AssertMachineHostResolved)
 
 // openGuardedMQTTConnection is connect()'s paho.OpenConnectionFunc: dials
@@ -67,7 +69,20 @@ var mqttDialer = netguard.NewGuardedDialer(machines.AssertMachineHostResolved)
 func openGuardedMQTTConnection(uri *url.URL, opts paho.ClientOptions) (net.Conn, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), opts.ConnectTimeout)
 	defer cancel()
-	return mqttDialer.DialContext(ctx, "tcp", uri.Host)
+	conn, err := mqttDialer.DialContext(ctx, "tcp", uri.Host)
+	if err != nil || uri.Scheme != "ssl" {
+		return conn, err
+	}
+	cfg := &tls.Config{ServerName: uri.Hostname(), MinVersion: tls.VersionTLS12}
+	if opts.TLSConfig != nil {
+		cfg.RootCAs = opts.TLSConfig.RootCAs
+	}
+	tlsConn := tls.Client(conn, cfg)
+	if err := tlsConn.HandshakeContext(ctx); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return tlsConn, nil
 }
 
 // Conn is the broker connection descriptor — { host, port, username,
@@ -78,6 +93,7 @@ type Conn struct {
 	Username string
 	Password string
 	Prefix   string
+	TLS      bool
 }
 
 func (c Conn) port() int {
@@ -97,7 +113,7 @@ func (c Conn) prefix() string {
 // key identifies a session by the connection descriptor itself, so tests can
 // spin up isolated brokers without colliding.
 func (c Conn) key() string {
-	return fmt.Sprintf("%s:%d:%s", c.Host, c.port(), c.prefix())
+	return fmt.Sprintf("%s:%d:%s:%t", c.Host, c.port(), c.prefix(), c.TLS)
 }
 
 type session struct {
@@ -186,8 +202,12 @@ func (c *Client) connect(conn Conn) *session {
 
 	prefix := conn.prefix()
 	brokerAddr := net.JoinHostPort(conn.Host, strconv.Itoa(conn.port()))
+	scheme := "tcp"
+	if conn.TLS {
+		scheme = "ssl"
+	}
 	opts := paho.NewClientOptions().
-		AddBroker("tcp://" + brokerAddr).
+		AddBroker(scheme + "://" + brokerAddr).
 		SetConnectTimeout(10 * time.Second).
 		SetAutoReconnect(true).
 		SetConnectRetry(true).

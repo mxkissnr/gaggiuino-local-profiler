@@ -103,7 +103,7 @@ export interface ApiFetchToBlobOptions {
 
 export type ApiFetchToBlobResult =
   | { ok: false; status: number; errorText: string }
-  | { ok: true; status: number; blob: Blob };
+  | { ok: true; status: number; blob: Blob; headers: Headers };
 
 // apiFetchToBlob runs a request through apiFetch and reads the response body
 // as a Blob, reporting download progress along the way. `total` passed to
@@ -127,7 +127,7 @@ export async function apiFetchToBlob(
   // Safari <14.1 / JSDOM: no streaming body reader — fall back to r.blob(),
   // which still works, just without progress events.
   if (!r.body || typeof r.body.getReader !== 'function') {
-    return { ok: true, status: r.status, blob: await r.blob() };
+    return { ok: true, status: r.status, blob: await r.blob(), headers: r.headers };
   }
 
   const finitePositive = (v: number): number | null => (Number.isFinite(v) && v > 0 ? v : null);
@@ -145,7 +145,7 @@ export async function apiFetchToBlob(
     onProgress?.(received, total);
   }
   const type = r.headers.get('Content-Type') || 'application/octet-stream';
-  return { ok: true, status: r.status, blob: new Blob(chunks, { type }) };
+  return { ok: true, status: r.status, blob: new Blob(chunks, { type }), headers: r.headers };
 }
 
 export interface ApiUploadOptions {

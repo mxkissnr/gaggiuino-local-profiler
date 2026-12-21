@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"strings"
 )
@@ -343,7 +344,8 @@ func parseBundleStream(r io.Reader, onShot func(raw json.RawMessage) error) (b m
 func openRestoreZip(path string) (zr *zip.ReadCloser, jsonEntry *zip.File, images map[string]*zip.File, err error) {
 	zr, err = zip.OpenReader(path)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("invalid zip file: %w", err)
+		log.Printf("backup: opening the uploaded zip: %v", err)
+		return nil, nil, nil, fmt.Errorf("invalid zip file")
 	}
 	images = map[string]*zip.File{}
 	for _, f := range zr.File {

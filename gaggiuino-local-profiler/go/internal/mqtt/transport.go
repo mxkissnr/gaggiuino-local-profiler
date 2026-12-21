@@ -51,7 +51,7 @@ func (t *Transport) eligible(isDefaultMachine bool) (Conn, bool) {
 	if s.Transport != TransportMQTT || s.Host == "" {
 		return Conn{}, false
 	}
-	return Conn{Host: s.Host, Port: s.Port, Username: s.Username, Password: s.Password, Prefix: s.Prefix}, true
+	return Conn{Host: s.Host, Port: s.Port, Username: s.Username, Password: s.Password, Prefix: s.Prefix, TLS: s.TLS}, true
 }
 
 // logTransportChange logs the active transport once, on change (#611).

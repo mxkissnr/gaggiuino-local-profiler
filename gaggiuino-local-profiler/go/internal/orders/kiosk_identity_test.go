@@ -1,0 +1,49 @@
+package orders
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/auth"
+)
+
+// The kiosk key may place an order, but not choose who gets notified or whose
+// order it is; the full token still may.
+func TestPlaceOrder_KioskCannotSetRecipient(t *testing.T) {
+	h, repo, _ := newTestHandlers(t)
+	kiosk, err := auth.LoadKioskKeyStore(filepath.Join(t.TempDir(), auth.KioskKeyFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := kiosk.Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	menu, err := repo.GetMenu()
+	if err != nil || len(menu) == 0 {
+		t.Fatalf("menu: %v (%d items)", err, len(menu))
+	}
+	item, _ := menu[0]["name"].(string)
+	srv := auth.RequireToken("full-token", nil, kiosk)(newMux(h))
+	for credential, want := range map[string][2]any{
+		key:          {"", nil},
+		"full-token": {"user-1", "notify.mobile_app_x"},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/api/orders", strings.NewReader(
+			`{"item":"`+item+`","customer":"Guest","notifyService":"notify.mobile_app_x","haUserId":"user-1"}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-GLP-Token", credential)
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, r)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d (body %s)", rec.Code, rec.Body)
+		}
+		order := decodeBody(t, rec.Body.Bytes())
+		if order["haUserId"] != want[0] || order["notifyService"] != want[1] {
+			t.Errorf("haUserId = %v, notifyService = %v, want %v", order["haUserId"], order["notifyService"], want)
+		}
+	}
+}

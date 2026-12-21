@@ -63,5 +63,12 @@ func parseSettings(body map[string]any) (Settings, error) {
 		}
 		out.Prefix = s
 	}
+	if v, present := body["tls"]; present {
+		b, ok := v.(bool)
+		if !ok {
+			return Settings{}, errors.New("invalid tls")
+		}
+		out.TLS = b
+	}
 	return out, nil
 }

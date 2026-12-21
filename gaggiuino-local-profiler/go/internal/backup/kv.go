@@ -18,7 +18,7 @@ import (
 func mqttDefaults() map[string]any {
 	return map[string]any{
 		"transport": "websocket", "host": "", "port": float64(1883),
-		"username": "", "password": "", "prefix": "gaggiuino",
+		"username": "", "password": "", "prefix": "gaggiuino", "tls": false,
 	}
 }
 
@@ -112,6 +112,7 @@ func saveMqttSettings(db *sql.DB, patch map[string]any) error {
 		"username":  merged.Username,
 		"password":  merged.Password,
 		"prefix":    merged.Prefix,
+		"tls":       merged.TLS,
 	})
 }
 
@@ -142,6 +143,9 @@ func mqttSettingsFromMap(m map[string]any) mqtt.Settings {
 	if v, ok := m["prefix"].(string); ok {
 		s.Prefix = v
 	}
+	if v, ok := m["tls"].(bool); ok {
+		s.TLS = v
+	}
 	return s
 }
 
@@ -168,10 +172,4 @@ func getImportSettings(db *sql.DB) (map[string]any, error) {
 		out["customShopifyDomains"] = cd
 	}
 	return out, nil
-}
-
-// saveImportSettings overwrites the stored settings wholesale, unlike
-// MQTT's merge.
-func saveImportSettings(db *sql.DB, settings map[string]any) error {
-	return saveKV(db, "import_settings", settings)
 }
