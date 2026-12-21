@@ -177,7 +177,7 @@ func (c *Client) CallHaService(ctx context.Context, domain, service string, data
 
 // haSupportedLangs is the hardcoded allow-list of HA language codes — any
 // other HA instance language falls back to English, not passed through.
-var haSupportedLangs = map[string]bool{"de": true, "en": true, "it": true, "fr": true, "es": true, "nl": true}
+var haSupportedLangs = map[string]bool{"de": true, "en": true, "it": true, "fr": true, "es": true, "nl": true, "pt": true}
 
 // GetHaLanguage returns the HA instance's configured language, cached for the
 // process lifetime (HA's own language setting doesn't change without a

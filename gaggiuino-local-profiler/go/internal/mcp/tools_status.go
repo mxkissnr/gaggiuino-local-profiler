@@ -70,7 +70,7 @@ type machineStatusEntry struct {
 	LastError           string `json:"last_error,omitempty" jsonschema:"last polling error, when the machine was unreachable"`
 	LastSuccess         string `json:"last_success,omitempty" jsonschema:"RFC 3339 time of the last successful poll"`
 	FirmwareVersion     string `json:"firmware_version,omitempty" jsonschema:"firmware version cached from the last successful poll"`
-	PreheatReady        *bool  `json:"preheat_ready,omitempty" jsonschema:"whether the preheat window has elapsed"`
+	PreheatReady        *bool  `json:"preheat_ready,omitempty" jsonschema:"whether the machine is warmed up: the end of its own warm-up countdown when its firmware reports one, else a stable boiler or the end of the preheat window"`
 	PreheatRemainingMin *int   `json:"preheat_remaining_min,omitempty" jsonschema:"minutes remaining before preheat is ready"`
 }
 

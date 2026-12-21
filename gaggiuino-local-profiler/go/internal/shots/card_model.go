@@ -186,7 +186,7 @@ func avgFiltered(vals []float64, keep func(float64) bool) (float64, bool) {
 
 // cardFigures is the share card's shot-derived summary — the figures it
 // shares with the shot detail view. Resolving them through the same helpers
-// (shotYield, detectPhases) is what keeps the two views from drifting: svg()
+// (shotYield, DetectPhases) is what keeps the two views from drifting: svg()
 // draws from this struct and the card/detail parity test reads it directly.
 type cardFigures struct {
 	yield       float64
@@ -203,8 +203,8 @@ type cardFigures struct {
 func (c *cardModel) figures(dp map[string]any) cardFigures {
 	var f cardFigures
 	f.yield, f.hasYield = shotYield(c.shot)
-	f.preinfusion, _, f.preEndIdx, f.hasPhases = detectPhases(
-		tenthsSeries(dp, "timeInShot"), tenthsSeries(dp, "pressure"))
+	f.preinfusion, _, f.preEndIdx, f.hasPhases = DetectPhases(
+		NewPhaseSeries(func(key string) []float64 { return tenthsSeries(dp, key) }))
 	return f
 }
 

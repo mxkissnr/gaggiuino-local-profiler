@@ -1,4 +1,4 @@
-import { getShot } from './api/shots.js';
+import { fetchShotDetail } from './api/shots.js';
 import type { HydratedShot, ShotMetrics } from './api/types.js';
 import { mapShotDatapoints } from './utils.js';
 import type { ShotDatapoints, ShotSeries } from './utils.js';
@@ -23,6 +23,8 @@ export interface ScoreHints {
 
 const _hints = new Map<number, ScoreHints>(); // id -> hints of the fetched detail response
 const _metrics = new Map<number, ShotMetrics>(); // id -> metrics of the fetched detail response (#2312)
+// #2474: id -> why the last detail fetch failed (HTTP status, null = no answer).
+const _failed = new Map<number, number | null>();
 
 function _setMetrics(id: number, m: ShotMetrics | null | undefined): void {
   if (m) _metrics.set(id, m);
@@ -59,9 +61,9 @@ function _mergeScaleFlag(shot: HydratedShot): ShotDatapoints {
 }
 
 function _fetchCurve(id: number): Promise<ShotDatapoints> {
-  return getShot(id)
-    .then(shot => {
-      if (!shot) { _pending.delete(id); return {}; } // transient — allow a later retry
+  return fetchShotDetail(id)
+    .then(({ shot, status }) => {
+      if (!shot) { _pending.delete(id); _failed.set(id, status); return {}; } // transient — allow a later retry
       // The detail endpoint already ships the previous same-profile shot in
       // full — seed it so the auto-compare ghost curve is instant too.
       if (shot.previousShot && shot.previousShot.id != null && shot.previousShot.datapoints) {
@@ -73,6 +75,7 @@ function _fetchCurve(id: number): Promise<ShotDatapoints> {
     })
     .catch(() => {
       _pending.delete(id); // don't cache a transient failure
+      _failed.set(id, null); // no answer at all
       return {};
     });
 }
@@ -83,6 +86,7 @@ export function getShotCurve(id: number | null | undefined): Promise<ShotDatapoi
   if (id == null) return Promise.resolve({});
   const existing = _pending.get(id);
   if (existing) return existing;
+  _failed.delete(id); // a new attempt; a failure is recorded again if it fails
   return _store(id, _fetchCurve(id));
 }
 
@@ -103,6 +107,7 @@ export async function ensureCurves(ids: (number | null | undefined)[] | null | u
 // already in hand (a detail fetch's previousShot), with its score hints and metrics.
 export function primeCurve(id: number | null | undefined, datapoints: ShotDatapoints | null | undefined, hints?: ScoreHints, metrics?: ShotMetrics | null): void {
   if (id == null) return;
+  _failed.delete(id);
   if (hints) _hints.set(id, hints);
   else _hints.delete(id);
   _setMetrics(id, metrics);
@@ -115,6 +120,7 @@ export function evictCurve(id: number | null | undefined): void {
   _resolved.delete(id as number);
   _hints.delete(id as number);
   _metrics.delete(id as number);
+  _failed.delete(id as number);
 }
 
 // hasCurve(id) -> whether a curve for this id is cached (resolved or in
@@ -133,6 +139,14 @@ export function getRawCurve(id: number | null | undefined): ShotDatapoints | nul
 // shot's curve, or null until it resolved (and for a curve primed without).
 export function getScoreHints(id: number | null | undefined): ScoreHints | null {
   return _hints.get(id as number) ?? null;
+}
+
+// getCurveError(id) -> why the last detail fetch for this id failed
+// ({ status }, status null when the request got no answer), or null when it
+// did not fail (never fetched, in flight, loaded) (#2474).
+export function getCurveError(id: number | null | undefined): { status: number | null } | null {
+  if (id == null || !_failed.has(id)) return null;
+  return { status: _failed.get(id) ?? null };
 }
 
 // getShotMetrics(id) -> the metrics the detail fetch served with this shot's
@@ -154,4 +168,5 @@ export function __resetCurveCacheForTests() {
   _resolved.clear();
   _hints.clear();
   _metrics.clear();
+  _failed.clear();
 }

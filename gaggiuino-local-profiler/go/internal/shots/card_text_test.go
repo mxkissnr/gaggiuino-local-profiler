@@ -101,7 +101,7 @@ func TestComparativeAdvice_Localized(t *testing.T) {
 
 	de := m.advice(siblings, "de")
 	en := m.advice(siblings, "en")
-	fallback := m.advice(siblings, "pt")
+	fallback := m.advice(siblings, "pl")
 	if de == nil || en == nil || fallback == nil {
 		t.Fatal("expected non-nil advice")
 	}

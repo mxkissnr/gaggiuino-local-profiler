@@ -3,7 +3,7 @@ import { S, subscribe } from '../state/index.js';
 import type { MachineRecord } from '../state/index.js';
 import { t } from '../i18n.js';
 import { seedDemoData, endDemoData } from '../api/system.js';
-import { devBannerHeight } from './dev-banner.js';
+import { reserveTopBannerSpace } from './dev-banner.js';
 import { themeColor } from '../utils.js';
 import { CLOSE_ICON_SVG } from '../icons.js';
 import { safeSessionStorage } from '../storage.js';
@@ -36,7 +36,10 @@ export function updateMachineBanner(status: StatusLike | null = null): void {
     && !safeSessionStorage.getItem(DISMISS_KEY);
 
   if (!shouldShow) {
-    existing?.remove();
+    if (existing) {
+      existing.remove();
+      reserveTopBannerSpace();
+    }
     return;
   }
   if (existing) return; // already shown this session
@@ -46,7 +49,6 @@ export function updateMachineBanner(status: StatusLike | null = null): void {
   banner.className = 'app-banner';
   Object.assign(banner.style, {
     position: 'fixed', left: '0', right: '0', zIndex: '9997',
-    top: `${devBannerHeight() + (document.getElementById('glpUpdateBanner')?.offsetHeight || 0)}px`,
     // #814: was a hardcoded dark surface + light text, so these banners
   // stayed dark-on-dark chips on a light page. --raised/--gray-200 are the
   // themed equivalents of exactly those two values.
@@ -76,10 +78,13 @@ export function updateMachineBanner(status: StatusLike | null = null): void {
   closeBtn.addEventListener('click', () => {
     safeSessionStorage.setItem(DISMISS_KEY, '1');
     banner.remove();
+    reserveTopBannerSpace();
   });
 
   banner.append(msg, wikiLink, closeBtn);
   document.body.insertAdjacentElement('afterbegin', banner);
+  // #2475: the banner pushes the topbar down instead of covering it.
+  reserveTopBannerSpace();
 }
 
 // ── First-run onboarding panel (shown inside #empty-state) ─────────────

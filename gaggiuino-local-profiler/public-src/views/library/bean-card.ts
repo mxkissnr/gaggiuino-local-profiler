@@ -469,7 +469,7 @@ export function closeFreezeForm(id: number): void {
 // Freezes a portion of the active bag: grams move into a dated frozen pool
 // (see bag.frozenPortions in the schema) but stay counted in stock_g — the
 // freeze doesn't consume anything, it just slows that portion's own ageing to
-// a twentieth of the normal rate (frozenPortionAgeDays(), utils.ts, #477/#1953
+// a twentieth of the normal rate (computed in Go, #477/#1953
 // — the bag's own badge is never affected by this) until it's thawed.
 // frozenAt (#472) comes from the form's date picker (defaults to today, but
 // editable for logging a portion frozen in the past) rather than always

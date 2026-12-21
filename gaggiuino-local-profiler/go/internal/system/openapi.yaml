@@ -136,6 +136,18 @@ components:
         tds:          { type: number, minimum: 0.1, maximum: 30, nullable: true }
         notes:        { type: string, maxLength: 2000 }
         tasteTag:     { type: string, enum: [sour, bitter, balanced, thin, null], nullable: true, description: "How the shot tasted. Feeds the grind advice, never the score. Send null or an empty string to clear" }
+        analysis:
+          type: object
+          nullable: true
+          required: [text, source]
+          description: >
+            An AI assistant's analysis of the shot, kept apart from the user's
+            notes. One per shot; a new one replaces it. Feeds neither the score
+            nor the grind advice. Send null to delete it.
+          properties:
+            text:    { type: string, minLength: 1, maxLength: 4000, description: Plain text }
+            source:  { type: string, minLength: 1, maxLength: 100, description: "Who wrote it, as the assistant named itself; not verified" }
+            savedAt: { type: string, format: date-time, description: "When it was saved, RFC 3339 UTC; set by the server, a sent value is ignored" }
         orderedBy:
           type: object
           description: Set automatically when an order is completed for this shot.
@@ -261,7 +273,7 @@ components:
         yieldG:            { type: number, nullable: true, description: Yield in grams }
         ratio:             { type: number, nullable: true, description: Yield divided by dose; null without both }
         eyPct:             { type: number, nullable: true, description: "Extraction yield in percent (yield x TDS / dose); null without TDS, dose or yield" }
-        preinfusionS:      { type: number, nullable: true, description: Seconds until the pressure first reached 3.5 bar (after 1 s); null when no split was found }
+        preinfusionS:      { type: number, nullable: true, description: "Seconds until the soak after the fill ended, or, without a soak, until the pressure first reached 3.5 bar (after 1 s); null when no split was found" }
         extractionS:       { type: number, nullable: true, description: Seconds from the end of preinfusion to the end of the shot }
         eyBand:            { type: string, nullable: true, enum: [great, ok, bad], description: "Extraction yield rating: 18-22 % great, 16-24 % ok, else bad; null without an extraction yield" }
         channeling:        { type: boolean, description: "Whether the pressure dropped by more than 1.5 bar within 3 s while above 5 bar" }
@@ -853,6 +865,84 @@ components:
         band: { $ref: '#/components/schemas/DialinBand' }
         converged: { type: boolean }
 
+    ProfileDialinAdjustment:
+      type: object
+      description: The profile change an accepted Profile Dial-In round applied (#2482).
+      required: [phaseIndex, field, delta]
+      properties:
+        phaseIndex: { type: integer, nullable: true, description: "Phase index; null for a field on the profile itself" }
+        field: { type: string, description: "Dotted field path, e.g. stopConditions.time" }
+        delta: { type: number }
+
+    ProfileDialinRequest:
+      type: object
+      description: >
+        The Profile Dial-In wizard's session for POST /api/dialin/profile-next
+        (#2482): the current profile, the accepted rounds (oldest first), the
+        shot and taste symptoms of the round under review, and an optional
+        manual value for the suggested field.
+      required: [profile, shotId, symptoms]
+      properties:
+        profile: { type: object, additionalProperties: true, description: "The machine profile as GET /api/machine/profile/{id} returns it" }
+        rounds:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [shotId, symptom, appliedAdjustment]
+            properties:
+              shotId: { type: integer, minimum: 1 }
+              symptom: { type: string }
+              appliedAdjustment:
+                nullable: true
+                allOf:
+                  - $ref: '#/components/schemas/ProfileDialinAdjustment'
+        shotId: { type: integer, minimum: 1 }
+        symptoms:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items: { type: string, enum: [balanced, sour, bitter, watery, channeling] }
+        override: { type: number, nullable: true, description: "Manual value for the suggested field; must lie within its min and max" }
+
+    ProfileDialinSuggestion:
+      type: object
+      description: >
+        The change for the round under review (#2482). reason is the wizard's
+        text key; min and max bound a manual value for field.
+      required: [type, symptom, phaseIndex, phaseName, field, unit, oldValue, newValue, delta, min, max, reason]
+      properties:
+        type: { type: string, enum: [adjust, hold, at-limit, insufficient-data] }
+        symptom: { type: string }
+        phaseIndex: { type: integer, nullable: true }
+        phaseName: { type: string, nullable: true }
+        field: { type: string, nullable: true }
+        unit: { type: string }
+        oldValue: { type: number, nullable: true }
+        newValue: { type: number, nullable: true }
+        delta: { type: number }
+        min: { type: number, nullable: true }
+        max: { type: number, nullable: true }
+        reason: { type: string }
+
+    ProfileDialinAnswer:
+      type: object
+      description: >
+        The Profile Dial-In wizard's next step (#2482): the suggestion, the
+        change to record for the round (null unless type is adjust), the
+        profile to send to the machine, and whether the session ends with
+        this round (convergenceReason is its text key, empty otherwise).
+      required: [suggestion, appliedAdjustment, nextProfile, converged, convergenceReason]
+      properties:
+        suggestion: { $ref: '#/components/schemas/ProfileDialinSuggestion' }
+        appliedAdjustment:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/ProfileDialinAdjustment'
+        nextProfile: { type: object, additionalProperties: true }
+        converged: { type: boolean }
+        convergenceReason: { type: string }
+
     GrindCombo:
       type: object
       description: One grinder and grind setting a bean was pulled at, with the average score of those shots (#2329).
@@ -1103,6 +1193,50 @@ components:
         peakUntil:   { type: integer, description: "The last peak day" }
         fadingUntil: { type: integer, description: "The last fading day; later is old" }
 
+    ProfileDraft:
+      type: object
+      description: "A new Gaggiuino profile drafted from a library bean (#2494): the fixed four-phase skeleton, gentler for a decaf or natural-process bean, and the recipe from the bean's 1:N brew ratio (18 g in; 36 g out and ratio 2 without one). The profile editor fills its form with it as served."
+      required: [name, waterTemperature, recipe, phases, globalStopConditions]
+      properties:
+        name:             { type: string, description: "The bean's name plus (Vorschlag), else Neues Profil" }
+        waterTemperature: { type: number }
+        recipe:
+          type: object
+          required: [coffeeIn, coffeeOut, ratio]
+          properties:
+            coffeeIn:  { type: number }
+            coffeeOut: { type: number }
+            ratio:     { type: number }
+        phases:
+          type: array
+          items: { $ref: '#/components/schemas/ProfileDraftPhase' }
+        globalStopConditions:
+          type: object
+          required: [weight]
+          properties:
+            weight: { type: number, description: "coffeeIn times the ratio, not rounded" }
+
+    ProfileDraftPhase:
+      type: object
+      description: "One phase of a profile draft in the machine profile's phase shape (#2494). A key that is absent stays absent when the editor sends the profile."
+      required: [name, type, target]
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [FLOW, PRESSURE] }
+        target:
+          type: object
+          required: [end, curve]
+          properties:
+            start: { type: number }
+            end:   { type: number }
+            curve: { type: string, enum: [INSTANT, LINEAR] }
+            time:  { type: number, description: "Milliseconds" }
+        restriction: { type: number }
+        stopConditions:
+          type: object
+          description: "Stop conditions by name; time in milliseconds"
+          additionalProperties: { type: number }
+
     GrinderScale:
       type: object
       required: [type, min, max]
@@ -1206,6 +1340,8 @@ components:
         notes:         { type: string, maxLength: 1000 }
         profileName:   { type: string, maxLength: 200 }
         beanName:      { type: string, maxLength: 200 }
+        shotCount:     { type: integer, description: "Computed on read by GET /api/library (not stored): non-trashed shots whose annotation links this recipe, every machine." }
+        avgScore:      { type: number, nullable: true, description: "Computed on read by GET /api/library (not stored): mean score of the linked shots that have a score; null when none has one." }
         steps:
           type: array
           maxItems: 30
@@ -1559,7 +1695,7 @@ components:
         remaining:   { type: integer, description: Remaining seconds }
         pct:         { type: number, minimum: 0, maximum: 1 }
         preheatTime: { type: integer, description: Configured preheat time in minutes }
-        stabilityReady: { type: boolean, description: "True when preheat finished early because the boiler temperature had stabilised at the target. Omitted when the machine is off or was never switched on." }
+        stabilityReady: { type: boolean, description: "True when the machine is ready and the boiler temperature had stabilised at the target. A machine that reports its own warm-up countdown is ready only when that countdown ends (#2536). Omitted when the machine is off or was never switched on." }
         temp:        { type: number, description: Current boiler temperature °C, nullable: true }
         targetTemp:  { type: number, description: Target boiler temperature °C, nullable: true }
         readyByTargetAt:   { type: integer, nullable: true, description: "Epoch-ms wall-clock target set via POST /api/preheat/ready-by, or null if none is pending" }
@@ -1630,7 +1766,7 @@ components:
         waterLevel: { type: integer, nullable: true, description: "#902 idle stats: current water level" }
         machineWarnings: { type: array, items: { type: string }, description: "#1409: active GaggiMate machine warning keys (water, flush, switch, scaleConnected, scaleBattery, temperature, backflush, descaling); empty for Gaggiuino" }
         machineUpdateAvailable: { type: boolean, description: "#1409: GaggiMate reports a firmware update; always false for Gaggiuino" }
-        machineSystemState: { type: string, enum: ["", starting, waiting, updating, autotuning, mismatch, error], description: "#2139: the GaggiMate display's system state (sys.s, firmware v1.9.0+) when it is not ready; empty when ready, without a sys object and for Gaggiuino" }
+        machineSystemState: { type: string, enum: ["", starting, waiting, updating, autotuning, mismatch, error, reheating, cooling], description: "#2139: the GaggiMate display's system state (sys.s, firmware v1.9.0+) when it is not ready; empty when ready and without a sys object. #2513: reheating or cooling for a Gaggiuino that reports readinessState, while its warmed-up boiler is below or far above the brew temperature" }
         machineSystemErrorCode: { type: integer, description: "#2139: the controller error code (sys.c) when machineSystemState is error, else 0" }
         machineControl:
           nullable: true
@@ -2355,7 +2491,7 @@ paths:
         - { name: format, in: query, schema: { type: string, enum: [square, story], default: square } }
         - { name: accent, in: query, schema: { type: string }, description: "Accent colour: a #rrggbb hex (the app sends its active accent) or a legacy accent name (amber, ocean, aurora, ember, forest, crema); anything else is amber" }
         - { name: theme, in: query, schema: { type: string }, description: "UI theme name override" }
-        - { name: lang, in: query, schema: { type: string }, description: "UI language for the card text (de/en/es/fr/it/nl, unknown falls back to en)" }
+        - { name: lang, in: query, schema: { type: string }, description: "UI language for the card text (de/en/es/fr/it/nl/pt, unknown falls back to en)" }
       responses:
         "200": { description: PNG image, content: { image/png: { schema: { type: string, format: binary } } } }
         "400": { description: Invalid shot ID }
@@ -2373,7 +2509,7 @@ paths:
         shot page renders both as served.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
-        - { name: lang, in: query, schema: { type: string }, description: "UI language (de, en, es, fr, it, nl); anything else falls back to English" }
+        - { name: lang, in: query, schema: { type: string }, description: "UI language (de, en, es, fr, it, nl, pt); anything else falls back to English" }
       responses:
         "200":
           description: The shot's verdict and comparative advice; either may be null
@@ -2405,6 +2541,29 @@ paths:
               schema: { $ref: '#/components/schemas/DialinSuggestion' }
         "400": { description: "Invalid JSON body, a shot id below 1 or more than 50 rounds" }
 
+  /api/dialin/profile-next:
+    post:
+      tags: [Shots]
+      summary: The Profile Dial-In wizard's next profile change
+      description: >
+        Picks the profile change for the round's taste symptoms, applies it
+        (or the manual override, which must lie within the field's limits)
+        to the sent profile and reports whether the session converged, using
+        the server's score of each round's shot (#2482). Nothing is stored;
+        the wizard sends nextProfile to the machine itself.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfileDialinRequest' }
+      responses:
+        "200":
+          description: The next step
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileDialinAnswer' }
+        "400": { description: "Invalid JSON body, no profile, a shot id below 1, unknown or no symptoms, more than 50 rounds, or an override outside the field's limits" }
+
   /api/shots/{id}/chart.png:
     get:
       tags: [Shots]
@@ -2417,7 +2576,7 @@ paths:
         chosen. (#1851)
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
-        - { name: lang, in: query, schema: { type: string }, description: "Legend language (de/en/es/fr/it/nl, unknown falls back to en)" }
+        - { name: lang, in: query, schema: { type: string }, description: "Legend language (de/en/es/fr/it/nl/pt, unknown falls back to en)" }
       responses:
         "200": { description: PNG image, content: { image/png: { schema: { type: string, format: binary } } } }
         "400": { description: Invalid shot ID }
@@ -2561,7 +2720,7 @@ paths:
     get:
       tags: [Library]
       summary: Full coffee library (beans, grinders, baskets, puck screens, recipes, milks)
-      description: Grinders are enriched with a computed `wear` field on read (not stored).
+      description: Grinders are enriched with a computed `wear` field and recipes with computed `shotCount` and `avgScore` fields on read (not stored).
       responses:
         "200":
           description: Library object
@@ -2896,6 +3055,19 @@ paths:
       responses:
         "200": { description: Updated bean, content: { application/json: { schema: { $ref: '#/components/schemas/Bean' } } } }
         "400": { description: grinder or grindSetting missing }
+        "404": { description: Not found }
+
+  /api/library/bean/{id}/profile-draft:
+    get:
+      tags: [Library]
+      summary: "A new machine profile drafted from a bean (#2494)"
+      description: >
+        The profile editor's Create profile action on a bean and its Apply
+        bean suggestion button fill the form with this draft. Nothing is stored.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: The draft, content: { application/json: { schema: { $ref: '#/components/schemas/ProfileDraft' } } } }
         "404": { description: Not found }
 
   /api/library/bean/{id}/image:
@@ -4174,8 +4346,11 @@ paths:
                   available: { type: boolean }
                   stale:     { type: boolean }
                   updatedAt: { type: integer, description: "Unix ms the status was last pushed, present only when available" }
-                  systemState:     { type: string, enum: [starting, waiting, updating, autotuning, mismatch, error], description: "#2139: GaggiMate display system state when it is not ready; absent when ready, without a sys object and for Gaggiuino" }
+                  systemState:     { type: string, enum: [starting, waiting, updating, autotuning, mismatch, error, reheating, cooling], description: "#2139: GaggiMate display system state when it is not ready; absent when ready and without a sys object. #2513: reheating or cooling for a Gaggiuino that reports readinessState, while its warmed-up boiler is below or far above the brew temperature" }
                   systemErrorCode: { type: integer, description: "#2139: controller error code when systemState is error; absent otherwise" }
+                  readinessState:         { type: integer, description: "#2512: the Gaggiuino machine's own readiness state, passed through as reported (observed on main-12fe499: 0 briefly after power-on, 1 warming up, 2 reheating, 3 warm and idle, 5 steaming, 6 flushing); absent for older firmware and GaggiMate" }
+                  warmupElapsedSeconds:   { type: integer, description: "#2512: seconds since the Gaggiuino machine's power-on by its own count (a firmware restart does not reset it); absent for older firmware and GaggiMate" }
+                  warmupRemainingSeconds: { type: integer, description: "#2512: seconds left of the Gaggiuino machine's own warm-up time, 0 once warm; absent for older firmware and GaggiMate" }
                 additionalProperties: true
 
   /api/machine/profiles:
@@ -4949,11 +5124,15 @@ paths:
       summary: Reachability probe — connects to the machine via its adapter and reports live status or the connection error
       description: >
         Always responds 200 — a probe failure is reported as
-        `{ reachable: false, error }` in the body, not as an HTTP error status.
+        `{ reachable: false, error, code? }` in the body, not as an HTTP error status.
+        `code` (#2521) names the reason: `no_answer` (timeout or no route to the
+        address), `dns` (the host name could not be resolved), `refused` (the
+        device refused the connection) or `bad_response` (something answered,
+        but not like a machine of this type). It is absent for any other error.
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
       responses:
-        "200": { description: "{ ok: true, reachable: boolean, status? , error? }" }
+        "200": { description: "{ ok: true, reachable: boolean, status? , error?, code? }" }
         "404": { description: Machine not found }
 
   /api/machines/{id}/new-shot-epoch:

@@ -27,6 +27,9 @@ const (
 	maxGrinderNameLen   = 200
 	maxGrindSettingLen  = 50
 	maxMaintenanceNotes = 500
+	// maxDoseG is the dose ceiling in grams: the app's dose field and a
+	// bean-mix part's grams share it (#1991).
+	maxDoseG = 100.0
 )
 
 // writeAnnotations describes a write tool: never read-only, never open-world,
@@ -53,14 +56,31 @@ type annotateShotInput struct {
 	Notes        *string `json:"notes,omitempty" jsonschema:"free-text notes, up to 2000 characters; omit to leave them unchanged, pass an empty string to clear"`
 	GrindSetting *string `json:"grind_setting,omitempty" jsonschema:"free-text grinder setting (dial/click position), up to 50 characters; omit to leave it unchanged"`
 	TasteTag     *string `json:"taste_tag,omitempty" jsonschema:"how the shot tasted: sour, bitter, balanced or thin; feeds the grind advice and never the score; omit to leave it unchanged, pass an empty string to clear"`
+	// Analysis and its source are stored apart from the user's notes.
+	Analysis       *string `json:"analysis,omitempty" jsonschema:"your own analysis of the shot, up to 4000 characters. Shown as plain text with line breaks kept: start with a one-sentence conclusion (the shot page previews the first line), then short sections, each a plain heading on its own line, separated by a blank line, with '- ' at the start of a line for lists. No other Markdown: no #, **, tables, links or code, they would show as typed. Stored apart from the user's notes, replaces an earlier analysis; omit to leave it unchanged, pass an empty string to delete it"`
+	AnalysisSource *string `json:"analysis_source,omitempty" jsonschema:"who wrote the analysis: your model name and version only, for example Claude Opus 5.5 or GPT-5, without the app, a date or other words; the same every time; up to 100 characters; required when analysis is set"`
+	// Bean and dose link the shot to the library (#1991).
+	BeanID *int64   `json:"bean_id,omitempty" jsonschema:"the library bean the shot was brewed with; use list_beans to find ids. Links the shot to that bean, so its stock, bean age and per-bean statistics follow; omit to leave the bean unchanged"`
+	DoseG  *float64 `json:"dose_g,omitempty" jsonschema:"ground coffee dosed in, grams: more than 0, at most 100; omit to leave the dose unchanged"`
 }
 
 type annotateShotOutput struct {
-	ID           int64   `json:"id" jsonschema:"the annotated shot's id"`
-	Rating       *int    `json:"rating,omitempty" jsonschema:"the shot's 1-5 star rating after the change"`
-	Notes        *string `json:"notes,omitempty" jsonschema:"the shot's notes after the change"`
-	GrindSetting *string `json:"grind_setting,omitempty" jsonschema:"the shot's grinder setting after the change"`
-	TasteTag     *string `json:"taste_tag,omitempty" jsonschema:"the shot's taste tag after the change"`
+	ID           int64         `json:"id" jsonschema:"the annotated shot's id"`
+	Rating       *int          `json:"rating,omitempty" jsonschema:"the shot's 1-5 star rating after the change"`
+	Notes        *string       `json:"notes,omitempty" jsonschema:"the shot's notes after the change"`
+	GrindSetting *string       `json:"grind_setting,omitempty" jsonschema:"the shot's grinder setting after the change"`
+	TasteTag     *string       `json:"taste_tag,omitempty" jsonschema:"the shot's taste tag after the change"`
+	Analysis     *shotAnalysis `json:"analysis,omitempty" jsonschema:"the shot's saved analysis after the change"`
+	// The library link and the dose (#1991).
+	BeanID *int64   `json:"bean_id,omitempty" jsonschema:"the shot's library bean id after the change"`
+	Bean   *string  `json:"bean,omitempty" jsonschema:"the shot's bean (coffee) name after the change"`
+	DoseG  *float64 `json:"dose_g,omitempty" jsonschema:"the shot's dose in grams after the change"`
+}
+
+type shotAnalysis struct {
+	Text    string `json:"text" jsonschema:"the analysis text"`
+	Source  string `json:"source" jsonschema:"who wrote it, as that assistant named itself"`
+	SavedAt string `json:"saved_at" jsonschema:"when it was saved, RFC 3339 UTC"`
 }
 
 // ── set_known_grind ───────────────────────────────────────────────────────
@@ -97,7 +117,7 @@ func registerWriteTools(srv *mcpsdk.Server, deps Deps) {
 	mcpsdk.AddTool(srv, &mcpsdk.Tool{
 		Name:         "annotate_shot",
 		Title:        "Annotate shot",
-		Description:  "Change one shot's annotation: its 1-5 star rating, free-text notes, free-text grinder setting (dial/click position) and taste tag. Only the fields you pass change; every other stored field (bean, dose, order info, ...) is preserved. The change is persisted immediately. Provide at least one field.",
+		Description:  "Change one shot's annotation: its 1-5 star rating, free-text notes, free-text grinder setting (dial/click position), taste tag, the library bean it was brewed with (bean_id from list_beans), its dose in grams and your own analysis of it. Put your analysis in analysis, never in notes: notes hold the user's own words. Setting the bean links the shot to that library bean the same way the app does, so the bean's stock, the shot's bean age and the per-bean statistics follow; an unknown bean_id is rejected. A mixed shot (several beans) keeps its beans and dose: change those in the app. Only the fields you pass change; every other stored field (grinder, order info, ...) is preserved. The change is persisted immediately. Provide at least one field.",
 		Annotations:  writeAnnotations("Annotate shot", true),
 		InputSchema:  annotateShotSchema(),
 		OutputSchema: mustSchema[annotateShotOutput](),
@@ -145,6 +165,19 @@ func annotateShotSchema() *jsonschema.Schema {
 	}
 	if p := schemaProp(s, "taste_tag"); p != nil {
 		p.Enum = stringEnum(append(shots.TasteTags(), ""))
+	}
+	if p := schemaProp(s, "analysis"); p != nil {
+		p.MaxLength = jsonschema.Ptr(shots.MaxAnalysisText)
+	}
+	if p := schemaProp(s, "analysis_source"); p != nil {
+		p.MaxLength = jsonschema.Ptr(shots.MaxAnalysisSource)
+	}
+	if p := schemaProp(s, "bean_id"); p != nil {
+		p.Minimum = jsonschema.Ptr(1.0)
+	}
+	if p := schemaProp(s, "dose_g"); p != nil {
+		p.ExclusiveMinimum = jsonschema.Ptr(0.0)
+		p.Maximum = jsonschema.Ptr(maxDoseG)
 	}
 	return s
 }
@@ -216,12 +249,42 @@ func fitGrindSetting(deps Deps, grinderID int64, grinder, setting string) (strin
 	return normalized, nil
 }
 
+// analysisPatch is the annotation value for in's analysis: nil (delete) for an
+// empty text, else the text with its source.
+func analysisPatch(in annotateShotInput) (any, error) {
+	source := ""
+	if in.AnalysisSource != nil {
+		source = strings.TrimSpace(*in.AnalysisSource)
+	}
+	switch {
+	case in.Analysis == nil && in.AnalysisSource != nil:
+		return nil, fmt.Errorf("analysis_source was given without analysis; pass both")
+	case in.Analysis == nil || *in.Analysis == "":
+		return nil, nil
+	case strings.TrimSpace(*in.Analysis) == "":
+		return nil, fmt.Errorf("analysis is blank: pass the text, or an empty string to delete the saved analysis")
+	case source == "":
+		return nil, fmt.Errorf("analysis_source is required with analysis: pass your model name and version, for example Claude Opus 5.5")
+	}
+	return map[string]any{"text": *in.Analysis, "source": source}, nil
+}
+
 func annotateShot(deps Deps, in annotateShotInput) (annotateShotOutput, error) {
 	if deps.Shots == nil {
 		return annotateShotOutput{}, fmt.Errorf("shot history is not available")
 	}
-	if in.Rating == nil && in.Notes == nil && in.GrindSetting == nil && in.TasteTag == nil {
-		return annotateShotOutput{}, fmt.Errorf("nothing to change: provide at least one of rating, notes, grind_setting or taste_tag")
+	if in.Rating == nil && in.Notes == nil && in.GrindSetting == nil && in.TasteTag == nil && in.Analysis == nil && in.AnalysisSource == nil && in.BeanID == nil && in.DoseG == nil {
+		return annotateShotOutput{}, fmt.Errorf("nothing to change: provide at least one of rating, notes, grind_setting, taste_tag, analysis, bean_id or dose_g")
+	}
+	if in.BeanID != nil && *in.BeanID <= 0 {
+		return annotateShotOutput{}, fmt.Errorf("bean_id %d is not a library bean id; use list_beans to find ids", *in.BeanID)
+	}
+	if in.DoseG != nil && !(*in.DoseG > 0 && *in.DoseG <= maxDoseG) {
+		return annotateShotOutput{}, fmt.Errorf("dose_g %g is out of range: use more than 0 and at most %g grams", *in.DoseG, maxDoseG)
+	}
+	analysis, err := analysisPatch(in)
+	if err != nil {
+		return annotateShotOutput{}, err
 	}
 	// Check existence first so an unknown id reports the same actionable error
 	// the read tools do, instead of relying on the annotations FK failure.
@@ -232,6 +295,9 @@ func annotateShot(deps Deps, in annotateShotInput) (annotateShotOutput, error) {
 	}
 	if shot == nil {
 		return annotateShotOutput{}, fmt.Errorf("shot %d not found; use list_shots to find ids", in.ID)
+	}
+	if (in.BeanID != nil || in.DoseG != nil) && shots.IsBeanMix(annotationMap(shot)) {
+		return annotateShotOutput{}, fmt.Errorf("shot %d is a mixed shot (several beans); change its beans and dose in the app", in.ID)
 	}
 	// Same PatchAnnotation merge as the HTTP endpoint (#1273, #1411): unknown
 	// keys survive and stock bookkeeping runs in the same save.
@@ -252,6 +318,30 @@ func annotateShot(deps Deps, in annotateShotInput) (annotateShotOutput, error) {
 	}
 	if in.TasteTag != nil {
 		patch["tasteTag"] = *in.TasteTag
+	}
+	if in.Analysis != nil {
+		patch["analysis"] = analysis
+	}
+	if in.BeanID != nil {
+		name, err := libraryBeanName(deps, *in.BeanID)
+		if err != nil {
+			return annotateShotOutput{}, err
+		}
+		// beanId plus the bean's name, exactly what the app's bean picker
+		// saves (#1991): stock, bean age and per-bean statistics key on them.
+		patch["beanId"] = float64(*in.BeanID)
+		patch["coffee"] = name
+		if prev := annotationFloat(shot, "beanId"); prev == nil || *prev != float64(*in.BeanID) {
+			// The frozen portion, bean age and roast date described the old
+			// bean. Clearing them books the portion back to its bag, and
+			// PatchAnnotation derives the new bean's age from the library.
+			patch["frozenPortionId"] = nil
+			patch["beanAgeDays"] = nil
+			patch["roastDate"] = nil
+		}
+	}
+	if in.DoseG != nil {
+		patch["dose"] = *in.DoseG
 	}
 	ann, err := deps.Shots.PatchAnnotation(in.ID, patch)
 	if err != nil {
@@ -278,11 +368,54 @@ func annotateShot(deps Deps, in annotateShotInput) (annotateShotOutput, error) {
 	if tag, ok := ann["tasteTag"].(string); ok {
 		out.TasteTag = &tag
 	}
+	if a, ok := shots.AnalysisOf(ann); ok {
+		out.Analysis = &shotAnalysis{Text: a.Text, Source: a.Source, SavedAt: a.SavedAt}
+	}
+	if id, ok := ann["beanId"].(float64); ok {
+		beanID := int64(id)
+		out.BeanID = &beanID
+	}
+	if coffee, ok := ann["coffee"].(string); ok {
+		out.Bean = &coffee
+	}
+	if dose, ok := ann["dose"].(float64); ok {
+		out.DoseG = &dose
+	}
 	// The annotation itself changes the shot; its dose also drives the library's
 	// derived bag stock, so both kinds changed (#1539 slice 2).
 	publishDataChanged(deps, "shot", strconv.FormatInt(in.ID, 10))
 	publishDataChanged(deps, "library", "")
+	if in.BeanID != nil || in.DoseG != nil {
+		// A new bean or dose can take a bag below its low-stock threshold:
+		// the same push the app's annotate sends.
+		shots.RunAnnotationSavedHook(in.ID)
+	}
 	return out, nil
+}
+
+// libraryBeanName returns the name of the library bean with the given id
+// (#1991). annotate_shot links a shot only to a bean the library holds: an
+// unknown id is an error and is never stored.
+func libraryBeanName(deps Deps, beanID int64) (string, error) {
+	if deps.Library == nil {
+		return "", fmt.Errorf("the coffee library is not available")
+	}
+	lib, err := deps.Library.GetLibrary()
+	if err != nil {
+		log.Printf("mcp: annotate_shot: reading the library: %v", err)
+		return "", fmt.Errorf("could not read the coffee library; try again")
+	}
+	for _, bean := range lib.Beans {
+		if entityID(bean) != beanID {
+			continue
+		}
+		name := entityStr(bean, "name")
+		if strings.TrimSpace(name) == "" {
+			return "", fmt.Errorf("bean %d has no name; name it in the app first", beanID)
+		}
+		return name, nil
+	}
+	return "", fmt.Errorf("bean %d not found; use list_beans to find ids", beanID)
 }
 
 func setKnownGrind(deps Deps, in setKnownGrindInput) (setKnownGrindOutput, error) {

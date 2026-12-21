@@ -318,10 +318,24 @@ async function main(): Promise<void> {
     });
     await context.addInitScript(() => {
         try { localStorage.setItem('glp_lang', 'en'); } catch { /* ignore */ }
+        // #2532: README pictures must not depend on the month they are taken in.
+        try { localStorage.setItem('glp_holiday_decoration', 'off'); } catch { /* ignore */ }
         // The demo backup's shots are a fixed snapshot, so the default 30-day
         // Analytics period runs empty once the snapshot is older than that and
         // the page hides its sections. Show the whole history instead.
         try { localStorage.setItem('glp.analyticsFilter', JSON.stringify({ days: 0, query: '' })); } catch { /* ignore */ }
+    });
+    // The update-check banner does a real GitHub API call and renders whenever
+    // the checked-out version is ahead of the latest published release (the
+    // normal case mid-release, before this version's own tag exists yet).
+    // Hide it before the app starts: the app reserves space for a visible
+    // banner (#2475), which would leave an empty strip above the top bar.
+    await context.addInitScript(() => {
+        document.addEventListener('DOMContentLoaded', () => {
+            const style = document.createElement('style');
+            style.textContent = '#glpUpdateBanner{display:none!important}';
+            document.head.append(style);
+        });
     });
     const page = await context.newPage();
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
@@ -332,11 +346,6 @@ async function main(): Promise<void> {
         const el = document.querySelector('[data-i18n="nav_analytics"]');
         return localStorage.getItem('glp_lang') === 'en' && !!el && el.textContent === 'Analytics';
     });
-    // The update-check banner does a real GitHub API call and renders whenever
-    // the checked-out version is ahead of the latest published release (the
-    // normal case mid-release, before this version's own tag exists yet) —
-    // it overlays the top of the page and intercepts clicks on the nav bar.
-    await page.addStyleTag({ content: '#glpUpdateBanner{display:none!important}' });
     // #btnLive is only shown once a switch_entity is configured for machine
     // power control (components/status.ts's updatePowerButton()) — this
     // throwaway instance has no HA connection to report one, so force it

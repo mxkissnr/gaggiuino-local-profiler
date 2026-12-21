@@ -269,7 +269,7 @@ export interface paths {
                     accent?: string;
                     /** @description UI theme name override */
                     theme?: string;
-                    /** @description UI language for the card text (de/en/es/fr/it/nl, unknown falls back to en) */
+                    /** @description UI language for the card text (de/en/es/fr/it/nl/pt, unknown falls back to en) */
                     lang?: string;
                 };
                 header?: never;
@@ -341,7 +341,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description UI language (de, en, es, fr, it, nl); anything else falls back to English */
+                    /** @description UI language (de, en, es, fr, it, nl, pt); anything else falls back to English */
                     lang?: string;
                 };
                 header?: never;
@@ -435,6 +435,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dialin/profile-next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The Profile Dial-In wizard's next profile change
+         * @description Picks the profile change for the round's taste symptoms, applies it (or the manual override, which must lie within the field's limits) to the sent profile and reports whether the session converged, using the server's score of each round's shot (#2482). Nothing is stored; the wizard sends nextProfile to the machine itself.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProfileDialinRequest"];
+                };
+            };
+            responses: {
+                /** @description The next step */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProfileDialinAnswer"];
+                    };
+                };
+                /** @description Invalid JSON body, no profile, a shot id below 1, unknown or no symptoms, more than 50 rounds, or an override outside the field's limits */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/shots/{id}/chart.png": {
         parameters: {
             query?: never;
@@ -449,7 +499,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Legend language (de/en/es/fr/it/nl, unknown falls back to en) */
+                    /** @description Legend language (de/en/es/fr/it/nl/pt, unknown falls back to en) */
                     lang?: string;
                 };
                 header?: never;
@@ -868,7 +918,7 @@ export interface paths {
         };
         /**
          * Full coffee library (beans, grinders, baskets, puck screens, recipes, milks)
-         * @description Grinders are enriched with a computed `wear` field on read (not stored).
+         * @description Grinders are enriched with a computed `wear` field and recipes with computed `shotCount` and `avgScore` fields on read (not stored).
          */
         get: {
             parameters: {
@@ -1766,6 +1816,54 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/bean/{id}/profile-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A new machine profile drafted from a bean (#2494)
+         * @description The profile editor's Create profile action on a bean and its Apply bean suggestion button fill the form with this draft. Nothing is stored.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The draft */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProfileDraft"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5238,12 +5336,18 @@ export interface paths {
                             /** @description Unix ms the status was last pushed, present only when available */
                             updatedAt?: number;
                             /**
-                             * @description #2139: GaggiMate display system state when it is not ready; absent when ready, without a sys object and for Gaggiuino
+                             * @description #2139: GaggiMate display system state when it is not ready; absent when ready and without a sys object. #2513: reheating or cooling for a Gaggiuino that reports readinessState, while its warmed-up boiler is below or far above the brew temperature
                              * @enum {string}
                              */
-                            systemState?: "starting" | "waiting" | "updating" | "autotuning" | "mismatch" | "error";
+                            systemState?: "starting" | "waiting" | "updating" | "autotuning" | "mismatch" | "error" | "reheating" | "cooling";
                             /** @description #2139: controller error code when systemState is error; absent otherwise */
                             systemErrorCode?: number;
+                            /** @description #2512: the Gaggiuino machine's own readiness state, passed through as reported (observed on main-12fe499: 0 briefly after power-on, 1 warming up, 2 reheating, 3 warm and idle, 5 steaming, 6 flushing); absent for older firmware and GaggiMate */
+                            readinessState?: number;
+                            /** @description #2512: seconds since the Gaggiuino machine's power-on by its own count (a firmware restart does not reset it); absent for older firmware and GaggiMate */
+                            warmupElapsedSeconds?: number;
+                            /** @description #2512: seconds left of the Gaggiuino machine's own warm-up time, 0 once warm; absent for older firmware and GaggiMate */
+                            warmupRemainingSeconds?: number;
                         } & {
                             [key: string]: unknown;
                         };
@@ -7663,7 +7767,7 @@ export interface paths {
         put?: never;
         /**
          * Reachability probe — connects to the machine via its adapter and reports live status or the connection error
-         * @description Always responds 200 — a probe failure is reported as `{ reachable: false, error }` in the body, not as an HTTP error status.
+         * @description Always responds 200 — a probe failure is reported as `{ reachable: false, error, code? }` in the body, not as an HTTP error status. `code` (#2521) names the reason: `no_answer` (timeout or no route to the address), `dns` (the host name could not be resolved), `refused` (the device refused the connection) or `bad_response` (something answered, but not like a machine of this type). It is absent for any other error.
          */
         post: {
             parameters: {
@@ -7676,7 +7780,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description { ok: true, reachable: boolean, status? , error? } */
+                /** @description { ok: true, reachable: boolean, status? , error?, code? } */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -9394,6 +9498,18 @@ export interface components {
              * @enum {string|null}
              */
             tasteTag?: "sour" | "bitter" | "balanced" | "thin" | null;
+            /** @description An AI assistant's analysis of the shot, kept apart from the user's notes. One per shot; a new one replaces it. Feeds neither the score nor the grind advice. Send null to delete it. */
+            analysis?: {
+                /** @description Plain text */
+                text: string;
+                /** @description Who wrote it, as the assistant named itself; not verified */
+                source: string;
+                /**
+                 * Format: date-time
+                 * @description When it was saved, RFC 3339 UTC; set by the server, a sent value is ignored
+                 */
+                savedAt?: string;
+            } | null;
             /** @description Set automatically when an order is completed for this shot. */
             orderedBy?: {
                 customer?: string;
@@ -9514,7 +9630,7 @@ export interface components {
             ratio: number | null;
             /** @description Extraction yield in percent (yield x TDS / dose); null without TDS, dose or yield */
             eyPct: number | null;
-            /** @description Seconds until the pressure first reached 3.5 bar (after 1 s); null when no split was found */
+            /** @description Seconds until the soak after the fill ended, or, without a soak, until the pressure first reached 3.5 bar (after 1 s); null when no split was found */
             preinfusionS: number | null;
             /** @description Seconds from the end of preinfusion to the end of the shot */
             extractionS: number | null;
@@ -10091,6 +10207,56 @@ export interface components {
             band: components["schemas"]["DialinBand"];
             converged: boolean;
         };
+        /** @description The profile change an accepted Profile Dial-In round applied (#2482). */
+        ProfileDialinAdjustment: {
+            /** @description Phase index; null for a field on the profile itself */
+            phaseIndex: number | null;
+            /** @description Dotted field path, e.g. stopConditions.time */
+            field: string;
+            delta: number;
+        };
+        /** @description The Profile Dial-In wizard's session for POST /api/dialin/profile-next (#2482): the current profile, the accepted rounds (oldest first), the shot and taste symptoms of the round under review, and an optional manual value for the suggested field. */
+        ProfileDialinRequest: {
+            /** @description The machine profile as GET /api/machine/profile/{id} returns it */
+            profile: {
+                [key: string]: unknown;
+            };
+            rounds?: {
+                shotId: number;
+                symptom: string;
+                appliedAdjustment: components["schemas"]["ProfileDialinAdjustment"] | null;
+            }[];
+            shotId: number;
+            symptoms: ("balanced" | "sour" | "bitter" | "watery" | "channeling")[];
+            /** @description Manual value for the suggested field; must lie within its min and max */
+            override?: number | null;
+        };
+        /** @description The change for the round under review (#2482). reason is the wizard's text key; min and max bound a manual value for field. */
+        ProfileDialinSuggestion: {
+            /** @enum {string} */
+            type: "adjust" | "hold" | "at-limit" | "insufficient-data";
+            symptom: string;
+            phaseIndex: number | null;
+            phaseName: string | null;
+            field: string | null;
+            unit: string;
+            oldValue: number | null;
+            newValue: number | null;
+            delta: number;
+            min: number | null;
+            max: number | null;
+            reason: string;
+        };
+        /** @description The Profile Dial-In wizard's next step (#2482): the suggestion, the change to record for the round (null unless type is adjust), the profile to send to the machine, and whether the session ends with this round (convergenceReason is its text key, empty otherwise). */
+        ProfileDialinAnswer: {
+            suggestion: components["schemas"]["ProfileDialinSuggestion"];
+            appliedAdjustment: components["schemas"]["ProfileDialinAdjustment"] | null;
+            nextProfile: {
+                [key: string]: unknown;
+            };
+            converged: boolean;
+            convergenceReason: string;
+        };
         /** @description One grinder and grind setting a bean was pulled at, with the average score of those shots (#2329). */
         GrindCombo: {
             grinder: string;
@@ -10354,6 +10520,41 @@ export interface components {
             /** @description The last fading day; later is old */
             fadingUntil: number;
         };
+        /** @description A new Gaggiuino profile drafted from a library bean (#2494): the fixed four-phase skeleton, gentler for a decaf or natural-process bean, and the recipe from the bean's 1:N brew ratio (18 g in; 36 g out and ratio 2 without one). The profile editor fills its form with it as served. */
+        ProfileDraft: {
+            /** @description The bean's name plus (Vorschlag), else Neues Profil */
+            name: string;
+            waterTemperature: number;
+            recipe: {
+                coffeeIn: number;
+                coffeeOut: number;
+                ratio: number;
+            };
+            phases: components["schemas"]["ProfileDraftPhase"][];
+            globalStopConditions: {
+                /** @description coffeeIn times the ratio, not rounded */
+                weight: number;
+            };
+        };
+        /** @description One phase of a profile draft in the machine profile's phase shape (#2494). A key that is absent stays absent when the editor sends the profile. */
+        ProfileDraftPhase: {
+            name: string;
+            /** @enum {string} */
+            type: "FLOW" | "PRESSURE";
+            target: {
+                start?: number;
+                end: number;
+                /** @enum {string} */
+                curve: "INSTANT" | "LINEAR";
+                /** @description Milliseconds */
+                time?: number;
+            };
+            restriction?: number;
+            /** @description Stop conditions by name; time in milliseconds */
+            stopConditions?: {
+                [key: string]: number;
+            };
+        };
         /** @description A grinder's valid grind settings (#1961, #2225). stepped and stepless: settings are min + k * step, up to max; min is at least 0, step is above 0 and at most max - min, each with at most 3 decimals; a stepped scale has fewer than 500 values. dial: a reading in parts such as 8.3 (number.tick), 1.2.3 (rotation.number.click) or 12E (number + letter); min and max are readings, and a stepless dial takes in-between values after a comma (8.2,5) in steps of 1/resolution of a tick. Absent for a grinder without a scale, whose grind setting stays free text. */
         GrinderScale: {
             /** @enum {string} */
@@ -10452,6 +10653,10 @@ export interface components {
             notes?: string;
             profileName?: string;
             beanName?: string;
+            /** @description Computed on read by GET /api/library (not stored): non-trashed shots whose annotation links this recipe, every machine. */
+            shotCount?: number;
+            /** @description Computed on read by GET /api/library (not stored): mean score of the linked shots that have a score; null when none has one. */
+            avgScore?: number | null;
             steps?: {
                 text?: string;
                 duration_s?: number | null;
@@ -10795,7 +11000,7 @@ export interface components {
             pct?: number;
             /** @description Configured preheat time in minutes */
             preheatTime?: number;
-            /** @description True when preheat finished early because the boiler temperature had stabilised at the target. Omitted when the machine is off or was never switched on. */
+            /** @description True when the machine is ready and the boiler temperature had stabilised at the target. A machine that reports its own warm-up countdown is ready only when that countdown ends (#2536). Omitted when the machine is off or was never switched on. */
             stabilityReady?: boolean;
             /** @description Current boiler temperature °C */
             temp?: number | null;
@@ -10871,10 +11076,10 @@ export interface components {
             /** @description #1409: GaggiMate reports a firmware update; always false for Gaggiuino */
             machineUpdateAvailable: boolean;
             /**
-             * @description #2139: the GaggiMate display's system state (sys.s, firmware v1.9.0+) when it is not ready; empty when ready, without a sys object and for Gaggiuino
+             * @description #2139: the GaggiMate display's system state (sys.s, firmware v1.9.0+) when it is not ready; empty when ready and without a sys object. #2513: reheating or cooling for a Gaggiuino that reports readinessState, while its warmed-up boiler is below or far above the brew temperature
              * @enum {string}
              */
-            machineSystemState: "" | "starting" | "waiting" | "updating" | "autotuning" | "mismatch" | "error";
+            machineSystemState: "" | "starting" | "waiting" | "updating" | "autotuning" | "mismatch" | "error" | "reheating" | "cooling";
             /** @description #2139: the controller error code (sys.c) when machineSystemState is error, else 0 */
             machineSystemErrorCode: number;
             machineControl: components["schemas"]["MachineControlState"] | null;

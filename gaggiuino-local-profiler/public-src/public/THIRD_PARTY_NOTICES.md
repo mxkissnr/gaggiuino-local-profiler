@@ -47,7 +47,7 @@ TypeScript runtime helpers used by echarts and zrender.
 - Source: https://github.com/Microsoft/tslib
 - Licence: https://github.com/Microsoft/tslib/blob/main/LICENSE.txt
 
-### chart.js 4.6.1
+### chart.js 4.6.3
 
 Chart rendering for the live shot chart and the profile editor.
 
@@ -74,7 +74,7 @@ Converts the bundled world TopoJSON into the GeoJSON the Analytics map draws.
 - Source: https://github.com/topojson/topojson-client
 - Licence: https://github.com/topojson/topojson-client/blob/master/LICENSE
 
-### barcode-detector 3.2.5
+### barcode-detector 3.2.6
 
 Barcode scanning ponyfill used where the browser has no native BarcodeDetector.
 
@@ -83,7 +83,7 @@ Barcode scanning ponyfill used where the browser has no native BarcodeDetector.
 - Source: https://github.com/Sec-ant/barcode-detector
 - Licence: https://github.com/Sec-ant/barcode-detector/blob/main/LICENSE
 
-### zxing-wasm 3.1.8
+### zxing-wasm 3.1.9
 
 WebAssembly barcode decoder that barcode-detector runs.
 
@@ -174,14 +174,14 @@ CSS selectors for goquery.
 - Source: https://github.com/andybalholm/cascadia
 - Licence: https://pkg.go.dev/github.com/andybalholm/cascadia@v1.3.5?tab=licenses
 
-### github.com/coder/websocket v1.8.15
+### github.com/coder/websocket v1.8.16
 
 WebSocket connection to the machines.
 
 - Copyright (c) 2025 Coder
 - Licensed under the ISC License.
 - Source: https://github.com/coder/websocket
-- Licence: https://pkg.go.dev/github.com/coder/websocket@v1.8.15?tab=licenses
+- Licence: https://pkg.go.dev/github.com/coder/websocket@v1.8.16?tab=licenses
 
 ### github.com/dustin/go-humanize v1.1.0
 
@@ -192,14 +192,14 @@ Number formatting used by the SQLite runtime.
 - Source: https://github.com/dustin/go-humanize
 - Licence: https://pkg.go.dev/github.com/dustin/go-humanize@v1.1.0?tab=licenses
 
-### github.com/eclipse/paho.mqtt.golang v1.5.1
+### github.com/eclipse/paho.mqtt.golang v1.5.2
 
 MQTT client for the live connection.
 
 - Copyright (c) 2007, Eclipse Foundation, Inc. and its licensors; all content is the property of the respective Eclipse Paho authors.
 - Licensed under the BSD 3-Clause License (as the Eclipse Distribution License 1.0; the project is dual-licensed with the Eclipse Public License 2.0).
 - Source: https://github.com/eclipse/paho.mqtt.golang
-- Licence: https://pkg.go.dev/github.com/eclipse/paho.mqtt.golang@v1.5.1?tab=licenses
+- Licence: https://pkg.go.dev/github.com/eclipse/paho.mqtt.golang@v1.5.2?tab=licenses
 
 ### github.com/goccy/go-json v0.12.0
 
@@ -210,14 +210,14 @@ Fast JSON encoding for shot data.
 - Source: https://github.com/goccy/go-json
 - Licence: https://pkg.go.dev/github.com/goccy/go-json@v0.12.0?tab=licenses
 
-### github.com/google/jsonschema-go v0.4.3
+### github.com/google/jsonschema-go v0.4.4
 
 JSON schemas for the tools of the built-in MCP server.
 
 - Copyright (c) 2025 JSON Schema Go Project Authors
 - Licensed under the MIT License.
 - Source: https://github.com/google/jsonschema-go
-- Licence: https://pkg.go.dev/github.com/google/jsonschema-go@v0.4.3?tab=licenses
+- Licence: https://pkg.go.dev/github.com/google/jsonschema-go@v0.4.4?tab=licenses
 
 ### github.com/google/uuid v1.6.0
 
@@ -249,14 +249,14 @@ Renders the shareable shot card image. It embeds a WebAssembly build of resvg, u
 - Sources: https://github.com/kanrichan/resvg-go and https://crates.io/crates/resvg/0.35.0
 - Licence: https://pkg.go.dev/github.com/kanrichan/resvg-go@v0.0.1?tab=licenses
 
-### github.com/modelcontextprotocol/go-sdk v1.8.0
+### github.com/modelcontextprotocol/go-sdk v1.9.1
 
 The built-in MCP server for AI assistants.
 
 - Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.
 - Licensed under the Apache License 2.0 and the MIT License (the project is moving from MIT to Apache 2.0).
 - Source: https://github.com/modelcontextprotocol/go-sdk
-- Licence: https://pkg.go.dev/github.com/modelcontextprotocol/go-sdk@v1.8.0?tab=licenses
+- Licence: https://pkg.go.dev/github.com/modelcontextprotocol/go-sdk@v1.9.1?tab=licenses
 
 ### github.com/PuerkitoBio/goquery v1.14.0
 
@@ -312,32 +312,32 @@ URI templates for the MCP server library.
 - Source: https://github.com/yosida95/uritemplate
 - Licence: https://pkg.go.dev/github.com/yosida95/uritemplate/v3@v3.0.2?tab=licenses
 
-### golang.org/x/crypto v0.60.0
+### golang.org/x/crypto v0.61.0
 
 Key derivation for encrypted backups.
 
 - Copyright 2009 The Go Authors.
 - Licensed under the BSD 3-Clause License.
 - Source: https://github.com/golang/crypto
-- Licence: https://pkg.go.dev/golang.org/x/crypto@v0.60.0?tab=licenses
+- Licence: https://pkg.go.dev/golang.org/x/crypto@v0.61.0?tab=licenses
 
-### golang.org/x/image v0.48.0
+### golang.org/x/image v0.49.0
 
 Image decoding, scaling and text drawing for photos, charts and the shot card; includes the Go fonts by Bigelow & Holmes.
 
 - Copyright 2009 The Go Authors.
 - Licensed under the BSD 3-Clause License.
 - Source: https://github.com/golang/image
-- Licence: https://pkg.go.dev/golang.org/x/image@v0.48.0?tab=licenses
+- Licence: https://pkg.go.dev/golang.org/x/image@v0.49.0?tab=licenses
 
-### golang.org/x/net v0.64.0
+### golang.org/x/net v0.65.0
 
 HTML parsing for the bean-page importer.
 
 - Copyright 2009 The Go Authors.
 - Licensed under the BSD 3-Clause License.
 - Source: https://github.com/golang/net
-- Licence: https://pkg.go.dev/golang.org/x/net@v0.64.0?tab=licenses
+- Licence: https://pkg.go.dev/golang.org/x/net@v0.65.0?tab=licenses
 
 ### golang.org/x/oauth2 v0.35.0
 
@@ -357,23 +357,23 @@ Merges duplicate update and firmware checks into one request.
 - Source: https://github.com/golang/sync
 - Licence: https://pkg.go.dev/golang.org/x/sync@v0.25.0?tab=licenses
 
-### golang.org/x/sys v0.50.0
+### golang.org/x/sys v0.51.0
 
 Operating-system calls for the SQLite runtime.
 
 - Copyright 2009 The Go Authors.
 - Licensed under the BSD 3-Clause License.
 - Source: https://github.com/golang/sys
-- Licence: https://pkg.go.dev/golang.org/x/sys@v0.50.0?tab=licenses
+- Licence: https://pkg.go.dev/golang.org/x/sys@v0.51.0?tab=licenses
 
-### golang.org/x/text v0.44.0
+### golang.org/x/text v0.45.0
 
 Text encodings used by the font code.
 
 - Copyright 2009 The Go Authors.
 - Licensed under the BSD 3-Clause License.
 - Source: https://github.com/golang/text
-- Licence: https://pkg.go.dev/golang.org/x/text@v0.44.0?tab=licenses
+- Licence: https://pkg.go.dev/golang.org/x/text@v0.45.0?tab=licenses
 
 ### golang.org/x/time v0.16.0
 
@@ -423,14 +423,14 @@ Memory allocator for the SQLite runtime.
 - Source: https://gitlab.com/cznic/memory
 - Licence: https://pkg.go.dev/modernc.org/memory@v1.12.1?tab=licenses
 
-### modernc.org/sqlite v1.63.0
+### modernc.org/sqlite v1.64.0
 
 The SQLite database that stores all app data, without CGo. It contains SQLite 3.54.1, which is in the public domain.
 
 - Copyright (c) 2017 The Sqlite Authors.
 - Licensed under the BSD 3-Clause License.
 - Source: https://gitlab.com/cznic/sqlite
-- Licence: https://pkg.go.dev/modernc.org/sqlite@v1.63.0?tab=licenses
+- Licence: https://pkg.go.dev/modernc.org/sqlite@v1.64.0?tab=licenses
 
 ## Full licence texts
 

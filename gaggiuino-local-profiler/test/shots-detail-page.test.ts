@@ -947,7 +947,58 @@ describe('A/B comparison on the shot page (#2276)', () => {
   it('shows the freshness badge of a single shot only', () => {
     // The badge described shot A, so a comparison hides it.
     expect(read('views/shots/index.ts')).toContain(
-      'if (!shotB && beanAge != null && beanAge.days >= 0 && beanAge.days <= 365) {',
+      'if (!shotB && beanAge != null && beanAge >= 0 && beanAge <= 365) {',
     );
+  });
+});
+
+// #2474: a failed shot detail keeps the list summary, says so in the verdict
+// with a Reload button, and hides the chart and the Process rows.
+describe('failed shot detail (#2474)', () => {
+  interface ErrEl { textContent: string; hidden: boolean; style: { display: string } }
+  function errorDoc(): Record<string, ErrEl> {
+    const ids = ['verdictHeadline', 'verdictSubText', 'verdictDeltaChip', 'shotVerdictSub', 'shotDetailRetry', 'shotChart', 'shotProcess'];
+    const nodes: Record<string, ErrEl> = Object.fromEntries(ids.map(id => [id, { textContent: '', hidden: true, style: { display: '' } }]));
+    g.document = { getElementById: (id: string) => nodes[id] ?? null };
+    return nodes;
+  }
+
+  it('says the shot data failed to load, why and the status, with Reload instead of the chart', () => {
+    const n = errorDoc();
+    page.syncShotDetailError({ status: 429 });
+    expect(n.verdictHeadline!.textContent).toBe(t('shot_load_error_title'));
+    expect(n.verdictHeadline!.textContent).not.toBe(t('verdict_no_data'));
+    expect(n.verdictSubText!.textContent).toBe(`${t('load_error_rate_limited')} (HTTP 429)`);
+    expect(n.shotVerdictSub!.hidden).toBe(false);
+    expect(n.verdictDeltaChip!.style.display).toBe('none');
+    expect(n.shotDetailRetry!.hidden).toBe(false);
+    expect(n.shotChart!.style.display).toBe('none');
+    expect(n.shotProcess!.style.display).toBe('none');
+  });
+
+  it('names a request without an answer as a connection problem and shows no status', () => {
+    const n = errorDoc();
+    page.syncShotDetailError({ status: null });
+    expect(n.verdictSubText!.textContent).toBe(t('conn_error'));
+  });
+
+  it('ends the error state once the detail loaded', () => {
+    const n = errorDoc();
+    page.syncShotDetailError({ status: 500 });
+    page.syncShotDetailError(null);
+    expect(n.shotDetailRetry!.hidden).toBe(true);
+    expect(n.shotChart!.style.display).toBe('');
+    expect(n.shotProcess!.style.display).toBe('');
+  });
+
+  it('wires the failed state into the page and Reload into the click delegation', () => {
+    const view = read('views/shots/index.ts');
+    expect(view).toContain('const detailError = !shotB ? getCurveError(shotA.id) : null;');
+    expect(view).toContain('const shotAdvice = detailError ? null : await advicePromise;');
+    expect(view).toContain('syncShotDetailError(detailError);');
+    expect(read('boot/delegation.ts')).toContain("case 'retry-shot-detail':  void updateView(); break;");
+    expect(indexHtml).toContain('<div class="shot-chart" id="shotChart">');
+    expect(indexHtml).toContain('id="shotDetailRetry" data-action="retry-shot-detail" data-i18n="btn_reload" hidden>');
+    expect(count(indexHtml, 'id="shotDetailRetry"')).toBe(1);
   });
 });

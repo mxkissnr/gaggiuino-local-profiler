@@ -880,7 +880,7 @@ function renderFirmwarePanelHtml(): Html {
     </span>
     <span class="machine-firmware-progress-bar" style="display:none">
       <span class="machine-firmware-progress-label"></span>
-      <span class="sync-progress-track"><span class="sync-progress-fill"></span></span>
+      <span class="sync-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="${tHtml('machine_system_updating')}"><span class="sync-progress-fill"></span></span>
     </span>
     <span class="machine-firmware-power-hint" style="display:none">${escapeHtml(t('settings_machine_firmware_keep_powered'))}</span>
   </span>`;
@@ -1033,6 +1033,14 @@ export function firmwareFailedStageKey(p: FirmwareProgress): string | null {
   return FIRMWARE_STAGE_KEYS[String(p.type || '').toUpperCase()] ?? null;
 }
 
+// #2510: on main-12fe499 the two frontend stages each reported 0 % for about
+// two minutes before the first percent came. Showing that 0 % reads as stuck,
+// so a stage without progress is shown as preparing. A running migration keeps
+// its own label and percentage.
+function isFirmwareStagePreparing(progress: FirmwareProgress | null | undefined, pct: number): boolean {
+  return pct === 0 && !isMigrationBusy(progress?.migration);
+}
+
 // Named stage when the firmware reports a type this build knows, the plain
 // "updating firmware" label otherwise -- an unrecognised (or absent) type
 // must still render something sane rather than an empty label.
@@ -1042,6 +1050,9 @@ export function firmwareProgressLabel(progress: FirmwareProgress | null | undefi
     return t('settings_machine_firmware_migration_label', op, pct);
   }
   const stageKey = FIRMWARE_STAGE_KEYS[String(progress?.type || '').toUpperCase()];
+  if (isFirmwareStagePreparing(progress, pct)) {
+    return `${t(stageKey ?? 'machine_system_updating')} · ${t('backup_progress_preparing')}`;
+  }
   return stageKey
     ? t('settings_machine_firmware_progress_stage_label', t(stageKey), pct)
     : t('settings_machine_firmware_progress_label', pct);
@@ -1061,7 +1072,13 @@ function renderFirmwareProgressBar(row: HTMLElement, progress: FirmwareProgress 
   }
   const label = bar.querySelector('.machine-firmware-progress-label');
   const fill = bar.querySelector<HTMLElement>('.sync-progress-fill');
+  const track = bar.querySelector<HTMLElement>('.sync-progress-track');
   const pct = firmwareProgressPercent(progress);
+  const preparing = isFirmwareStagePreparing(progress, pct);
+  // While preparing the bar has no value: it moves, and aria-valuenow is absent.
+  track?.classList.toggle('indeterminate', preparing);
+  if (preparing) track?.removeAttribute('aria-valuenow');
+  else track?.setAttribute('aria-valuenow', String(pct));
   if (fill) fill.style.width = `${pct}%`;
   if (label) label.textContent = firmwareProgressLabel(progress, pct);
   bar.style.display = '';
@@ -1266,6 +1283,15 @@ async function _saveMachine(): Promise<string | number | null> {
   return null;
 }
 
+// #2521: Go sorts a failed connection test into a code; the form adds one
+// sentence for it. An unknown or missing code shows "Not reachable" alone.
+const TEST_FAIL_HINTS: Record<string, string> = {
+  no_answer: 'settings_machine_test_no_answer',
+  dns: 'settings_machine_test_dns',
+  refused: 'settings_machine_test_refused',
+  bad_response: 'settings_machine_test_bad_response',
+};
+
 // #727: shared by testMachineForm() — runs the connection test against a
 // known machine id and renders the result into #machineFormTestResult.
 //
@@ -1283,11 +1309,13 @@ async function _testMachine(id: string | number): Promise<void> {
   resultEl.textContent = t('settings_machine_testing');
   try {
     const r = await machinesApi.testMachine(id);
-    const data = await r.json().catch(() => ({})) as { error?: string; id?: number; reachable?: boolean };
+    const data = await r.json().catch(() => ({})) as { code?: string; reachable?: boolean };
+    const hintKey = data.code ? TEST_FAIL_HINTS[data.code] : undefined;
+    const hint = hintKey ? html`<br>${tHtml(hintKey)}` : html``;
     if (String((document.getElementById('machineFormId') as HTMLInputElement).value) !== String(id)) return;
     resultEl.innerHTML = data.reachable
       ? html`${CHECK_ICON_SVG} ${tHtml('settings_machine_test_ok')}`
-      : html`${CLOSE_ICON_SVG} ${tHtml('settings_machine_test_fail')}`;
+      : html`${CLOSE_ICON_SVG} ${tHtml('settings_machine_test_fail')}${hint}`;
   } catch {
     if (String((document.getElementById('machineFormId') as HTMLInputElement).value) !== String(id)) return;
     resultEl.innerHTML = html`${CLOSE_ICON_SVG} ${tHtml('settings_machine_test_fail')}`;

@@ -38,13 +38,18 @@ export function listShots({ limit, cursor, trash = false }: ListShotsParams): Pr
 
 /**
  * GET /api/shots/{id} — the full hydrated shot including `datapoints` and the
- * previous same-profile shot. Resolves to null when the shot isn't there (or
- * the request is otherwise rejected with a status), so the curve cache can
- * treat it as transient and retry later.
+ * previous same-profile shot, with the HTTP status kept: `shot` is null when
+ * the request was answered with an error status, so the curve cache can tell
+ * the shot page why a detail failed (#2474). A network error rejects.
  */
-export async function getShot(id: number): Promise<HydratedShot | null> {
+export async function fetchShotDetail(id: number): Promise<{ shot: HydratedShot | null; status: number }> {
   const r = await apiFetch(`api/shots/${pathSeg(id)}`);
-  return r.ok ? ((await r.json()) as HydratedShot) : null;
+  return { shot: r.ok ? ((await r.json()) as HydratedShot) : null, status: r.status };
+}
+
+/** fetchShotDetail without the status: null when the shot isn't there or the request was rejected. */
+export async function getShot(id: number): Promise<HydratedShot | null> {
+  return (await fetchShotDetail(id)).shot;
 }
 
 /** The grind advice GET /api/shots/{id}/advice serves (#2311). */
@@ -164,7 +169,7 @@ export interface ShotCardOptions {
   accent: string;
   /** "dark" | "light". */
   theme: string;
-  /** Viewer's UI language (de/en/es/fr/it/nl); the backend falls back to English. */
+  /** Viewer's UI language (de/en/es/fr/it/nl/pt); the backend falls back to English. */
   lang: string;
 }
 
@@ -189,4 +194,17 @@ export type DialinNextGrindRequest = components['schemas']['DialinNextGrindReque
 // the request fails.
 export async function getDialinNextGrind(body: DialinNextGrindRequest): Promise<DialinSuggestion | null> {
   return jsonOrNull<DialinSuggestion>(await apiFetch('api/dialin/next-grind', jsonBody(body)));
+}
+
+export type ProfileDialinRequest = components['schemas']['ProfileDialinRequest'];
+export type ProfileDialinAnswer = components['schemas']['ProfileDialinAnswer'];
+export type ProfileDialinSuggestion = components['schemas']['ProfileDialinSuggestion'];
+
+// The Profile Dial-In wizard's next step, decided by the server (#2482).
+// answer is null when the server rejects the request; status 400 then means
+// a manual value outside the field's limits. Rejects on a network failure.
+export async function getProfileDialinNext(body: ProfileDialinRequest): Promise<{ answer: ProfileDialinAnswer | null; status: number }> {
+  const r = await apiFetch('api/dialin/profile-next', jsonBody(body));
+  if (!r.ok) return { answer: null, status: r.status };
+  return { answer: await r.json() as ProfileDialinAnswer, status: r.status };
 }

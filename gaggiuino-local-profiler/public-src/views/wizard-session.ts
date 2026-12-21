@@ -84,6 +84,12 @@ export function createWizardSession<TSession extends Record<string, unknown>, TS
 
 export interface WizardCandidateSession {
   awaitingShotSince: number | null;
+  // #2483: the highest shot id per machine (key String(machineId ?? 1))
+  // when the wait started. Missing in a session saved before #2483.
+  awaitingAfterIds?: Record<string, number> | null;
+  // #2538: whether the whole shot list was loaded when the wait started;
+  // missing in older sessions.
+  awaitingListComplete?: boolean;
   dismissedShotIds?: number[];
   rounds: { shotId: number }[];
   candidateShotId: number | null;
@@ -91,22 +97,76 @@ export interface WizardCandidateSession {
 
 export interface WizardShot {
   id?: number;
+  machineId?: number | null;
   timestamp?: number;
   _trashed?: boolean;
 }
 
-// The oldest not-yet-dismissed shot newer than awaitingShotSince becomes the
-// candidate round — identical selection rule in both wizards.
+// #2483: demo shots live at 900_000_000+ yet are stored under machine 1 (the
+// machine_id default), so a demo seed would push machine 1's mark into that
+// band and hide every real shot of that machine. Demo shots are excluded from
+// both the mark and the candidate scan — hiding them only from the mark would
+// make every demo shot look new and sort first.
+const DEMO_SHOT_ID_BASE = 900_000_000;
+
+function isDemoShotId(id: number): boolean {
+  return id >= DEMO_SHOT_ID_BASE;
+}
+
+// #2483: shot ids live in per-machine ranges (machine N > 1 starts at
+// N * 10_000_000), so the "seen so far" mark is kept per machine. A shot
+// without machineId counts as machine 1.
+export function newestShotIdsByMachine(
+  shots: readonly { id?: number; machineId?: number | null }[],
+): Record<string, number> {
+  const marks: Record<string, number> = {};
+  for (const sh of shots) {
+    if (typeof sh.id !== 'number' || isDemoShotId(sh.id)) continue;
+    const key = String(sh.machineId ?? 1);
+    if (sh.id > (marks[key] ?? 0)) marks[key] = sh.id;
+  }
+  return marks;
+}
+
+// Starts waiting for the next shot. Every wait site of both wizards calls
+// this, so the id mark is always written together with the waiting flag.
+export function startAwaitingShot(s: WizardCandidateSession): void {
+  s.awaitingShotSince = Math.floor(Date.now() / 1000);
+  s.awaitingAfterIds = newestShotIdsByMachine(S.allShots);
+  s.awaitingListComplete = S.allShotsLoaded;
+}
+
+// The newest not-yet-dismissed shot above its machine's id mark becomes the
+// candidate round, identical in both wizards. #2483: detected by id, as the
+// Live tab does, never by comparing the machine clock with the browser
+// clock. A session saved before #2483 has no mark and keeps the old
+// timestamp rule until its next wait starts. #2538: when the shot list was
+// still loading at the wait start, a machine with no mark yet (its old shots
+// may not have arrived) uses the timestamp rule instead of mark 0, so its
+// whole history is not taken as new.
 export function checkForCandidate<TSession extends WizardCandidateSession>(
   s: TSession,
   shots: readonly WizardShot[],
 ): void {
   if (!s.awaitingShotSince) return;
+  const since = s.awaitingShotSince;
+  const marks = s.awaitingAfterIds;
   const dismissed = new Set(s.dismissedShotIds || []);
   const already = new Set((s.rounds || []).map(r => r.shotId));
+  const isNew = (sh: WizardShot): boolean => {
+    const key = String(sh.machineId ?? 1);
+    if (marks && (marks[key] !== undefined || s.awaitingListComplete !== false)) {
+      return (sh.id as number) > (marks[key] ?? 0);
+    }
+    return typeof sh.timestamp === 'number' && sh.timestamp >= since;
+  };
   const candidate = [...shots]
-    .filter(sh => !sh._trashed && (sh.timestamp as number) >= s.awaitingShotSince! && !dismissed.has(sh.id as number) && !already.has(sh.id as number))
-    .sort((a, b) => (a.timestamp as number) - (b.timestamp as number))[0];
+    .filter(sh => {
+      const id = sh.id as number;
+      return !sh._trashed && typeof sh.id === 'number' && !isDemoShotId(id)
+        && isNew(sh) && !dismissed.has(id) && !already.has(id);
+    })
+    .sort((a, b) => (b.id as number) - (a.id as number))[0];
   if (candidate) s.candidateShotId = candidate.id as number;
 }
 

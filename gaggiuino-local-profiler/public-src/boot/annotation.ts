@@ -4,13 +4,10 @@
 // missing element only skips this step.
 import { S } from '../state/index.js';
 import type { Bean } from '../api/types.js';
-import { tHtml } from '../i18n.js';
-import { html } from '../utils.js';
-import { renderStars, scheduleAutoSave, flushAutoSave, panelChoiceEdited, updateDegassing, calcBeanAgeAtShot,
-         defaultGrinderName, _renderFrozenPortionPills, freshnessBeanId,
+import { renderStars, scheduleAutoSave, flushAutoSave, panelChoiceEdited, updateDegassing,
+         defaultGrinderName, _renderFrozenPortionPills,
          renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange } from '../views/shots.js';
 import { getGrindSuggestion } from '../api/library.js';
-import { BEAN_ICON_SVG } from '../icons.js';
 import { checkGrindField, grindSelectId, refreshGrindField, renderGrindField, tidyGrindField } from '../views/shots/grind-field.js';
 import { addMixRow, isMixActive } from '../views/shots/annotation-mix.js';
 
@@ -70,24 +67,17 @@ export function wireAnnotationPanel(): void {
         if (suggested.dose && doseEl && !isMixActive()) doseEl.value = suggested.dose;
       });
 
-      // The bean's age at the shot (#2416): the hint and the degassing tracker
-      // show the age the shot page badge will show once the bean is saved.
+      // #2481: the bean's age at the shot comes from the server's answer to
+      // the save this change schedules (applyServedBeanAge); until then the
+      // previous bean's age must not show.
       const shot    = S.primaryShotId ? S.shots?.find(s => s.id === S.primaryShotId) : null;
       const shotMs  = shot ? shot.timestamp * 1000 : Date.now();
-      const ageDays = calcBeanAgeAtShot(name, shot?.timestamp, bean.id);
-      void updateDegassing(ageDays, freshnessBeanId({ coffee: name, beanId: bean.id }));
+      void updateDegassing(null);
+      if (hintEl) hintEl.style.display = 'none';
 
       // Bean changed — the frozen-portion choices (if any) belong to the
       // previously selected bean's bag, never carry over. Reset to unset.
       _renderFrozenPortionPills(name, shotMs, null);
-
-      // Show bean age hint
-      if (hintEl && ageDays != null) {
-        hintEl.innerHTML = html`${BEAN_ICON_SVG} ${tHtml('bean_age_at_shot', ageDays)}`;
-        hintEl.style.display = '';
-      } else if (hintEl) {
-        hintEl.style.display = 'none';
-      }
     });
   }
   // #430: no more explicit Save button — auto-save on input, flushed

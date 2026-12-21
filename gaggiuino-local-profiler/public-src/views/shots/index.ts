@@ -14,16 +14,17 @@ import {
 import { renderSidebar, updateSidebarHighlighting } from '../../components/sidebar.js';
 import { resolveHeldRoute } from '../../components/route.js';
 import { apiPortClosedHtml, tokenRateLimitedHtml }            from '../../components/api-port-notice.js';
-import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindLabel, shotBeanAge, freshnessBeanId } from './utils.js';
+import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindLabel, freshnessBeanId } from './utils.js';
 import type { ShotLike } from './utils.js';
 import { formatTimeWindow } from '../library/profile-time-target.js';
 import { mapShotDatapoints } from '../../utils.js';
-import { ensureCurves, getRawCurve, getCachedShotData, getShotMetrics, evictCurve } from '../../shot-curves.js';
+import { ensureCurves, getRawCurve, getCachedShotData, getShotMetrics, evictCurve, getCurveError } from '../../shot-curves.js';
 import { shotHasNoExtraction, _miniShotChart } from './grind.js';
 import { renderAnnotationPanel, annotationBusy, _applyShotDefaults } from './annotation.js';
+import { syncAnalysisRow } from './analysis.js';
 import { markDirty }                                          from '../../live-sync.js';
 import { updatePQChart }                                      from './charts.js';
-import { renderFreshnessBadge, hideFreshnessBadge, processGroupHtml, shotSubtitleText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, tempText } from './detail-page.js';
+import { renderFreshnessBadge, hideFreshnessBadge, processGroupHtml, shotSubtitleText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, tempText, loadErrorText, syncShotDetailError } from './detail-page.js';
 import { updateMachineBanner, updateOnboardingPanel }          from '../../components/onboarding.js';
 import { GEAR_ICON_SVG, COFFEE_ICON_SVG, TARGET_ICON_SVG, LIGHTNING_ICON_SVG, SCALE_ICON_SVG, BAR_CHART_ICON_SVG } from '../../icons.js';
 import { loadShotImageBlobUrl, invalidateShotImage }          from '../../bean-image.js';
@@ -262,6 +263,13 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
   void loadAllShotMeta(token, S.shotsPageCursor, { replaceOlder: olderEntries.length > 0, fetched });
 }
 
+// #2476: what failed, why and the way out (loadErrorText), the HTTP status as
+// a small line, and the one Reload button.
+function _listLoadErrorHtml(status: number | null): Html {
+  const m = loadErrorText('list', status);
+  return html`<div class="load-error"><p class="load-error-title">${esc(m.title)}</p><p class="load-error-cause">${esc(m.cause)}</p>${m.detail ? html`<p class="load-error-detail">${esc(m.detail)}</p>` : html``}<button type="button" data-action="reload-data" class="btn btn--tonal">${tHtml('btn_reload')}</button></div>`;
+}
+
 // #2464: a failed list load shows one error state in place of the shot
 // page: what failed and the way out (Reload; Settings for a closed API port).
 // The shot header, figures and chart are hidden, so the page never shows the
@@ -274,7 +282,7 @@ function _showShotsLoadError(status: number | null): void {
     ? apiPortClosedHtml()
     : status != null && isTokenRateLimited(status)
       ? tokenRateLimitedHtml()
-      : html`<div class="loading-state" style="color:var(--err)">${status == null ? tHtml('conn_error') : tHtml('error_generic', esc(`HTTP ${status}`))}<br><button type="button" data-action="reload-data" class="btn btn--tonal" style="margin-top:var(--sp-3)">${tHtml('btn_reload')}</button></div>`;
+      : _listLoadErrorHtml(status);
   _el('shots').innerHTML = html``;
   _el('empty-state').style.display = 'none';
   _el('chart-area').style.display = 'none';
@@ -347,7 +355,7 @@ export async function refreshShots(ids: string[] | null): Promise<void> {
   if (!changed) return;
   renderSidebar();
   updateSidebarHighlighting();
-  if (openEntry) renderAnnotationPanel(openEntry);
+  if (openEntry) { renderAnnotationPanel(openEntry); syncAnalysisRow(openEntry.annotation); }
 }
 
 // loadAllShotMeta walks api/shots page by page (oldest direction) from
@@ -665,7 +673,13 @@ export async function updateView(): Promise<void> {
   const advicePromise = !shotB ? getShotAdvice(shotA.id, renderedLang) : Promise.resolve(null);
   await ensureCurves([shotA.id, shotB && shotB.id].filter(Boolean));
   if (token !== _updateViewToken) return;
-  const shotAdvice = await advicePromise;
+
+  // #2474: the open shot's detail request failed: the page keeps the list
+  // row's summary and says so with a Reload button (syncShotDetailError
+  // below); the advice is left out, so there is no grind verdict, no
+  // previous shot's ghost curve and no similar-shots row while it is missing.
+  const detailError = !shotB ? getCurveError(shotA.id) : null;
+  const shotAdvice = detailError ? null : await advicePromise;
   if (token !== _updateViewToken) return;
 
   // #402, #2152, #2327: the server picks the earlier shot this one is
@@ -818,14 +832,11 @@ export async function updateView(): Promise<void> {
   showCoffeeRow('beanVal', 'beanDefaultHint', beanLabel(ann, true), beanLabel(prefill, true));
   showCoffeeRow('grinderVal', 'grinderDefaultHint', grinderLabel, prefill?.grinder || '');
 
-  // Freshness badge — #1788: follows the library's current roast date instead
-  // of the beanAgeDays frozen into the annotation at save time, so correcting a
-  // bag's roast date also fixes shots saved before the correction. The stored
-  // value is only the fallback for a bean that has left the library; the last
-  // resort stays "days since roast until now" (single-shot view only).
+  // Freshness badge (#1788, #2481): the bean's age at the shot as the server
+  // serves it (the stored beanAgeDays, kept current with the library).
   const freshEl  = _el('freshnessBadge');
-  const beanAge  = shotBeanAge(ann, shotA.timestamp, { relativeToNow: !shotB });
-  if (!shotB && beanAge != null && beanAge.days >= 0 && beanAge.days <= 365) {
+  const beanAge  = ann.beanAgeDays ?? null;
+  if (!shotB && beanAge != null && beanAge >= 0 && beanAge <= 365) {
     void renderFreshnessBadge(freshEl, beanAge, freshnessBeanId(ann));
   } else { hideFreshnessBadge(freshEl); }
 
@@ -943,6 +954,10 @@ export async function updateView(): Promise<void> {
     verdictHeader.style.display = 'none';
   }
 
+  // #2474: after the verdict, so a failed detail overwrites its text; a
+  // loaded detail shows the chart and the Process rows again.
+  syncShotDetailError(detailError);
+
   // #2152: the comparative grind advice is the similar shots fold row: its
   // title counts the shots, its sub line is the advice, and opening it shows
   // the thumbnails.
@@ -1005,6 +1020,7 @@ export async function updateView(): Promise<void> {
   const firstLine = (shotA.annotation?.notes ?? '').split('\n')[0]?.trim() ?? '';
   notesPreview.textContent = firstLine;
   notesPreview.hidden = firstLine === '';
+  syncAnalysisRow(shotA.annotation);
 
   renderAnnotationPanel(shotA);
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -209,11 +210,13 @@ func SetAnnotationStockHook(fn func(prev, next map[string]any) error) {
 // SetAnnotationStockHook) runs once the merge is saved, in the same locked
 // save.
 //
+// An analysis is checked and dated the same way, see applyAnalysis.
+//
 // The shot's bean age is derived from the library on every patch (#2025), so
-// every client of this merge stores the same definition; an age that cannot be
-// resolved leaves the merged value exactly as the patch produced it. The
-// grinderId follows the merged grinder name the same way (#2328, see
-// applyGrinderID).
+// every client of this merge stores the same definition. When no age resolves,
+// the merged value stays, except that a stored age goes with its bean when the
+// patch names another one (#2481, see namesOtherBean). The grinderId follows
+// the merged grinder name the same way (#2328, see applyGrinderID).
 func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[string]any, error) {
 	var after func(prev, next map[string]any) error
 	if h := annotationStockHook.Load(); h != nil {
@@ -223,10 +226,12 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 	grinders, haveGrinders := loadGrinders()
 	return s.repo.updateAnnotation(shotID, func(ann map[string]any) error {
 		prevGrinder, prevGrinderID := annotationStr(ann, "grinder"), AnnotationGrinderID(ann)
+		prevBean := map[string]any{"beanId": ann["beanId"], "coffee": ann["coffee"]}
 		coffeeChanged := patchChangesCoffeeOnly(patch, ann)
 		if coffeeChanged {
 			delete(ann, "beanId")
 		}
+		prevAnalysis, _ := AnalysisOf(ann)
 		applied := make(map[string]any, len(patch))
 		for k, v := range patch {
 			if serverOwnedAnnotationKeys[k] {
@@ -241,6 +246,7 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 		}
 		issues := ValidateAnnotation(applied)
 		issues = append(issues, checkTasteTag(applied)...)
+		issues = append(issues, applyAnalysis(ann, applied, prevAnalysis, time.Now())...)
 		if len(issues) > 0 {
 			return &AnnotationValidationError{Issues: issues}
 		}
@@ -251,7 +257,9 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 				ageResolved = true
 			}
 		}
-		if patchClearsBean(patch, ann) || (coffeeChanged && !ageResolved) {
+		_, sendsAge := patch["beanAgeDays"]
+		staleAge := coffeeChanged || (!sendsAge && namesOtherBean(prevBean, ann))
+		if patchClearsBean(patch, ann) || (staleAge && !ageResolved) {
 			delete(ann, "beanAgeDays")
 		}
 		if haveGrinders {
@@ -285,6 +293,20 @@ func patchChangesCoffeeOnly(patch, ann map[string]any) bool {
 		name = s
 	}
 	return name == "" || name != annotationStr(ann, "coffee")
+}
+
+// namesOtherBean reports whether next names another bean than prev (#2481).
+// Two beanIds decide alone, so a renamed bean stays the same bean. With only
+// one beanId or none the coffee names decide, ignoring case and spaces: a bean
+// that left the library, or an old name-only annotation that gets its beanId,
+// is no change. A mix counts by its main bean, the top-level one.
+func namesOtherBean(prev, next map[string]any) bool {
+	prevID, hadID := toFloat(prev["beanId"])
+	nextID, hasID := toFloat(next["beanId"])
+	if hadID && hasID {
+		return prevID != nextID
+	}
+	return !strings.EqualFold(strings.TrimSpace(annotationStr(prev, "coffee")), strings.TrimSpace(annotationStr(next, "coffee")))
 }
 
 // patchClearsBean reports whether the patch touched the bean and the merged

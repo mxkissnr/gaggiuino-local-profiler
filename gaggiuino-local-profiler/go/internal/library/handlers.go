@@ -133,6 +133,7 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/library/bean/{id}/delete", h.deleteBean)
 	mux.HandleFunc("POST /api/library/bean/{id}/toggle-active", h.toggleBeanActive)
 	mux.HandleFunc("POST /api/library/bean/{id}/known-grind", h.knownGrind)
+	mux.HandleFunc("GET /api/library/bean/{id}/profile-draft", h.getProfileDraft)
 	mux.HandleFunc("GET /api/library/bean/{id}/image", h.getBeanImage)
 	mux.HandleFunc("POST /api/library/bean/{id}/image", h.postBeanImage)
 
@@ -298,8 +299,10 @@ func (h *Handlers) getLibrary(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
+	// One read of the history serves the grinder wear and the recipe counts
+	// (#2480).
 	var uses []shots.GrinderUse
-	if len(lib.Grinders) > 0 {
+	if len(lib.Grinders) > 0 || len(lib.Recipes) > 0 {
 		uses, err = h.shotsRepo.GrinderUses()
 		if err != nil {
 			internalError(w, err)
@@ -312,6 +315,22 @@ func (h *Handlers) getLibrary(w http.ResponseWriter, r *http.Request) {
 		grinders[i] = withWearEntity(g, shotsSince, gramsSince)
 	}
 	lib.Grinders = grinders
+
+	// Recipes carry their linked-shot count and mean score (#2485), read
+	// time only, so the recipe badge never averages a partial shot list.
+	if len(lib.Recipes) > 0 {
+		tallies, err := recipeTallies(h.shotsRepo, uses)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		recipes := make([]Entity, len(lib.Recipes))
+		for i, rc := range lib.Recipes {
+			id, _ := beanRefID(rc["id"])
+			recipes[i] = withRecipeStats(rc, tallies[id])
+		}
+		lib.Recipes = recipes
+	}
 
 	// Bags get the same read-time, non-persisted enrichment as grinders'
 	// wear above — consumedG/remainingG/current per bag, computed by

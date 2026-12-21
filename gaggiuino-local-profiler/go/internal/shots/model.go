@@ -140,8 +140,14 @@ const plausibleShotSince int64 = 1577836800
 // pre-2020 shot never lies after a service date.
 func (s Shot) DateUnknown() bool {
 	ts, _ := toFloat(s["timestamp"])
-	return int64(ts) < plausibleShotSince
+	return !DatedTimestamp(int64(ts))
 }
+
+// DatedTimestamp reports whether ts (Unix seconds) is a real date and not
+// the value of a machine clock that was never set: 0, or the seconds since
+// the machine was switched on (#2484). DateUnknown is the same rule for a
+// whole shot.
+func DatedTimestamp(ts int64) bool { return ts >= plausibleShotSince }
 
 // CountsInStatistics reports whether the shot counts in the statistics
 // (#2320): an aborted shot (#2272) and a shot without a real date (#2278)

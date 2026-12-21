@@ -182,10 +182,27 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 		SysState:   sysState,
 	})
 	derived := result.MachineStatus
+	// #2513: only a machine that reports readinessState can get a state here.
+	if state := warmSystemState(&derived, rt.Get().MachineStatus); state != "" {
+		derived.SystemState = state
+	}
 	rt.SetMachineStatus(&derived)
 	rt.SetCurrentTemps(zeroToNil(derived.Temperature), zeroToNil(derived.TargetTemperature))
 
 	snap := rt.Get()
+	// #2512: the first poll of a run on which the machine's own warm-up
+	// countdown reads 0 stamps the run's machine ready time.
+	if w := derived.WarmupRemainingSeconds; w != nil && *w == 0 && !snap.Standby {
+		p.markMachineWarmupDone(t.id, now)
+	}
+	if _, _, ok := machineWarmup(&derived, now); ok && !snap.Standby {
+		p.markMachineCountdown(t.id)
+	}
+	// #2512: a machine that reports its warm-up state has a warm-up setting
+	// worth reading for ready-by planning (once per reachable stretch).
+	if derived.WarmupRemainingSeconds != nil {
+		p.maybeFetchWarmupMinutes(ctx, machine, adapter)
+	}
 	if derived.Temperature > 0 && !result.IsBrewing {
 		// #1498: standby readings are cold/idle — never let them into the temp
 		// history or the open run's samples.
@@ -195,17 +212,36 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 		}
 		if !snap.Standby && snap.SwitchOnAt != nil && derived.TargetTemperature > 0 &&
 			derived.Temperature >= derived.TargetTemperature-2 && rt.IsTempStable() {
-			preheatMs := int64(loadPreheatMinutes()) * 60_000
-			if now-*snap.SwitchOnAt < preheatMs {
-				// Record the real stabilisation time before backdating the
-				// runtime's SwitchOnAt to "preheat complete".
-				p.markPreheatStable(t.id, now)
-				newOnAt := now - preheatMs
-				rt.SetSwitchOnAt(&newOnAt)
-				rt.SetStabilityReady(true)
-				p.savePreheatState()
-				log.Printf("system: %s: temperature stable -- preheat marked complete", machineLogTag(machine.ID, machine.Name))
-				p.publishPreheat(t)
+			// Record the real stabilisation time before backdating the
+			// runtime's SwitchOnAt to "preheat complete". markPreheatStable only
+			// stamps the first time, so calling it on every poll is safe.
+			p.markPreheatStable(t.id, now)
+			// #2536: a running machine countdown decides when the machine is
+			// ready; a stable boiler does not end it early.
+			if _, remaining, ok := machineWarmup(&derived, now); !ok || remaining == 0 {
+				preheatMs := int64(loadPreheatMinutes()) * 60_000
+				if now-*snap.SwitchOnAt < preheatMs {
+					oldOnAt := *snap.SwitchOnAt
+					newOnAt := now - preheatMs
+					rt.SetSwitchOnAt(&newOnAt)
+					// #2512: on a machine that reports its own countdown the push may
+					// already have gone out for this run when the countdown hit 0, before
+					// the boiler stabilised. The backdate changes SwitchOnAt, the value
+					// the one-per-run latch is keyed on, so carry the latch over: same
+					// run, no second push. A new switch-on (or standby wake-up) has a
+					// different oldOnAt and re-arms as before.
+					if t.isDefault {
+						p.state.mu.Lock()
+						if p.state.preheatNotifiedFor == oldOnAt {
+							p.state.preheatNotifiedFor = newOnAt
+						}
+						p.state.mu.Unlock()
+					}
+					rt.SetStabilityReady(true)
+					p.savePreheatState()
+					log.Printf("system: %s: temperature stable -- preheat marked complete", machineLogTag(machine.ID, machine.Name))
+					p.publishPreheat(t)
+				}
 			}
 		}
 	} else if result.IsBrewing {
@@ -215,7 +251,7 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 	p.state.mu.Lock()
 	sl := p.state.slotsLocked(t)
 	if result.IsBrewing && sl.liveAccum == nil {
-		sl.liveAccum = &liveAccumState{startTime: now, profileName: result.ProfileName, prevWeight: derived.Weight}
+		sl.liveAccum = &liveAccumState{startTime: now, profileName: result.ProfileName, prevWeight: derived.Weight, startWh: rawStatus.EnergyWh, powerAt: now}
 		log.Printf("system: %s: brew started: profile %s", machineLogTag(machine.ID, machine.Name), result.ProfileName)
 		debugLogf("Brew started detail: brewSwitchState=%v sensorBrewActive=%v upTime=%d",
 			rawStatus.Brewing, sensorSnap != nil && sensorSnap.BrewActive, rawStatus.UpTime)
@@ -225,9 +261,16 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 		log.Printf("system: %s: brew finished", machineLogTag(machine.ID, machine.Name))
 		debugLogf("Brew finished detail: brewSwitchState=%v sensorBrewActive=%v upTime=%d",
 			rawStatus.Brewing, sensorSnap != nil && sensorSnap.BrewActive, rawStatus.UpTime)
+		if w, ok := finishBrewEnergy(sl.liveAccum, now, rawStatus.EnergyWh, rawStatus.LivePowerW); ok {
+			ms := p.state.machine(machine.ID)
+			ms.brewEnergy = appendBrewEnergy(ms.brewEnergy, w)
+		}
 		sl.liveAccum = nil
 		sl.liveSeq++
 		brewJustFinished = true
+	}
+	if result.IsBrewing && sl.liveAccum != nil {
+		sl.liveAccum.addPower(now, rawStatus.LivePowerW)
 	}
 	if result.IsBrewing && sl.liveAccum != nil && !liveAccumFull(sl.liveAccum.datapoints.TimeInShot) {
 		acc := sl.liveAccum
@@ -426,6 +469,12 @@ func rawStatusFrom(s machines.Status, hasWaterSensor bool) RawStatus {
 		UpdateAvailable:   m["up"] == true,
 		SystemState:       systemState,
 		SystemErrorCode:   systemErrorCode,
+
+		ReadinessState:         intField("readinessState"),
+		WarmupElapsedSeconds:   intField("warmupElapsedSeconds"),
+		WarmupRemainingSeconds: intField("warmupRemainingSeconds"),
+		EnergyWh:               looseFloatPtr(m["energyWattHours"]),
+		LivePowerW:             looseFloatPtr(m["livePowerWatts"]),
 	}
 }
 

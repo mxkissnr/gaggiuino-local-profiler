@@ -21,6 +21,15 @@ export interface WhatsNewEntry {
 }
 
 const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
+    { version: '3.12.0', date: '2026-12-21', highlights: [
+        'Happy holidays: snow, a tree and a little coffee train until January 6. Switch it off under Settings → Appearance.',
+        'A Gaggiuino on current firmware is ready when its own warm-up time is over, as on the machine display.',
+        'The Live tab shows when the machine is reheating after a flush or still too hot after steaming.',
+        'New language: Brazilian Portuguese.',
+        'AI assistants can save their analysis to a shot and record its bean and dose.',
+        'Fixed: faster shot, library and maintenance pages, clearer error messages, and more reliable dial-in wizards.',
+        'Merry Christmas, happy holidays and a good start into 2027! Thank you for all your shots, ideas and bug reports this year. May your puck never channel.',
+    ] },
     { version: '3.11.0', date: '2026-12-12', highlights: [
         'Every view and every shot has its own address, and Back closes a dialog first instead of leaving the app.',
         'Compare two shots side by side, and the Live tab follows the machine you select.',
@@ -69,10 +78,6 @@ const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
         'Take photos with a camera inside the app, on every photo field.',
         'Set your own bean freshness windows and low-stock threshold in Settings.',
         'The guest kiosk can use its own orders-only key with a ready-made link.',
-    ] },
-    { version: '3.5.1', date: '2026-10-23', highlights: [
-        'Fixed: a bag\'s roast date can be corrected after the first shot, machine settings answer at once when the machine is off, and the Live page, language switch and maintenance labels follow your changes without a reload.',
-        'Security: the live-update stream no longer accepts the API token in the address, and the app is built with a patched Go release.',
     ] },
 ];
 

@@ -21,9 +21,10 @@ import (
 //   - When the library resolves an age for the merged annotation, the stored
 //     beanAgeDays becomes it, overriding whatever the client sent.
 //   - When no age resolves (the bean left the library, its frozen portion is
-//     gone), the merged value is left exactly as the merge produced it: the
-//     stored age is the fallback the browser relies on (#1788), and a client
-//     that clears the key still clears it.
+//     gone), the stored age is the fallback the browser relies on (#1788) as
+//     long as the annotation names the same bean; it goes when the patch names
+//     another one without sending an age (#2481). A client that clears the key
+//     still clears it.
 //   - A failing library read never fails the save; it is logged once.
 //
 // The lookup is loaded before the annotation lock is taken, so updateAnnotation's

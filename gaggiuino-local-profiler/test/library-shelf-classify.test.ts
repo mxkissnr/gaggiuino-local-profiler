@@ -438,11 +438,18 @@ describe('sortShelf (#1329 part 2)', () => {
   }
 
   it('fresh: youngest roast first, unknown age last', () => {
-    const fresh = bean({ id: 1, roastDate: daysAgo(5) });
-    const older = bean({ id: 2, roastDate: daysAgo(40) });
+    const fresh = bean({ id: 1, roastDate: daysAgo(5), freshness: { ageDays: 5 } });
+    const older = bean({ id: 2, roastDate: daysAgo(40), freshness: { ageDays: 40 } });
     const unknown = bean({ id: 3 });
     const out = sortShelf([unknown, older, fresh], 'fresh');
     expect(ids(out)).toEqual([1, 2, 3]);
+  });
+
+  it('fresh: sorts by the served age, not the roast date (#2481)', () => {
+    const bean1 = bean({ id: 1, roastDate: daysAgo(40), freshness: { ageDays: 3 } });
+    const bean2 = bean({ id: 2, roastDate: daysAgo(5), freshness: { ageDays: 30 } });
+    const out = sortShelf([bean2, bean1], 'fresh');
+    expect(ids(out)).toEqual([1, 2]);
   });
 
   it('remaining: highest grams first, null last', () => {

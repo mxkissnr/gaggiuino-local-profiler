@@ -19,7 +19,7 @@ vi.mock('../public-src/components/confirm-dialog.js', () => ({ confirmDialog: di
 const { S } = await import('../public-src/state/index.js');
 const apiModule = await import('../public-src/api/transport.js');
 const fetchSpy = vi.spyOn(apiModule, 'apiFetch');
-const { _synthesizeSeries, _collectPhases, loadMachineProfileList, duplicateProfile, selectProfilePhase, editProfile, sendProfileToMachine, loadProfileForEditing, renderProfileList } = await import('../public-src/views/library-profile-editor.js');
+const { _synthesizeSeries, _collectPhases, loadMachineProfileList, duplicateProfile, selectProfilePhase, editProfile, sendProfileToMachine, loadProfileForEditing, renderProfileList, createProfileFromBean, applyBeanSuggestion, closeProfileForm } = await import('../public-src/views/library-profile-editor.js');
 const { t } = await import('../public-src/i18n.js');
 const { renderRecipeList } = await import('../public-src/views/library/recipes.js');
 const { renderBasketList } = await import('../public-src/views/library/baskets.js');
@@ -858,5 +858,124 @@ describe('profile target time (#1504)', () => {
     expect(showToast).toHaveBeenCalledWith(t('error_generic', 500));
     expect(entry(fields, 'pttMin').value).toBe('40');
     expect(changed).not.toHaveBeenCalled();
+  });
+});
+
+describe('profile draft from a bean (#2494)', () => {
+  const bean5Draft = {
+    name: 'Sertao (Vorschlag)',
+    waterTemperature: 92,
+    recipe: { coffeeIn: 18, coffeeOut: 39.6, ratio: 2.2 },
+    phases: [],
+    globalStopConditions: { weight: 39.6 },
+  };
+  const bean6Draft = {
+    name: 'Kenya (Vorschlag)',
+    waterTemperature: 93,
+    recipe: { coffeeIn: 18, coffeeOut: 36, ratio: 2 },
+    phases: [],
+    globalStopConditions: { weight: 36 },
+  };
+
+  function stubDocument() {
+    const fields: Record<string, FakeFormField> = {};
+    const getElementById = vi.fn((id: string) => {
+      if (id === 'profilePreviewChart') return undefined;
+      return (fields[id] ??= { value: '', style: {}, classList: { add() {}, remove() {} }, focus() {} });
+    });
+    g.document = { getElementById, querySelectorAll: () => [] };
+    return { fields };
+  }
+
+  function answer(draft: unknown): Response {
+    return { ok: true, json: () => Promise.resolve(draft) } as unknown as Response;
+  }
+
+  function pendingAnswer(): { promise: Promise<Response>; resolve: (r: Response) => void } {
+    let resolve!: (r: Response) => void;
+    const promise = new Promise<Response>(r => { resolve = r; });
+    return { promise, resolve };
+  }
+
+  const flush = () => new Promise(r => setTimeout(r, 0));
+
+  let showToast: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchSpy.mockReset();
+    showToast = vi.fn();
+    g.window = { showToast };
+    S.coffeeLibrary.beans = [{ id: 5, name: 'Sertao' }, { id: 6, name: 'Kenya' }];
+  });
+
+  it('fills the editor with the server draft for a bean', async () => {
+    const { fields } = stubDocument();
+    fetchSpy.mockResolvedValueOnce(answer(bean5Draft));
+
+    createProfileFromBean(5);
+    await flush();
+
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe('api/library/bean/5/profile-draft');
+    expect(entry(fields, 'profileFormName').value).toBe('Sertao (Vorschlag)');
+    expect(entry(fields, 'profileFormWaterTemp').value).toBe('92');
+    expect(entry(fields, 'profileFormCoffeeOut').value).toBe('39.6');
+    expect(entry(fields, 'profileFormRatio').value).toBe('2.2');
+    expect(entry(fields, 'profileFormWeight').value).toBe('39.6');
+    expect(S.profileEditBeanId).toBe(5);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('drops a draft that arrives after the editor closed', async () => {
+    const { fields } = stubDocument();
+    const pending = pendingAnswer();
+    fetchSpy.mockReturnValueOnce(pending.promise);
+
+    createProfileFromBean(5);
+    closeProfileForm();
+    pending.resolve(answer(bean5Draft));
+    await flush();
+
+    expect(entry(fields, 'profileFormName').value).toBe('');
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('keeps only the newest draft when asked twice', async () => {
+    const { fields } = stubDocument();
+    const first = pendingAnswer();
+    const second = pendingAnswer();
+    fetchSpy.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+
+    createProfileFromBean(5);
+    applyBeanSuggestion();
+    second.resolve(answer(bean5Draft));
+    await flush();
+    expect(entry(fields, 'profileFormName').value).toBe('Sertao (Vorschlag)');
+
+    first.resolve(answer(bean6Draft));
+    await flush();
+    expect(entry(fields, 'profileFormName').value).toBe('Sertao (Vorschlag)');
+    expect(entry(fields, 'profileFormWaterTemp').value).toBe('92');
+  });
+
+  it('says so when the draft request fails and leaves the form empty', async () => {
+    const { fields } = stubDocument();
+    fetchSpy.mockResolvedValueOnce({ ok: false, status: 500 } as unknown as Response);
+
+    createProfileFromBean(5);
+    await flush();
+
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(showToast).toHaveBeenCalledWith(t('mbk_err_generic'));
+    expect(entry(fields, 'profileFormName').value).toBe('');
+  });
+
+  it('does not ask the server for a bean the library does not hold', async () => {
+    stubDocument();
+
+    createProfileFromBean(99);
+    await flush();
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
   });
 });

@@ -24,6 +24,8 @@ const { S } = await import('../public-src/state/index.js');
 const apiModule = await import('../public-src/api/transport.js');
 const fetchSpy = vi.spyOn(apiModule, 'apiFetch');
 const { loadData } = await import('../public-src/views/shots/index.js');
+const { loadErrorText } = await import('../public-src/views/shots/detail-page.js');
+const { t } = await import('../public-src/i18n.js');
 
 // The few nodes the load path writes to; it sets either innerHTML or style on
 // each of them, so both stay optional.
@@ -156,9 +158,23 @@ describe('loadData failed load (#2464)', () => {
     await loadData();
 
     expect(dom.host.hidden).toBe(false);
-    expect(dom.host.innerHTML).toContain('Connection error');
+    expect(dom.host.innerHTML).toContain('No connection to the app');
     expect(dom.host.innerHTML).toContain('data-action="reload-data"');
     expect((dom.byId('#chart-area') as FakeShotsElement).style?.display).toBe('none');
+  });
+
+  it('explains a rate-limited list load and keeps the status as a small detail line (#2476)', async () => {
+    const dom = errorDocument();
+    fetchSpy.mockResolvedValue({ ok: false, status: 429 } as unknown as Response);
+
+    await loadData();
+
+    expect(dom.host.hidden).toBe(false);
+    expect(dom.host.innerHTML).toContain(t('shots_load_error_title'));
+    expect(dom.host.innerHTML).toContain(t('load_error_rate_limited'));
+    expect(dom.host.innerHTML).toContain('<p class="load-error-detail">HTTP 429</p>');
+    expect(dom.host.innerHTML).toContain('data-action="reload-data"');
+    expect(dom.host.innerHTML).not.toContain('Error: HTTP');
   });
 
   it('hides the error state again after a successful reload', async () => {
@@ -192,5 +208,37 @@ describe('loadData failed load (#2464)', () => {
     expect(page).toContain('<h1 id="topTitle" class="settings-bar-title"></h1>');
     expect(page).toContain('<span id="machineSubtitle"></span>');
     expect(page).toContain('<div id="shotsLoadError" class="shots-load-error" role="alert" hidden></div>');
+  });
+});
+
+// #2476: what failed, why and the way out, the status only as a detail line.
+describe('load error messages (#2476)', () => {
+  it('explains a 429 as too many requests and keeps the status as the detail', () => {
+    expect(loadErrorText('list', 429)).toEqual({
+      title: t('shots_load_error_title'),
+      cause: t('load_error_rate_limited'),
+      detail: 'HTTP 429',
+    });
+  });
+
+  it('explains a request without an answer as a connection problem without a status', () => {
+    expect(loadErrorText('list', null)).toEqual({ title: t('shots_load_error_title'), cause: t('conn_error'), detail: '' });
+  });
+
+  it('explains a 5xx as a problem in the app and any other status generically', () => {
+    expect(loadErrorText('list', 503).cause).toBe(t('load_error_server'));
+    expect(loadErrorText('list', 500).detail).toBe('HTTP 500');
+    expect(loadErrorText('list', 404).cause).toBe(t('load_error_other'));
+    expect(loadErrorText('list', 404).detail).toBe('HTTP 404');
+  });
+
+  it('names the shot data as what failed for a single shot', () => {
+    expect(loadErrorText('shot', 429).title).toBe(t('shot_load_error_title'));
+    expect(loadErrorText('shot', 429).title).not.toBe(t('shots_load_error_title'));
+  });
+
+  it('says it in English without a bare status code', () => {
+    expect(t('load_error_rate_limited')).toBe('The app asked for data too often. Wait a minute, then reload.');
+    expect(t('shots_load_error_title')).not.toContain('HTTP');
   });
 });

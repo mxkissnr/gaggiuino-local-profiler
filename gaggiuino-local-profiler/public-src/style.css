@@ -1069,7 +1069,7 @@
         .machine-firmware-update-banner { display:flex; align-items:center; gap: var(--sp-3); flex-wrap:wrap; background:var(--accent); color:var(--accent-text); border-radius:var(--radius); padding: var(--sp-2) var(--sp-3); }
         .machine-firmware-update-banner span { flex:1; font-size: var(--fs-1); font-weight:500; }
         .machine-firmware-update-banner a { color:var(--accent-text); font-size: var(--fs-1); text-decoration:underline; white-space:nowrap; }
-        .machine-firmware-progress-bar { display:flex; align-items:center; gap: var(--sp-2); }
+        .machine-firmware-progress-bar { display:flex; align-items:center; gap: var(--sp-2); flex-wrap:wrap; }
         .machine-firmware-progress-bar .machine-firmware-progress-label { font-size: var(--fs-1); color:var(--gray-500); white-space:nowrap; }
         .machine-firmware-power-hint { font-size: var(--fs-1); color: var(--gray-400); }
 
@@ -1199,6 +1199,17 @@
         .shots-load-error { display: flex; flex: 1; align-items: center; justify-content: center; padding: var(--sp-6); }
         .shots-load-error[hidden] { display: none; }
 
+        /* #2476: the failed list: what failed, why and the way out, the status as a small line. */
+        .load-error { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); max-width: 420px; text-align: center; }
+        .load-error p { margin: 0; }
+        .load-error-title { font-size: var(--fs-3); font-weight: 600; color: var(--err); }
+        .load-error-cause { color: var(--gray-300); }
+        .load-error-detail { font-size: var(--fs-1); color: var(--gray-500); }
+        .load-error .btn { margin-top: var(--sp-2); }
+        /* #2474: Reload in the shot verdict while the shot's data failed to load. */
+        .shot-detail-retry { margin-top: var(--sp-2); }
+        .shot-detail-retry[hidden] { display: none; }
+
         /* #2283: no machine has an address yet: the hint and the way to Settings > Machines. */
         .empty-state-setup { display: flex; flex-direction: column; align-items: center; gap: var(--sp-5); }
         .empty-state-setup[hidden] { display: none; }
@@ -1253,6 +1264,7 @@
         .shot-similar[open] > summary .settings-chev { transform: rotate(45deg); }
         .shot-similar .settings-row-sub { white-space: normal; }
         .shot-rating .btn { margin-left: auto; }
+        .shot-analysis-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
         .shot-taste .settings-row-text { gap: var(--sp-2); }
         /* #2306: a Process label wraps instead of ending in an ellipsis on a phone. */
         .shot-process .settings-row-title { white-space: normal; }
@@ -3187,9 +3199,17 @@
             color: var(--gray-500);
             white-space: nowrap;
         }
+        /* Without motion a still, dimmed full bar: a still 40% would read as a value. */
         .sync-progress-track.indeterminate .sync-progress-fill {
-            width: 40% !important;
-            animation: glp-indeterminate 1.1s ease-in-out infinite;
+            width: 100% !important;
+            opacity: .4;
+        }
+        @media (prefers-reduced-motion: no-preference) {
+            .sync-progress-track.indeterminate .sync-progress-fill {
+                width: 40% !important;
+                opacity: 1;
+                animation: glp-indeterminate 1.1s ease-in-out infinite;
+            }
         }
         @keyframes glp-indeterminate {
             0% { margin-left: -40%; }
@@ -3547,4 +3567,162 @@
             .ach-layout:has(> .ach-side[hidden]) { grid-template-areas: "verdict verdict" "card card"; }
             .ach-cardwrap { grid-area: card; min-width:0; }
             .ach-side:not([hidden]) { grid-area: side; }
+        }
+
+
+        /* ── Holiday decoration (#2532) ─────────────────────────────────
+           Light snow over the screen, the tree and snowman in the bottom
+           left corner, and the sleigh that crosses the top once per app
+           start. Shown while #holidayLayer is in the body (the season and
+           the device switch are handled in components/holiday-decoration.ts).
+           CSS pauses the moving parts while a shot runs (body:has() on the
+           live-brewing tab) and hides snow and sleigh under reduced motion.
+           Tokens only: the sack and deer palette derive from the amber
+           tokens through color-mix. */
+        .holiday-layer {
+            --holiday-sack: color-mix(in srgb, var(--amber-deep) 45%, var(--paper));
+            --holiday-sack-line: color-mix(in srgb, var(--amber-deep) 60%, var(--scrim));
+            --holiday-deer: color-mix(in srgb, var(--amber-deep) 70%, var(--scrim));
+            --holiday-figures-w: calc(var(--sp-3) + var(--holiday-ground) * 92 / 48);
+            --holiday-tunnel-w: calc(var(--holiday-ground) * 76 / 48);
+            --holiday-dark: calc(var(--holiday-ground) * 24 / 48);
+            position: fixed;
+            inset: 0;
+            z-index: var(--z-holiday);
+            pointer-events: none;
+            overflow: hidden;
+            contain: strict;
+        }
+        .holiday-snow {
+            position: absolute;
+            inset: 0;
+            opacity: .75;
+            animation: holiday-sway 11s ease-in-out infinite alternate;
+        }
+        .holiday-snow i {
+            position: absolute;
+            left: -20px;
+            right: -20px;
+            bottom: 0;
+            top: calc(-1 * var(--fall));
+            background-size: var(--drift) var(--fall);
+            background-repeat: repeat;
+            will-change: transform;
+            animation: holiday-fall var(--dur) linear infinite;
+        }
+        /* #2532: the sway moves the wrapper with a transform, so nothing is
+           repainted; the layer clips the overhang. */
+        @keyframes holiday-sway {
+            from { transform: translateX(-10px); }
+            to   { transform: translateX(10px); }
+        }
+        @keyframes holiday-fall {
+            to { transform: translateY(var(--fall)); }
+        }
+        .holiday-snow i:nth-child(1) {
+            --drift: 230px;
+            --fall: 310px;
+            --dur: 26s;
+            opacity: .6;
+            background-image:
+                radial-gradient(circle at 12% 18%, var(--snow) 1.2px, transparent 1.8px),
+                radial-gradient(circle at 61% 47%, var(--snow) 1.2px, transparent 1.8px),
+                radial-gradient(circle at 34% 79%, var(--snow) 1.2px, transparent 1.8px),
+                radial-gradient(circle at 87% 91%, var(--snow) 1.2px, transparent 1.8px);
+        }
+        .holiday-snow i:nth-child(2) {
+            --drift: 340px;
+            --fall: 430px;
+            --dur: 24s;
+            opacity: .8;
+            background-image:
+                radial-gradient(circle at 22% 31%, var(--snow) 2px, transparent 2.8px),
+                radial-gradient(circle at 71% 12%, var(--snow) 2px, transparent 2.8px),
+                radial-gradient(circle at 48% 72%, var(--snow) 2px, transparent 2.8px);
+        }
+        .holiday-snow i:nth-child(3) {
+            --drift: 470px;
+            --fall: 570px;
+            --dur: 22s;
+            opacity: 1;
+            background-image:
+                radial-gradient(circle at 81% 38%, var(--snow) 3px, transparent 4px),
+                radial-gradient(circle at 27% 84%, var(--snow) 3px, transparent 4px);
+        }
+        .holiday-sleigh {
+            position: absolute;
+            left: 0;
+            top: calc(var(--dev-banner-h, 0px) + 64px);
+            height: 64px;
+            animation: holiday-fly 12s linear 1.5s both;
+        }
+        @keyframes holiday-fly {
+            from { transform: translateX(-100%); }
+            to   { transform: translateX(100vw); }
+        }
+        .holiday-figures {
+            position: absolute;
+            left: var(--sp-3);
+            bottom: 0;
+            height: var(--holiday-ground);
+        }
+        .holiday-tunnel { position: absolute; bottom: 0; left: var(--holiday-figures-w); height: var(--holiday-ground); }
+        .holiday-tunnel--end { left: auto; right: 0; transform: scaleX(-1); }
+        .holiday-track {
+            position: absolute;
+            overflow: hidden;
+            inset: auto calc(var(--holiday-tunnel-w) * 43 / 76) 0 calc(var(--holiday-figures-w) + var(--holiday-tunnel-w) * 43 / 76);
+            height: var(--holiday-ground);
+            container-type: inline-size;
+            mask-image: linear-gradient(90deg, transparent 10%, var(--scrim) 100%), linear-gradient(var(--scrim), var(--scrim)), linear-gradient(270deg, transparent 10%, var(--scrim) 100%);
+            mask-size: var(--holiday-dark) 100%, calc(100% - 2 * var(--holiday-dark)) 100%, var(--holiday-dark) 100%;
+            mask-position: left, center, right;
+            mask-repeat: no-repeat;
+            background: linear-gradient(var(--gray-600), var(--gray-600)) 0 100% / 100% 2px no-repeat;
+        }
+        .holiday-train {
+            position: absolute;
+            left: 0;
+            bottom: 1px;
+            height: 36px;
+            animation: holiday-train 56s linear 3s infinite both;
+        }
+        @keyframes holiday-train {
+            from { transform: translateX(-100%); }
+            48%  { transform: translateX(100cqw); }
+            50%  { transform: translateX(100cqw) scaleX(-1); }
+            98%, to { transform: translateX(-100%) scaleX(-1); }
+        }
+        .holiday-train svg, .holiday-tunnel svg, .holiday-figures svg, .holiday-sleigh svg {
+            display: block;
+            height: 100%;
+            width: auto;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .holiday-snow, .holiday-sleigh { display: none; }
+            .holiday-train { animation: none; transform: translateX(calc(50cqw - 50%)); }
+        }
+        /* While a shot runs the snow and sleigh hide and pause, not
+           display: none -- that would restart the sleigh after the shot. */
+        body:has(#btnLive.live-brewing) .holiday-snow,
+        body:has(#btnLive.live-brewing) .holiday-snow i,
+        body:has(#btnLive.live-brewing) .holiday-sleigh {
+            visibility: hidden;
+            animation-play-state: paused;
+        }
+        /* The train stays in view and waits for the shot to end. */
+        body:has(#btnLive.live-brewing) .holiday-train { animation-play-state: paused; }
+        /* Room for the figures (#2532): the page ends above their strip.
+           Desktop body is a border-box flex row of 100vh, so padding shortens
+           list and page; on phones #main and #sidebar are fixed, so they get
+           their own bottom edge. */
+        body:has(#holidayLayer) { padding-bottom: var(--holiday-ground); }
+        @media (max-width: 768px) {
+            :root { --holiday-ground: 40px; }
+            .holiday-figures, .holiday-track, .holiday-tunnel { bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px)); }
+            .holiday-train { height: 30px; animation-duration: 32s; }
+            .holiday-sleigh { height: 48px; }
+            body:has(#holidayLayer) :is(#main, #sidebar) { bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + var(--holiday-ground)); height: auto !important; }
+            body:has(#holidayLayer) :is(#main, #sidebar.sidebar-drawer-mode) { padding-bottom: 0; }
+            body:has(#holidayLayer) #shots { padding-bottom: var(--sp-3); }
         }

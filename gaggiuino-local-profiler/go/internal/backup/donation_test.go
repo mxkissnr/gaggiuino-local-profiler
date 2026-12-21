@@ -81,6 +81,7 @@ func seedDonationFixture(t *testing.T, deps Dependencies) int64 {
 		"grinder": "SECRET-GRINDER", "grindSetting": "SECRET-GRIND", "notes": "SECRET-NOTES",
 		"drinkType": "m_SECRET", "dose": float64(18), "tds": float64(9.5),
 		"beanAgeDays": float64(12), "roastDate": "2026-01-02", "tasteTag": "sour",
+		"analysis": map[string]any{"text": "SECRET-ANALYSIS", "source": "SECRET-SOURCE"},
 	})
 	seed(donationGaggiMateShotID, gm.ID, nil, map[string]any{"rating": float64(3), "drinkType": "espresso", "tasteTag": "astringent"})
 	seed(987654323, 1, nil, nil)

@@ -50,27 +50,19 @@ type PreheatStatus struct {
 // methods).
 func (p *Poller) PreheatStatus() PreheatStatus { return p.buildPreheatResponse() }
 
-// PreheatInfo reports whether the default machine is currently within its
-// configured preheat window, and how many minutes remain if not. Exported for
+// PreheatInfo reports whether the default machine is warmed up, and how many
+// whole minutes remain (at least 1), read from the same status GET
+// /api/preheat serves, so the barista push, the orders broadcast and MCP
+// get_machine_status never disagree with the Live tab. Exported for
 // internal/orders' shop-open broadcast (see internal/orders/handlers.go's
 // PreheatInfoFunc).
 func (p *Poller) PreheatInfo() (ready bool, remainingMin int) {
-	preheatMins := loadPreheatMinutes()
-	preheatMs := int64(preheatMins) * 60_000
-	snap := p.runtime.Get()
-	machineOff := snap.Standby || (!snap.MachineOn && p.defaultSwitchEntity() != "")
-	if machineOff || snap.SwitchOnAt == nil {
-		return false, preheatMins
+	st := p.buildPreheatResponse()
+	remainingMin = int(math.Ceil(float64(st.Remaining) / 60))
+	if remainingMin < 1 {
+		remainingMin = 1
 	}
-	remainingMs := preheatMs - (time.Now().UnixMilli() - *snap.SwitchOnAt)
-	if remainingMs < 0 {
-		remainingMs = 0
-	}
-	remainingMinutes := int(math.Ceil(float64(remainingMs) / 60000))
-	if remainingMinutes < 1 {
-		remainingMinutes = 1
-	}
-	return remainingMs == 0, remainingMinutes
+	return st.Ready, remainingMin
 }
 
 func (p *Poller) defaultSwitchEntity() string {
@@ -79,6 +71,65 @@ func (p *Poller) defaultSwitchEntity() string {
 		return ""
 	}
 	return switchEntityOf(machine)
+}
+
+// machineWarmupMaxAgeMS is how old the machine's last reported warm-up
+// countdown (#2512) may be before the preheat status falls back to GLP's own
+// window: the live poll refreshes it every second, so an older value means
+// the machine stopped answering. Same 10 s as GET /api/machine/status's stale
+// flag.
+const machineWarmupMaxAgeMS = 10_000
+
+// machineWarmup returns the machine's own warm-up countdown (#2512) from a
+// fresh status, in seconds. ok is false when the status lacks either field
+// (older Gaggiuino firmware, GaggiMate), holds a negative value, or is older
+// than machineWarmupMaxAgeMS.
+func machineWarmup(ms *MachineStatus, nowMs int64) (elapsed, remaining int, ok bool) {
+	if ms == nil || ms.WarmupElapsedSeconds == nil || ms.WarmupRemainingSeconds == nil {
+		return 0, 0, false
+	}
+	if nowMs-ms.UpdatedAt > machineWarmupMaxAgeMS {
+		return 0, 0, false
+	}
+	elapsed, remaining = *ms.WarmupElapsedSeconds, *ms.WarmupRemainingSeconds
+	if elapsed < 0 || remaining < 0 {
+		return 0, 0, false
+	}
+	return elapsed, remaining, true
+}
+
+// brewTempFarAbove is how many °C above its target a warm boiler may read and
+// still count as ready (#2513). On the recorded machine a reheat overshoots by
+// up to 5 °C and the warm-up by 7 °C, while the boiler reads about 60 °C too
+// much right after steaming. tempStableVar (1.5 °C) would report every normal
+// overshoot.
+const brewTempFarAbove = 10.0
+
+// warmSystemState is the display state of a Gaggiuino whose warm-up countdown
+// has ended but whose boiler is off the brew temperature (#2513): "reheating",
+// "cooling", or "" when there is nothing to report. It only names the state
+// for the Live tab. PreheatStatus.Ready deliberately stays true, because the
+// ready push, the Home Assistant preheat sensors, the ready-by plan and the
+// preheat history describe the warm-up, not a 15 s reheat after every flush.
+// prev is the previous poll's status. The readinessState values are documented
+// at MachineStatus.ReadinessState; an unknown or missing one yields "".
+func warmSystemState(ms, prev *MachineStatus) string {
+	if ms.ReadinessState == nil || ms.WarmupRemainingSeconds == nil || *ms.WarmupRemainingSeconds != 0 {
+		return ""
+	}
+	switch *ms.ReadinessState {
+	case 0: // a gap of a few seconds between two states: keep what was shown
+		if prev != nil && prev.ReadinessState != nil {
+			return prev.SystemState
+		}
+	case 2:
+		return "reheating"
+	case 3:
+		if ms.TargetTemperature > 0 && ms.Temperature > ms.TargetTemperature+brewTempFarAbove {
+			return "cooling"
+		}
+	}
+	return ""
 }
 
 // buildPreheatResponse is shared by GET /api/preheat and
@@ -104,6 +155,25 @@ func (p *Poller) buildPreheatResponseFor(t liveTarget) PreheatStatus {
 	p.state.mu.Unlock()
 
 	machineOff := snap.Standby || (!snap.MachineOn && t.switchEntity != "")
+	// #2512: a Gaggiuino that reports its own warm-up countdown counts that
+	// down instead of GLP's window. It runs from the machine's real power-on
+	// (a power-on outside Home Assistant and a GLP restart included). Ready is
+	// the end of that countdown; a stable boiler does not end it (#2536).
+	if !machineOff {
+		if elapsed, remaining, ok := machineWarmup(snap.MachineStatus, time.Now().UnixMilli()); ok {
+			ready := remaining == 0
+			pct := 1.0
+			if !ready {
+				pct = float64(elapsed) / float64(elapsed+remaining)
+			}
+			stabilityReady := ready && snap.StabilityReady
+			return PreheatStatus{
+				Ready: ready, Standby: snap.Standby, Elapsed: elapsed, Remaining: remaining, Pct: pct, PreheatTime: preheatMins,
+				StabilityReady: &stabilityReady, Temp: snap.CurrentTemp, TargetTemp: snap.CurrentTargetTemp,
+				ReadyByTargetAt: readyByTargetAt, PlannedSwitchOnAt: plannedSwitchOnAt, MachineID: t.id,
+			}
+		}
+	}
 	if machineOff || snap.SwitchOnAt == nil {
 		return PreheatStatus{
 			Ready: false, Standby: snap.Standby, Elapsed: 0, Remaining: preheatMins * 60, Pct: 0,
@@ -143,14 +213,16 @@ func (p *Poller) publishPreheat(t liveTarget) {
 
 // SetReadyByTarget backs POST /api/preheat/ready-by for machine t (#2247:
 // every machine has its own target). targetAt == nil cancels a pending target.
+// The switch-on is planned the machine's own warm-up time ahead when known
+// (#2512), else preheat_time ahead.
 func (p *Poller) SetReadyByTarget(t liveTarget, targetAt *int64) {
+	preheatMs := int64(p.preheatMinutesFor(t.id)) * 60_000
 	p.state.mu.Lock()
 	sl := p.state.slotsLocked(t)
 	if targetAt == nil {
 		sl.readyByTargetAt = nil
 		sl.plannedSwitchOnAt = nil
 	} else {
-		preheatMs := int64(loadPreheatMinutes()) * 60_000
 		sl.readyByTargetAt = targetAt
 		planned := *targetAt - preheatMs
 		sl.plannedSwitchOnAt = &planned
@@ -322,8 +394,15 @@ func (p *Poller) maybePreheatReadyNotify(ctx context.Context) {
 		return
 	}
 	if (*h)(ctx) {
+		at := *snap.SwitchOnAt
+		// #2512: the stability block can backdate SwitchOnAt (marking the
+		// preheat complete) while the push is in flight; that earlier value
+		// is the same run, so latch it rather than the pre-send value.
+		if cur := p.runtime.Get().SwitchOnAt; cur != nil && *cur < at {
+			at = *cur
+		}
 		p.state.mu.Lock()
-		p.state.preheatNotifiedFor = *snap.SwitchOnAt
+		p.state.preheatNotifiedFor = at
 		p.state.mu.Unlock()
 	}
 }

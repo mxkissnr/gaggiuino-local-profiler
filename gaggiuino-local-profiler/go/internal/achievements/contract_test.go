@@ -100,7 +100,7 @@ func TestContract_AchievementsResponseShape(t *testing.T) {
 // not 500 or empty the response — it falls back to 'en'.
 func TestContract_AchievementsLangFallback(t *testing.T) {
 	env := newTestEnv(t)
-	for _, lang := range []string{"", "en", "de", "it", "fr", "es", "nl", "klingon"} {
+	for _, lang := range []string{"", "en", "de", "it", "fr", "es", "nl", "pt", "klingon"} {
 		mux := http.NewServeMux()
 		env.handler.RegisterRoutes(mux)
 		rec := httptest.NewRecorder()

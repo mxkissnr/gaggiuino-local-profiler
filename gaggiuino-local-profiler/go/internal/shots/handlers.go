@@ -96,6 +96,7 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/shots/{id}/card", h.getCard)
 	mux.HandleFunc("GET /api/shots/{id}/advice", h.getAdvice)
 	mux.HandleFunc("POST /api/dialin/next-grind", h.dialinNextGrind)
+	mux.HandleFunc("POST /api/dialin/profile-next", h.profileDialinNext)
 	mux.HandleFunc("GET /api/shots/{id}/chart.png", h.getChartPNG)
 	mux.HandleFunc("POST /api/shots/{id}/annotate", h.annotate)
 	mux.HandleFunc("POST /api/shots/{id}/trash", h.trash)
@@ -452,13 +453,15 @@ func (h *Handlers) getShot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	previous, _, err := h.service.GetPreviousComparable(shot)
+	// #2480: one library read serves the comparable shot and both scores.
+	beans := loadBeanLookup()
+	previous, _, err := h.service.previousComparable(shot, func() beanLookup { return beans })
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
 
-	detail := h.service.DetailScorer()
+	detail := h.service.detailScorer(beans)
 	shotDetail := detail(shot)
 	resp := withMetrics(withScoreHints(withTimeTarget(withScore(shot, shotDetail), shotDetail.TimeTarget), shotDetail), ComputeShotMetrics(shot))
 	if previous != nil {
@@ -713,8 +716,16 @@ func (h *Handlers) annotate(w http.ResponseWriter, r *http.Request) {
 		score, usedBeanTarget = d.Score, d.UsedBeanTarget
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "annotation": ann, "score": score, "usedBeanTarget": usedBeanTarget})
+	RunAnnotationSavedHook(id)
+}
+
+// RunAnnotationSavedHook hands shotID to the installed annotation-saved hook
+// on its own goroutine; without a hook it does nothing. annotate calls it
+// after every successful save, the MCP annotate_shot tool after a save that
+// set the bean or the dose (#1991), so both send the same low-stock push.
+func RunAnnotationSavedHook(shotID int64) {
 	if hook := annotationSavedHook.Load(); hook != nil {
-		httputil.SafeGo("shots: low-stock notification", func() { (*hook)(id) })
+		httputil.SafeGo("shots: low-stock notification", func() { (*hook)(shotID) })
 	}
 }
 

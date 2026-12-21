@@ -34,6 +34,7 @@ before(async () => {
 
     browser = await chromium.launch();
     page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    await hideHolidayDecoration(page);
     page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
     page.on('pageerror', err => consoleErrors.push(String(err)));
 
@@ -57,6 +58,14 @@ before(async () => {
 async function applyOverrides(target: Page = page): Promise<void> {
     await target.addStyleTag({ content: '#glpUpdateBanner{display:none!important}' });
     await target.addStyleTag({ content: '#btnLive{display:flex!important}' });
+}
+
+// #2532: the run must not depend on the date — pin the decoration off before
+// any page script reads the stored switch.
+async function hideHolidayDecoration(target: Page): Promise<void> {
+    await target.addInitScript(() => {
+        try { localStorage.setItem('glp_holiday_decoration', 'off'); } catch { /* ignore */ }
+    });
 }
 
 // GET /api/token answers a direct (non-Ingress) caller only 10 times a minute
@@ -633,6 +642,7 @@ async function noSidewaysScrollingOnAPhone(): Promise<void> {
     const context = await browser.newContext({ viewport: { width: PHONE_START_WIDTH, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     try {
         const phone = await context.newPage();
+        await hideHolidayDecoration(phone);
         await serveBootToken(phone);
         await phone.goto(baseUrl, { waitUntil: 'networkidle' });
         await applyOverrides(phone);
@@ -747,6 +757,7 @@ async function waitOrReport(p: Page, ready: () => boolean, timeout: number, what
 // that view.
 void test('Back closes the notes sheet, then returns to the previous view, and a reload keeps it (#2275)', async () => {
     const p = await browser.newPage({ viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' });
+    await hideHolidayDecoration(p);
     await serveBootToken(p);
     try {
         await p.goto(baseUrl, { waitUntil: 'networkidle' });

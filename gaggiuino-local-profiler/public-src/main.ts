@@ -49,6 +49,7 @@ import { initAnalytics } from './views/analytics.js';
 import { loadMaintenanceView } from './views/maintenance.js';
 import { loadAchievementsView } from './views/achievements.js';
 import { closeFlavorWheel } from './components/flavor-wheel.js';
+import { wireHolidayDecoration } from './components/holiday-decoration.js';
 import { loadOrdersView, startOrdersPolling, stopOrdersPolling } from './views/orders.js';
 import { loadLibrary, renderBeanList, renderGrinderList, closeBeanSheet } from './views/library.js';
 import { renderDialin } from './views/dialin.js';
@@ -144,6 +145,7 @@ document.addEventListener('DOMContentLoaded', () => {
   runStep('annotation panel', wireAnnotationPanel);
   runStep('app shell', wireAppShell);
   runStep('appearance', wireAppearance);
+  runStep('holiday decoration', wireHolidayDecoration);
   runStep('shot detail', wireShotDetail);
   runStep('views', wireViews);
   runStep('library', wireLibrary);

@@ -436,6 +436,85 @@ describe('triggerMachineFirmwareUpdate (#1876)', () => {
   });
 });
 
+// #2510: the recorded main-12fe499 sequence: F_FW and F_FS wait at 0 % for
+// about two minutes each, then run to the end in seconds.
+describe('the progress bar while a stage is prepared (#2510)', () => {
+  S.currentLang = 'en';
+
+  // One row whose bar, track and label the test can read back.
+  function progressRow() {
+    const { row, els } = fakeRow();
+    const classes = new Set<string>();
+    const attrs: Record<string, string> = {};
+    const track = {
+      classList: { toggle: (name: string, on: boolean) => { if (on) classes.add(name); else classes.delete(name); } },
+      setAttribute: (name: string, value: string) => { attrs[name] = value; },
+      removeAttribute: (name: string) => { delete attrs[name]; },
+    } as unknown as FakeEl;
+    const label = new FakeEl();
+    const fill = new FakeEl();
+    const bar = els['.machine-firmware-progress-bar'] = new FakeEl();
+    const parts: Record<string, FakeEl> = {
+      '.sync-progress-track': track, '.sync-progress-fill': fill, '.machine-firmware-progress-label': label,
+    };
+    bar.querySelector = ((selector: string) => parts[selector] ?? null) as () => FakeEl | null;
+    const look = () => ({ label: label.textContent, moving: classes.has('indeterminate'), now: attrs['aria-valuenow'] });
+    return { row, els, fill, look };
+  }
+
+  beforeEach(() => { vi.useFakeTimers(); });
+
+  afterEach(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    apiMocks.getFirmwareProgress.mockReset();
+    toast.mockReset();
+  });
+
+  it('moves without a value at 0 % and shows the percentage above it', async () => {
+    const steps: Array<[string, number]> = [['F_FW', 0], ['F_FW', 5], ['F_FW', 99], ['F_FS', 0], ['F_FS', 3]];
+    let current: FirmwareProgress = { status: 'IN_PROGRESS', type: 'F_FW', progress: 0 };
+    apiMocks.getFirmwareProgress.mockImplementation(() => Promise.resolve(current));
+    const { row, els, fill, look } = progressRow();
+    await triggerMachineFirmwareUpdate(9110, row);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const seen: Array<{ label: string; moving: boolean; now: string | undefined }> = [];
+    for (const [type, progress] of steps) {
+      current = { status: 'IN_PROGRESS', type, progress, migration: STALE_MIGRATION };
+      await vi.advanceTimersByTimeAsync(2000);
+      seen.push(look());
+      // The keep-powered hint stays visible the whole time.
+      expect(els['.machine-firmware-power-hint']?.style.display).toBe('');
+    }
+    expect(seen).toEqual([
+      { label: 'Frontend firmware · Preparing…', moving: true, now: undefined },
+      { label: 'Frontend firmware… 5%', moving: false, now: '5' },
+      { label: 'Frontend firmware… 99%', moving: false, now: '99' },
+      { label: 'Frontend filesystem · Preparing…', moving: true, now: undefined },
+      { label: 'Frontend filesystem… 3%', moving: false, now: '3' },
+    ]);
+    expect(fill.style.width).toBe('3%');
+  });
+
+  it('gives the bar a progressbar role and a name', () => {
+    let inserted = '';
+    const { els } = fakeRow();
+    const update = els['.machine-row-firmware-update'] = new FakeEl();
+    Object.assign(update, {
+      insertAdjacentHTML: (_where: string, markup: unknown) => { inserted = String(markup); },
+      setAttribute: () => {},
+    });
+    const row = {
+      querySelector: (selector: string) => (selector === '.machine-row-firmware-panel' ? null : (els[selector] ??= new FakeEl())),
+    } as unknown as HTMLElement;
+    renderFirmwareRow(1, row, { installed: 'c929939', latest: '7cb0a86', updateAvailable: true, releaseUrl: null });
+    expect(inserted).toContain(
+      '<span class="sync-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Updating firmware">');
+  });
+});
+
 describe('half-finished update (#2229)', () => {
   S.currentLang = 'en';
 

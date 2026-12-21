@@ -3,7 +3,7 @@
 // and click plumbing. Keeping this module DOM-free lets it be unit-tested
 // under vitest's node environment.
 import type { Html } from '../../utils.js';
-import { esc, html, joinHtml, roastAgeDays } from '../../utils.js';
+import { esc, html, joinHtml } from '../../utils.js';
 import { tHtml } from '../../i18n.js';
 import { SNOWFLAKE_ICON_SVG } from '../../icons.js';
 import { countryName } from '../../constants.js';
@@ -308,9 +308,10 @@ export function matchesShelfFilter(b: ShelfBean, filter: ShelfFilter): boolean {
   }
 }
 
+// #2481: GET /api/library serves the current bag's roast age (freshness.ageDays,
+// counted in the server's time zone); the shelf only sorts by it.
 function shelfRoastAge(b: ShelfBean): number | null {
-  const { current } = classifyBeanBags(b);
-  return roastAgeDays(current?.bg.roastDate || b.roastDate);
+  return b.freshness?.ageDays ?? null;
 }
 
 // Returns a new array; the input is never mutated. Array.prototype.sort is

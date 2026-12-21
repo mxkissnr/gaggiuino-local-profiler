@@ -50,7 +50,7 @@ You love your Gaggiuino or GaggiMate machine, but your shot data disappears into
 ## Features
 
 - **Multi-machine** - run Gaggiuino and GaggiMate machines side by side from one app instance, each with its own shots, live view (which follows the machine you select) and maintenance, while shared equipment such as the grinder stays global.
-- **Shot archive & live view** - every shot is stored with pressure, flow, weight and temperature curves, and the Live tab streams the current brew, preheat state and machine status straight from the controller.
+- **Shot archive & live view** - every shot is stored with pressure, flow, weight and temperature curves, and the Live tab streams the current brew, preheat state and machine status straight from the controller. A Gaggiuino that reports its own warm-up time counts down in step with the machine display.
 - **Shot score & dial-in help** - an automatic 0-100 score with a plain-language verdict, grind recommendations, and a guided dial-in wizard that tunes grind against a 25-32 s extraction target, or against a target time you set per profile.
 - **Shot donations for score research** - save an anonymised file of your rated shots (curves, profile structure, ratings and scores, no names, notes, photos or times) and post it yourself on the GLP Discord to help tune the score.
 - **Quick rating** - rate a shot in two taps right after it ends, with stars and a taste tag, in the Live tab or on your newest unrated shot.
@@ -72,8 +72,8 @@ You love your Gaggiuino or GaggiMate machine, but your shot data disappears into
 - **Orders & kiosk mode** - take drink orders from a tablet kiosk page with variants and notes, and watch the barista queue update on its own.
 - **Live updates across devices** - an open page picks up a change made on another device within seconds, without a reload.
 - **Exports & sharing** - export shots as `.shot` or CSV, or turn any shot into a shareable card.
-- **AI assistants via MCP** - optionally expose a built-in Model Context Protocol server so AI assistants can read your shots, beans, maintenance and analytics, with separate opt-ins for write and developer tools.
-- **Six languages & themes** - the full UI ships in DE, EN, IT, FR, ES and NL, with light/dark/auto themes and eight accent colour schemes. Your view, filter and sort choices are synced across devices.
+- **AI assistants via MCP** - optionally expose a built-in Model Context Protocol server so AI assistants can read your shots, beans, maintenance and analytics, with separate opt-ins for write and developer tools. With the write tools on, an assistant can save its analysis to a shot, shown apart from your own notes.
+- **Seven languages & themes** - the full UI ships in DE, EN, IT, FR, ES, NL and PT (Brazilian Portuguese), with light/dark/auto themes, eight accent colour schemes and a small holiday decoration in December that you can switch off. Your view, filter and sort choices are synced across devices.
 
 All features in detail: [wiki: Features](https://github.com/mxkissnr/gaggiuino-local-profiler/wiki/Features).
 
@@ -300,7 +300,7 @@ Built on top of the [Gaggiuino](https://gaggiuino.github.io/) project. The machi
 
 Thanks also to Caffinnova S.r.l. and the [jniebuhr/gaggimate](https://github.com/jniebuhr/gaggimate) project for their openly documented WebSocket API and shot-history format, which made the GaggiMate adapter possible. The adapter was written from GaggiMate's public protocol documentation — no GaggiMate code is vendored in this repo.
 
-The in-app flavor wheel's category structure follows the SCA (Specialty Coffee Association) / WCR (World Coffee Research) *Coffee Taster's Flavor Wheel* (2016). `public-src/flavor-data.ts` is our own derived dataset (labels in all 6 UI languages — DE, EN, IT, FR, ES, NL — and a German alias table) — no artwork from the original wheel is used or reproduced.
+The in-app flavor wheel's category structure follows the SCA (Specialty Coffee Association) / WCR (World Coffee Research) *Coffee Taster's Flavor Wheel* (2016). `public-src/flavor-data.ts` is our own derived dataset (labels in all 7 UI languages — DE, EN, IT, FR, ES, NL, PT — and a German alias table) — no artwork from the original wheel is used or reproduced.
 
 ## Disclaimer
 

@@ -38,12 +38,19 @@ type rawSeries struct {
 	Values []float64 `json:"values" jsonschema:"full-resolution samples, aligned with time_s and in whole units"`
 }
 
+type rawEnergy struct {
+	Wh      float64  `json:"wh" jsonschema:"energy the machine's own meter counted between the brew-start and brew-end polls, Wh"`
+	PowerWh *float64 `json:"power_wh,omitempty" jsonschema:"the machine's live power summed over the same polls, Wh; omitted when not recorded"`
+	WindowS float64  `json:"window_s" jsonschema:"length of the polled brew window, seconds"`
+}
+
 type getShotRawOutput struct {
 	ShotID      int64       `json:"shot_id" jsonschema:"the shot's stable id"`
 	SampleCount int         `json:"sample_count" jsonschema:"number of samples in time_s and each series"`
 	TimeS       []float64   `json:"time_s" jsonschema:"full-resolution time axis, seconds"`
 	Series      []rawSeries `json:"series" jsonschema:"every recorded datapoint series, sorted by key"`
 	Truncated   bool        `json:"truncated" jsonschema:"true when the shot exceeded 3000 samples and the arrays were cut"`
+	Energy      *rawEnergy  `json:"energy,omitempty" jsonschema:"the brew's energy from the machine's energy meter, when GLP's live poll saw the brew; omitted otherwise"`
 }
 
 // rawUnits maps the known Gaggiuino datapoint keys to their unit. Anything
@@ -66,7 +73,7 @@ func registerDeveloperTools(srv *mcpsdk.Server, deps Deps) {
 	mcpsdk.AddTool(srv, &mcpsdk.Tool{
 		Name:         "get_shot_raw",
 		Title:        "Get raw shot data",
-		Description:  "Fetch one shot's full-resolution brew data: every recorded Gaggiuino datapoint series (pressure, flow, weight, temperature, targets, ...) without downsampling, for debugging and scoring analysis. The payload is large — prefer get_shot with include_curve for normal questions.",
+		Description:  "Fetch one shot's full-resolution brew data: every recorded Gaggiuino datapoint series (pressure, flow, weight, temperature, targets, ...) without downsampling, for debugging and scoring analysis. When GLP's live poll saw the brew on a machine with an energy meter, it also returns the brew's energy. The payload is large — prefer get_shot with include_curve for normal questions.",
 		Annotations:  readOnlyAnnotations("Get raw shot data"),
 		InputSchema:  getShotRawInputSchema(),
 		OutputSchema: mustSchema[getShotRawOutput](),
@@ -114,7 +121,7 @@ func registerDeveloperTools(srv *mcpsdk.Server, deps Deps) {
 	mcpsdk.AddTool(srv, &mcpsdk.Tool{
 		Name:         "get_preheat_history",
 		Title:        "Get preheat history",
-		Description:  "Return the past preheat runs of the default machine: when it was switched on, the configured preheat window, when GLP predicted it ready versus when the temperature actually stabilised, the ready-by targets, and optionally the warm-up temperature curve, to analyse and tune the preheat and ready-by logic. At most the last 30 runs are kept.",
+		Description:  "Return the past preheat runs of the default machine: when it was switched on, the configured preheat window, when GLP predicted it ready versus when the temperature actually stabilised and, on Gaggiuino firmware that reports it, when the machine's own warm-up countdown ended, the ready-by targets, and optionally the warm-up temperature curve, to analyse and tune the preheat and ready-by logic. At most the last 30 runs are kept.",
 		Annotations:  readOnlyAnnotations("Get preheat history"),
 		InputSchema:  getPreheatHistorySchema(),
 		OutputSchema: mustSchema[getPreheatHistoryOutput](),
@@ -503,13 +510,17 @@ func getShotRaw(svc *shots.Service, in getShotRawInput) (getShotRawOutput, error
 			series[i].Values = series[i].Values[:maxRawSamples]
 		}
 	}
-	return getShotRawOutput{
+	out := getShotRawOutput{
 		ShotID:      intField(shot, "id"),
 		SampleCount: len(timeS),
 		TimeS:       timeS,
 		Series:      series,
 		Truncated:   truncated,
-	}, nil
+	}
+	if e, ok := shots.ShotEnergyOf(shot); ok {
+		out.Energy = &rawEnergy{Wh: e.Wh, PowerWh: e.PowerWh, WindowS: e.WindowS}
+	}
+	return out, nil
 }
 
 // export_shots_dataset bounds: a batch large enough to analyse in one go, but
@@ -692,10 +703,11 @@ type preheatRunOutput struct {
 	SwitchOnAt           string                `json:"switch_on_at" jsonschema:"when the machine was switched on, RFC 3339 UTC"`
 	SwitchOffAt          string                `json:"switch_off_at,omitempty" jsonschema:"when the machine was switched off, RFC 3339 UTC; omitted while the run is in progress"`
 	InProgress           bool                  `json:"in_progress" jsonschema:"true when the run is still open (no switch-off recorded yet)"`
-	PreheatMinutes       int                   `json:"preheat_minutes" jsonschema:"the configured preheat window, minutes"`
+	PreheatMinutes       int                   `json:"preheat_minutes" jsonschema:"the warm-up window the run was predicted with, minutes: the machine's own warm-up setting when known, else the preheat_time option"`
 	PredictedReadyAt     string                `json:"predicted_ready_at" jsonschema:"when the preheat window predicted the machine ready, RFC 3339 UTC"`
 	StableAt             string                `json:"stable_at,omitempty" jsonschema:"when the temperature actually stabilised, RFC 3339 UTC; omitted if it never did"`
-	ReadyAt              string                `json:"ready_at" jsonschema:"the earlier of stable_at and predicted_ready_at, RFC 3339 UTC"`
+	MachineReadyAt       string                `json:"machine_ready_at,omitempty" jsonschema:"when the machine's own warm-up countdown reached 0, RFC 3339 UTC; omitted for machines that do not report one"`
+	ReadyAt              string                `json:"ready_at" jsonschema:"when GLP reported the machine ready: when the machine reports its own warm-up countdown, machine_ready_at if the countdown ended, else predicted_ready_at (a stable boiler does not end it early, #2536); otherwise the earlier of stable_at and predicted_ready_at, RFC 3339 UTC"`
 	StableVsPredictedMin *float64              `json:"stable_vs_predicted_min,omitempty" jsonschema:"stable_at minus predicted_ready_at in minutes; negative means it stabilised earlier; omitted without a stable time"`
 	ReadyByTargetAt      string                `json:"ready_by_target_at,omitempty" jsonschema:"the ready-by target time, RFC 3339 UTC; omitted unless the run was started for a ready-by target"`
 	PlannedSwitchOnAt    string                `json:"planned_switch_on_at,omitempty" jsonschema:"the switch-on time planned to hit the ready-by target, RFC 3339 UTC; omitted unless the run was started for a ready-by target"`
@@ -740,8 +752,10 @@ func getPreheatHistory(deps Deps, in getPreheatHistoryInput) (getPreheatHistoryO
 }
 
 // toPreheatRunOutput resolves one run's millisecond timestamps to RFC 3339 and
-// derives ready_at (the earlier of the predicted and stable times),
-// stable_vs_predicted_min and, for a ready-by run, ready_before_target_min.
+// derives ready_at (the machine's own ready time on a machine that reports its
+// warm-up countdown, #2512/#2536, else the earlier of the stable and predicted
+// times), stable_vs_predicted_min and, for a ready-by run,
+// ready_before_target_min.
 func toPreheatRunOutput(run system.PreheatRun, includeSamples bool) preheatRunOutput {
 	out := preheatRunOutput{
 		SwitchOnAt:       formatMillis(run.SwitchOnAt),
@@ -754,11 +768,16 @@ func toPreheatRunOutput(run system.PreheatRun, includeSamples bool) preheatRunOu
 		out.SwitchOffAt = formatMillis(*run.SwitchOffAt)
 	}
 	readyAt := run.PredictedReadyAt
+	machineCountdown := run.MachineReadyAt != nil || run.MachineCountdown
+	if run.MachineReadyAt != nil {
+		out.MachineReadyAt = formatMillis(*run.MachineReadyAt)
+		readyAt = *run.MachineReadyAt
+	}
 	if run.StableAt != nil {
 		out.StableAt = formatMillis(*run.StableAt)
 		diff := float64(*run.StableAt-run.PredictedReadyAt) / 60000
 		out.StableVsPredictedMin = &diff
-		if *run.StableAt < readyAt {
+		if !machineCountdown && *run.StableAt < readyAt {
 			readyAt = *run.StableAt
 		}
 	}

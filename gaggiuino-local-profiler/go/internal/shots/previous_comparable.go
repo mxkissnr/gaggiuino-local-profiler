@@ -18,6 +18,14 @@ import (
 // matched. "Earlier" orders by (timestamp, id) like FindPreviousByProfile;
 // trashed shots never count.
 func (s *Service) GetPreviousComparable(shot Shot) (Shot, bool, error) {
+	return s.previousComparable(shot, loadBeanLookup)
+}
+
+// previousComparable is GetPreviousComparable with the bean lookup supplied
+// by the caller; beans is only called when shot names one bean, before the
+// candidate query opens (the database has a single connection, so nothing
+// may read it while the candidate rows are open).
+func (s *Service) previousComparable(shot Shot, beans func() beanLookup) (Shot, bool, error) {
 	if shot == nil {
 		return nil, false, nil
 	}
@@ -30,18 +38,15 @@ func (s *Service) GetPreviousComparable(shot Shot) (Shot, bool, error) {
 		prev, err := s.repo.FindPreviousByProfile(shot.id(), profileName, shot.machineID())
 		return prev, false, err
 	}
-	candidates, err := s.repo.earlierSameProfile(shot.id(), profileName, shot.machineID())
-	if err != nil {
+	lookup := beans()
+	id, found, err := s.repo.firstEarlierSameProfile(shot.id(), profileName, shot.machineID(), func(c Shot) bool {
+		return sameBean(lookup, shot, c)
+	})
+	if err != nil || !found {
 		return nil, false, err
 	}
-	lookup := loadBeanLookup()
-	for _, c := range candidates {
-		if sameBean(lookup, shot, c) {
-			prev, err := s.repo.FindByID(c.id())
-			return prev, prev != nil, err
-		}
-	}
-	return nil, false, nil
+	prev, err := s.repo.FindByID(id)
+	return prev, prev != nil, err
 }
 
 // namesOneBean reports whether an annotation names a bean (a coffee name or a
@@ -74,16 +79,19 @@ func sameBean(lookup beanLookup, a, b Shot) bool {
 	return nameA != "" && nameA == strings.ToLower(strings.TrimSpace(nameB))
 }
 
-// earlierSameProfile lists the shots before shotID with the same profile on
-// the same machine, newest first, in FindPreviousByProfile's order and
-// without trashed shots. Light rows: id, profileName and annotation only.
-func (r *Repository) earlierSameProfile(shotID int64, profileName string, machineID int64) ([]Shot, error) {
+// firstEarlierSameProfile walks the shots before shotID with the same
+// profile on the same machine, newest first, in FindPreviousByProfile's
+// order and without trashed shots, and returns the id of the first one
+// match accepts (#2480: it stops there instead of decoding every earlier
+// annotation). match sees light rows (id, profileName and annotation only)
+// and must not read the database: the rows are still open.
+func (r *Repository) firstEarlierSameProfile(shotID int64, profileName string, machineID int64, match func(Shot) bool) (int64, bool, error) {
 	var refTimestamp int64
 	if err := r.db.QueryRow(`SELECT timestamp FROM shots WHERE id = ?`, shotID).Scan(&refTimestamp); err != nil {
 		if err == sql.ErrNoRows {
-			return nil, nil
+			return 0, false, nil
 		}
-		return nil, fmt.Errorf("shots: reading timestamp of shot %d: %w", shotID, err)
+		return 0, false, fmt.Errorf("shots: reading timestamp of shot %d: %w", shotID, err)
 	}
 	rows, err := r.db.Query(`SELECT s.id, s.profile_name, a.shot_id IS NOT NULL, `+hydratedAnnotationSQL+`
 		FROM shots s LEFT JOIN annotations a ON a.shot_id = s.id
@@ -94,10 +102,9 @@ func (r *Repository) earlierSameProfile(shotID int64, profileName string, machin
 		ORDER BY s.timestamp DESC, s.id DESC`,
 		machineID, profileName, refTimestamp, refTimestamp, shotID)
 	if err != nil {
-		return nil, fmt.Errorf("shots: listing earlier shots for profile %q: %w", profileName, err)
+		return 0, false, fmt.Errorf("shots: listing earlier shots for profile %q: %w", profileName, err)
 	}
 	defer rows.Close()
-	var out []Shot
 	for rows.Next() {
 		var (
 			id     int64
@@ -106,15 +113,17 @@ func (r *Repository) earlierSameProfile(shotID int64, profileName string, machin
 			ann    sql.NullString
 		)
 		if err := rows.Scan(&id, &pn, &hasRow, &ann); err != nil {
-			return nil, fmt.Errorf("shots: scanning earlier shot: %w", err)
+			return 0, false, fmt.Errorf("shots: scanning earlier shot: %w", err)
 		}
 		light, err := lightShot(id, pn, hasRow, ann)
 		if err != nil {
-			return nil, err
+			return 0, false, err
 		}
-		out = append(out, light)
+		if match(light) {
+			return id, true, nil
+		}
 	}
-	return out, rows.Err()
+	return 0, false, rows.Err()
 }
 
 // Comparison is what the shot page and the share card show about the
