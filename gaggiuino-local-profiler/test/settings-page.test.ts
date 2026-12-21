@@ -75,7 +75,7 @@ describe('settings markup: every setting sits in exactly one sub-page (#2038)', 
         'mqttTransportToggle', 'mqttSaveBtn', 'machinesList', 'addMachineBtn',
         'machineFormCard', 'backupDownloadBtn', 'backupRestoreInput',
         'apiTokenCard', 'devToolsCard', 'devScoreModel',
-        'whatsNewList', 'settingsVersion', 'settingsLang', 'settingsSearch',
+        'whatsNewList', 'settingsVersion', 'settingsLang', 'holidayDecorationToggle', 'settingsSearch',
     ];
 
     it('keeps every setting id in the document exactly once, inside a section', () => {
@@ -97,6 +97,15 @@ describe('settings markup: every setting sits in exactly one sub-page (#2038)', 
         const values = [...appearance.matchAll(/<option value="([a-z]{2})"/g)].map(m => m[1]);
         expect(values).toEqual(['de', 'en', 'es', 'fr', 'it', 'nl', 'pt']);
         expect(indexHtml).not.toContain('lang-option-btn');
+    });
+
+    // #2532: the switch lives in the appearance chunk, next to the theme and
+    // language controls.
+    it('puts the holiday decoration switch in the appearance chunk (#2532)', () => {
+        const appearance = chunks.find(c => c.includes('data-settings-page="appearance"')) ?? '';
+        expect(appearance).toContain('id="holidayDecorationToggle"');
+        expect(appearance).toContain('<label for="holidayDecorationToggle"');
+        expect(appearance).toContain('data-i18n="settings_holiday_title"');
     });
 
     it('puts the search field in the settings bar, never inside a sub-page', () => {

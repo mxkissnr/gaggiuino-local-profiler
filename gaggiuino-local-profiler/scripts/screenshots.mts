@@ -318,6 +318,8 @@ async function main(): Promise<void> {
     });
     await context.addInitScript(() => {
         try { localStorage.setItem('glp_lang', 'en'); } catch { /* ignore */ }
+        // #2532: README pictures must not depend on the month they are taken in.
+        try { localStorage.setItem('glp_holiday_decoration', 'off'); } catch { /* ignore */ }
         // The demo backup's shots are a fixed snapshot, so the default 30-day
         // Analytics period runs empty once the snapshot is older than that and
         // the page hides its sections. Show the whole history instead.

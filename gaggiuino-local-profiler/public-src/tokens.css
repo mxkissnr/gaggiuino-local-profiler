@@ -26,8 +26,15 @@
 
             /* ── Bottom navigation ── #2096: the height of the phone's
                bottom navigation row; the scroll areas above it keep this
-               much room at their bottom edge. */
-            --bottom-nav-h: 56px;
+               much room at their bottom edge.
+               #2532: the phone's nav row really is 71 px high (8 + 36 icon
+               pill + 2 + label + 8 + border), so everything that kept this
+               much room was 15 px short and the holiday figures stood on the
+               nav labels. */
+            --bottom-nav-h: 72px;
+            /* #2532: the strip at the bottom edge the holiday figures stand
+               on, 40 px on phones (style.css sets that). */
+            --holiday-ground: 48px;
 
             /* ── z-index scale ── #1618: named layers instead of magic
                numbers scattered through style.css. The numbers keep the
@@ -47,6 +54,10 @@
             --z-drawer-backdrop: 45;
             --z-drawer: 50;
             --z-bottom-nav: 150;
+            /* #2532: the holiday decoration sits above the page, the drawer
+               and the bottom nav; below menus, popovers, sheets, dialogs,
+               the fullscreen chart and toasts. */
+            --z-holiday: 160;
             --z-menu: 200;
             --z-popover-backdrop: 205;
             --z-popover: 220;
@@ -142,6 +153,8 @@
                blue that stays legible as small text on both themes
                (lightened here for the dark surfaces, darkened below). */
             --ice:    #9fd8f5;
+            /* #2532: the holiday snow, almost white on dark pages, ice blue on light ones. */
+            --snow:   color-mix(in srgb, var(--ice) 15%, var(--paper));
 
             /* ── Accent (amber-americano default) ──
                #1019: these are amber-americano's own values (see
@@ -246,6 +259,7 @@
             --score-low: #92451b;
             --err:    #a83526;
             --ice:    #1f6d95;
+            --snow:   var(--ice);
             --night-from: #dfe6f5;
             --on-fill: #fff;
         }
