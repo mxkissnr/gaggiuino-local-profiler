@@ -87,6 +87,9 @@ export interface WizardCandidateSession {
   // #2483: the highest shot id per machine (key String(machineId ?? 1))
   // when the wait started. Missing in a session saved before #2483.
   awaitingAfterIds?: Record<string, number> | null;
+  // #2538: whether the whole shot list was loaded when the wait started;
+  // missing in older sessions.
+  awaitingListComplete?: boolean;
   dismissedShotIds?: number[];
   rounds: { shotId: number }[];
   candidateShotId: number | null;
@@ -130,13 +133,17 @@ export function newestShotIdsByMachine(
 export function startAwaitingShot(s: WizardCandidateSession): void {
   s.awaitingShotSince = Math.floor(Date.now() / 1000);
   s.awaitingAfterIds = newestShotIdsByMachine(S.allShots);
+  s.awaitingListComplete = S.allShotsLoaded;
 }
 
 // The newest not-yet-dismissed shot above its machine's id mark becomes the
 // candidate round, identical in both wizards. #2483: detected by id, as the
 // Live tab does, never by comparing the machine clock with the browser
 // clock. A session saved before #2483 has no mark and keeps the old
-// timestamp rule until its next wait starts.
+// timestamp rule until its next wait starts. #2538: when the shot list was
+// still loading at the wait start, a machine with no mark yet (its old shots
+// may not have arrived) uses the timestamp rule instead of mark 0, so its
+// whole history is not taken as new.
 export function checkForCandidate<TSession extends WizardCandidateSession>(
   s: TSession,
   shots: readonly WizardShot[],
@@ -146,9 +153,13 @@ export function checkForCandidate<TSession extends WizardCandidateSession>(
   const marks = s.awaitingAfterIds;
   const dismissed = new Set(s.dismissedShotIds || []);
   const already = new Set((s.rounds || []).map(r => r.shotId));
-  const isNew = (sh: WizardShot): boolean => (marks
-    ? (sh.id as number) > (marks[String(sh.machineId ?? 1)] ?? 0)
-    : (sh.timestamp as number) >= since);
+  const isNew = (sh: WizardShot): boolean => {
+    const key = String(sh.machineId ?? 1);
+    if (marks && (marks[key] !== undefined || s.awaitingListComplete !== false)) {
+      return (sh.id as number) > (marks[key] ?? 0);
+    }
+    return typeof sh.timestamp === 'number' && sh.timestamp >= since;
+  };
   const candidate = [...shots]
     .filter(sh => {
       const id = sh.id as number;
