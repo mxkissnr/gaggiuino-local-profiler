@@ -69,11 +69,12 @@ export function wireAppearance(): void {
   // with t() as well.
   if (langSelect) {
     langSelect.addEventListener('change', () => {
-      setLang(langSelect.value);
-      renderHomeCountrySelect();
-      renderBottomNavSettings();
-      renderMachineSwitcher();
-      renderShotDefaultsSettingsCard();
+      setLang(langSelect.value, () => {
+        renderHomeCountrySelect();
+        renderBottomNavSettings();
+        renderMachineSwitcher();
+        renderShotDefaultsSettingsCard();
+      });
     });
   }
   wireHomeCountrySetting();

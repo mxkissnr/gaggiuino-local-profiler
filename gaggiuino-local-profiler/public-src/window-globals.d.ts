@@ -21,7 +21,6 @@ interface Window {
   stopOrdersPolling?: () => void;
   renderMachinesList?: () => void;
   populateRefSelector?: () => void;
-  loadOrdersView?: () => void;
   loadMaintenanceView?: () => void;
   loadAchievementsView?: () => void;
   setAccentTheme?: (key: string) => void;

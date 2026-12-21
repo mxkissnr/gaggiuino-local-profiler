@@ -673,11 +673,7 @@ func SetAnnotationSavedHook(fn func(shotID int64)) {
 // callers. A failed score lookup leaves the saved annotation in place and must
 // not turn the response into a 500.
 //
-// The write itself has no existence check, but annotations.shot_id REFERENCES
-// shots(id) with foreign_keys=ON, so annotating an id that isn't an actual shot
-// row still fails — as a foreign-key constraint error, mapped to a generic 500
-// by the error handling, not a 4xx — see handlers_test.go's
-// TestAnnotate_NonexistentShotFailsOnForeignKey.
+// Annotating an id that isn't a stored shot is a 404.
 //
 // The fire-and-forget low-stock notification runs through the installed
 // annotation-saved hook (SetAnnotationSavedHook, #1671): once the save above
@@ -704,6 +700,10 @@ func (h *Handlers) annotate(w http.ResponseWriter, r *http.Request) {
 		var verr *AnnotationValidationError
 		if errors.As(err, &verr) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Validation failed", "issues": verr.Issues})
+			return
+		}
+		if errors.Is(err, ErrShotNotFound) {
+			writeError(w, http.StatusNotFound, "Shot not found")
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "Internal server error")

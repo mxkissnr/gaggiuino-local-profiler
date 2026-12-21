@@ -751,6 +751,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Shot not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -9525,6 +9534,10 @@ export interface components {
                 haUserId?: string;
                 orderId?: string;
             };
+            /** @description Milk in ml really taken from the stock for this shot; set by the server, a sent value is ignored */
+            milkBookedMl?: number;
+            /** @description false when the chosen frozen portion was already empty, so nothing was taken; set by the server, a sent value is ignored */
+            frozenPortionBooked?: boolean;
             /** @description Library bean the shot used (#450) — drives bean-stock/age math */
             beanId?: number | null;
             /** @description Library basket the shot used (#635) */

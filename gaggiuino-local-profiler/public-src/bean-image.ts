@@ -31,6 +31,18 @@ export function loadBeanImageBlobUrl(beanId: unknown): Promise<string | null> {
   return _load(`bean:${beanId as string}`, `api/library/bean/${pathSeg(beanId as string)}/image`);
 }
 
+// The server's thumbnail long edge in pixels (img.ThumbEdge).
+const THUMB_EDGE = 320;
+
+// The bean photo for a list or shelf <img>: the thumbnail when it covers the
+// box on this screen, else the full photo. A box in a hidden view has no size
+// and takes the thumbnail; the view renders again when it is opened.
+export function loadBeanImageFor(img: HTMLImageElement, beanId: unknown): Promise<string | null> {
+  const edge = Math.max(img.clientWidth, img.clientHeight) * globalThis.devicePixelRatio;
+  if (!(edge <= THUMB_EDGE)) return loadBeanImageBlobUrl(beanId);
+  return _load(`beanthumb:${beanId as string}`, `api/library/bean/${pathSeg(beanId as string)}/image?thumb=1`);
+}
+
 export function loadGrinderImageBlobUrl(grinderId: unknown): Promise<string | null> {
   return _load(`grinder:${grinderId as string}`, `api/library/grinder/${pathSeg(grinderId as string)}/image`);
 }
@@ -41,6 +53,7 @@ export function invalidateGrinderImage(grinderId: unknown): void {
 
 export function invalidateBeanImage(beanId: unknown): void {
   _cache.delete(`bean:${beanId as string}`);
+  _cache.delete(`beanthumb:${beanId as string}`);
 }
 
 // #635: basket/puck screen photos — same pattern as bean/grinder images.
@@ -80,7 +93,7 @@ export function invalidateShotImage(shotId: number): void {
 
 // The cache-key prefixes every library photo is loaded under; a null key list
 // (a library-image event that addresses no single entity) drops them all.
-const LIBRARY_PHOTO_PREFIXES = ['bean:', 'grinder:', 'basket:', 'puckscreen:'] as const;
+const LIBRARY_PHOTO_PREFIXES = ['bean:', 'beanthumb:', 'grinder:', 'basket:', 'puckscreen:'] as const;
 
 // #1539: the server addresses a changed photo by the cache key it was loaded
 // under (bean:<id>, grinder:<id>, basket:<id>, puckscreen:<id>), so a
@@ -93,5 +106,8 @@ export function invalidateImageKeys(keys?: readonly string[] | null): void {
     }
     return;
   }
-  for (const key of keys) _cache.delete(key);
+  for (const key of keys) {
+    _cache.delete(key);
+    if (key.startsWith('bean:')) _cache.delete(key.replace('bean:', 'beanthumb:'));
+  }
 }

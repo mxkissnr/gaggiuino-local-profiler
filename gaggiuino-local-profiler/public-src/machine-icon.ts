@@ -18,8 +18,6 @@ import { resolveTheme } from './shared/theme-presets.js';
 import type { ThemeStops } from './shared/theme-presets.js';
 import type { Html } from './utils.js';
 
-export type MachineIconKind = 'gaggiuino' | 'gaggimate';
-
 export type MachineIconMode =
   | 'off'
   | 'heating'

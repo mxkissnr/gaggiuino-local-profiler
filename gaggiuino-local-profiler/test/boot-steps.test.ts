@@ -23,7 +23,7 @@ describe('boot steps (#1615)', () => {
     await import('../public-src/main.js');
     doc.dispatchEvent(new Event('DOMContentLoaded'));
 
-    expect(errorSpy).toHaveBeenCalledWith('[GLP] boot step "app shell" failed:', expect.any(TypeError));
+    await vi.waitFor(() => expect(errorSpy).toHaveBeenCalledWith('[GLP] boot step "app shell" failed:', expect.any(TypeError)));
     expect(errorSpy.mock.calls.filter(c => String(c[0]).startsWith('[GLP] boot step'))).toHaveLength(1);
 
     const { S } = await import('../public-src/state/index.js');

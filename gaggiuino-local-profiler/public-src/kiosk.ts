@@ -5,6 +5,7 @@ import { apiFetch } from './api/fetch.js';
 import { getMenu, getQueueEta, listOrders, placeOrder } from './api/orders.js';
 import type { MenuItem, Order, OrdersSettings, QueueEta } from './api/types.js';
 import { CHECK_ICON_SVG, COFFEE_ICON_SVG } from './icons.js';
+import { loadLanguage } from './constants.js';
 import { t } from './i18n.js';
 import { S } from './state/index.js';
 import { THEME_STORAGE_KEY, applyTheme, watchSystemTheme } from './theme.js';
@@ -360,6 +361,7 @@ async function bootstrap(): Promise<void> {
 
   if (isEinkMode(location.search)) document.documentElement.classList.add('eink');
   document.documentElement.lang = S.currentLang;
+  await loadLanguage(S.currentLang);
 
   buildShell(root);
   wireStaticControls();

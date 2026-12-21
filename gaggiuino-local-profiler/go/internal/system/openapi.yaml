@@ -155,6 +155,8 @@ components:
             customer:  { type: string }
             haUserId:  { type: string }
             orderId:   { type: string }
+        milkBookedMl:        { type: number, description: "Milk in ml really taken from the stock for this shot; set by the server, a sent value is ignored" }
+        frozenPortionBooked: { type: boolean, description: "false when the chosen frozen portion was already empty, so nothing was taken; set by the server, a sent value is ignored" }
         beanId:          { type: integer, nullable: true, description: Library bean the shot used (#450) — drives bean-stock/age math }
         basketId:        { type: integer, nullable: true, description: Library basket the shot used (#635) }
         puckScreenId:    { type: integer, nullable: true, description: Library puck screen the shot used (#635) }
@@ -2675,6 +2677,7 @@ paths:
       responses:
         "200": { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/AnnotateResult' } } } }
         "400": { description: Invalid shot ID, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        "404": { description: Shot not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   /api/shots/{id}/trash:
     post:

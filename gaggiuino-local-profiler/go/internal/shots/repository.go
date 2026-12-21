@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 	"strings"
 	"sync"
 
@@ -881,13 +882,21 @@ func (r *Repository) UpdateAnnotation(shotID int64, fn func(ann map[string]any) 
 // updateAnnotation is the locked read-modify-write behind UpdateAnnotation
 // and PatchAnnotation. When after is non-nil it runs once the merged
 // annotation is saved, still under annotationMu, so the annotation and
-// after's side effects land together or not at all (#1411). Lock order is
+// after's side effects land together or not at all (#1411). Keys after adds to
+// next are saved as well. An unknown shot is ErrShotNotFound. Lock order is
 // annotationMu first, then internal/library's writeMu; nothing may take them
 // in the reverse order.
 func (r *Repository) updateAnnotation(shotID int64, fn func(ann map[string]any) error, after func(prev, next map[string]any) error) (map[string]any, error) {
 	annotationMu.Lock()
 	defer annotationMu.Unlock()
 
+	var exists bool
+	if err := r.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM shots WHERE id = ?)`, shotID).Scan(&exists); err != nil {
+		return nil, fmt.Errorf("shots: looking up shot %d: %w", shotID, err)
+	}
+	if !exists {
+		return nil, ErrShotNotFound
+	}
 	ann, err := r.GetAnnotation(shotID)
 	if err != nil {
 		return nil, err
@@ -900,11 +909,17 @@ func (r *Repository) updateAnnotation(shotID int64, fn func(ann map[string]any) 
 		return nil, err
 	}
 	if after != nil {
+		saved := maps.Clone(ann)
 		if err := after(prev, ann); err != nil {
 			if rerr := r.saveAnnotation(shotID, prev); rerr != nil {
 				return nil, fmt.Errorf("%w (restoring annotation for shot %d: %v)", err, shotID, rerr)
 			}
 			return nil, fmt.Errorf("%w", err)
+		}
+		if !reflect.DeepEqual(saved, ann) {
+			if err := r.saveAnnotation(shotID, ann); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return ann, nil

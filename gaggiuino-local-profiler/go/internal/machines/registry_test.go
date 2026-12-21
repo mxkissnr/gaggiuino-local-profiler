@@ -7,7 +7,6 @@ import (
 )
 
 func strPtr(s string) *string { return &s }
-func i64Ptr(n int64) *int64   { return &n }
 func boolPtr(b bool) *bool    { return &b }
 
 func TestEnsureDefaultMachineSeedsOnce(t *testing.T) {

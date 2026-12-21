@@ -1,11 +1,5 @@
 import type { Chart, ChartType, Plugin } from 'chart.js';
-import de from './i18n/de.js';
 import en from './i18n/en.js';
-import it from './i18n/it.js';
-import fr from './i18n/fr.js';
-import es from './i18n/es.js';
-import nl from './i18n/nl.js';
-import pt from './i18n/pt.js';
 import { themeColor } from './utils.js';
 
 // The corsair crosshair plugin stashes its transient {x,y,draw} state directly
@@ -18,7 +12,32 @@ declare module 'chart.js' {
 
 export const LOCALE_MAP: Record<string, string> = { de: 'de-DE', en: 'en-US', it: 'it-IT', fr: 'fr-FR', es: 'es-ES', nl: 'nl-NL', pt: 'pt-BR' };
 
-export const TRANSLATIONS: Record<string, unknown> = { de, en, it, fr, es, nl, pt };
+// The dictionaries loaded so far. English is bundled as t()'s fallback; every
+// other language is its own chunk, fetched by loadLanguage() when it is used.
+export const TRANSLATIONS: Record<string, unknown> = { en };
+
+const LANGUAGE_LOADERS: Record<string, () => Promise<{ default: unknown }>> = {
+  de: () => import('./i18n/de.js'),
+  it: () => import('./i18n/it.js'),
+  fr: () => import('./i18n/fr.js'),
+  es: () => import('./i18n/es.js'),
+  nl: () => import('./i18n/nl.js'),
+  pt: () => import('./i18n/pt.js'),
+};
+
+// Makes a language's dictionary available to t(). Resolves to false, leaving
+// the UI in English, for an unknown language or a failed download.
+export async function loadLanguage(lang: string): Promise<boolean> {
+  if (Object.prototype.hasOwnProperty.call(TRANSLATIONS, lang)) return true;
+  if (!Object.prototype.hasOwnProperty.call(LANGUAGE_LOADERS, lang)) return false;
+  try {
+    TRANSLATIONS[lang] = (await LANGUAGE_LOADERS[lang]!()).default;
+    return true;
+  } catch (e) {
+    console.error(`loading language ${lang} failed`, e);
+    return false;
+  }
+}
 
 // Single source of truth for "which BCP-47 locale does Intl/toLocale*()
 // get for the active UI language". An unknown language falls back to
@@ -136,10 +155,6 @@ export const HOME_COUNTRY_NUM: Record<string, string> = {
 
 export const VARIETY_SUGGESTIONS: string[] = ['Bourbon', 'Geisha',
   'Typica', 'Caturra', 'Catuai', 'SL28', 'SL34', 'Pacamara', 'Maragogype'];
-
-// Coffee species — botanical, distinct from the cultivars/varieties above
-// (e.g. Red Bourbon is a cultivar within Arabica, not a separate species).
-export const SPECIES_OPTIONS: string[] = ['Arabica', 'Robusta', 'Liberica', 'Blend'];
 
 export const PROCESS_SUGGESTIONS: string[] = ['Washed', 'Natural', 'Honey', 'Anaerobic'];
 

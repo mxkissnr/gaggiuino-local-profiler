@@ -101,7 +101,6 @@ export function switchMode(mode: string): void {
   // call (which can race loadData() on startup — see #333).
   if (mode === 'settings')    { if (window.renderMachinesList) window.renderMachinesList(); }
   if (mode === 'orders') {
-    if (window.loadOrdersView) window.loadOrdersView();
     if (window.startOrdersPolling) window.startOrdersPolling();
   } else {
     if (window.stopOrdersPolling) window.stopOrdersPolling();

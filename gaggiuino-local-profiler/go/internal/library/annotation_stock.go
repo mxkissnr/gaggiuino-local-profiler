@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
 // ApplyAnnotationStock books the milk and frozen-portion side effects of one
@@ -11,6 +13,11 @@ import (
 // server never trusts client-sent absolute stock values — and the whole change
 // runs inside one library Update, so it lands with the annotation save that
 // triggered it (cmd/server installs this through shots.SetAnnotationStockHook).
+//
+// Stock is floored at 0, so a booking can take less than the drink or portion
+// asks for. next therefore records what was really taken (milkBookedMl,
+// frozenPortionBooked), and undoing the choice gives back exactly that. An
+// older annotation without a record gives back the full amount.
 func ApplyAnnotationStock(repo *Repository, menu func() ([]Entity, error), prev, next map[string]any) error {
 	prevDrink := annotationText(prev["drinkType"])
 	nextDrink := annotationText(next["drinkType"])
@@ -33,26 +40,41 @@ func ApplyAnnotationStock(repo *Repository, menu func() ([]Entity, error), prev,
 		}
 		if prevMilk != 0 {
 			bookBackMl = drinkMilkMl(items, prevDrink)
+			if booked, ok := prev[milkBookedKey].(float64); ok && booked >= 0 {
+				bookBackMl = booked
+			}
 		}
 		if nextMilk != 0 {
 			deductMl = drinkMilkMl(items, nextDrink)
 		}
 	}
 
+	var milkBooked float64
+	portionBooked := true
 	err := repo.Update(func(lib *Library) error {
 		changed := false
-		if bookBackMl > 0 && addMilkStock(lib, prevMilk, bookBackMl) {
-			changed = true
-		}
-		if deductMl > 0 && addMilkStock(lib, nextMilk, -deductMl) {
-			changed = true
-		}
-		if portionChanged {
-			if prevPortion != 0 && addPortionRemaining(lib, prevPortion, +1) {
+		if bookBackMl > 0 {
+			if _, found := addMilkStock(lib, prevMilk, bookBackMl); found {
 				changed = true
 			}
-			if nextPortion != 0 && addPortionRemaining(lib, nextPortion, -1) {
+		}
+		if deductMl > 0 {
+			if delta, found := addMilkStock(lib, nextMilk, -deductMl); found {
 				changed = true
+				milkBooked = -delta
+			}
+		}
+		if portionChanged {
+			if prevPortion != 0 && prev[portionBookedKey] != false {
+				if _, found := addPortionRemaining(lib, prevPortion, +1); found {
+					changed = true
+				}
+			}
+			if nextPortion != 0 {
+				if delta, found := addPortionRemaining(lib, nextPortion, -1); found {
+					changed = true
+					portionBooked = delta != 0
+				}
 			}
 		}
 		if !changed {
@@ -60,11 +82,30 @@ func ApplyAnnotationStock(repo *Repository, menu func() ([]Entity, error), prev,
 		}
 		return nil
 	})
-	if errors.Is(err, ErrSkipSave) {
-		return nil
+	if err != nil && !errors.Is(err, ErrSkipSave) {
+		return err
 	}
-	return err
+	if milkChanged {
+		delete(next, milkBookedKey)
+		if deductMl > 0 {
+			next[milkBookedKey] = milkBooked
+		}
+	}
+	if portionChanged {
+		delete(next, portionBookedKey)
+		if !portionBooked {
+			next[portionBookedKey] = false
+		}
+	}
+	return nil
 }
+
+// The server-owned annotation keys ApplyAnnotationStock keeps its record in.
+// portionBookedKey is only stored, as false, when an empty portion was chosen.
+const (
+	milkBookedKey    = shots.AnnotationMilkBookedKey
+	portionBookedKey = shots.AnnotationPortionBookedKey
+)
 
 // annotationText reads an annotation string field, trimming surrounding
 // whitespace; any non-string value reads as "".
@@ -107,28 +148,31 @@ func drinkMilkMl(menu []Entity, drinkType string) float64 {
 }
 
 // addMilkStock applies deltaMl to the milk's stock, floored at 0, and stamps
-// updatedAt. It reports false when no milk has that id.
-func addMilkStock(lib *Library, id int64, deltaMl float64) bool {
+// updatedAt. It returns the change that really happened, and false when no milk
+// has that id.
+func addMilkStock(lib *Library, id int64, deltaMl float64) (float64, bool) {
 	idx := findEntityIndex(lib.Milks, id)
 	if idx == -1 {
-		return false
+		return 0, false
 	}
 	m := lib.Milks[idx]
-	stock := floatOrZero(m["stockMl"]) + deltaMl
+	before := floatOrZero(m["stockMl"])
+	stock := before + deltaMl
 	if stock < 0 {
 		stock = 0
 	}
 	m["stockMl"] = stock
 	m["updatedAt"] = time.Now().UnixMilli()
-	return true
+	return stock - before, true
 }
 
 // addPortionRemaining applies delta to the frozen portion's remainingCount,
 // clamped to [0, portionCount], mirroring the adjustFrozenPortion handler: a
 // portion that reaches 0 with no thawedAt gets one stamped, and a positive
 // count clears it. Portion ids are unique across beans, so every bean is
-// searched; it reports false when no bean has the portion.
-func addPortionRemaining(lib *Library, portionID, delta int64) bool {
+// searched. It returns the change that really happened, and false when no bean
+// has the portion.
+func addPortionRemaining(lib *Library, portionID, delta int64) (int64, bool) {
 	for _, bean := range lib.Beans {
 		p := findFrozenPortion(bean, portionID, false)
 		if p == nil {
@@ -148,7 +192,7 @@ func addPortionRemaining(lib *Library, portionID, delta int64) bool {
 		} else {
 			delete(p, "thawedAt")
 		}
-		return true
+		return rc - cur, true
 	}
-	return false
+	return 0, false
 }
