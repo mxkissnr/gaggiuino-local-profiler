@@ -64,7 +64,8 @@ export function renderHolidayDecoration(now: Date = new Date()): void {
   layer.setAttribute('aria-hidden', 'true');
   const showSleigh = !sleighRendered;
   sleighRendered = true;
-  layer.innerHTML = html`<div class="holiday-snow"><i></i><i></i><i></i></div>${showSleigh ? html`<div class="holiday-sleigh">${SLEIGH_SVG}</div>` : ''}<div class="holiday-figures">${FIGURES_SVG}</div>`;
+  const sleighHtml: Html = showSleigh ? html`<div class="holiday-sleigh">${SLEIGH_SVG}</div>` : html``;
+  layer.innerHTML = html`<div class="holiday-snow"><i></i><i></i><i></i></div>${sleighHtml}<div class="holiday-figures">${FIGURES_SVG}</div>`;
   document.body.appendChild(layer);
   const sleigh = layer.querySelector('.holiday-sleigh');
   sleigh?.addEventListener('animationend', () => sleigh.remove());

@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import postcss from 'postcss';
+import postcss, { type Rule } from 'postcss';
 
 vi.mock('../public-src/machine-icon.js', () => ({
   machineIconAnimatedSvg: () => '',
@@ -319,7 +319,7 @@ describe('holiday decoration styles', () => {
 
   it('the layer never takes clicks', () => {
     const root = postcss.parse(CSS, { from: CSS_PATH });
-    let layerRule: postcss.Rule | undefined;
+    let layerRule: Rule | undefined;
     root.walkRules((rule) => {
       if (rule.selector === '.holiday-layer') layerRule = rule;
     });

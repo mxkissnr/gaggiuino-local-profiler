@@ -3594,22 +3594,23 @@
             position: absolute;
             inset: 0;
             opacity: .6;
-            animation: holiday-sway 11s ease-in-out infinite alternate;
-        }
-        @keyframes holiday-sway {
-            from { transform: translateX(-10px); }
-            to   { transform: translateX(10px); }
         }
         .holiday-snow i {
             position: absolute;
-            left: -20px;
-            right: -20px;
+            left: 0;
+            right: 0;
             bottom: 0;
             top: calc(-1 * var(--fall));
             background-size: var(--drift) var(--fall);
             background-repeat: repeat;
             will-change: transform;
-            animation: holiday-fall var(--dur) linear infinite;
+            animation: holiday-fall var(--dur) linear infinite, holiday-sway 11s ease-in-out infinite alternate;
+        }
+        /* Sway the dot pattern itself rather than the layer box: the snow must
+           stay inside the viewport, with no element box reaching past its edges. */
+        @keyframes holiday-sway {
+            from { background-position: -10px 0; }
+            to   { background-position: 10px 0; }
         }
         @keyframes holiday-fall {
             to { transform: translateY(var(--fall)); }
