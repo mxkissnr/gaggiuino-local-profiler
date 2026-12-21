@@ -632,7 +632,7 @@ Independent of the Dark/Light toggle, ⚙ Settings → Appearance → Color sche
 
 ### Holiday decoration
 
-From December 1 to January 6 the app puts up a small decoration, every year: light snow, a tree and a snowman with a coffee cup in the bottom left corner, and a sleigh full of coffee sacks that crosses the top once after the app starts. The snow never blocks a tap and pauses while a shot is running. If your device asks for reduced motion, only the tree and the snowman are shown. Switch it off under ⚙ Settings → Appearance → Holiday decoration; the choice is saved in `localStorage` for this device only. The ordering kiosk stays undecorated.
+From December 1 to January 6 the app puts up a small decoration, every year: light snow, a tree and a snowman with a coffee cup in the bottom left corner, and a sleigh full of coffee sacks that crosses the top once after the app starts. In the strip at the bottom a small train with presents, an espresso machine, a grinder and coffee sacks runs back and forth between two tunnels; it stops while a shot is running. The snow never blocks a tap and pauses while a shot is running. If your device asks for reduced motion, only the tree, the snowman and a standing train are shown. Switch it off under ⚙ Settings → Appearance → Holiday decoration; the choice is saved in `localStorage` for this device only. The ordering kiosk stays undecorated.
 
 ### Achievements (stamp card)
 

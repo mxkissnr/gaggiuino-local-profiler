@@ -635,7 +635,7 @@ Unabhängig vom Hell/Dunkel-Umschalter bietet ⚙ Einstellungen → Darstellung 
 
 ### Weihnachtsdeko
 
-Vom 1. Dezember bis 6. Januar schmückt sich die App, jedes Jahr: leichter Schneefall, ein Baum und ein Schneemann mit Kaffeetasse unten links und ein Schlitten voller Kaffeesäcke, der nach dem Start der App einmal oben vorbeifliegt. Der Schnee blockiert nie einen Tipp und pausiert, solange ein Shot läuft. Wünscht dein Gerät weniger Bewegung, bleiben nur Baum und Schneemann. Abschalten kannst du sie unter ⚙ Einstellungen → Darstellung → Weihnachtsdeko; die Wahl wird im `localStorage` nur für dieses Gerät gespeichert. Der Bestell-Kiosk bleibt ungeschmückt.
+Vom 1. Dezember bis 6. Januar schmückt sich die App, jedes Jahr: leichter Schneefall, ein Baum und ein Schneemann mit Kaffeetasse unten links und ein Schlitten voller Kaffeesäcke, der nach dem Start der App einmal oben vorbeifliegt. Im Streifen unten fährt ein kleiner Zug mit Geschenken, Espressomaschine, Mühle und Kaffeesäcken zwischen zwei Tunneln hin und her; während eines Shots hält er an. Der Schnee blockiert nie einen Tipp und pausiert, solange ein Shot läuft. Wünscht dein Gerät weniger Bewegung, bleiben nur Baum, Schneemann und ein stehender Zug. Abschalten kannst du sie unter ⚙ Einstellungen → Darstellung → Weihnachtsdeko; die Wahl wird im `localStorage` nur für dieses Gerät gespeichert. Der Bestell-Kiosk bleibt ungeschmückt.
 
 ### Erfolge (Stempelkarte)
 
