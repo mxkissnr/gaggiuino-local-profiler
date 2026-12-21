@@ -707,7 +707,7 @@ type preheatRunOutput struct {
 	PredictedReadyAt     string                `json:"predicted_ready_at" jsonschema:"when the preheat window predicted the machine ready, RFC 3339 UTC"`
 	StableAt             string                `json:"stable_at,omitempty" jsonschema:"when the temperature actually stabilised, RFC 3339 UTC; omitted if it never did"`
 	MachineReadyAt       string                `json:"machine_ready_at,omitempty" jsonschema:"when the machine's own warm-up countdown reached 0, RFC 3339 UTC; omitted for machines that do not report one"`
-	ReadyAt              string                `json:"ready_at" jsonschema:"when GLP reported the machine ready: the earlier of stable_at and machine_ready_at when the machine reports its own countdown, else the earlier of stable_at and predicted_ready_at, RFC 3339 UTC"`
+	ReadyAt              string                `json:"ready_at" jsonschema:"when GLP reported the machine ready: when the machine reports its own warm-up countdown, machine_ready_at if the countdown ended, else predicted_ready_at (a stable boiler does not end it early, #2536); otherwise the earlier of stable_at and predicted_ready_at, RFC 3339 UTC"`
 	StableVsPredictedMin *float64              `json:"stable_vs_predicted_min,omitempty" jsonschema:"stable_at minus predicted_ready_at in minutes; negative means it stabilised earlier; omitted without a stable time"`
 	ReadyByTargetAt      string                `json:"ready_by_target_at,omitempty" jsonschema:"the ready-by target time, RFC 3339 UTC; omitted unless the run was started for a ready-by target"`
 	PlannedSwitchOnAt    string                `json:"planned_switch_on_at,omitempty" jsonschema:"the switch-on time planned to hit the ready-by target, RFC 3339 UTC; omitted unless the run was started for a ready-by target"`
@@ -752,9 +752,10 @@ func getPreheatHistory(deps Deps, in getPreheatHistoryInput) (getPreheatHistoryO
 }
 
 // toPreheatRunOutput resolves one run's millisecond timestamps to RFC 3339 and
-// derives ready_at (the earlier of the stable time and the machine's own
-// ready time when recorded, #2512, else of the stable and predicted times),
-// stable_vs_predicted_min and, for a ready-by run, ready_before_target_min.
+// derives ready_at (the machine's own ready time on a machine that reports its
+// warm-up countdown, #2512/#2536, else the earlier of the stable and predicted
+// times), stable_vs_predicted_min and, for a ready-by run,
+// ready_before_target_min.
 func toPreheatRunOutput(run system.PreheatRun, includeSamples bool) preheatRunOutput {
 	out := preheatRunOutput{
 		SwitchOnAt:       formatMillis(run.SwitchOnAt),
@@ -767,6 +768,7 @@ func toPreheatRunOutput(run system.PreheatRun, includeSamples bool) preheatRunOu
 		out.SwitchOffAt = formatMillis(*run.SwitchOffAt)
 	}
 	readyAt := run.PredictedReadyAt
+	machineCountdown := run.MachineReadyAt != nil || run.MachineCountdown
 	if run.MachineReadyAt != nil {
 		out.MachineReadyAt = formatMillis(*run.MachineReadyAt)
 		readyAt = *run.MachineReadyAt
@@ -775,7 +777,7 @@ func toPreheatRunOutput(run system.PreheatRun, includeSamples bool) preheatRunOu
 		out.StableAt = formatMillis(*run.StableAt)
 		diff := float64(*run.StableAt-run.PredictedReadyAt) / 60000
 		out.StableVsPredictedMin = &diff
-		if *run.StableAt < readyAt {
+		if !machineCountdown && *run.StableAt < readyAt {
 			readyAt = *run.StableAt
 		}
 	}

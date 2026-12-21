@@ -470,8 +470,8 @@ func TestPollViaGaggiuinoStatus_StableKeepsMachineCountdown(t *testing.T) {
 
 	p.pollViaGaggiuinoStatus(context.Background())
 
-	if run := p.PreheatHistory()[0]; run.StableAt == nil || run.MachineReadyAt != nil {
-		t.Fatalf("run = stable %v, machine ready %v; want stable set, machine ready unset", run.StableAt, run.MachineReadyAt)
+	if run := p.PreheatHistory()[0]; run.StableAt == nil || run.MachineReadyAt != nil || !run.MachineCountdown {
+		t.Fatalf("run = stable %v, machine ready %v, countdown %v; want stable set, machine ready unset, countdown set", run.StableAt, run.MachineReadyAt, run.MachineCountdown)
 	}
 	if st := p.PreheatStatus(); st.Ready || st.Remaining != 600 {
 		t.Fatalf("status = ready %v, remaining %d; want false, 600 while the countdown runs", st.Ready, st.Remaining)

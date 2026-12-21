@@ -68,6 +68,10 @@ type PreheatRun struct {
 	// on an already warm machine gets its first poll's time. nil for machines
 	// without that state.
 	MachineReadyAt *int64 `json:"machineReadyAt,omitempty"`
+	// MachineCountdown is true when the machine reported its own warm-up
+	// countdown during this run (#2536), whether or not the countdown reached 0
+	// before the run closed. A stable boiler does not end such a countdown.
+	MachineCountdown bool `json:"machineCountdown,omitempty"`
 }
 
 // readyByPair is the ready-by target captured at the moment
@@ -245,6 +249,16 @@ func (p *Poller) markPreheatStable(id int64, now int64) {
 	if run := p.preheatHist.open[id]; run != nil && run.StableAt == nil {
 		at := now
 		run.StableAt = &at
+	}
+}
+
+// markMachineCountdown notes that machine id's open run is on a machine that
+// reports its own warm-up countdown (#2536).
+func (p *Poller) markMachineCountdown(id int64) {
+	p.preheatHist.mu.Lock()
+	defer p.preheatHist.mu.Unlock()
+	if run := p.preheatHist.open[id]; run != nil {
+		run.MachineCountdown = true
 	}
 }
 
