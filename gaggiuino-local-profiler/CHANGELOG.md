@@ -1,5 +1,34 @@
 ## [Unreleased]
 
+## [3.12.0] - 2026-12-21
+
+### Before you update
+- A Gaggiuino on firmware main-12fe499 or newer now counts as ready when its own warm-up time is over, as on the machine display. That can be later than before, also for automations that use the preheat sensors.
+
+### Added
+- From December 1 to January 6 the app shows a small holiday decoration with snow, a tree, a snowman, a sleigh full of coffee sacks and a little train. You can switch it off per device under Settings → Appearance.
+- Brazilian Portuguese is available as an interface language, and Brazil can be chosen as home country on the coffee world map. Thanks @saulozitos.
+- An AI assistant can save its analysis to a shot, shown apart from your own notes. Thanks @ryanrich.
+- An AI assistant with write access can record which bean and how much coffee a shot used, so stock, bean age and statistics follow.
+
+### Changed
+- A Gaggiuino that reports its own warm-up time counts it down in the Live tab, the Home Assistant sensors and the ready notification, and scheduled warm-ups start that many minutes ahead.
+- After a flush the Live tab shows "Reheating …", and "Temperature not stable" while the boiler is too hot after steaming.
+- The Profile Dial-In wizard checks a typed value against the limits before sending it to the machine.
+- A failed connection test says why: no answer, unknown name, connection refused or an unexpected answer.
+- During a Gaggiuino firmware update the app says that a stage is being prepared instead of staying at 0 %.
+
+### Fixed
+- The shot page, the library and the maintenance page load faster.
+- The dial-in wizards find a new shot even when the machine's clock is behind, and no longer suggest a change in the wrong direction.
+- Pre-infusion includes the soak when a profile pauses the pump after filling. Thanks @ryanrich.
+- When shots cannot load, the page says what failed and what to do.
+- Banners no longer cover the navigation.
+- A comparison of two shots has its own address, so reload, shared links and Back work.
+- When a machine starts counting its shots from 1 again, GLP says that the sync is paused and offers to import the new shots.
+- Bean age, the coffee-year day sheet and the recipe badge show the right numbers.
+- A brew ratio of 1:0 no longer lowers the score.
+
 ## [3.11.0] - 2026-12-12
 
 ### Before you update
