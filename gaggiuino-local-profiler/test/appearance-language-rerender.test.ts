@@ -6,7 +6,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 // Every module the appearance boot step imports is mocked, so only its own
 // wiring runs; the language select is a fake driven through a stub document.
 vi.mock('../public-src/state/index.js', () => ({ S: {} }));
-vi.mock('../public-src/i18n.js', () => ({ setLang: vi.fn() }));
+vi.mock('../public-src/i18n.js', () => ({
+  setLang: vi.fn((_lang: string, onApplied?: () => void) => { onApplied?.(); }),
+}));
 vi.mock('../public-src/utils.js', () => ({ onThemeChange: vi.fn(), applyChartTheme: vi.fn() }));
 vi.mock('../public-src/theme.js', () => ({
   THEME_STORAGE_KEY: 'glp_theme',
@@ -71,7 +73,7 @@ describe('language switch on the Appearance page (#2286)', () => {
     fireChange();
 
     expect(setLangMock).toHaveBeenCalledTimes(1);
-    expect(setLangMock).toHaveBeenCalledWith('fr');
+    expect(setLangMock).toHaveBeenCalledWith('fr', expect.any(Function));
     expect(renderBottomNavSettingsMock).toHaveBeenCalledTimes(1);
     expect(renderBottomNavSettingsMock.mock.invocationCallOrder[0] ?? 0)
       .toBeGreaterThan(setLangMock.mock.invocationCallOrder[0] ?? 0);

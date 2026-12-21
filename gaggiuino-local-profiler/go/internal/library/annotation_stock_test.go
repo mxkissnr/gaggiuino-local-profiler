@@ -427,3 +427,64 @@ func TestApplyAnnotationStock_ThroughPatchAnnotation(t *testing.T) {
 		t.Fatalf("milk1 after clearing milk = %v, want 1000", got)
 	}
 }
+
+// TestApplyAnnotationStock_UndoGivesBackWhatWasTaken: stock is floored at 0, so
+// choosing and clearing a drink or an empty portion must not create stock.
+func TestApplyAnnotationStock_UndoGivesBackWhatWasTaken(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	if err := repo.SaveLibrary(Library{
+		Milks: []Entity{{"id": float64(1), "name": "Oat", "stockMl": float64(50)}},
+		Beans: []Entity{{"id": float64(10), "bags": []any{map[string]any{"id": float64(11), "frozenPortions": []any{
+			map[string]any{"id": float64(100), "portionCount": float64(2), "remainingCount": float64(0)},
+		}}}}},
+	}); err != nil {
+		t.Fatalf("SaveLibrary: %v", err)
+	}
+	menu := stockMenu()
+	shots.SetAnnotationStockHook(func(prev, next map[string]any) error {
+		return ApplyAnnotationStock(repo, func() ([]Entity, error) { return menu, nil }, prev, next)
+	})
+	t.Cleanup(func() { shots.SetAnnotationStockHook(nil) })
+	if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (7,1700000000,30,'V60','{}',1)`); err != nil {
+		t.Fatalf("inserting shot: %v", err)
+	}
+	svc := shots.NewService(shots.NewRepository(sqlDB))
+	patch := func(p map[string]any) map[string]any {
+		t.Helper()
+		ann, err := svc.PatchAnnotation(7, p)
+		if err != nil {
+			t.Fatalf("PatchAnnotation(%v): %v", p, err)
+		}
+		return ann
+	}
+	wantMilk := func(want float64) {
+		t.Helper()
+		if got := milkStockOf(t, repo, 1); got != want {
+			t.Fatalf("milk = %v, want %v", got, want)
+		}
+	}
+
+	if ann := patch(map[string]any{"drinkType": "latte", "milkType": float64(1), "milkBookedMl": float64(9999)}); ann["milkBookedMl"] != float64(50) {
+		t.Fatalf("milkBookedMl = %v, want 50 (a sent value is ignored)", ann["milkBookedMl"])
+	}
+	wantMilk(0)
+	patch(map[string]any{"drinkType": "cappu"}) // 50 back, 100 wanted, 50 taken
+	wantMilk(0)
+	if ann := patch(map[string]any{"milkType": nil}); ann["milkBookedMl"] != nil {
+		t.Fatalf("milkBookedMl survived clearing the milk: %v", ann["milkBookedMl"])
+	}
+	wantMilk(50)
+
+	// A recipe edited in between does not change what is given back.
+	menu = []Entity{{"id": "small", "milkMl": float64(20)}}
+	patch(map[string]any{"drinkType": "small", "milkType": float64(1)})
+	menu = []Entity{{"id": "small", "milkMl": float64(200)}}
+	patch(map[string]any{"milkType": nil})
+	wantMilk(50)
+
+	patch(map[string]any{"frozenPortionId": float64(100)})
+	patch(map[string]any{"frozenPortionId": nil})
+	if rc, _ := portionStateOf(t, repo, 100); rc != 0 {
+		t.Fatalf("portion = %d, want 0", rc)
+	}
+}

@@ -6,7 +6,7 @@ import { esc, html, joinHtml } from '../utils.js';
 import type { Html } from '../utils.js';
 import { setBeanFilter } from '../components/sidebar.js';
 import { switchMode } from '../components/mode.js';
-import { loadBeanImageBlobUrl } from '../bean-image.js';
+import { loadBeanImageBlobUrl, loadBeanImageFor } from '../bean-image.js';
 import { openLightbox } from '../components/lightbox.js';
 import { renderShotDefaultsSettingsCard } from '../components/shot-defaults-settings.js';
 import { getGrinderFieldValue, refreshGrinderField } from './shots/annotation.js';
@@ -312,13 +312,16 @@ export function renderBeanList(): void {
 export function loadBeanThumbnails() {
   document.querySelectorAll<HTMLImageElement>('.lib-bean-thumb[data-bean-id], .lib-shelf-img[data-bean-id]').forEach(img => {
     const id = Number(img.dataset.beanId);
-    void loadBeanImageBlobUrl(id).then(url => {
+    void loadBeanImageFor(img, id).then(url => {
       if (!url) return;
       img.src = url;
       // A shelf tile's tap expands the bean, so only the list thumbnail opens
       // the lightbox (#1329).
       if (img.classList.contains('lib-bean-thumb')) {
-        img.onclick = e => { e.stopPropagation(); openLightbox(img.src); };
+        img.onclick = e => {
+          e.stopPropagation();
+          void loadBeanImageBlobUrl(id).then(full => { openLightbox(full ?? url); });
+        };
       }
     });
   });

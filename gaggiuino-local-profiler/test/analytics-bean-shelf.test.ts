@@ -34,10 +34,10 @@ vi.mock('../public-src/api/analytics.js', () => ({
 // views/library.ts (whose namespace isn't initialised yet when analytics
 // renders). Mock the loader so the behavioural test below can assert it is what
 // fills the shelf tiles.
-const imageMocks = vi.hoisted(() => ({ loadBeanImageBlobUrl: vi.fn(() => Promise.resolve('blob:fake')) }));
+const imageMocks = vi.hoisted(() => ({ loadBeanImageFor: vi.fn(() => Promise.resolve('blob:fake')) }));
 vi.mock('../public-src/bean-image.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../public-src/bean-image.js')>()),
-  loadBeanImageBlobUrl: imageMocks.loadBeanImageBlobUrl,
+  loadBeanImageFor: imageMocks.loadBeanImageFor,
 }));
 
 async function flushPromises(times = 10): Promise<void> {
@@ -154,8 +154,8 @@ describe('bean shelf renders its own thumbnails (#1467)', () => {
     // module graph with no library import must still render the shelf and fill
     // its tiles from bean-image.
     vi.resetModules();
-    imageMocks.loadBeanImageBlobUrl.mockClear();
-    imageMocks.loadBeanImageBlobUrl.mockResolvedValue('blob:fake');
+    imageMocks.loadBeanImageFor.mockClear();
+    imageMocks.loadBeanImageFor.mockResolvedValue('blob:fake');
 
     const img = { dataset: { beanId: '7' }, src: '' };
     const beanShelf = { innerHTML: '' };
@@ -197,7 +197,7 @@ describe('bean shelf renders its own thumbnails (#1467)', () => {
     expect(() => buildBeanShelf()).not.toThrow();
     await flushPromises();
 
-    expect(imageMocks.loadBeanImageBlobUrl).toHaveBeenCalledWith(7);
+    expect(imageMocks.loadBeanImageFor).toHaveBeenCalledWith(img, 7);
     expect(img.src).toBe('blob:fake');
     expect(beanShelf.innerHTML).toContain('analytics-shelf-tile');
   });

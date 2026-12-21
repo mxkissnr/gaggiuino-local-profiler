@@ -16,7 +16,7 @@ const KEEP = [
   'calcShotScore', 'closeBeanSheet', 'closeFlavorWheel', 'connectLiveStream', 'disconnectLiveStream',
   'ensureCurves', 'flushAutoSave', 'getRawCurve', 'getShotCurve', 'getShotDataById', 'goToShot',
   'initAnalytics', 'loadAchievementsView', 'loadData', 'loadLibrary', 'loadMaintenanceView',
-  'loadOrdersView', 'populateRefSelector', 'renderBeanList', 'renderDialin', 'renderGrinderList',
+  'populateRefSelector', 'renderBeanList', 'renderDialin', 'renderGrinderList',
   'renderMachinesList', 'renderSidebar', 'selectShot', 'setAccentTheme', 'showToast', 'startOrdersPolling',
   'stopOrdersPolling', 'switchMode', 't', 'trashShot', 'updateView',
 ];

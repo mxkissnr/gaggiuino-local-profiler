@@ -175,13 +175,24 @@ func (e *AnnotationValidationError) Error() string {
 // payload that happens to carry one cannot overwrite the server-written
 // value (see orders' CompleteOrder, which owns orderedBy, and grinder_ref.go,
 // which derives grinderId from the grinder name, #2328).
-var serverOwnedAnnotationKeys = map[string]bool{"orderedBy": true, "grinderId": true}
+var serverOwnedAnnotationKeys = map[string]bool{
+	"orderedBy": true, "grinderId": true,
+	AnnotationMilkBookedKey: true, AnnotationPortionBookedKey: true,
+}
+
+// The annotation stock hook records here what it really took from the stock,
+// so undoing a choice gives back exactly that amount.
+const (
+	AnnotationMilkBookedKey    = "milkBookedMl"
+	AnnotationPortionBookedKey = "frozenPortionBooked"
+)
 
 // annotationStockHook books the library side effects of a PatchAnnotation
 // (milk stock, frozen-portion counts, #1411). It is installed by cmd/server
 // because this package cannot import internal/library. It only runs for
 // PatchAnnotation: never for UpdateAnnotation (orders' orderedBy) or
-// SaveAnnotation (restore and sync).
+// SaveAnnotation (restore and sync). It may add server-owned keys to next, which
+// are then saved too.
 var annotationStockHook atomic.Pointer[func(prev, next map[string]any) error]
 
 // SetAnnotationStockHook installs the process-wide annotation stock hook.

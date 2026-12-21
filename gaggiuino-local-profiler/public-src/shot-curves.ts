@@ -123,12 +123,6 @@ export function evictCurve(id: number | null | undefined): void {
   _failed.delete(id as number);
 }
 
-// hasCurve(id) -> whether a curve for this id is cached (resolved or in
-// flight). Sync.
-export function hasCurve(id: number): boolean {
-  return _pending.has(id);
-}
-
 // getRawCurve(id) -> the cached raw datapoints object, or null if the curve
 // isn't resolved yet. Sync — callers that can't await (or tolerate a miss).
 export function getRawCurve(id: number | null | undefined): ShotDatapoints | null {

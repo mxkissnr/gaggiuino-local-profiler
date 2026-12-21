@@ -105,7 +105,7 @@ function dispatch(type: string): (e: MessageEvent) => void {
 
 // One native EventSource listener per event type, fanning out to every
 // registered callback for that type -- avoids re-wrapping/leaking a fresh
-// closure per onEvent() call, and keeps offEvent() a plain Set.delete().
+// closure per onEvent() call.
 function attachType(type: string): void {
   if (!source || attachedTypes.has(type)) return;
   source.addEventListener(type, dispatch(type));
@@ -237,10 +237,6 @@ export function onEvent(type: string, cb: (data: unknown) => void): void {
   if (!listeners.has(type)) listeners.set(type, new Set());
   listeners.get(type)!.add(cb);
   attachType(type);
-}
-
-export function offEvent(type: string, cb: (data: unknown) => void): void {
-  listeners.get(type)?.delete(cb);
 }
 
 /**

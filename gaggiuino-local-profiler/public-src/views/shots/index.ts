@@ -385,7 +385,7 @@ export function shotsLoadInProgress(): boolean {
 // [...older entries, ...page 1] optimistically, so this walk collects the
 // remaining pages locally and commits [...collected, ...fetched] only once it
 // finishes, dropping any older shot the fresh pages no longer contain and
-// letting a superseded walk write nothing. Non-quiet loads (and loadMoreShots)
+// letting a superseded walk write nothing. Non-quiet loads
 // keep the per-page prepend instead.
 export async function loadAllShotMeta(
   token: number,
@@ -467,13 +467,6 @@ export async function loadAllShotMeta(
     // (a loadData() that superseded this walk owns the next render instead).
     if (renderedSinceStart && token === _loadDataReqToken) renderSidebar();
   }
-}
-
-// loadMoreShots pulls the next page on demand (sidebar infinite scroll). No-op
-// once the background walk has already loaded everything.
-export async function loadMoreShots(): Promise<void> {
-  if (!S.shotsHasMore || !S.shotsPageCursor) return;
-  await loadAllShotMeta(_loadDataReqToken, S.shotsPageCursor);
 }
 
 // ── Trash ─────────────────────────────────────────────────────────────────

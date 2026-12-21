@@ -52,16 +52,13 @@ func newTestDB(t *testing.T) *sql.DB {
 // function field (the profile methods below; ListProfiles defaults to
 // the configured list), rather than silently returning zero values.
 type fakeAdapter struct {
-	mu            sync.Mutex
-	status        machines.Status
-	statusErr     error
-	sensorSnap    *proto.SensorStateSnapshotDto
-	sysState      *proto.SystemStateDto
-	profiles      []machines.ProfileSummary
-	profilesOK    bool
-	profilesErr   error
-	profileBodies map[string]json.RawMessage
-	profileErrs   map[string]error
+	mu          sync.Mutex
+	status      machines.Status
+	statusErr   error
+	sensorSnap  *proto.SensorStateSnapshotDto
+	sysState    *proto.SystemStateDto
+	profiles    []machines.ProfileSummary
+	profilesErr error
 
 	// #1454: GetSettings("system") is how the live poll reads a Gaggiuino's
 	// firmware-set machine name, so this is a real (opt-in) implementation

@@ -249,7 +249,6 @@ func TestMoments_SecondHelping(t *testing.T) {
 }
 
 func TestEndurance_YearRound(t *testing.T) {
-	const msPerDay = int64(86_400_000)
 	now := int64(1_700_000_000_000)
 	cases := []struct {
 		name string

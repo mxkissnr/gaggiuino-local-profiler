@@ -819,18 +819,15 @@ func TestAnnotate_InvalidIDWithValidBody(t *testing.T) {
 	}
 }
 
-// TestAnnotate_NonexistentShotFailsOnForeignKey pins the 500 for a shot id
-// that was never synced: SaveAnnotation itself has no existence check, but
-// annotations.shot_id is `REFERENCES shots(id)` and internal/db.InitSchema
-// turns `PRAGMA foreign_keys = ON`, so the INSERT hits a foreign-key
-// constraint violation, surfaced by the handler as a generic 500.
-func TestAnnotate_NonexistentShotFailsOnForeignKey(t *testing.T) {
+// TestAnnotate_NonexistentShotIs404: an id that was never synced is a client
+// error, not a server error.
+func TestAnnotate_NonexistentShotIs404(t *testing.T) {
 	h, _, _ := newTestHandlers(t)
 	mux := newMux(h)
 
 	rec := doJSON(t, mux, http.MethodPost, "/api/shots/999999/annotate", []byte(`{"coffee":"Bean"}`))
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500; body=%s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404; body=%s", rec.Code, rec.Body.String())
 	}
 }
 

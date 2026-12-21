@@ -1,5 +1,5 @@
 import { S } from './state/index.js';
-import { TRANSLATIONS } from './constants.js';
+import { TRANSLATIONS, loadLanguage } from './constants.js';
 import { STAR_ICON_SVG } from './icons.js';
 import { html } from './utils.js';
 import type { Html } from './utils.js';
@@ -63,9 +63,7 @@ function dictionary(lang: string): Translations | undefined {
 
 export function t(key: string, ...args: unknown[]): string {
   // Falls back to English, not German, for a key missing in the active
-  // language's file — S.currentLang is already validated against
-  // TRANSLATIONS at startup (see state/index.ts), so this only ever fires for an
-  // individual key that's out of sync across the 6 language files.
+  // language's file, and for a language whose chunk could not be loaded.
   const val = dictionary(S.currentLang)?.[key] ?? dictionary('en')?.[key] ?? key;
   return typeof val === 'function' ? val(...args) : val;
 }
@@ -79,8 +77,19 @@ export function tHtml(key: string, ...args: (Html | number | null | undefined)[]
   return t(key, ...args) as Html; // static dictionaries, never user data
 }
 
-export function setLang(lang: string): void {
-  if (!TRANSLATIONS[lang]) return;
+// The language picked last: a slower download of an earlier pick must not win.
+let _wantedLang = '';
+
+export function setLang(lang: string, onApplied?: () => void): void {
+  _wantedLang = lang;
+  if (!TRANSLATIONS[lang]) {
+    void loadLanguage(lang).then(ok => {
+      if (_wantedLang !== lang) return;
+      if (ok) setLang(lang, onApplied);
+      else applyTranslations(); // puts the language select back
+    });
+    return;
+  }
   S.currentLang = lang;
   safeLocalStorage.setItem('glp_lang', lang);
   applyTranslations();
@@ -95,7 +104,11 @@ export function setLang(lang: string): void {
     if (window.renderGrinderList) window.renderGrinderList();
   }
   if (S.currentMode === 'dialin' && window.renderDialin) window.renderDialin();
+  onApplied?.();
 }
+
+// The #syncTime text index.html ships with, before any language is applied.
+const NO_SYNC_HTML = 'kein Sync';
 
 export function applyTranslations(): void {
   // Elements with IDs — #411: the rail/bottom-nav/more-sheet nav labels used
@@ -124,6 +137,7 @@ export function applyTranslations(): void {
   const stEl = document.getElementById('syncTime');
   if (stEl) {
     const allNoSync = Object.values(TRANSLATIONS).map(tr => (tr as Translations | undefined)?.no_sync);
+    allNoSync.push(NO_SYNC_HTML);
     const current = stEl.textContent;
     if (current !== null && allNoSync.includes(current)) stEl.textContent = t('no_sync');
   }

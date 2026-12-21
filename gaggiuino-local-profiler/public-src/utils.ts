@@ -333,15 +333,6 @@ export function max(arr: number[] | null | undefined): number | null {
   return arr.reduce((m, v) => v > m ? v : m);
 }
 
-export function safeLast(arr: (number | null | undefined)[] | null | undefined): number | null {
-  if (!arr?.length) return null;
-  for (let i = arr.length - 1; i >= 0; i--) {
-    const v = arr[i];
-    if (v != null && !isNaN(v)) return v;
-  }
-  return null;
-}
-
 // ── Formatting ────────────────────────────────────────────────────────────
 export function fmt(v: number | null | undefined, unit: string = ''): string {
   return v == null ? '-' : `${v.toFixed(1)}${unit}`;
@@ -433,14 +424,6 @@ export function mapShotDatapoints(datapoints: ShotDatapoints | null | undefined)
 }
 
 // ── Date helpers ──────────────────────────────────────────────────────────
-export function isoToGerman(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return iso;
-  const [, yy = '', mm = '', dd = ''] = m;
-  return `${dd}.${mm}.${yy}`;
-}
-
 export type DateForm = 'short' | 'long';
 
 const DATE_FORMS: Record<DateForm, Intl.DateTimeFormatOptions> = {

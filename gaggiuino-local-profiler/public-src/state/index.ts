@@ -1,5 +1,5 @@
 import type { Chart } from 'chart.js';
-import { TRANSLATIONS } from '../constants.js';
+import { LOCALE_MAP } from '../constants.js';
 import { safeLocalStorage } from '../storage.js';
 import type { Basket, Milk, PuckScreen, Recipe } from '../api/types.js';
 
@@ -163,7 +163,7 @@ export type AppState = CoreSlice & ShotsSlice & LiveSlice & LibrarySlice &
 
 export const S: AppState = {
   // navigator.language used to be trusted as-is, with no
-  // check against the languages GLP actually ships (TRANSLATIONS below) —
+  // check against the languages GLP actually ships (LOCALE_MAP below) —
   // an unsupported browser locale (e.g. pt, pl, sv) fell through to
   // i18n.ts's own TRANSLATIONS.de fallback, showing the entire UI in German
   // to a non-German user by construction. Validate against the real key set
@@ -173,7 +173,7 @@ export const S: AppState = {
   currentLang: ((): string => {
     const stored = safeLocalStorage.getItem('glp_lang');
     const lang = stored || navigator.language.slice(0, 2).toLowerCase();
-    return Object.prototype.hasOwnProperty.call(TRANSLATIONS, lang) ? lang : 'en';
+    return Object.prototype.hasOwnProperty.call(LOCALE_MAP, lang) ? lang : 'en';
   })(),
   // In-memory only (#522) — never persisted to localStorage. A fresh token is
   // fetched on every load via initToken()'s /api/token call (see api/transport.ts).
