@@ -571,10 +571,6 @@ const readHorizontalOverflow = (): string[] => {
     const docWidth = document.documentElement.scrollWidth;
     if (docWidth > vw + 1) problems.push(`the page is ${docWidth} px wide on a ${vw} px screen`);
     for (const el of [...document.querySelectorAll('body *')]) {
-        // The holiday layer (#2532) is fixed, overflow: hidden and takes no
-        // input; its snow and sleigh animate across the screen inside it and
-        // cannot make the page scroll sideways.
-        if (el.closest('#holidayLayer')) continue;
         const box = el.getBoundingClientRect();
         if (box.width === 0 || box.height === 0) continue;
         const style = getComputedStyle(el);
