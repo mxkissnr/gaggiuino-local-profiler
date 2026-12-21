@@ -1354,8 +1354,13 @@ export async function saveMachineForm(): Promise<void> {
 // badge/actions and getDefaultMachineId() consumers (views/live.ts,
 // applyDefaultMachineAccentTheme() below) pick up the change.
 export async function setDefaultMachine(id: number): Promise<void> {
-  const r = await machinesApi.setDefaultMachine(id);
-  if (r.ok) void loadMachines();
+  try {
+    const r = await machinesApi.setDefaultMachine(id);
+    if (r.ok) void loadMachines();
+    else window.showToast?.(t('error_generic', r.status));
+  } catch (e) {
+    window.showToast?.(t('error_generic', (e as Error).message));
+  }
 }
 
 // #753/#2316: a machine delete removes the machine's data, so the confirm

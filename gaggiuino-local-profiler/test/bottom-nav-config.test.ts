@@ -273,6 +273,23 @@ describe('renderBottomNav — renders exactly the configured set (#443)', () => 
   });
 });
 
+describe('renderBottomNav — a rebuild keeps what status.ts showed', () => {
+  it('Live stays visible and Orders stays hidden until the next status', () => {
+    const doc = makeFakeDocument();
+    doc._preRegister('bottom-nav');
+    doc._preRegister('moreSheet');
+    g.document = doc;
+    renderBottomNav();
+    doc.getElementById('bnLive').style.display = '';
+    setBottomNavConfig(['shots', 'orders', 'live']);
+
+    renderBottomNav();
+
+    expect(doc.getElementById('bnLive').style.display).toBe('');
+    expect(doc.getElementById('bnOrders').style.display).toBe('none');
+  });
+});
+
 describe('applyBottomNavActiveState — bnMore highlights by DOM containment, not a static mode list (#443)', () => {
   let doc: ReturnType<typeof makeFakeDocument>;
 

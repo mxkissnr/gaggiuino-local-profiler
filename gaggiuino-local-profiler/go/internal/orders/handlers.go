@@ -4,8 +4,10 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/auth"
@@ -41,6 +43,9 @@ type PreheatInfoFunc func() (ready bool, remainingMin int)
 // Handlers wires Service (+ Repository, the machines registry, and the HA
 // client) into net/http handlers.
 type Handlers struct {
+	// menuMu serializes the menu's read-modify-write, so two edits at once
+	// cannot drop each other.
+	menuMu      sync.Mutex
 	service     *Service
 	repo        *Repository
 	registry    *machines.Registry
@@ -294,6 +299,8 @@ func (h *Handlers) postMenu(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "name required")
 		return
 	}
+	h.menuMu.Lock()
+	defer h.menuMu.Unlock()
 	menu, err := h.repo.GetMenu()
 	if err != nil {
 		internalError(w, err)
@@ -301,8 +308,13 @@ func (h *Handlers) postMenu(w http.ResponseWriter, r *http.Request) {
 	}
 	// The create path always stamps a fresh id/createdAt, as it did before
 	// NormalizeMenuItem existed.
-	item["id"] = "m_" + strconv.FormatInt(time.Now().UnixMilli(), 10)
-	item["createdAt"] = time.Now().UnixMilli()
+	now := time.Now().UnixMilli()
+	n := now
+	for slices.ContainsFunc(menu, func(m MenuItem) bool { return m["id"] == "m_"+strconv.FormatInt(n, 10) }) {
+		n++ // two items in the same millisecond
+	}
+	item["id"] = "m_" + strconv.FormatInt(n, 10)
+	item["createdAt"] = now
 	menu = append(menu, item)
 	if err := h.repo.SaveMenu(menu); err != nil {
 		internalError(w, err)
@@ -334,6 +346,8 @@ func (h *Handlers) putMenuItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	h.menuMu.Lock()
+	defer h.menuMu.Unlock()
 	menu, err := h.repo.GetMenu()
 	if err != nil {
 		internalError(w, err)
@@ -383,6 +397,8 @@ func (h *Handlers) putMenuItem(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handlers) deleteMenuItem(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	h.menuMu.Lock()
+	defer h.menuMu.Unlock()
 	menu, err := h.repo.GetMenu()
 	if err != nil {
 		internalError(w, err)

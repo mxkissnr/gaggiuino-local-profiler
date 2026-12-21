@@ -14,6 +14,9 @@
 // test/bottom-nav-config.test.ts.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
+// The fake server refuses the switch; its error message needs no DOM here.
+vi.mock('../public-src/components/toast.js', () => ({ showToast: () => {} }));
+
 // vitest's node environment has no browser globals; the stubs go through a
 // loose view of globalThis (the same bridge test/dev-banner.test.ts uses)
 // rather than satisfying Storage/Navigator/Document.

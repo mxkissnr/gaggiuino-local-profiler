@@ -133,7 +133,7 @@ func (p *Poller) scheduleSyncAfterBrew() {
 // scheduleOtherSyncAfterBrew is scheduleSyncAfterBrew for a non-default
 // machine (#2247): 3s after its brew ends, pull that machine's new shot so
 // the Live tab's quick rating finds it. The per-machine single-run guard of
-// syncOtherMachines applies; a sync already running for it covers the shot.
+// syncOtherMachines applies; a sync already running for it runs once more.
 func (p *Poller) scheduleOtherSyncAfterBrew(m *machines.Machine) {
 	if p.shots == nil {
 		return
@@ -146,11 +146,7 @@ func (p *Poller) scheduleOtherSyncAfterBrew(m *machines.Machine) {
 		case <-ctx.Done():
 			return
 		}
-		if !p.beginOtherMachineSync(machine.ID) {
-			return
-		}
-		defer p.endOtherMachineSync(machine.ID)
-		if err := p.syncOneOtherMachine(ctx, &machine); err != nil {
+		if err := p.syncOtherMachineOnce(ctx, &machine, true); err != nil {
 			log.Printf("system: %s: post-brew sync failed: %v", machineLogTag(machine.ID, machine.Name), err)
 		}
 	})
@@ -187,7 +183,7 @@ func (p *Poller) scheduleSyncSoonAfterPowerOn() {
 // machine goes through syncOnce, whose single-flight merges an overlapping
 // trigger into one follow-up run (defaultSyncInFlight/defaultSyncRerun,
 // #773/#1409); another machine takes the per-machine guard of
-// syncOtherMachines, so a sync already running for it covers the shot. An
+// syncOtherMachines, so a sync already running for it runs once more. An
 // event from a host no machine has (deleted meanwhile) is ignored. The
 // post-brew 3s sync stays for firmware that does not send the event.
 func (p *Poller) SyncAfterShotSaved(baseURL string) {
@@ -212,11 +208,10 @@ func (p *Poller) SyncAfterShotSaved(baseURL string) {
 			}
 			return
 		}
-		if !machine.Enabled || !p.beginOtherMachineSync(machine.ID) {
+		if !machine.Enabled {
 			return
 		}
-		defer p.endOtherMachineSync(machine.ID)
-		if err := p.syncOneOtherMachine(ctx, machine); err != nil {
+		if err := p.syncOtherMachineOnce(ctx, machine, true); err != nil {
 			log.Printf("system: %s: shot-saved sync failed: %v", tag, err)
 		}
 	})

@@ -157,6 +157,8 @@ export async function saveGaggiMateProfile(): Promise<void> {
     if (syncStatus && syncStatus !== 'synced') {
       window.showToast?.(t('gm_toast_saved_offline'));
     }
+  } catch {
+    window.showToast?.(t('gm_toast_save_error'));
   } finally {
     // eslint-disable-next-line require-atomic-updates -- guarded by _saving check at entry
     _saving = false;

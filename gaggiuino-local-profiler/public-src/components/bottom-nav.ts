@@ -208,6 +208,10 @@ export function renderBottomNav(): void {
   const mainBarIds = getBottomNavConfig();
   const moreSheetIds = ALL_IDS.filter(id => !mainBarIds.includes(id));
 
+  // status.ts shows or hides Live and Orders; a rebuild keeps that until its
+  // next run, up to 30 s later.
+  const shown = new Map(ALL_IDS.map(id => [id, document.getElementById(bnDomId(id))?.style.display]));
+
   bar.innerHTML = html``;
   mainBarIds.forEach(id => {
     const item = NAV_ITEM_MAP[id];
@@ -230,6 +234,11 @@ export function renderBottomNav(): void {
   mainBarIds.forEach(id => (document.getElementById(bnDomId(id)) as HTMLElement).addEventListener('click', () => onNavClick(id)));
   moreBtn.addEventListener('click', toggleMoreSheet);
   moreSheetIds.forEach(id => (document.getElementById(bnDomId(id)) as HTMLElement).addEventListener('click', () => onMoreSheetClick(id)));
+
+  shown.forEach((display, id) => {
+    const btn = document.getElementById(bnDomId(id));
+    if (btn && display !== undefined) btn.style.display = display;
+  });
 
   applyBottomNavActiveState(S.currentMode);
 }

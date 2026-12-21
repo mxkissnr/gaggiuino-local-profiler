@@ -6,6 +6,7 @@ import (
 	"log"
 	"math"
 	"math/rand"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -135,6 +136,14 @@ func (s *Service) resolveMachineID(machineName string) (int64, error) {
 	for _, m := range all {
 		if strings.ToLower(m.Name) == needle {
 			return m.ID, nil
+		}
+	}
+	// The Order Card's machine option also takes the id.
+	if id, err := strconv.ParseInt(needle, 10, 64); err == nil {
+		for _, m := range all {
+			if m.ID == id {
+				return m.ID, nil
+			}
 		}
 	}
 	return fallback, nil

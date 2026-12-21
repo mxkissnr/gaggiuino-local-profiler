@@ -484,6 +484,7 @@ async function _removeCustomShopifyDomain(domain: string): Promise<void> {
   const domains = current.customShopifyDomains.filter(d => d !== domain);
   const r = await saveImportSettings({ customShopifyDomains: domains });
   if (r.ok) await _loadAndRenderImportSettings();
+  else showToast(t('error_generic', r.status));
 }
 
 // ── Barcode / QR scanner ──────────────────────────────────────────────────

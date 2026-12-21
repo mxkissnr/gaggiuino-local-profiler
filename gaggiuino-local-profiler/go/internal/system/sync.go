@@ -714,12 +714,7 @@ func (p *Poller) syncOtherMachines(ctx context.Context) {
 		}
 		// #773: one sync per machine at a time — a different machine's id is
 		// unaffected.
-		if !p.beginOtherMachineSync(machine.ID) {
-			continue
-		}
-		err := p.syncOneOtherMachine(ctx, machine)
-		p.endOtherMachineSync(machine.ID)
-		if err != nil {
+		if err := p.syncOtherMachineOnce(ctx, machine, false); err != nil {
 			log.Printf("system: sync (%s): %v", machine.Name, err)
 		}
 	}
@@ -734,26 +729,37 @@ func (p *Poller) syncOneOtherMachine(ctx context.Context, machine *machines.Mach
 	return p.syncGaggiuinoMachineShots(ctx, machine)
 }
 
-// beginOtherMachineSync/endOtherMachineSync are the #773 per-machine
-// single-run guard behind otherSyncInFlight — the same locking pattern as
-// defaultSyncInFlight, but keyed by machine id.
-func (p *Poller) beginOtherMachineSync(machineID int64) bool {
+// syncOtherMachineOnce runs one pull per machine at a time (#773). When one is
+// already running and newShot is set, that run is followed by another: it may
+// have asked the machine before the new shot was stored (as #1409 does for the
+// default machine).
+func (p *Poller) syncOtherMachineOnce(ctx context.Context, machine *machines.Machine, newShot bool) error {
 	p.state.mu.Lock()
-	defer p.state.mu.Unlock()
-	if p.state.otherSyncInFlight[machineID] {
-		return false
+	if _, running := p.state.otherSyncInFlight[machine.ID]; running {
+		if newShot {
+			p.state.otherSyncInFlight[machine.ID] = true
+		}
+		p.state.mu.Unlock()
+		return nil
 	}
 	if p.state.otherSyncInFlight == nil {
 		p.state.otherSyncInFlight = map[int64]bool{}
 	}
-	p.state.otherSyncInFlight[machineID] = true
-	return true
-}
+	p.state.otherSyncInFlight[machine.ID] = false
+	p.state.mu.Unlock()
 
-func (p *Poller) endOtherMachineSync(machineID int64) {
-	p.state.mu.Lock()
-	defer p.state.mu.Unlock()
-	delete(p.state.otherSyncInFlight, machineID)
+	for {
+		err := p.syncOneOtherMachine(ctx, machine)
+		p.state.mu.Lock()
+		if p.state.otherSyncInFlight[machine.ID] && ctx.Err() == nil {
+			p.state.otherSyncInFlight[machine.ID] = false
+			p.state.mu.Unlock()
+			continue
+		}
+		delete(p.state.otherSyncInFlight, machine.ID)
+		p.state.mu.Unlock()
+		return err
+	}
 }
 
 // syncGaggiuinoMachineShots pulls a non-default Gaggiuino machine: the same

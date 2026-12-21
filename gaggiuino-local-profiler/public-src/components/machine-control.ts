@@ -89,16 +89,16 @@ export async function confirmBrewFromDialog(): Promise<void> {
   if (!_mc) return;
   const machineId = _mc.machineId;
   _hideBrewConfirm();
-  const r = await confirmBrew(machineId);
-  if (!r.ok && window.showToast) window.showToast(t('error_generic', r.status));
+  const r = await confirmBrew(machineId).catch((e: Error) => e);
+  if (r instanceof Error || !r.ok) window.showToast?.(t('error_generic', r instanceof Error ? r.message : r.status));
 }
 
 export async function cancelBrewFromDialog(): Promise<void> {
   if (!_mc) return;
   const machineId = _mc.machineId;
   _hideBrewConfirm();
-  const r = await cancelBrewConfirm(machineId);
-  if (!r.ok && window.showToast) window.showToast(t('error_generic', r.status));
+  const r = await cancelBrewConfirm(machineId).catch((e: Error) => e);
+  if (r instanceof Error || !r.ok) window.showToast?.(t('error_generic', r instanceof Error ? r.message : r.status));
 }
 
 export async function loadMachineControlSetting(): Promise<void> {

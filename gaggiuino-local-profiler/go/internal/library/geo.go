@@ -145,6 +145,9 @@ func (g *Geocoder) GeocodeBean(ctx context.Context, beanID int64) bool {
 		if cur, _ := fresh.Beans[fi]["region"].(string); cur != region {
 			return ErrSkipSave // region changed under us — a newer geocode call owns it now
 		}
+		if cur, _ := fresh.Beans[fi]["origin"].(string); cur != origin {
+			return ErrSkipSave // same for the country
+		}
 		if loc != nil {
 			fresh.Beans[fi]["location"] = loc
 		} else {

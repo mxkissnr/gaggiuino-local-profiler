@@ -46,7 +46,7 @@ func formatFloat(f float64) string {
 }
 
 func mustCompileGrams() *regexp.Regexp {
-	return regexp.MustCompile(`(?i)(\d+(?:[.,]\d+)?)\s*(kg|g)\b`)
+	return regexp.MustCompile(`(?i)(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(kg|g)\b`)
 }
 
 // parseFloatComma ports `parseFloat(m[1].replace(',', '.'))` with the

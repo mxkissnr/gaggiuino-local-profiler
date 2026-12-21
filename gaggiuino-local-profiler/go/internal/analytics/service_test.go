@@ -185,3 +185,21 @@ func TestSamplesLibraryError(t *testing.T) {
 		t.Fatal("Samples with a failing library returned no error")
 	}
 }
+
+// "niche " and "Niche" are the same grinder; the library's spelling is shown.
+func TestSamplesJoinGrinderSpellings(t *testing.T) {
+	row := func(id int64, grinder string) fakeRow {
+		return fakeRow{shot: shots.Shot{"id": id, "timestamp": jan2026 + id, "duration": 300.0, "annotation": map[string]any{"grinder": grinder}}}
+	}
+	svc := NewService(fakeShots{row(1, "niche "), row(2, "NICHE"), row(3, "k6"), row(4, "K6"), row(5, "")},
+		fakeLibrary{lib: library.Library{Grinders: []library.Entity{{"id": 1.0, "name": "Niche"}}}})
+	samples, err := svc.Samples(0, nil)
+	if err != nil {
+		t.Fatalf("Samples: %v", err)
+	}
+	for i, want := range []string{"Niche", "Niche", "k6", "k6", ""} {
+		if samples[i].Grinder != want {
+			t.Errorf("shot %d: grinder = %q, want %q", i+1, samples[i].Grinder, want)
+		}
+	}
+}

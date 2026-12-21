@@ -247,6 +247,9 @@ func ToggleBeanActive(repo *Repository, id int64) (bean Entity, lib Library, fou
 // it) makes the call a no-op.
 var BeanImageHook func(beanID int64)
 
+// beanImageRetryDelay is a var so tests do not wait.
+var beanImageRetryDelay = 15 * time.Second
+
 // SetBeanImage runs fire-and-forget after a bean create with an `imageUrl`
 // field — it downloads the image into memory first, then records its extension
 // on a FRESH read of the library (not the `lib` object the create handler
@@ -258,6 +261,10 @@ var BeanImageHook func(beanID int64)
 // download was in flight must never be overwritten.
 func SetBeanImage(repo *Repository, imageDir string, beanID int64, imageURL string) {
 	data, contentType := downloadBeanImage(imageURL)
+	if data == nil && isAllowedImageURL(normalizeImageURL(imageURL)) {
+		time.Sleep(beanImageRetryDelay) // one more try: most failures are a short outage
+		data, contentType = downloadBeanImage(imageURL)
+	}
 	if data == nil {
 		return
 	}
