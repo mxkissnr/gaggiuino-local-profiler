@@ -6,7 +6,6 @@ import (
 	"log"
 	"math"
 	"math/rand"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -68,7 +67,9 @@ func NewService(repo *Repository, shotsRepo *shots.Repository, libRepo *library.
 // caller of these three lifecycle methods — the REST API and any other
 // caller alike — gets the same customer notification without having to
 // remember to trigger it separately.
-func (s *Service) notifyOrderStatus(order Order, title, body string) {
+//
+// text returns the title and body in the given Home Assistant language.
+func (s *Service) notifyOrderStatus(order Order, text func(lang string) (title, body string)) {
 	if s.ha == nil {
 		return
 	}
@@ -89,7 +90,14 @@ func (s *Service) notifyOrderStatus(order Order, title, body string) {
 		svc = mapping[haUserID]
 	}
 	id, _ := order["id"].(string)
-	go s.ha.SendNotify(context.Background(), svc, title, body, id)
+	if svc == "" {
+		return
+	}
+	go func() {
+		ctx := context.Background()
+		title, body := text(s.ha.GetHaLanguage(ctx))
+		_ = s.ha.SendNotify(ctx, svc, title, body, id)
+	}()
 }
 
 // OrderError carries an HTTP status the way ShotService's ErrShotNotFound
@@ -390,7 +398,9 @@ func (s *Service) AcceptOrder(id string, rawEta any) (Order, error) {
 		return nil, err
 	}
 	item, _ := order["item"].(string)
-	s.notifyOrderStatus(order, "☕ "+item+" wird zubereitet", "Fertig in ~"+strconv.FormatInt(eta, 10)+" Min!")
+	s.notifyOrderStatus(order, func(lang string) (string, string) {
+		return ha.NotifyText(lang, "order_accepted_title", item), ha.NotifyText(lang, "order_accepted_body", eta)
+	})
 	return order, nil
 }
 
@@ -464,7 +474,9 @@ func (s *Service) CompleteOrder(id string) (Order, error) {
 		return nil, err
 	}
 	item, _ := order["item"].(string)
-	s.notifyOrderStatus(order, "✓ "+item+" ist fertig!", "Hol dir deinen "+item+" ab — guten Genuss!")
+	s.notifyOrderStatus(order, func(lang string) (string, string) {
+		return ha.NotifyText(lang, "order_ready_title", item), ha.NotifyText(lang, "order_ready_body", item)
+	})
 	return order, nil
 }
 
@@ -564,12 +576,13 @@ func (s *Service) DeclineOrder(id string, rawReason string) (Order, error) {
 		return nil, err
 	}
 	item, _ := order["item"].(string)
-	declineReason, _ := order["declineReason"].(string)
-	msg := "Deine Bestellung wurde leider abgelehnt."
-	if declineReason != "" {
-		msg = "Grund: " + declineReason
-	}
-	s.notifyOrderStatus(order, "✕ "+item+" abgelehnt", msg)
+	s.notifyOrderStatus(order, func(lang string) (string, string) {
+		body := ha.NotifyText(lang, "order_declined_body")
+		if reason != "" {
+			body = ha.NotifyText(lang, "order_declined_reason", reason)
+		}
+		return ha.NotifyText(lang, "order_declined_title", item), body
+	})
 	return order, nil
 }
 

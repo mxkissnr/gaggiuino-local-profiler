@@ -699,3 +699,50 @@ func TestGaggiuinoAdapter_RestoreSettingsBackup(t *testing.T) {
 		t.Fatalf("a dropped connection became a refusal: %v", err)
 	}
 }
+
+// A create that went out but got no usable answer may be on the machine: it is
+// reported as unconfirmed and not sent a second time over the WebSocket.
+func TestGaggiuinoAdapter_CreateProfile_UnconfirmedIsNotRepeated(t *testing.T) {
+	allowLoopbackMachineHost(t)
+	for name, answer := range map[string]http.HandlerFunc{
+		"no id in the answer": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"success":true}`)) },
+		"connection dropped":  func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := newFakeGaggiuinoMachine()
+			defer fake.Close()
+			inner := fake.Config.Handler
+			fake.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/profile" {
+					answer(w, r)
+					return
+				}
+				inner.ServeHTTP(w, r)
+			})
+			a := NewGaggiuinoAdapter(newGaggiuinoLiveClient(sse.NewHub()))
+			_, err := a.CreateProfile(context.Background(), testMachine(fake.URL), ProfileInput{Name: "Turbo"})
+			if err == nil || !strings.HasPrefix(err.Error(), CreateUnconfirmed) {
+				t.Fatalf("err = %v, want it marked as unconfirmed", err)
+			}
+			if len(fake.profiles) != 0 {
+				t.Fatalf("the create was sent again: %+v", fake.profiles)
+			}
+		})
+	}
+}
+
+// Over the WebSocket the new profile is told apart from an older one with the
+// same name; returning the old id left the new row pending for good.
+func TestGaggiuinoAdapter_CreateProfile_WSSameName(t *testing.T) {
+	allowLoopbackMachineHost(t)
+	fake := newFakeGaggiuinoMachine()
+	defer fake.Close()
+	fake.restProfileCreate404 = true
+	fake.profiles = []proto.SavedProfileDto{{ID: 1, Name: "Turbo"}, {ID: 9, Name: "Turbo"}}
+	fake.nextID = 2
+	a := NewGaggiuinoAdapter(newGaggiuinoLiveClient(sse.NewHub()))
+	created, err := a.CreateProfile(context.Background(), testMachine(fake.URL), ProfileInput{Name: "Turbo"})
+	if err != nil || created.ID != "2" {
+		t.Fatalf("created = %+v, %v; want the new id 2", created, err)
+	}
+}

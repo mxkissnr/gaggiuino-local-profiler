@@ -685,6 +685,8 @@ Where the built-in values come from: only the direction is well established — 
 
 **MQTT settings stay with this install.** A restore keeps this install's MQTT broker settings and MQTT login by default, so a test or second install restored from your backup does not publish to the same broker topics as the original. When the backup carries MQTT settings, the restore window shows a warning and the option "Also restore MQTT settings from the backup"; check it only if the backed-up install no longer runs, for example when you move to new hardware. The MQTT login from the encrypted section follows the same choice.
 
+**MCP and machine control are never restored.** The MCP access settings and the switch that lets GLP control a machine are not part of the backup, so a restore can never turn on remote access by itself. Set them again after moving to a new install.
+
 **Older backups** (`.json` files downloaded before the ZIP format, and even older ones from before selective sections existed — see `CHANGELOG.md`) still restore normally; you don't need to re-export anything already saved. The very oldest `.json` backups (from before sections/photos/maintenance/orders/machines/settings were part of the export at all) contain shots, annotations, the coffee library and blocklist only — that older data was never captured and can't be recovered from those specific files. Take a fresh backup after upgrading if you rely on the newer sections.
 
 **Home Assistant backups include the app's data.** When Home Assistant backs the app up, it stops the app for the few seconds the backup takes and starts it again afterwards, so the database inside the backup is always consistent. Shots the machine makes during those seconds are imported by the next sync.

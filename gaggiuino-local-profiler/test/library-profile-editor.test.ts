@@ -162,6 +162,19 @@ describe('_collectPhases', () => {
   });
 });
 
+describe('a blank start value', () => {
+  const row = (type: string, start: string, end: string, skip = false) => fakeRow({
+    'pp-type': type, 'pp-target-start': start, 'pp-target-end': end, 'pp-target-curve': 'LINEAR', 'pp-skip': skip,
+  });
+
+  it('is saved as the end of the previous phase of the same type, as the preview draws it', () => {
+    const rows = [row('PRESSURE', '', '9'), row('PRESSURE', '1', '2', true), row('PRESSURE', '', '6'), row('FLOW', '', '2'), row('FLOW', '0', '1')];
+    g.document = { querySelectorAll: (sel: string) => sel === '#profilePhaseList .pp-row' ? rows : [] };
+
+    expect(_collectPhases().map(p => p.target!.start)).toEqual([0, 1, 9, 0, 0]);
+  });
+});
+
 describe('duplicateProfile', () => {
   it('opens a fresh editor pre-filled from the source profile, with id cleared and name suffixed', async () => {
     fetchSpy.mockReset();
@@ -915,7 +928,7 @@ describe('profile draft from a bean (#2494)', () => {
     createProfileFromBean(5);
     await flush();
 
-    expect(fetchSpy.mock.calls[0]?.[0]).toBe('api/library/bean/5/profile-draft');
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe('api/library/bean/5/profile-draft?lang=en');
     expect(entry(fields, 'profileFormName').value).toBe('Sertao (Vorschlag)');
     expect(entry(fields, 'profileFormWaterTemp').value).toBe('92');
     expect(entry(fields, 'profileFormCoffeeOut').value).toBe('39.6');

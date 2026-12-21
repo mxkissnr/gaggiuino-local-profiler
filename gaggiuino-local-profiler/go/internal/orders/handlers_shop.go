@@ -2,12 +2,12 @@ package orders
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"net/http"
 	"strconv"
 	"time"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/ha"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 )
@@ -291,24 +291,26 @@ func (h *Handlers) broadcastShopState(ctx context.Context, s, prev Settings, rec
 		return
 	}
 
+	lang := h.ha.GetHaLanguage(ctx)
 	if opened {
 		ready, remainingMin := false, 20
 		if h.preheatInfo != nil {
 			ready, remainingMin = h.preheatInfo()
 		}
-		title := "⏳ Kaffee öffnet bald!"
-		body := fmt.Sprintf("Die Maschine heizt noch auf. Kaffee öffnet in ca. %d Min. — Bestellungen über das Menü Kaffeebar.", remainingMin)
+		title := ha.NotifyText(lang, "shop_soon_title")
+		body := ha.NotifyText(lang, "shop_soon_body", remainingMin)
 		if ready {
-			title = "☕ Kaffee ist jetzt geöffnet!"
-			body = "Die Maschine ist bereit — Bestellungen über das Menü Kaffeebar aufgeben."
+			title = ha.NotifyText(lang, "shop_open_title")
+			body = ha.NotifyText(lang, "shop_open_body")
 		}
 		for _, svc := range filtered {
 			_ = h.ha.SendNotify(ctx, svc, title, body, "glp_shop_open")
 		}
 		log.Printf("orders: shop-open broadcast sent to %d/%d device(s) (home filter)", len(filtered), len(recipients))
 	} else {
+		title, body := ha.NotifyText(lang, "shop_closed_title"), ha.NotifyText(lang, "shop_closed_body")
 		for _, svc := range filtered {
-			_ = h.ha.SendNotify(ctx, svc, "🚫 Kaffeebar geschlossen", "Die Bestellannahme wurde beendet.", "glp_shop_closed")
+			_ = h.ha.SendNotify(ctx, svc, title, body, "glp_shop_closed")
 		}
 		log.Printf("orders: shop-closed broadcast sent to %d/%d device(s) (home filter)", len(filtered), len(recipients))
 	}

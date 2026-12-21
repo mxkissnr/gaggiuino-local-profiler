@@ -30,8 +30,10 @@ type restorePlan struct {
 
 	// pre-validated shots-section side data, applied inside RestoreShots' tx
 	validAnnotations map[string]map[string]any
-	validTrash       map[string]int64
-	blocklist        []string // non-nil (possibly empty) = wipe+rewrite the blocklist
+	// annotationsSkipped counts the file's annotations that fail validation.
+	annotationsSkipped int
+	validTrash         map[string]int64
+	blocklist          []string // non-nil (possibly empty) = wipe+rewrite the blocklist
 
 	// achievements belong to the shots section; ReplaceAll runs in its own tx
 	// after RestoreShots. restoreAchievements is false when the key is absent
@@ -105,13 +107,9 @@ func buildRestorePlan(b map[string]any, images restoreImages, shotCount int) res
 			plan.validAnnotations = map[string]map[string]any{}
 			for idStr, raw := range ann {
 				m, ok := raw.(map[string]any)
-				if !ok {
-					continue
-				}
-				if issues := shots.ValidateAnnotation(m); len(issues) > 0 {
-					continue
-				}
-				if _, err := strconv.ParseInt(idStr, 10, 64); err != nil {
+				_, idErr := strconv.ParseInt(idStr, 10, 64)
+				if !ok || idErr != nil || len(shots.ValidateAnnotation(m)) > 0 {
+					plan.annotationsSkipped++
 					continue
 				}
 				plan.validAnnotations[idStr] = m
@@ -379,6 +377,7 @@ func (p restorePlan) preview() map[string]any {
 		"maintenanceLogTotal": p.maintenanceLogTotal,
 		"orders":              len(p.validOrders),
 		"ordersTotal":         p.ordersTotal,
+		"annotationsSkipped":  p.annotationsSkipped,
 		"machines":            machineCountForPreview(p),
 		"settings":            p.wantsSettings && p.b["kv"] != nil,
 		"images":              mainImageCount(p.pending),

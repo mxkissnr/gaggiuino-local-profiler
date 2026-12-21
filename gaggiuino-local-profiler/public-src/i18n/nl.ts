@@ -632,6 +632,7 @@ const nl: Partial<Translations> = {
     backup_passphrase_hint:'Alleen jij kent dit wachtwoord — GLP slaat het nergens op. Vergeet je het, dan blijft de rest van de backup bruikbaar, alleen token en MQTT-inloggegevens kunnen dan niet worden hersteld.',
     backup_preview_shots:(n)=>`${n} shot${n!==1?'s':''}`,
     backup_preview_library:'bibliotheek',
+    backup_preview_annotations_skipped:n=>n===1?'De notities en beoordeling van 1 shot zijn ongeldig en worden weggelaten':`De notities en beoordelingen van ${n} shots zijn ongeldig en worden weggelaten`,
     backup_preview_maintenance:(valid,total)=>`${valid} van ${total} onderhoudsitems`,
     backup_preview_maintenance_log:(valid,total)=>`${valid} van ${total} logitems`,
     backup_preview_orders:(valid,total)=>`${valid} van ${total} bestellingen`,

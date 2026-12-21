@@ -393,16 +393,16 @@ func TestKnownSetting_ByIDThenByName(t *testing.T) {
 		map[string]any{"grinder": "lagom ", "grindSetting": "4"},
 		map[string]any{"grinder": "Hand", "grindSetting": "3"},
 	}}
-	if g, id, v, ok := knownSetting(bean, niche, "Niche"); !ok || g != "Old name" || id != 5 || v != "12" {
+	if g, id, v, ok := knownSetting(nil, bean, niche, "Niche"); !ok || g != "Old name" || id != 5 || v != "12" {
 		t.Fatalf("by id: %q %d %q %v", g, id, v, ok)
 	}
-	if g, id, v, ok := knownSetting(bean, lagom, "Lagom"); !ok || g != "lagom " || id != 0 || v != "4" {
+	if g, id, v, ok := knownSetting(nil, bean, lagom, "Lagom"); !ok || g != "lagom " || id != 0 || v != "4" {
 		t.Fatalf("another grinder's id must not match, the name-only entry does: %q %d %q %v", g, id, v, ok)
 	}
-	if g, _, v, ok := knownSetting(bean, nil, "hand"); !ok || g != "Hand" || v != "3" {
+	if g, _, v, ok := knownSetting(nil, bean, nil, "hand"); !ok || g != "Hand" || v != "3" {
 		t.Fatalf("free-text grinder by name: %q %q %v", g, v, ok)
 	}
-	if g, id, _, ok := knownSetting(bean, nil, ""); !ok || g != "Lagom" || id != 9 {
+	if g, id, _, ok := knownSetting(nil, bean, nil, ""); !ok || g != "Lagom" || id != 9 {
 		t.Fatalf("no grinder asked: the first entry: %q %d %v", g, id, ok)
 	}
 }
@@ -477,5 +477,33 @@ func TestGrindSuggestionRoute_KnownSettingOnTheRequestedGrinder(t *testing.T) {
 	}
 	if got := ask("beanId=7&bean=Winterglow&grinder=Niche")["startGrind"]; got != nil {
 		t.Fatalf("startGrind on Niche = %v, want none (no shot on Niche)", got)
+	}
+}
+
+// The bean's last setting and its remembered one were recorded on an older zero
+// point; the suggestion is what to dial in today.
+func TestSuggestPrefill_OnTodaysZeroPoint(t *testing.T) {
+	bean := Entity{"id": 1.0, "name": "A", "knownGrindSettings": []any{
+		Entity{"grinder": "K6", "grindSetting": "20", "updatedAt": 500_000.0},
+	}}
+	lib := Library{Beans: []Entity{bean}, Grinders: []Entity{{
+		"id": 7.0, "name": "K6", "isDefault": true,
+		"scale": map[string]any{"type": "stepped", "min": 0.0, "max": 60.0, "step": 1.0},
+		"zeroPointHistory": []any{
+			Entity{"zeroPoint": 40.0, "since": 0.0},
+			Entity{"zeroPoint": 42.0, "since": 1_000_000.0},
+		},
+	}}}
+	q := beanQuery{id: 1, hasID: true, name: "A"}
+	last := []grindShot{gs(500, "A", "K6", "20", 80)}
+	if got := suggestPrefill(lib, q, last, nil, true).GrindSetting; got != "22" {
+		t.Errorf("recent setting = %q, want 22", got)
+	}
+	if got := suggestPrefill(lib, q, nil, nil, false).GrindSetting; got != "22" {
+		t.Errorf("remembered setting = %q, want 22", got)
+	}
+	// Recorded on the current zero point: unchanged.
+	if got := suggestPrefill(lib, q, []grindShot{gs(2000, "A", "K6", "20", 80)}, nil, true).GrindSetting; got != "20" {
+		t.Errorf("current setting = %q, want 20", got)
 	}
 }

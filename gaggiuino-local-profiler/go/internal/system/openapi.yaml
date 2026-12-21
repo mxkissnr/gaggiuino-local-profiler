@@ -1200,7 +1200,7 @@ components:
       description: "A new Gaggiuino profile drafted from a library bean (#2494): the fixed four-phase skeleton, gentler for a decaf or natural-process bean, and the recipe from the bean's 1:N brew ratio (18 g in; 36 g out and ratio 2 without one). The profile editor fills its form with it as served."
       required: [name, waterTemperature, recipe, phases, globalStopConditions]
       properties:
-        name:             { type: string, description: "The bean's name plus (Vorschlag), else Neues Profil" }
+        name:             { type: string, description: "The bean's name marked as a suggestion, else New profile, in the requested language" }
         waterTemperature: { type: number }
         recipe:
           type: object
@@ -3071,6 +3071,7 @@ paths:
         bean suggestion button fill the form with this draft. Nothing is stored.
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: lang, in: query, schema: { type: string }, description: "Language of the draft's name; English for an unknown one" }
       responses:
         "200": { description: The draft, content: { application/json: { schema: { $ref: '#/components/schemas/ProfileDraft' } } } }
         "404": { description: Not found }
@@ -3691,8 +3692,8 @@ paths:
         Dynamic grinder tasks use the key `grinder_{id}`. `?machineId=all`
         (#392) returns the distinct MaintenanceAllMachinesStats shape instead
         (per-machine-scoped tasks grouped under `machines[]`, shared-equipment
-        tasks computed once under `global`). Omitted machineId defaults to 1
-        (the default machine) for backward compatibility with older clients.
+        tasks computed once under `global`). Without machineId the default
+        machine is read.
       parameters:
         - { name: machineId, in: query, schema: { oneOf: [{ type: integer }, { type: string, enum: [all] }] } }
       responses:
@@ -3715,7 +3716,7 @@ paths:
           required: true
           schema: { type: string }
           description: Task name (e.g. "descaling", "grinder_1716000000000")
-        - { name: machineId, in: query, schema: { type: integer }, description: "Defaults to 1 (the default machine); 'all' is not accepted here, unlike GET /api/maintenance" }
+        - { name: machineId, in: query, schema: { type: integer }, description: "Without it the default machine; 'all' is not accepted here, unlike GET /api/maintenance" }
       requestBody:
         content:
           application/json:
@@ -3754,7 +3755,7 @@ paths:
       tags: [Maintenance]
       summary: Create a user-defined maintenance task
       parameters:
-        - { name: machineId, in: query, schema: { type: integer }, description: "Defaults to 1" }
+        - { name: machineId, in: query, schema: { type: integer }, description: "Without it the default machine" }
       requestBody:
         required: true
         content:
@@ -3777,7 +3778,7 @@ paths:
       summary: Delete a user-defined maintenance task
       parameters:
         - { name: key, in: path, required: true, schema: { type: string } }
-        - { name: machineId, in: query, schema: { type: integer }, description: "Defaults to 1" }
+        - { name: machineId, in: query, schema: { type: integer }, description: "Without it the default machine" }
       responses:
         "200": { description: Updated stats, content: { application/json: { schema: { $ref: '#/components/schemas/MaintenanceStats' } } } }
         "400": { description: key is not a valid custom_* task key, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -3794,7 +3795,7 @@ paths:
       tags: [Maintenance]
       summary: Add a maintenance log entry (without necessarily marking the task done)
       parameters:
-        - { name: machineId, in: query, schema: { type: integer }, description: "Defaults to 1" }
+        - { name: machineId, in: query, schema: { type: integer }, description: "Without it the default machine" }
       requestBody:
         required: true
         content:
@@ -5835,6 +5836,7 @@ paths:
                   maintenanceLogTotal: { type: integer }
                   orders:              { type: integer }
                   ordersTotal:         { type: integer }
+                  annotationsSkipped:  { type: integer, description: "Shot annotations in the file that fail validation and are left out" }
                   machines:            { type: integer }
                   settings:            { type: boolean }
                   images:       { type: integer, description: Number of backup images actually written to disk }
@@ -5856,6 +5858,7 @@ paths:
                       maintenanceLogTotal: { type: integer }
                       orders:              { type: integer }
                       ordersTotal:         { type: integer }
+                      annotationsSkipped:  { type: integer, description: "Shot annotations in the file that fail validation and are left out" }
                       machines:            { type: integer }
                       pendingProfileChanges: { type: integer, description: Machine profile changes not yet sent to a machine that restoring the machines section would discard }
                       settings:            { type: boolean }

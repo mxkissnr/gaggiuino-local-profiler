@@ -1844,7 +1844,10 @@ export interface paths {
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Language of the draft's name; English for an unknown one */
+                    lang?: string;
+                };
                 header?: never;
                 path: {
                     id: number;
@@ -3546,7 +3549,7 @@ export interface paths {
         };
         /**
          * Maintenance state with computed stats, for one machine or all machines
-         * @description Static tasks: `descaling`, `backflush`, `grouphead`, `gaskets`, `waterfilter`. Dynamic grinder tasks use the key `grinder_{id}`. `?machineId=all` (#392) returns the distinct MaintenanceAllMachinesStats shape instead (per-machine-scoped tasks grouped under `machines[]`, shared-equipment tasks computed once under `global`). Omitted machineId defaults to 1 (the default machine) for backward compatibility with older clients.
+         * @description Static tasks: `descaling`, `backflush`, `grouphead`, `gaskets`, `waterfilter`. Dynamic grinder tasks use the key `grinder_{id}`. `?machineId=all` (#392) returns the distinct MaintenanceAllMachinesStats shape instead (per-machine-scoped tasks grouped under `machines[]`, shared-equipment tasks computed once under `global`). Without machineId the default machine is read.
          */
         get: {
             parameters: {
@@ -3591,7 +3594,7 @@ export interface paths {
         post: {
             parameters: {
                 query?: {
-                    /** @description Defaults to 1 (the default machine); 'all' is not accepted here, unlike GET /api/maintenance */
+                    /** @description Without it the default machine; 'all' is not accepted here, unlike GET /api/maintenance */
                     machineId?: number;
                 };
                 header?: never;
@@ -3709,7 +3712,7 @@ export interface paths {
         post: {
             parameters: {
                 query?: {
-                    /** @description Defaults to 1 */
+                    /** @description Without it the default machine */
                     machineId?: number;
                 };
                 header?: never;
@@ -3775,7 +3778,7 @@ export interface paths {
         delete: {
             parameters: {
                 query?: {
-                    /** @description Defaults to 1 */
+                    /** @description Without it the default machine */
                     machineId?: number;
                 };
                 header?: never;
@@ -3847,7 +3850,7 @@ export interface paths {
         post: {
             parameters: {
                 query?: {
-                    /** @description Defaults to 1 */
+                    /** @description Without it the default machine */
                     machineId?: number;
                 };
                 header?: never;
@@ -9114,6 +9117,8 @@ export interface paths {
                             maintenanceLogTotal?: number;
                             orders?: number;
                             ordersTotal?: number;
+                            /** @description Shot annotations in the file that fail validation and are left out */
+                            annotationsSkipped?: number;
                             machines?: number;
                             settings?: boolean;
                             /** @description Number of backup images actually written to disk */
@@ -9141,6 +9146,8 @@ export interface paths {
                                 maintenanceLogTotal?: number;
                                 orders?: number;
                                 ordersTotal?: number;
+                                /** @description Shot annotations in the file that fail validation and are left out */
+                                annotationsSkipped?: number;
                                 machines?: number;
                                 /** @description Machine profile changes not yet sent to a machine that restoring the machines section would discard */
                                 pendingProfileChanges?: number;
@@ -10548,7 +10555,7 @@ export interface components {
         };
         /** @description A new Gaggiuino profile drafted from a library bean (#2494): the fixed four-phase skeleton, gentler for a decaf or natural-process bean, and the recipe from the bean's 1:N brew ratio (18 g in; 36 g out and ratio 2 without one). The profile editor fills its form with it as served. */
         ProfileDraft: {
-            /** @description The bean's name plus (Vorschlag), else Neues Profil */
+            /** @description The bean's name marked as a suggestion, else New profile, in the requested language */
             name: string;
             waterTemperature: number;
             recipe: {

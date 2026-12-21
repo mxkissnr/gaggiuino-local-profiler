@@ -277,8 +277,8 @@ func findBean(beans []Entity, q beanQuery) Entity {
 // named grinder (#2379: an entry that stores a grinder id matches by id, an
 // entry without one by name, see onGrinder), or its first of all when no
 // grinder is asked for (g nil, grinder ""). It returns the entry's grinder
-// name, grinder id (0 without one) and setting.
-func knownSetting(bean Entity, g Entity, grinder string) (string, int64, string, bool) {
+// name, grinder id (0 without one) and setting on today's zero point.
+func knownSetting(grinders []Entity, bean Entity, g Entity, grinder string) (string, int64, string, bool) {
 	grinder = strings.TrimSpace(grinder)
 	known, _ := bean["knownGrindSettings"].([]any)
 	for _, raw := range known {
@@ -287,7 +287,11 @@ func knownSetting(bean Entity, g Entity, grinder string) (string, int64, string,
 			continue
 		}
 		name, _ := k["grinder"].(string)
-		return name, shots.AnnotationGrinderID(k), valueText(k["grindSetting"]), true
+		id, setting := shots.AnnotationGrinderID(k), valueText(k["grindSetting"])
+		if at, ok := idOf(k, "updatedAt"); ok {
+			setting = currentSetting(grinders, id, name, setting, at/1000)
+		}
+		return name, id, setting, true
 	}
 	return "", 0, "", false
 }
@@ -299,6 +303,28 @@ func prefillSetting(scale *grindscale.Scale, setting string) string {
 		return ""
 	}
 	return scale.Format(scale.Snap(pos))
+}
+
+// currentSetting is text, recorded at atSec on the grinder id and name, on
+// today's zero point; unchanged when the grinder has no zero-point history or
+// text is no position on its scale.
+func currentSetting(grinders []Entity, id int64, name, text string, atSec int64) string {
+	toNow := GrindNormalizer(grinders, id, name)
+	scale := grindscale.ForGrinder(grinders, id, name)
+	pos, ok := grindscale.Position(scale, text)
+	if toNow == nil || !ok {
+		return text
+	}
+	pos = toNow(pos, atSec)
+	if scale != nil {
+		return scale.Format(pos)
+	}
+	return numberText(pos)
+}
+
+func currentShotSetting(grinders []Entity, shot *grindShot) string {
+	name, _ := shot.ann["grinder"].(string)
+	return currentSetting(grinders, shots.AnnotationGrinderID(shot.ann), name, valueText(shot.ann["grindSetting"]), shot.ts)
 }
 
 // suggestPrefill picks the bean's grinder, setting and dose (#310, #389,
@@ -325,7 +351,7 @@ func suggestPrefill(lib Library, q beanQuery, beanShots []grindShot, combos []Gr
 	grinder, setting := "", ""
 	if recent && lastGrindShot != nil && valueText(lastGrindShot.ann["grindSetting"]) != "" {
 		grinder, _ = lastGrindShot.ann["grinder"].(string)
-		setting = valueText(lastGrindShot.ann["grindSetting"])
+		setting = currentShotSetting(lib.Grinders, lastGrindShot)
 	}
 	if setting == "" {
 		found := false
@@ -336,7 +362,7 @@ func suggestPrefill(lib Library, q beanQuery, beanShots []grindShot, combos []Gr
 			}
 		}
 		if !found {
-			if g, _, s, ok := knownSetting(findBean(lib.Beans, q), defGrinder, def); ok {
+			if g, _, s, ok := knownSetting(lib.Grinders, findBean(lib.Beans, q), defGrinder, def); ok {
 				grinder, setting = g, s
 			}
 		}
@@ -346,7 +372,7 @@ func suggestPrefill(lib Library, q beanQuery, beanShots []grindShot, combos []Gr
 			grinder, _ = lastGrindShot.ann["grinder"].(string)
 		}
 		if setting == "" {
-			setting = valueText(lastGrindShot.ann["grindSetting"])
+			setting = currentShotSetting(lib.Grinders, lastGrindShot)
 		}
 	}
 	dose := ""
@@ -410,7 +436,7 @@ func dialinStartGrind(lib Library, repo *shots.Repository, q beanQuery, s GrindS
 			if def == "" && len(s.Combos) > 0 {
 				return startSetting(lib.Grinders, 0, s.Combos[0].Grinder, s.Combos[0].GrindSetting), nil
 			}
-			if g, gid, v, ok := knownSetting(findBean(lib.Beans, q), session, grinder); ok {
+			if g, gid, v, ok := knownSetting(lib.Grinders, findBean(lib.Beans, q), session, grinder); ok {
 				return startSetting(lib.Grinders, gid, g, v), nil
 			}
 		}

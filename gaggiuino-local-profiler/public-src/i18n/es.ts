@@ -632,6 +632,7 @@ const es: Partial<Translations> = {
     backup_passphrase_hint:'Solo tú conoces esta contraseña — GLP nunca la guarda. Si la olvidas, el resto de la copia sigue siendo utilizable, solo el token y el inicio de sesión MQTT no podrán restaurarse.',
     backup_preview_shots:(n)=>`${n} shot${n!==1?'s':''}`,
     backup_preview_library:'biblioteca',
+    backup_preview_annotations_skipped:n=>n===1?'Las notas y la valoración de 1 shot no son válidas y se omiten':`Las notas y valoraciones de ${n} shots no son válidas y se omiten`,
     backup_preview_maintenance:(valid,total)=>`${valid} de ${total} entradas de mantenimiento`,
     backup_preview_maintenance_log:(valid,total)=>`${valid} de ${total} entradas de registro`,
     backup_preview_orders:(valid,total)=>`${valid} de ${total} pedidos`,

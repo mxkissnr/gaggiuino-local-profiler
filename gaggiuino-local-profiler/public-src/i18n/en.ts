@@ -632,6 +632,7 @@ const en: Translations = {
     backup_passphrase_hint:'Only you know this passphrase — GLP never stores it. If you forget it, the rest of the backup is still usable, only the token and MQTT login can\'t be restored.',
     backup_preview_shots:(n)=>`${n} shots`,
     backup_preview_library:'library',
+    backup_preview_annotations_skipped:n=>n===1?'The notes and rating of 1 shot are invalid and are left out':`The notes and ratings of ${n} shots are invalid and are left out`,
     backup_preview_maintenance:(valid,total)=>`${valid} of ${total} maintenance entries`,
     backup_preview_maintenance_log:(valid,total)=>`${valid} of ${total} log entries`,
     backup_preview_orders:(valid,total)=>`${valid} of ${total} orders`,

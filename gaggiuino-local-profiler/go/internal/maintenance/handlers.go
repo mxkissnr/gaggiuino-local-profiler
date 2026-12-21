@@ -125,18 +125,24 @@ func machineHostnameFor(registry *machines.Registry, machineID int64) string {
 	return machineHostname(registry)
 }
 
-// parseMachineIDParam ports parseMachineIdParam(req): 'all' passes
-// through literally, otherwise a finite integer, defaulting to 1.
-func parseMachineIDParam(r *http.Request) (id int64, isAll bool) {
+// readMachineID is the machine a maintenance read is for: 'all', the given id,
+// or the registry's default machine, the same one writeMachineID picks.
+func (h *Handlers) readMachineID(r *http.Request) (id int64, isAll bool, err error) {
 	raw := r.URL.Query().Get("machineId")
 	if raw == "all" {
-		return 0, true
+		return 0, true, nil
 	}
-	v, err := strconv.ParseInt(raw, 10, 64)
+	if v, err := strconv.ParseInt(raw, 10, 64); err == nil {
+		return v, false, nil
+	}
+	m, err := h.registry.GetDefaultMachine()
 	if err != nil {
-		return 1, false
+		return 0, false, err
 	}
-	return v, false
+	if m == nil {
+		return 1, false, nil
+	}
+	return m.ID, false, nil
 }
 
 // writeMachineID resolves the concrete target machine for a mutating
@@ -181,7 +187,11 @@ func (h *Handlers) writeMachineID(w http.ResponseWriter, r *http.Request) (int64
 }
 
 func (h *Handlers) getMaintenance(w http.ResponseWriter, r *http.Request) {
-	machineID, isAll := parseMachineIDParam(r)
+	machineID, isAll, err := h.readMachineID(r)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	if isAll {
 		result, err := ComputeAllMachinesMaintenance(h.repo, h.shotsRepo, h.registry)
 		if err != nil {

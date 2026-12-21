@@ -191,8 +191,11 @@ func (h *Handlers) applyToMachine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var current map[string]any
-	if err := json.Unmarshal(currentRaw, &current); err != nil || current == nil {
-		current = map[string]any{}
+	if err := json.Unmarshal(currentRaw, &current); err != nil || len(current) == 0 {
+		// Sending only the MQTT fields would replace the machine's other settings.
+		log.Printf("Applying MQTT settings to machine failed: its system settings are not readable")
+		httputil.WriteError(w, http.StatusBadGateway, errApplyToMachine)
+		return
 	}
 	current["mqttEnabled"] = true
 	current["mqttHost"] = settings.Host
