@@ -25,7 +25,7 @@ import { _miniShotChart } from './shots/grind.js';
 import { markFieldInvalid } from '../components/field-error.js';
 import { getProfileDialinNext } from '../api/shots.js';
 import type { ProfileDialinAnswer, ProfileDialinRequest, ProfileDialinSuggestion } from '../api/shots.js';
-import { bestRound, checkForCandidate, createWizardSession, newestShotIdsByMachine, renderChips, scoreBadgeClass, startAwaitingShot } from './wizard-session.js';
+import { bestRound, checkForCandidate, createWizardSession, renderChips, scoreBadgeClass, startAwaitingShot } from './wizard-session.js';
 
 // state/index.ts types the session as Record<string, unknown> and shot rows
 // as metadata-only ShotMeta; these aliases name the fields this wizard
@@ -71,6 +71,7 @@ interface ProfileDialinSession extends Record<string, unknown> {
   dismissedShotIds: number[];
   awaitingShotSince: number | null;
   awaitingAfterIds?: Record<string, number> | null;
+  awaitingListComplete?: boolean;
   status: string;
   // The server's text key for why the session converged (#2482); missing in
   // sessions stored before it, which then show no reason line.
@@ -152,10 +153,10 @@ export function openProfileDialinWizard(profile: DialinProfile | null | undefine
       pendingSymptoms: [],
       candidateShotId: null,
       dismissedShotIds: [],
-      awaitingShotSince: Math.floor(Date.now() / 1000),
-      awaitingAfterIds: newestShotIdsByMachine(S.allShots),
+      awaitingShotSince: null,
       status: 'active',
     };
+    startAwaitingShot(S.profileDialinSession as ProfileDialinSession);
     wizard.persist();
   }
   const modal = document.getElementById('profileDialinWizardModal') as HTMLElement;

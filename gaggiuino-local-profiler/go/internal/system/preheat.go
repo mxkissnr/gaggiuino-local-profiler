@@ -158,18 +158,15 @@ func (p *Poller) buildPreheatResponseFor(t liveTarget) PreheatStatus {
 	// #2512: a Gaggiuino that reports its own warm-up countdown counts that
 	// down instead of GLP's window. It runs from the machine's real power-on
 	// (a power-on outside Home Assistant and a GLP restart included). Ready is
-	// whichever comes first: the countdown reaching 0 or the stable-boiler
-	// check below marking the preheat complete.
+	// the end of that countdown; a stable boiler does not end it (#2536).
 	if !machineOff {
 		if elapsed, remaining, ok := machineWarmup(snap.MachineStatus, time.Now().UnixMilli()); ok {
-			ready := remaining == 0 || snap.StabilityReady
+			ready := remaining == 0
 			pct := 1.0
-			if ready {
-				remaining = 0
-			} else {
+			if !ready {
 				pct = float64(elapsed) / float64(elapsed+remaining)
 			}
-			stabilityReady := snap.StabilityReady
+			stabilityReady := ready && snap.StabilityReady
 			return PreheatStatus{
 				Ready: ready, Standby: snap.Standby, Elapsed: elapsed, Remaining: remaining, Pct: pct, PreheatTime: preheatMins,
 				StabilityReady: &stabilityReady, Temp: snap.CurrentTemp, TargetTemp: snap.CurrentTargetTemp,

@@ -1695,7 +1695,7 @@ components:
         remaining:   { type: integer, description: Remaining seconds }
         pct:         { type: number, minimum: 0, maximum: 1 }
         preheatTime: { type: integer, description: Configured preheat time in minutes }
-        stabilityReady: { type: boolean, description: "True when preheat finished early because the boiler temperature had stabilised at the target. Omitted when the machine is off or was never switched on." }
+        stabilityReady: { type: boolean, description: "True when the machine is ready and the boiler temperature had stabilised at the target. A machine that reports its own warm-up countdown is ready only when that countdown ends (#2536). Omitted when the machine is off or was never switched on." }
         temp:        { type: number, description: Current boiler temperature °C, nullable: true }
         targetTemp:  { type: number, description: Target boiler temperature °C, nullable: true }
         readyByTargetAt:   { type: integer, nullable: true, description: "Epoch-ms wall-clock target set via POST /api/preheat/ready-by, or null if none is pending" }

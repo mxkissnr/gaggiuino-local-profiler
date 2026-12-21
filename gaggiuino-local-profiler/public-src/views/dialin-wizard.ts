@@ -78,6 +78,7 @@ interface DialinSession extends Record<string, unknown> {
   reviewRound: DialinReviewRound | null;
   awaitingShotSince: number | null;
   awaitingAfterIds?: Record<string, number> | null;
+  awaitingListComplete?: boolean;
   status: string;
   dismissedShotIds?: number[];
   // The profile window snapshotted from the first confirmed round's shot

@@ -1833,8 +1833,10 @@ func TestExportShotsDatasetListsAdherenceScore(t *testing.T) {
 	}
 }
 
-// TestGetPreheatHistoryMachineReadyAt (#2512): machine_ready_at is reported,
-// and ready_at is the earlier of it and stable_at, never the window.
+// TestGetPreheatHistoryMachineReadyAt (#2512/#2536): machine_ready_at is
+// reported, and ready_at is the machine's own ready time when the countdown
+// ended. A stable boiler does not shorten it; countdown runs without a
+// machine_ready_at never fall back to stable_at either.
 func TestGetPreheatHistoryMachineReadyAt(t *testing.T) {
 	const min = int64(60_000)
 	base := int64(1_700_000_000_000)
@@ -1853,20 +1855,51 @@ func TestGetPreheatHistoryMachineReadyAt(t *testing.T) {
 		PredictedReadyAt: base + 120*min,
 		MachineReadyAt:   ptrI64(base + 115*min),
 	}
-	ts := newPreheatServer(t, []system.PreheatRun{machineFirst, stableFirst})
+	unfinishedCountdown := system.PreheatRun{
+		SwitchOnAt:       base + 200*min,
+		SwitchOffAt:      ptrI64(base + 210*min),
+		PreheatMinutes:   15,
+		PredictedReadyAt: base + 215*min,
+		StableAt:         ptrI64(base + 202*min),
+		MachineCountdown: true,
+	}
+	windowOnly := system.PreheatRun{
+		SwitchOnAt:       base + 300*min,
+		SwitchOffAt:      ptrI64(base + 310*min),
+		PreheatMinutes:   10,
+		PredictedReadyAt: base + 310*min,
+		StableAt:         ptrI64(base + 303*min),
+	}
+	ts := newPreheatServer(t, []system.PreheatRun{windowOnly, unfinishedCountdown, machineFirst, stableFirst})
 	session := connect(t, ts.URL+Path)
 	out := structured(t, call(t, session, "get_preheat_history", map[string]any{}))
 	runs := objects(out, "runs")
-	if len(runs) != 2 {
-		t.Fatalf("runs = %d, want 2", len(runs))
+	if len(runs) != 4 {
+		t.Fatalf("runs = %d, want 4", len(runs))
 	}
-	for i, want := range []struct{ machine, ready int64 }{{base + 115*min, base + 115*min}, {base + 15*min, base + 5*min}} {
+	for i, want := range []struct{ machine, ready int64 }{
+		{0, base + 303*min},
+		{0, base + 215*min},
+		{base + 115*min, base + 115*min},
+		{base + 15*min, base + 15*min},
+	} {
 		r, _ := runs[i].(map[string]any)
-		if got, _ := r["machine_ready_at"].(string); got != preheatTime(want.machine) {
+		if want.machine == 0 {
+			if _, ok := r["machine_ready_at"]; ok {
+				t.Fatalf("run %d has machine_ready_at: %v", i, r["machine_ready_at"])
+			}
+		} else if got, _ := r["machine_ready_at"].(string); got != preheatTime(want.machine) {
 			t.Fatalf("run %d machine_ready_at = %q, want %q", i, got, preheatTime(want.machine))
 		}
 		if got, _ := r["ready_at"].(string); got != preheatTime(want.ready) {
 			t.Fatalf("run %d ready_at = %q, want %q", i, got, preheatTime(want.ready))
 		}
+	}
+	stable := runs[3].(map[string]any)
+	if got, _ := stable["stable_at"].(string); got != preheatTime(base+5*min) {
+		t.Fatalf("stable_at = %q, want %q", got, preheatTime(base+5*min))
+	}
+	if got := numberField(t, stable, "stable_vs_predicted_min"); got != -10 {
+		t.Fatalf("stable_vs_predicted_min = %v, want -10", got)
 	}
 }

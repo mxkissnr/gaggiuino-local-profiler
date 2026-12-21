@@ -208,6 +208,110 @@ func TestProfileDialinPhaseFallbacks(t *testing.T) {
 	}
 }
 
+func TestProfileDialinNeverMovesAgainstDirection(t *testing.T) {
+	// #2537: a value already past the limit its taste pushes towards is not
+	// pulled back into the range; the next candidate or "at-limit" wins.
+	flat := func(target map[string]any, temp float64) map[string]any {
+		return map[string]any{
+			"name":             "Test",
+			"waterTemperature": temp,
+			"recipe":           map[string]any{"coffeeIn": 18.0, "coffeeOut": 36.0, "ratio": 2.0},
+			"phases": []any{
+				map[string]any{"name": "Pour", "type": "FLOW", "target": target},
+			},
+		}
+	}
+	cases := []struct {
+		name      string
+		symptom   string
+		profile   map[string]any
+		wantType  string
+		wantField string
+		wantNew   float64
+		wantDelta float64
+	}{
+		{
+			name:    "bitter below the temperature range takes the ramp",
+			symptom: "bitter",
+			profile: func() map[string]any {
+				p := testDialinProfile()
+				p["waterTemperature"] = 84.0
+				return p
+			}(),
+			wantType:  "adjust",
+			wantField: "target.end",
+			wantNew:   8.3,
+			wantDelta: -0.7,
+		},
+		{
+			name:      "bitter below the temperature range with nothing else to move",
+			symptom:   "bitter",
+			profile:   flat(map[string]any{"end": 6.0}, 84.0),
+			wantType:  "at-limit",
+			wantField: "waterTemperature",
+			wantNew:   84,
+			wantDelta: 0,
+		},
+		{
+			name:      "bitter at the temperature floor leaves a short decline alone",
+			symptom:   "bitter",
+			profile:   flat(map[string]any{"end": 3.0, "time": 8000.0}, 85.0),
+			wantType:  "at-limit",
+			wantField: "waterTemperature",
+			wantNew:   85,
+			wantDelta: 0,
+		},
+		{
+			name:    "sour above the pre-infusion limit with no ramp phase",
+			symptom: "sour",
+			profile: func() map[string]any {
+				p := flat(map[string]any{"end": 2.0}, 93.0)
+				dialinPhase(p, 0)["name"] = "Preinfusion"
+				dialinPhase(p, 0)["stopConditions"] = map[string]any{"time": 20000.0}
+				return p
+			}(),
+			wantType:  "at-limit",
+			wantField: "stopConditions.time",
+			wantNew:   20000,
+			wantDelta: 0,
+		},
+		{
+			name: "watery below the ratio floor with no decline phase",
+			profile: func() map[string]any {
+				p := flat(map[string]any{"end": 2.0}, 93.0)
+				delete(p, "phases")
+				p["recipe"].(map[string]any)["ratio"] = 1.4
+				return p
+			}(),
+			symptom:   "watery",
+			wantType:  "at-limit",
+			wantField: "recipe.ratio",
+			wantNew:   1.4,
+			wantDelta: 0,
+		},
+		{
+			name:    "bitter above the temperature range still moves to the limit",
+			symptom: "bitter",
+			profile: func() map[string]any {
+				p := testDialinProfile()
+				p["waterTemperature"] = 100.0
+				return p
+			}(),
+			wantType:  "adjust",
+			wantField: "waterTemperature",
+			wantNew:   96,
+			wantDelta: -4,
+		},
+	}
+	for _, c := range cases {
+		s := SuggestProfileAdjustment([]string{c.symptom}, c.profile, nil)
+		if s.Type != c.wantType || s.Field == nil || *s.Field != c.wantField ||
+			s.NewValue == nil || *s.NewValue != c.wantNew || s.Delta != c.wantDelta {
+			t.Fatalf("%s: %+v", c.name, s)
+		}
+	}
+}
+
 func TestProfileDialinApplyAdjustment(t *testing.T) {
 	p := testDialinProfile()
 	field, v := "recipe.ratio", 1.8
