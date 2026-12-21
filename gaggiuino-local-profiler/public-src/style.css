@@ -3593,24 +3593,25 @@
         .holiday-snow {
             position: absolute;
             inset: 0;
-            opacity: .6;
+            opacity: .75;
+            animation: holiday-sway 11s ease-in-out infinite alternate;
         }
         .holiday-snow i {
             position: absolute;
-            left: 0;
-            right: 0;
+            left: -20px;
+            right: -20px;
             bottom: 0;
             top: calc(-1 * var(--fall));
             background-size: var(--drift) var(--fall);
             background-repeat: repeat;
             will-change: transform;
-            animation: holiday-fall var(--dur) linear infinite, holiday-sway 11s ease-in-out infinite alternate;
+            animation: holiday-fall var(--dur) linear infinite;
         }
-        /* Sway the dot pattern itself rather than the layer box: the snow must
-           stay inside the viewport, with no element box reaching past its edges. */
+        /* #2532: the sway moves the wrapper with a transform, so nothing is
+           repainted; the layer clips the overhang. */
         @keyframes holiday-sway {
-            from { background-position: -10px 0; }
-            to   { background-position: 10px 0; }
+            from { transform: translateX(-10px); }
+            to   { transform: translateX(10px); }
         }
         @keyframes holiday-fall {
             to { transform: translateY(var(--fall)); }
@@ -3621,10 +3622,10 @@
             --dur: 26s;
             opacity: .6;
             background-image:
-                radial-gradient(circle at 12% 18%, var(--ice) 1.2px, transparent 1.8px),
-                radial-gradient(circle at 61% 47%, var(--ice) 1.2px, transparent 1.8px),
-                radial-gradient(circle at 34% 79%, var(--ice) 1.2px, transparent 1.8px),
-                radial-gradient(circle at 87% 91%, var(--ice) 1.2px, transparent 1.8px);
+                radial-gradient(circle at 12% 18%, var(--snow) 1.2px, transparent 1.8px),
+                radial-gradient(circle at 61% 47%, var(--snow) 1.2px, transparent 1.8px),
+                radial-gradient(circle at 34% 79%, var(--snow) 1.2px, transparent 1.8px),
+                radial-gradient(circle at 87% 91%, var(--snow) 1.2px, transparent 1.8px);
         }
         .holiday-snow i:nth-child(2) {
             --drift: 340px;
@@ -3632,9 +3633,9 @@
             --dur: 24s;
             opacity: .8;
             background-image:
-                radial-gradient(circle at 22% 31%, var(--ice) 2px, transparent 2.8px),
-                radial-gradient(circle at 71% 12%, var(--ice) 2px, transparent 2.8px),
-                radial-gradient(circle at 48% 72%, var(--ice) 2px, transparent 2.8px);
+                radial-gradient(circle at 22% 31%, var(--snow) 2px, transparent 2.8px),
+                radial-gradient(circle at 71% 12%, var(--snow) 2px, transparent 2.8px),
+                radial-gradient(circle at 48% 72%, var(--snow) 2px, transparent 2.8px);
         }
         .holiday-snow i:nth-child(3) {
             --drift: 470px;
@@ -3642,8 +3643,8 @@
             --dur: 22s;
             opacity: 1;
             background-image:
-                radial-gradient(circle at 81% 38%, var(--ice) 3px, transparent 4px),
-                radial-gradient(circle at 27% 84%, var(--ice) 3px, transparent 4px);
+                radial-gradient(circle at 81% 38%, var(--snow) 3px, transparent 4px),
+                radial-gradient(circle at 27% 84%, var(--snow) 3px, transparent 4px);
         }
         .holiday-sleigh {
             position: absolute;
