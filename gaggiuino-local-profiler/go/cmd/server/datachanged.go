@@ -109,7 +109,7 @@ func buildDataRoutes() map[string]sse.Route {
 
 	// orders — every write under /api/orders/... is an order change. Completing
 	// one also annotates the shot it links to (orders.Service.CompleteOrder
-	// calls shotsRepo.UpdateAnnotation) and deducts milk stock, so both the shot
+	// calls shotsRepo.UpdateAnnotationWithStock) and deducts milk stock, so both the shot
 	// list and the library change too.
 	add("POST /api/orders", routeOrders)
 	add("POST /api/orders/menu", routeOrders)

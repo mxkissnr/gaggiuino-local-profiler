@@ -96,9 +96,8 @@ func (r *Repository) CountExcludingTrashBetween(fromSec, toSec int64) (int, erro
 }
 
 // FindAllExcludingTrashByMachine returns every non-trashed shot for one
-// machine. Used by the maintenance domain (computeMaintenanceStats scopes
-// descaling/backflush/grouphead/gaskets counts to one machine, see
-// internal/maintenance/service.go).
+// machine. Only tests use it, as the full-history reference for the cached
+// grind advice.
 func (r *Repository) FindAllExcludingTrashByMachine(machineID int64) ([]Shot, error) {
 	rows, err := r.db.Query(
 		selectBase+` WHERE s.machine_id = ? AND s.id NOT IN (SELECT shot_id FROM trash) ORDER BY s.timestamp ASC`,
@@ -342,7 +341,7 @@ func (r *Repository) GrinderUses() ([]GrinderUse, error) {
 }
 
 // GetAnnotation returns the raw stored annotation object, or {} if none
-// exists — the read half of UpdateAnnotation's locked read-modify-write (see
+// exists — the read half of UpdateAnnotationWithStock's locked read-modify-write (see
 // its doc comment), which merges onto whatever annotation already exists
 // rather than overwriting it wholesale.
 func (r *Repository) GetAnnotation(shotID int64) (map[string]any, error) {
@@ -859,7 +858,7 @@ func (r *Repository) writeData(id int64, data map[string]any) error {
 }
 
 // annotationMu serialises every annotation write: SaveAnnotation and
-// UpdateAnnotation both take it, so a restore/sync full replace cannot
+// UpdateAnnotationWithStock both take it, so a restore/sync full replace cannot
 // interleave with a patch's read-modify-write. Like the library blob's
 // package-level writeMu (internal/library/repository.go's Update — the
 // pattern this copies), it is package-level rather than a Repository field
@@ -870,23 +869,18 @@ func (r *Repository) writeData(id int64, data map[string]any) error {
 // change of its own.
 var annotationMu sync.Mutex
 
-// UpdateAnnotation applies fn to the shot's current annotation under
+// UpdateAnnotationWithStock applies fn to the shot's current annotation under
 // annotationMu and, only when fn returns nil, writes the result back and
-// returns it (#1273). The annotation starts as an empty map when none is
-// stored, so fn always sees a writable map. fn must be pure: it runs while
-// the lock is held and the lock is not re-entrant, so it must not call back
-// into an annotation writer.
-func (r *Repository) UpdateAnnotation(shotID int64, fn func(ann map[string]any) error) (map[string]any, error) {
-	return r.updateAnnotation(shotID, fn, nil)
-}
-
-// UpdateAnnotationWithStock is UpdateAnnotation that also books the milk and
-// frozen-portion change fn makes, through the same hook as PatchAnnotation.
+// returns it (#1273). The milk and frozen-portion change fn makes is booked
+// through the same hook as PatchAnnotation. The annotation starts as an empty
+// map when none is stored, so fn always sees a writable map. fn must be pure:
+// it runs while the lock is held and the lock is not re-entrant, so it must
+// not call back into an annotation writer.
 func (r *Repository) UpdateAnnotationWithStock(shotID int64, fn func(ann map[string]any) error) (map[string]any, error) {
 	return r.updateAnnotation(shotID, fn, stockHook())
 }
 
-// updateAnnotation is the locked read-modify-write behind UpdateAnnotation
+// updateAnnotation is the locked read-modify-write behind UpdateAnnotationWithStock
 // and PatchAnnotation. When after is non-nil it runs once the merged
 // annotation is saved, still under annotationMu, so the annotation and
 // after's side effects land together or not at all (#1411). Keys after adds to
@@ -935,7 +929,7 @@ func (r *Repository) updateAnnotation(shotID int64, fn func(ann map[string]any) 
 // SaveAnnotation is a full-replace upsert with no existence check against
 // `shots` in the query itself. It stays the whole-object write for
 // Repository.Upsert (restore/sync/import), where the shot object carries the
-// complete annotation; callers that merge a patch use UpdateAnnotation. In
+// complete annotation; callers that merge a patch use UpdateAnnotationWithStock. In
 // practice this still fails for a shot id that was never synced:
 // annotations.shot_id REFERENCES shots(id) with foreign_keys=ON (see
 // InitSchema), so the INSERT hits a foreign-key constraint violation,
@@ -948,7 +942,7 @@ func (r *Repository) SaveAnnotation(shotID int64, annotation map[string]any) err
 }
 
 // saveAnnotation is the shared full-replace write behind SaveAnnotation and
-// UpdateAnnotation; the caller must hold annotationMu.
+// UpdateAnnotationWithStock; the caller must hold annotationMu.
 func (r *Repository) saveAnnotation(shotID int64, annotation map[string]any) error {
 	b, err := json.Marshal(annotation)
 	if err != nil {

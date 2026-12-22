@@ -605,7 +605,7 @@ async function _persistBean(reportIncomplete = false): Promise<Bean | null> {
     try {
       saved = await libraryApi.saveBean(editId, payload);
     } catch (e) {
-      if (!_markBeanFieldError(e)) window.showToast?.(t('error_generic', (e as Error).message));
+      if (!_markBeanFieldError(e)) showToast(t('error_generic', (e as Error).message));
       return null;
     }
     if (editId) {

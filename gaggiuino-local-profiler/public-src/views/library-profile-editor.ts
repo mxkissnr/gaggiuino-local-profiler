@@ -30,6 +30,7 @@ import { markFieldInvalid, markOutOfRange } from '../components/field-error.js';
 import { bindPillSelects } from '../components/pill-select.js';
 import { phaseTimelineHtml, phaseHeadHtml, stopsFoldHtml, removePhaseButtonHtml } from '../components/phase-timeline.js';
 import { profileTimeTargetMenuItem, profileTimeTargetBadge, loadProfileTimeTargets, setProfileTimeTargetsChanged } from './library/profile-time-target.js';
+import { showToast } from '../components/toast.js';
 
 const ICON_COPY: Html   = html`<svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15" aria-hidden="true"><path d="M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M19,21H8V7H19V21Z"/></svg>`;
 
@@ -172,7 +173,7 @@ export async function loadProfileForEditing(
   failedKey: string,
 ): Promise<MachineProfile | null> {
   const { profile, notStored } = await machinesApi.getMachineProfileResult(id, machineId);
-  if (!profile) window.showToast?.(t(notStored ? 'profile_not_stored_offline' : failedKey));
+  if (!profile) showToast(t(notStored ? 'profile_not_stored_offline' : failedKey));
   return profile;
 }
 
@@ -199,7 +200,7 @@ export async function duplicateProfile(id: string): Promise<void> {
 export async function deleteMachineProfile(id: string): Promise<void> {
   if (!await confirmDialog(t('profile_confirm_delete'), { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
   const r = await machinesApi.deleteMachineProfile(id, S.activeMachineId ?? '');
-  if (!r.ok) { window.showToast?.(t('profile_send_error')); return; }
+  if (!r.ok) { showToast(t('profile_send_error')); return; }
   await loadMachineProfileList();
 }
 
@@ -268,7 +269,7 @@ async function _loadBeanDraft(beanId: number): Promise<void> {
   const draft = await getProfileDraft(beanId, S.currentLang);
   if (token !== _draftToken || S.profileEditBeanId !== beanId) return;
   if (draft == null) {
-    window.showToast?.(t('mbk_err_generic'));
+    showToast(t('mbk_err_generic'));
     return;
   }
   _applySuggestion(draft);
@@ -514,7 +515,7 @@ function _markBadNumber(): boolean {
 export async function sendProfileToMachine(): Promise<void> {
   const profile = _collectProfile();
   if (!profile.name) { markFieldInvalid(document.getElementById('profileFormName')); return; }
-  if (!profile.phases.length) { window.showToast?.(t('profile_no_phases_error')); return; }
+  if (!profile.phases.length) { showToast(t('profile_no_phases_error')); return; }
   if (_markBadNumber()) return;
   if (!await confirmDialog(t('profile_confirm_send'), { destructive: true })) return;
 
@@ -526,7 +527,7 @@ export async function sendProfileToMachine(): Promise<void> {
   if (!r.ok) {
     const body: unknown = await r.json().catch(() => null);
     const err = (body as { error?: string } | null)?.error;
-    window.showToast?.(t('profile_send_error') + (err ? `: ${err}` : ''));
+    showToast(t('profile_send_error') + (err ? `: ${err}` : ''));
     return;
   }
   // Same offline-editor contract as gaggimate-profile-editor.ts's
@@ -538,7 +539,7 @@ export async function sendProfileToMachine(): Promise<void> {
   await loadMachineProfileList();
   const syncStatus = (saved as { syncStatus?: string } | null)?.syncStatus;
   if (syncStatus && syncStatus !== 'synced') {
-    window.showToast?.(t('gm_toast_saved_offline'));
+    showToast(t('gm_toast_saved_offline'));
   }
 }
 

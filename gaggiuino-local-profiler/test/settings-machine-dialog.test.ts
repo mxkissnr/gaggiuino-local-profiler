@@ -4,6 +4,11 @@
 // row actions in the sheet bar's ⋯ menu.
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 
+// The tests watch toasts on their window stub.
+vi.mock('../public-src/components/toast.js', () => ({
+  showToast: (...args: unknown[]) => { (globalThis as unknown as { window?: { showToast?: (...a: unknown[]) => void } }).window?.showToast?.(...args); },
+}));
+
 // vitest's node environment has no browser globals; stub them through a loose
 // view of globalThis (the same bridge the other component tests use).
 const g = globalThis as unknown as Record<string, unknown>;

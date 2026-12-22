@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { FLAVOR_WHEEL, FLAVOR_ALIASES, type FlavorNode } from '../public-src/flavor-data.js';
 import { SCA_FLAVOR_COLORS } from '../public-src/sca-flavor-colors.js';
-import { matchFlavors, normalizeFlavor, colorForNode, muteHex, contrastTextColor, parentIdOf, nodeById, pathToNode, aromaKey, sharedAromaKeys } from '../public-src/flavor-match.js';
+import { matchFlavors, normalizeFlavor, colorForNode, muteHex, parentIdOf, nodeById, pathToNode, aromaKey, sharedAromaKeys } from '../public-src/flavor-match.js';
 
 function collectIds(nodes: FlavorNode[], seen: Set<string> = new Set()): Set<string> {
   for (const n of nodes) {
@@ -141,23 +141,6 @@ describe('muteHex', () => {
   });
 });
 
-describe('contrastTextColor', () => {
-  it('picks black text on a very light background', () => {
-    expect(contrastTextColor('#f5e050')).toBe('#000000'); // bright yellow
-  });
-
-  it('picks white text on a very dark background', () => {
-    expect(contrastTextColor('#3a2410')).toBe('#ffffff'); // dark brown
-  });
-
-  it('picks black text on pure white', () => {
-    expect(contrastTextColor('#ffffff')).toBe('#000000');
-  });
-
-  it('picks white text on pure black', () => {
-    expect(contrastTextColor('#000000')).toBe('#ffffff');
-  });
-});
 
 describe('parentIdOf / pathToNode / nodeById', () => {
   it('resolves a leaf\'s ancestor chain', () => {

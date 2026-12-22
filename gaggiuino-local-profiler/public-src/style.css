@@ -3199,7 +3199,7 @@
 
         /* ── Backup/restore modal progress (#960) — reuses the shared
            track/fill above; adds an indeterminate mode for transfers whose
-           size is genuinely unknown (Node backend sends no estimate header,
+           size is genuinely unknown (no estimate header,
            or the server-side restore phase after the upload completes). ── */
         .backup-modal-progress {
             display: flex;

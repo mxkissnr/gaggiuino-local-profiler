@@ -40,7 +40,6 @@ const (
 	actionCreateNewProfile     = "c_new_prof"
 	actionUpdateProfile        = "c_upd_prof"
 	actionDeleteProfile        = "c_del_prof"
-	actionGetSystemState       = "g_sys_state"
 	actionSetOperationMode     = "c_opmode"
 	actionSetTarePending       = "c_tare_pend"
 	actionServiceTest          = "c_service_test"

@@ -565,9 +565,7 @@ func (c *gaggiMateLiveClient) Status(baseURL string) (map[string]any, bool) {
 }
 
 // Disconnect closes and forgets one machine's session. Non-blocking: the
-// session's run() goroutine exits asynchronously. Use DisconnectAndWait
-// when the caller needs the WS connection to be fully closed before
-// opening a new one.
+// session's run() goroutine exits asynchronously.
 func (c *gaggiMateLiveClient) Disconnect(baseURL string) {
 	c.mu.Lock()
 	s, ok := c.sessions[baseURL]
@@ -583,26 +581,6 @@ func (c *gaggiMateLiveClient) Disconnect(baseURL string) {
 	s.mu.Unlock()
 	s.cancel()
 	c.mu.Unlock()
-}
-
-// DisconnectAndWait is like Disconnect but blocks until the session's
-// run() goroutine has exited.
-func (c *gaggiMateLiveClient) DisconnectAndWait(baseURL string) {
-	c.mu.Lock()
-	s, ok := c.sessions[baseURL]
-	if !ok {
-		c.mu.Unlock()
-		return
-	}
-	delete(c.sessions, baseURL)
-	s.mu.Lock()
-	if s.idleTimer != nil {
-		s.idleTimer.Stop()
-	}
-	s.mu.Unlock()
-	s.cancel()
-	c.mu.Unlock()
-	<-s.done
 }
 
 // DisconnectForHost is the registry host-change/eviction hook, matching

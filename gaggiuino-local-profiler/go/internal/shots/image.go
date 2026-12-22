@@ -47,16 +47,6 @@ func cropShot(c img.Crop) map[string]any {
 	return map[string]any{"x": c.X, "y": c.Y, "w": c.W, "h": c.H}
 }
 
-// parseCropParam parses a `crop=x,y,w,h` query value, reporting false for both
-// a malformed and an out-of-range rectangle.
-func parseCropParam(raw string) (img.Crop, bool) {
-	c, err := img.ParseCrop(raw)
-	if err != nil || !c.Valid() {
-		return img.Crop{}, false
-	}
-	return c, true
-}
-
 // validImageQuery reports whether the query is one of the three supported
 // image-request shapes: no parameters, `crop` alone, or `original=1` with
 // `crop`. `original` must be exactly "1" — the value GET .../image treats as

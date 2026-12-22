@@ -420,7 +420,7 @@ export async function toggleBeanActive(id: number): Promise<void> {
     if (!saved) { showToast(t('gm_toast_save_error')); return; }
     const idx = _beanList().findIndex(b => b.id === id);
     if (idx !== -1) _beanList()[idx] = saved;
-    window.showToast?.(t(saved.enabled === false ? 'lib_archived_toast' : 'lib_restored_toast'));
+    showToast(t(saved.enabled === false ? 'lib_archived_toast' : 'lib_restored_toast'));
     // Touch of love: on the shelf the bag folds away before the re-render
     // moves it into the archive section.
     if (fromSheet && saved.enabled === false && _sheetMotionOk()) {

@@ -115,16 +115,6 @@ func normalizeBeanSticker(bean Entity) {
 	bean["imageSticker"] = sticker && ext == "png"
 }
 
-// parseCropParam parses a `crop=x,y,w,h` query value, reporting false for
-// both a malformed and an out-of-range rectangle.
-func parseCropParam(raw string) (img.Crop, bool) {
-	c, err := img.ParseCrop(raw)
-	if err != nil || !c.Valid() {
-		return img.Crop{}, false
-	}
-	return c, true
-}
-
 // postEntityImage handles the `POST .../image` route for one entity kind.
 // respond writes the success response from the stored entity: beans enrich it
 // (writeEnrichedBean), the others answer the bare entity.
@@ -217,7 +207,7 @@ func validImageQuery(q url.Values, allowSticker bool) bool {
 // the previous crop and the previous uncropped original (both describe the
 // picture being replaced). It also sets or clears the bean's sticker flag.
 func (h *Handlers) replaceEntityImage(w http.ResponseWriter, r *http.Request, id int64, noMatch bool, k entityKind, respond func(http.ResponseWriter, Entity), sticker bool) {
-	data, contentType, ok := readUploadedImage(w, r)
+	data, contentType, ok := img.ReadUpload(w, r)
 	if !ok {
 		return
 	}
@@ -265,7 +255,7 @@ func (h *Handlers) replaceEntityImage(w http.ResponseWriter, r *http.Request, id
 // original. The upload body is ignored: a re-crop is a pure server-side
 // operation on bytes that are already on disk.
 func (h *Handlers) recropEntityImage(w http.ResponseWriter, id int64, k entityKind, respond func(http.ResponseWriter, Entity), raw string) {
-	crop, ok := parseCropParam(raw)
+	crop, ok := img.ParseCropParam(raw)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid crop")
 		return
@@ -327,7 +317,7 @@ func (h *Handlers) recropEntityImage(w http.ResponseWriter, id int64, k entityKi
 // entity's current photo and records the crop that produced that photo. The
 // main image is untouched.
 func (h *Handlers) storeEntityOriginal(w http.ResponseWriter, r *http.Request, id int64, entity Entity, k entityKind, respond func(http.ResponseWriter, Entity), raw string) {
-	crop, ok := parseCropParam(raw)
+	crop, ok := img.ParseCropParam(raw)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid crop")
 		return
@@ -336,7 +326,7 @@ func (h *Handlers) storeEntityOriginal(w http.ResponseWriter, r *http.Request, i
 		writeError(w, http.StatusConflict, "no image")
 		return
 	}
-	data, _, ok := readUploadedImage(w, r)
+	data, _, ok := img.ReadUpload(w, r)
 	if !ok {
 		return
 	}

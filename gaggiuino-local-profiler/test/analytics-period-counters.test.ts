@@ -49,8 +49,7 @@ const beanRow = (name: string, shots: number): AnalyticsReport['beans'][number] 
 });
 
 // Same headless harness as analytics-bean-shelf.test.ts / analytics-world-map-race.test.ts:
-// analytics.ts pulls in state/index.ts/i18n.ts (localStorage/navigator at module load) and
-// reads window.calcShotScore at runtime. vitest's node environment has no browser
+// analytics.ts pulls in state/index.ts/i18n.ts (localStorage/navigator at module load). vitest's node environment has no browser
 // globals, so stub the minimum through a loose view of globalThis.
 type Analytics = typeof import('../public-src/views/analytics.js');
 let buildBeanShelf: Analytics['buildBeanShelf'];
@@ -106,8 +105,6 @@ beforeAll(async () => {
   g.localStorage ??= { getItem: () => null, setItem: () => {} };
   g.navigator ??= { language: 'en-US' };
   g.window = {
-    calcShotScore: (s: ShotRow): number | null => s.score,
-    getShotData: () => ({}),
     addEventListener: () => {},
     removeEventListener: () => {},
   };

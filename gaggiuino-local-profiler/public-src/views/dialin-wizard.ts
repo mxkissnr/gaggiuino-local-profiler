@@ -23,7 +23,7 @@ import type { DialogKeyboardHandle } from '../components/dialog-a11y.js';
 import type { Html } from '../utils.js';
 import { calcShotScore } from './shots/utils.js';
 import type { ShotLike } from './shots/utils.js';
-import { getShotCurve, getShotMetrics } from '../shot-curves.js';
+import { getShotCurve, getShotMetrics, getRawCurve } from '../shot-curves.js';
 import { defaultGrinderName, _miniShotChart } from './shots/grind.js';
 import { formatGrind, grindPosition, prefillGrind, scaleForGrinder } from '../grind-scale.js';
 import type { GrindScale } from '../grind-scale.js';
@@ -31,6 +31,7 @@ import { renderSidebar, updateSidebarHighlighting } from '../components/sidebar.
 import { renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange, _renderBeanSelect } from './shots/annotation.js';
 import { checkGrindField, forgetGrindField, getGrindFieldValue, grindFieldInvalid, refreshGrindField, renderGrindField } from './shots/grind-field.js';
 import { bestRound, checkForCandidate, createWizardSession, renderChips, scoreBadgeClass, startAwaitingShot } from './wizard-session.js';
+import { showToast } from '../components/toast.js';
 
 // An extraction-time window in seconds (#1504).
 export interface DialinBand { low: number; high: number }
@@ -404,12 +405,12 @@ export async function dialinConfirmShot(shotId: number, isMatch: boolean): Promi
       // device skips the echo of its own write, so reload it here.
       void window.loadLibrary?.();
     } else {
-      window.showToast?.(t('error_generic', r.status));
+      showToast(t('error_generic', r.status));
     }
   } catch {
     // Keep going (the local round below still renders) but tell the user the
     // annotation wasn't persisted.
-    window.showToast?.(t('error_generic', ''));
+    showToast(t('error_generic', ''));
   }
 
   // #1504: the first confirmed round snapshots the profile window into the
@@ -445,7 +446,7 @@ export async function dialinSaveKnownGrind(): Promise<void> {
   if (updated) {
     const idx = S.coffeeLibrary.beans.findIndex(b => b.id === bean.id);
     if (idx !== -1) S.coffeeLibrary.beans[idx] = updated;
-    window.showToast?.(t('dialin_wizard_save_known_done'));
+    showToast(t('dialin_wizard_save_known_done'));
     renderDialinWizard();
   }
 }
@@ -471,7 +472,7 @@ export function renderDialinWizard(): void {
   if (!s.candidateShotId && !s.reviewRound) checkForCandidate(s, wizard.shots());
   // #957: the candidate's mini-chart needs its curve — fetch it, then
   // re-render so the thumbnail fills in (it shows a placeholder until then).
-  if (s.candidateShotId && window.getRawCurve && !window.getRawCurve(s.candidateShotId)) {
+  if (s.candidateShotId && !getRawCurve(s.candidateShotId)) {
     const pendingId = s.candidateShotId;
     void getShotCurve(pendingId).then(() => {
       if (S.dialinSession?.candidateShotId === pendingId) renderDialinWizard();

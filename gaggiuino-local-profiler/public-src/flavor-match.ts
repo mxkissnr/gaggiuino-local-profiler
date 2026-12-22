@@ -171,16 +171,6 @@ export function muteHex(hex: string, bgHex: string, alpha = 0.35): string {
   );
 }
 
-// Contrast-safe label color for text sitting directly on `hex` — YIQ luma
-// threshold (standard formula, simpler than full WCAG relative luminance,
-// same practical result at the extremes that matter here). Use this instead
-// of a fixed text color for any label/text drawn on a data-driven background.
-export function contrastTextColor(hex: string): string {
-  const { r, g, b } = hexToRgb(hex);
-  const yiq = (r * 299 + g * 587 + b * 114) / 1000;
-  return yiq >= 128 ? '#000000' : '#ffffff';
-}
-
 // ── Shared aromas (#2119) ────────────────────────────────────────────────
 // The bean comparison highlights the aromas both beans list. One key per
 // aroma: the wheel node it matches, so "Blueberry" and "Blaubeere" are the

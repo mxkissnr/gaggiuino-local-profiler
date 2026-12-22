@@ -323,11 +323,6 @@ export function syncInstallId(installId?: string | null): void {
 }
 
 // ── Math helpers ──────────────────────────────────────────────────────────
-export function avg(arr: number[] | null | undefined): number | null {
-  if (!arr?.length) return null;
-  return arr.reduce((a, b) => a + b, 0) / arr.length;
-}
-
 export function max(arr: number[] | null | undefined): number | null {
   if (!arr?.length) return null;
   return arr.reduce((m, v) => v > m ? v : m);

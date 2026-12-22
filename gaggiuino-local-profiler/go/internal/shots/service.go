@@ -191,7 +191,7 @@ const (
 // (milk stock, frozen-portion counts, #1411). It is installed by cmd/server
 // because this package cannot import internal/library. It only runs for
 // PatchAnnotation and UpdateAnnotationWithStock (a completed order): never for
-// UpdateAnnotation or SaveAnnotation (restore and sync). It may add server-owned keys to next, which
+// SaveAnnotation (restore and sync). It may add server-owned keys to next, which
 // are then saved too.
 var annotationStockHook atomic.Pointer[func(prev, next map[string]any) error]
 

@@ -26,6 +26,7 @@ import type { MachineRecord } from '../state/index.js';
 import type { FirmwareProgress, FirmwareVersion, MachineDeletePreview, MachineSaveInput } from '../api/types.js';
 import { safeLocalStorage } from '../storage.js';
 import { applySyncStallNotice } from './sync-stall.js';
+import { showToast } from './toast.js';
 
 // The edit form's theme selection (a preset key, or custom {a,b} stops), the
 // theme preset shape resolveTheme()/getThemePreset() hand back, and the
@@ -936,13 +937,13 @@ export async function triggerMachineFirmwareUpdate(machineId: number, row: HTMLE
         if (await confirmUpdateWithoutBackup()) await triggerMachineFirmwareUpdate(machineId, row, true);
         return;
       }
-      if (window.showToast) window.showToast(t('settings_machine_firmware_trigger_failed', data.error || r.status));
+      showToast(t('settings_machine_firmware_trigger_failed', data.error || r.status));
       setFirmwareUpdateBusy(row, false);
       return;
     }
     startFirmwarePolling(machineId, row);
   } catch {
-    if (window.showToast) window.showToast(t('settings_machine_firmware_trigger_failed', ''));
+    showToast(t('settings_machine_firmware_trigger_failed', ''));
     setFirmwareUpdateBusy(row, false);
   }
 }
@@ -994,7 +995,7 @@ function finishFirmwarePolling(
   stopFirmwarePolling(machineId);
   renderFirmwareProgressBar(row, null);
   if (result === 'success') {
-    if (window.showToast) window.showToast(t('settings_machine_firmware_update_success_toast'));
+    showToast(t('settings_machine_firmware_update_success_toast'));
     row.querySelector<HTMLElement>('.machine-row-firmware-panel')?.remove();
     const status = row.querySelector<HTMLElement>('.machine-row-firmware-status');
     const update = row.querySelector<HTMLElement>('.machine-row-firmware-update');
@@ -1009,18 +1010,18 @@ function finishFirmwarePolling(
   }
   setFirmwareUpdateBusy(row, false);
   if (result === 'failed') {
-    if (window.showToast) window.showToast(t('settings_machine_firmware_update_failed_toast'));
+    showToast(t('settings_machine_firmware_update_failed_toast'));
   } else if (result === 'error') {
     // #2229: name the failed stage when the machine sends no error text, and
     // keep the message in the row, where the banner is visible again.
     let message = t('settings_machine_firmware_update_failed_toast');
     if (detail) message = t('settings_machine_firmware_migration_failed_toast', detail);
     else if (stage) message = t('settings_machine_firmware_stage_failed_toast', t(stage));
-    if (window.showToast) window.showToast(message);
+    showToast(message);
     const msgEl = row.querySelector('.machine-firmware-update-msg');
     if (msgEl) msgEl.textContent = message;
   } else {
-    if (window.showToast) window.showToast(t('settings_machine_firmware_update_timeout_toast'));
+    showToast(t('settings_machine_firmware_update_timeout_toast'));
   }
 }
 
@@ -1357,9 +1358,9 @@ export async function setDefaultMachine(id: number): Promise<void> {
   try {
     const r = await machinesApi.setDefaultMachine(id);
     if (r.ok) void loadMachines();
-    else window.showToast?.(t('error_generic', r.status));
+    else showToast(t('error_generic', r.status));
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -1377,7 +1378,7 @@ const DELETE_REFUSED_KEYS: Record<string, string> = {
 async function showDeleteRefusal(r: Response): Promise<void> {
   const body = await r.json().catch(() => ({})) as { code?: string };
   const key = (body.code && DELETE_REFUSED_KEYS[body.code]) || 'settings_machine_delete_failed';
-  if (window.showToast) window.showToast(t(key));
+  showToast(t(key));
 }
 
 // #2316: deleting a machine deletes all of its data. The server counts what

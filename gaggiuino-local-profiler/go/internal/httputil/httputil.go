@@ -97,6 +97,16 @@ func DecodeJSONBody[T any](w http.ResponseWriter, r *http.Request, limit int64) 
 	return body, true
 }
 
+// DecodeJSONObject is DecodeJSONBody for a free JSON object; an empty body or
+// null gives an empty map, never nil.
+func DecodeJSONObject(w http.ResponseWriter, r *http.Request, limit int64) (map[string]any, bool) {
+	body, ok := DecodeJSONBody[map[string]any](w, r, limit)
+	if ok && body == nil {
+		body = map[string]any{}
+	}
+	return body, ok
+}
+
 // DecodeJSONBodyInto is DecodeJSONBody's pointer-target counterpart, for
 // callers that pre-populate v with defaults before decoding (internal/machines'
 // decodeJSONBody(w, r, v) callers construct a struct literal with its own

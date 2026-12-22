@@ -8,11 +8,8 @@ import { describe, it, expect, vi } from 'vitest';
 const g = globalThis as unknown as Record<string, unknown>;
 g.localStorage ??= { getItem: () => null, setItem: () => {} };
 g.navigator ??= { language: 'en-US' };
-// Reduced motion keeps the bean sheet's animation out of the way; the library
-// import chain reads window.calcShotScore at module load like the analytics
-// shelf does.
+// Reduced motion keeps the bean sheet's animation out of the way.
 g.window = {
-  calcShotScore: (shot: { score?: number | null }) => shot.score ?? null,
   matchMedia: () => ({ matches: true }),
 };
 

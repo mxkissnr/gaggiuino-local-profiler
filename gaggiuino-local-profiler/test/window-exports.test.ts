@@ -13,11 +13,11 @@ import { describe, expect, it } from 'vitest';
 const APP_ROOT = resolve(import.meta.dirname, '..');
 
 const KEEP = [
-  'calcShotScore', 'closeBeanSheet', 'closeFlavorWheel', 'connectLiveStream', 'disconnectLiveStream',
-  'ensureCurves', 'flushAutoSave', 'getRawCurve', 'getShotCurve', 'getShotDataById', 'goToShot',
+  'closeBeanSheet', 'closeFlavorWheel', 'connectLiveStream', 'disconnectLiveStream',
+  'flushAutoSave', 'goToShot',
   'initAnalytics', 'loadAchievementsView', 'loadData', 'loadLibrary', 'loadMaintenanceView',
   'populateRefSelector', 'renderBeanList', 'renderDialin', 'renderGrinderList',
-  'renderMachinesList', 'renderSidebar', 'selectShot', 'setAccentTheme', 'showToast', 'startOrdersPolling',
+  'renderMachinesList', 'renderSidebar', 'selectShot', 'setAccentTheme', 'startOrdersPolling',
   'stopOrdersPolling', 'switchMode', 't', 'trashShot', 'updateView',
 ];
 

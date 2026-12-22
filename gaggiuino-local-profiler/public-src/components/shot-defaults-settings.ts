@@ -20,6 +20,7 @@ import { loadShotDefaults, loadDrinkMenu } from '../views/shots/annotation.js';
 import { markOutOfRange } from './field-error.js';
 import { CHECK_ICON_SVG } from '../icons.js';
 import type { ShotDefaults } from '../api/types.js';
+import { showToast } from './toast.js';
 
 // state/index.ts types these rows loosely as Record<string, unknown>; the
 // lookups below read the same menu/bean/basket/puck-screen entries
@@ -135,7 +136,7 @@ export async function saveShotDefaultsSettings(): Promise<void> {
   const grinderValue = (document.getElementById('sdGrinder') as HTMLSelectElement | null)?.value ?? '';
   if (!await _syncDefaultGrinderFlag(grinderValue)) {
     // Nothing is half-saved: a failed flag write aborts the whole save.
-    window.showToast?.(t('gm_toast_save_error'));
+    showToast(t('gm_toast_save_error'));
     return;
   }
 
@@ -153,7 +154,7 @@ export async function saveShotDefaultsSettings(): Promise<void> {
   if (!saved) {
     // saveShotDefaults() resolves to null on any non-ok (or thrown) response,
     // so a rejected save must not look successful.
-    window.showToast?.(t('gm_toast_save_error'));
+    showToast(t('gm_toast_save_error'));
     return;
   }
   S.shotDefaults = { ...saved };

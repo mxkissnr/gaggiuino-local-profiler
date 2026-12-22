@@ -110,9 +110,6 @@ export type NotifySettingsUpdate = components['schemas']['NotifySettingsUpdate']
  */
 export type OrdersSettingsUpdate = OrdersSettings;
 
-/** One entry of GET /api/orders/queue-eta's `positions` map. */
-export type QueuePosition = components['schemas']['QueuePosition'];
-
 /**
  * GET /api/orders/queue-eta — mirrors go/internal/orders/service.go's
  * QueueEta: rolling prep-time estimate plus a queue position for every
@@ -125,9 +122,6 @@ export type QueueEta = components['schemas']['QueueEta'];
  * order-derived fields go/internal/orders' handler adds.
  */
 export type MilkStock = components['schemas']['MilkStock'];
-
-/** One row of GET /api/orders/stats's `customers`. */
-export type OrderCustomerStat = components['schemas']['OrderCustomerStat'];
 
 /** GET /api/orders/stats — completed-order rollups (go/internal/orders' stats handler). */
 export type OrderStats = components['schemas']['OrderStats'];

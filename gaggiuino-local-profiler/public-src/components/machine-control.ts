@@ -11,6 +11,7 @@ import {
 import type { MachineControlState } from '../api/types.js';
 import { t } from '../i18n.js';
 import { esc, html, joinHtml } from '../utils.js';
+import { showToast } from './toast.js';
 
 // #1409/#1324: a warning key from the machine maps to a machine_warn_<key>
 // label; a key we don't know yet (a newer firmware) falls back to the raw key
@@ -75,7 +76,7 @@ export async function toggleFlush(): Promise<void> {
   _renderFlushBtn();
   try {
     const r = flushing ? await stopFlush(mc.machineId) : await startFlush(mc.machineId);
-    if (!r.ok && window.showToast) window.showToast(t('error_generic', r.status));
+    if (!r.ok) showToast(t('error_generic', r.status));
   } finally {
     _inFlight = false;
     _renderFlushBtn();
@@ -90,7 +91,7 @@ export async function confirmBrewFromDialog(): Promise<void> {
   const machineId = _mc.machineId;
   _hideBrewConfirm();
   const r = await confirmBrew(machineId).catch((e: Error) => e);
-  if (r instanceof Error || !r.ok) window.showToast?.(t('error_generic', r instanceof Error ? r.message : r.status));
+  if (r instanceof Error || !r.ok) showToast(t('error_generic', r instanceof Error ? r.message : r.status));
 }
 
 export async function cancelBrewFromDialog(): Promise<void> {
@@ -98,7 +99,7 @@ export async function cancelBrewFromDialog(): Promise<void> {
   const machineId = _mc.machineId;
   _hideBrewConfirm();
   const r = await cancelBrewConfirm(machineId).catch((e: Error) => e);
-  if (r instanceof Error || !r.ok) window.showToast?.(t('error_generic', r instanceof Error ? r.message : r.status));
+  if (r instanceof Error || !r.ok) showToast(t('error_generic', r instanceof Error ? r.message : r.status));
 }
 
 export async function loadMachineControlSetting(): Promise<void> {
@@ -117,7 +118,7 @@ export async function saveMachineControlSetting(): Promise<void> {
   const r = await saveMachineControlSettings(enabled);
   if (!r.ok) {
     cb.checked = _settingEnabled;
-    if (window.showToast) window.showToast(t('error_generic', r.status));
+    showToast(t('error_generic', r.status));
     return;
   }
   _settingEnabled = enabled;

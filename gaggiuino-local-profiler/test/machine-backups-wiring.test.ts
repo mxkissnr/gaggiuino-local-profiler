@@ -8,6 +8,11 @@ import { readFileSync } from 'node:fs';
 import type { FirmwareProgress, FirmwareVersion, MachineSystemSettings } from '../public-src/api/types.js';
 import type { TranslationValue } from '../public-src/i18n.js';
 
+// The tests watch toasts on their window stub.
+vi.mock('../public-src/components/toast.js', () => ({
+  showToast: (...args: unknown[]) => { (globalThis as unknown as { window?: { showToast?: (...a: unknown[]) => void } }).window?.showToast?.(...args); },
+}));
+
 // vitest's node environment has no browser globals; stub them through a loose
 // view of globalThis (same bridge as the firmware tests).
 const g = globalThis as unknown as Record<string, unknown>;

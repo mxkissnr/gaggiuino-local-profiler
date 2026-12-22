@@ -42,8 +42,6 @@ const MAX_DIAL_PARTS = 3;
 const MAX_PART_COUNT = 100;
 const MAX_LETTERS = 26;
 const EPS = 1e-9;
-// The dial the fixed dial-in numbers were sized for.
-export const GRIND_REFERENCE_SPAN = 50;
 
 function fitsDecimals(v: number): boolean {
   const r = v * 1000;

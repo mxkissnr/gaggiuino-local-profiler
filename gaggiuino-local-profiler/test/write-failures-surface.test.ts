@@ -7,6 +7,11 @@
 // and test/status-update-inflight.test.ts.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+// The tests watch toasts on their window stub.
+vi.mock('../public-src/components/toast.js', () => ({
+  showToast: (...args: unknown[]) => { (globalThis as unknown as { window?: { showToast?: (...a: unknown[]) => void } }).window?.showToast?.(...args); },
+}));
+
 // vitest's node environment has no browser globals; stub them through a loose
 // view of globalThis so the minimal fakes below need not satisfy the full
 // Storage/Navigator/Window shapes.

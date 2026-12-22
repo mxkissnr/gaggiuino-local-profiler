@@ -20,6 +20,7 @@ import type { DialogKeyboardHandle } from '../components/dialog-a11y.js';
 import { loadMachineProfileList, loadProfileForEditing } from './library-profile-editor.js';
 import { invalidateGmPhaseCache } from './shots/index.js';
 import { phaseTimelineHtml, phaseHeadHtml, stopsFoldHtml, removePhaseButtonHtml, recipeTitleHtml } from '../components/phase-timeline.js';
+import { showToast } from '../components/toast.js';
 
 // The GaggiMate phase shape this editor reads and writes. api/types.ts's
 // MachineProfile documents this variant (label/description/temperature/phases)
@@ -129,7 +130,7 @@ export function closeGaggiMateEditor(): void {
 export async function saveGaggiMateProfile(): Promise<void> {
   if (!_profile || _saving) return;
   if (!_profile.label?.trim()) { markFieldInvalid(document.getElementById('gmLabel')); return; }
-  if (!_profile.phases?.length) { window.showToast?.(t('gm_toast_phase_required')); return; }
+  if (!_profile.phases?.length) { showToast(t('gm_toast_phase_required')); return; }
   if (_markBadNumber()) return;
   _saving = true;
   _render();
@@ -142,7 +143,7 @@ export async function saveGaggiMateProfile(): Promise<void> {
     if (!r.ok) {
       const errBody: unknown = await r.json().catch(() => null);
       const err = (errBody as { error?: string } | null)?.error;
-      window.showToast?.(err || t('gm_toast_save_error'));
+      showToast(err || t('gm_toast_save_error'));
       return;
     }
     // The backend now saves locally first and only degrades to
@@ -156,10 +157,10 @@ export async function saveGaggiMateProfile(): Promise<void> {
     await loadMachineProfileList();
     const syncStatus = (savedBody as { syncStatus?: string } | null)?.syncStatus;
     if (syncStatus && syncStatus !== 'synced') {
-      window.showToast?.(t('gm_toast_saved_offline'));
+      showToast(t('gm_toast_saved_offline'));
     }
   } catch {
-    window.showToast?.(t('gm_toast_save_error'));
+    showToast(t('gm_toast_save_error'));
   } finally {
     // eslint-disable-next-line require-atomic-updates -- guarded by _saving check at entry
     _saving = false;

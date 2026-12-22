@@ -383,7 +383,7 @@ export function openBackupExportModal(): void {
             // The server leaves the broker login out for a session that did not
             // come through Home Assistant; say so, the file looks complete.
             const noMqttLogin = wantsSecrets && res.headers.get('X-GLP-Mqtt-Login') === 'omitted';
-            if (window.showToast) window.showToast(t(noMqttLogin ? 'backup_done_no_mqtt_login' : 'backup_progress_done'));
+            showToast(t(noMqttLogin ? 'backup_done_no_mqtt_login' : 'backup_progress_done'));
             closeBackupModal();
         } catch (e) { setBusy(false); hideProgress(); setError(t('backup_error', (e as Error).message)); }
     };
@@ -505,7 +505,7 @@ export async function openBackupRestoreModal(input: HTMLInputElement): Promise<v
             // (see go/internal/system), so re-fetching it is always safe and,
             // if it changed, required before any further apiFetch() call.
             if (res.secretsPresent && res.secretsRestored) await initToken();
-            if (window.showToast) window.showToast(t('backup_progress_done'));
+            showToast(t('backup_progress_done'));
             input.value = '';
             closeBackupModal();
             // #2287: every restored section with its count, as in the preview.

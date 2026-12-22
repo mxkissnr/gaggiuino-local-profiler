@@ -114,7 +114,7 @@ export type ApiFetchToBlobResult =
 // as a Blob, reporting download progress along the way. `total` passed to
 // onProgress is the Content-Length if present, else the value of the
 // `estimateHeader` response header (POST /api/backup's approximate
-// X-GLP-Backup-Estimate — the Node backend never sends it), else null for
+// X-GLP-Backup-Estimate), else null for
 // "indeterminate". A non-numeric/zero header is treated as null too.
 //
 // The whole body is buffered in browser memory before the caller builds an

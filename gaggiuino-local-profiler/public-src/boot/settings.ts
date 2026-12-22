@@ -16,6 +16,7 @@ import { renderMcpSettingsCard, saveMcpSettings } from '../components/mcp-settin
 import { saveMachineControlSetting } from '../components/machine-control.js';
 import { saveShotDefaultsSettings } from '../components/shot-defaults-settings.js';
 import { saveBeanFreshnessSettings, resetBeanFreshnessSettings, refreshBeanFreshnessScope } from '../components/bean-freshness-settings.js';
+import { showToast } from '../components/toast.js';
 
 // ── API token (Settings view) ──────────────────────────────────────────────
 // Shows the token once the session holds one. #803: when expose_api_port is
@@ -50,7 +51,7 @@ export function renderApiTokenCard() {
 function copyApiToken() {
   if (!S.glpToken) return;
   navigator.clipboard?.writeText(S.glpToken)
-    .then(() => window.showToast?.(t('settings_api_token_copied')))
+    .then(() => showToast(t('settings_api_token_copied')))
     .catch(() => {});
 }
 

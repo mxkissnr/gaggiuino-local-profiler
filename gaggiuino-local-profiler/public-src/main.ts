@@ -43,9 +43,7 @@ import { renderSidebar, updateMobileShotSidebarVisibility, selectShot } from './
 import { updateStatus } from './components/status.js';
 import { switchMode, goToShot } from './components/mode.js';
 import { initTopbarNav } from './components/topbar-nav-overflow.js';
-import { showToast } from './components/toast.js';
-import { calcShotScore, loadData, trashShot, flushAutoSave, updateView } from './views/shots.js';
-import { getShotCurve, ensureCurves, getRawCurve, getCachedShotData } from './shot-curves.js';
+import { loadData, trashShot, flushAutoSave, updateView } from './views/shots.js';
 import { populateRefSelector, connectLiveStream, disconnectLiveStream } from './views/live.js';
 import { initAnalytics } from './views/analytics.js';
 import { loadMaintenanceView } from './views/maintenance.js';
@@ -104,12 +102,6 @@ Object.assign(window, {
   goToShot,
 
   // shots view
-  calcShotScore,
-  // #957 curve cache
-  getShotCurve,
-  ensureCurves,
-  getRawCurve,
-  getShotDataById: getCachedShotData,
   loadData,
   trashShot,
   flushAutoSave,
@@ -136,7 +128,6 @@ Object.assign(window, {
   // sheet's own close so the components/ tree never imports the view graph.
   closeFlavorWheel,
 
-  showToast,
 });
 
 // Started here so the language is usually there by the time the page is parsed.

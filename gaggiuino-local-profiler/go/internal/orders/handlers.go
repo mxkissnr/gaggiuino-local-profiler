@@ -167,14 +167,7 @@ func internalError(w http.ResponseWriter, err error) {
 }
 
 func decodeJSONBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
-	body, ok := httputil.DecodeJSONBody[map[string]any](w, r, jsonBodyLimit)
-	if !ok {
-		return nil, false
-	}
-	if body == nil {
-		body = map[string]any{}
-	}
-	return body, true
+	return httputil.DecodeJSONObject(w, r, jsonBodyLimit)
 }
 
 // decodeOptionalJSONBody decodes a request body that's allowed to be
