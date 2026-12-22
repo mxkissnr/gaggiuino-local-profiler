@@ -139,6 +139,8 @@ export function renderProfileList(): void {
     el.innerHTML = html`<div class="lib-empty">${tHtml(S.machineProfilesStale ? 'lib_profiles_offline' : 'lib_empty_profiles')}</div>`;
     return;
   }
+  // The profile dial-in adjusts fields only a Gaggiuino profile has.
+  const canDialIn = S.machines.find(m => m.id === concreteActiveMachineId())?.type !== 'gaggimate';
   // codeql[js/xss-through-dom] false positive: esc()/escapeHtml() already applied, see #760
   el.innerHTML = joinHtml(S.machineProfiles.map(p => html`<div class="lib-item${p.utility ? html` lib-item-utility` : html``}">
       <button type="button" class="lib-item-open" data-action="edit-profile" data-id="${esc(p.id as string | number)}">
@@ -152,7 +154,7 @@ export function renderProfileList(): void {
       <details class="lib-sheet-more">
         <summary aria-label="${tHtml('lib_sheet_more')}">⋯</summary>
         <div class="lib-sheet-menu-list">
-          <button type="button" class="lib-sheet-menu-item" data-action="start-profile-dialin" data-id="${esc(p.id as string | number)}">${TARGET_ICON_SVG} ${tHtml('profile_dialin_start')}</button>
+          ${canDialIn ? html`<button type="button" class="lib-sheet-menu-item" data-action="start-profile-dialin" data-id="${esc(p.id as string | number)}">${TARGET_ICON_SVG} ${tHtml('profile_dialin_start')}</button>` : html``}
           ${profileTimeTargetMenuItem(p)}
           <button type="button" class="lib-sheet-menu-item" data-action="duplicate-profile" data-id="${esc(p.id as string | number)}">${ICON_COPY} ${tHtml('profile_btn_duplicate')}</button>
           <span class="lib-sheet-menu-sep"></span>

@@ -1011,7 +1011,6 @@ const pt: Partial<Translations> = {
     dialin_wizard_save_known:'Salvar como regulagem conhecida',
     dialin_wizard_save_known_done:'Salvo!',
     dialin_wizard_goto_shot:'Ir para o shot',
-    dialin_wizard_continue:'Continuar mesmo assim',
     dialin_suggest_finer:(from,to)=>`↓ mais fino, de ${from} → ${to}`,
     dialin_suggest_coarser:(from,to)=>`↑ mais grosso, de ${from} → ${to}`,
     dialin_hold_repeat:'Mantenha a mesma regulagem e extraia de novo',

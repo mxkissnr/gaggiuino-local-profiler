@@ -984,7 +984,6 @@ const de: Partial<Translations> = {
     dialin_wizard_save_known:'Als bekannten Mahlgrad speichern',
     dialin_wizard_save_known_done:'Gespeichert!',
     dialin_wizard_goto_shot:'Zum Shot springen',
-    dialin_wizard_continue:'Trotzdem weitermachen',
     dialin_suggest_finer:(from,to)=>`↓ feiner, von ${from} → ${to}`,
     dialin_suggest_coarser:(from,to)=>`↑ gröber, von ${from} → ${to}`,
     dialin_hold_repeat:'Mahlgrad beibehalten und nochmal ziehen',
