@@ -146,12 +146,8 @@ func (h *Handlers) updateSettings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var body struct {
-		MachineID *int64 `json:"machineId"`
-	}
-	_ = json.Unmarshal(rawBody, &body) // best-effort: only used to resolve the machine
-
-	machine, adapter, ok := h.resolveWithAdapter(w, r, body.MachineID, true)
+	machineID, rawBody := takeMachineID(rawBody)
+	machine, adapter, ok := h.resolveWithAdapter(w, r, machineID, true)
 	if !ok {
 		return
 	}

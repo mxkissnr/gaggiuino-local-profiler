@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
+	"sync/atomic"
 )
 
 // This file implements per-install shot defaults (#654): values auto-prefilled
@@ -21,6 +23,37 @@ func shotDefaultsZero() map[string]any {
 		"grinder":      "",
 		"dose":         nil,
 	}
+}
+
+// shotDefaultsResolver brings the stored defaults in step with the library.
+// cmd/server installs it: this package can't import internal/library, the
+// same injection as SetBeanSource.
+var shotDefaultsResolver atomic.Pointer[func(defaults map[string]any) error]
+
+// SetShotDefaultsResolver installs the resolver; nil serves the defaults as stored.
+func SetShotDefaultsResolver(fn func(defaults map[string]any) error) {
+	if fn == nil {
+		shotDefaultsResolver.Store(nil)
+		return
+	}
+	shotDefaultsResolver.Store(&fn)
+}
+
+// resolvedShotDefaults is GetShotDefaults with the library's current names and
+// without entries that left it. The stored row stays as it is, so a bean
+// restored from the trash is the default again. A failing library read serves
+// the stored defaults.
+func (r *Repository) resolvedShotDefaults() (map[string]any, error) {
+	defaults, err := r.GetShotDefaults()
+	if err != nil {
+		return nil, err
+	}
+	if fn := shotDefaultsResolver.Load(); fn != nil {
+		if err := (*fn)(defaults); err != nil {
+			log.Printf("shots: checking the shot defaults against the library: %v", err)
+		}
+	}
+	return defaults, nil
 }
 
 // GetShotDefaults returns the defaults merged with whatever's stored, falling

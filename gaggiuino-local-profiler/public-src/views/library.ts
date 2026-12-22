@@ -9,7 +9,7 @@ import { switchMode } from '../components/mode.js';
 import { loadBeanImageBlobUrl, loadBeanImageFor } from '../bean-image.js';
 import { openLightbox } from '../components/lightbox.js';
 import { renderShotDefaultsSettingsCard } from '../components/shot-defaults-settings.js';
-import { getGrinderFieldValue, refreshGrinderField } from './shots/annotation.js';
+import { getGrinderFieldValue, loadShotDefaults, refreshGrinderField } from './shots/annotation.js';
 import { refreshGrindField } from './shots/grind-field.js';
 import { renderRecipeList } from './library/recipes.js';
 import { renderMilkList } from './library/milk.js';
@@ -77,7 +77,9 @@ export async function loadLibrary(): Promise<void> {
     renderGrinderList();
     // #654: same race — the shot-defaults Settings card's bean/basket/puck-
     // screen <select>s are also populated straight off S.coffeeLibrary at
-    // init, before this fetch necessarily resolves.
+    // init, before this fetch necessarily resolves. A library change can rename
+    // or remove what the defaults name, so they are read again after the boot load.
+    if (!firstLoad) await loadShotDefaults();
     renderShotDefaultsSettingsCard();
     _setLibraryLoad(null);
   } catch {
