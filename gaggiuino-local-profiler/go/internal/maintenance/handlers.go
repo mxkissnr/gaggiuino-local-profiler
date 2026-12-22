@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/jsnum"
@@ -351,7 +352,7 @@ func (h *Handlers) taskThreshold(w http.ResponseWriter, r *http.Request) {
 		if v, present := body["label"]; present {
 			if s, ok := v.(string); ok {
 				s = strings.TrimSpace(s)
-				if s != "" && len(s) <= 100 {
+				if s != "" && utf8.RuneCountInString(s) <= 100 {
 					t["label"] = s
 					delta["label"] = s
 				}

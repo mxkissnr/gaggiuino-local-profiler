@@ -9510,7 +9510,7 @@ export interface components {
             beanId?: number | null;
             /** @description Bean name for this part */
             coffee: string;
-            /** @description Grams this part contributed — must be greater than 0 */
+            /** @description Grams this part contributed */
             grams: number;
         };
         /** @description User-supplied metadata attached to a shot. */

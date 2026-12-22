@@ -1,4 +1,4 @@
-import { apiFetch } from './api/transport.js';
+import { getPhoto } from './api/photos.js';
 import { pathSeg } from './api/fetch.js';
 import { shotImageUrl } from './api/shots.js';
 
@@ -18,7 +18,7 @@ function _load(key: string, url: string): Promise<string | null> {
   const p = (async () => {
     try {
       // no-cache: a photo a browser stored under the old 24 h lifetime must be revalidated, not served from that still-fresh entry (an unchanged photo just costs a 304).
-      const r = await apiFetch(url, { cache: 'no-cache' });
+      const r = await getPhoto(url);
       if (!r.ok) return null;
       return URL.createObjectURL(await r.blob());
     } catch { return null; }

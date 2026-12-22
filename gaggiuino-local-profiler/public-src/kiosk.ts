@@ -1,8 +1,7 @@
 import './tokens.css';
 import './kiosk.css';
 
-import { apiFetch } from './api/fetch.js';
-import { getMenu, getQueueEta, listOrders, placeOrder } from './api/orders.js';
+import { fetchOrdersSettings, getMenu, getQueueEta, listOrders, placeOrder } from './api/orders.js';
 import type { MenuItem, Order, OrdersSettings, QueueEta } from './api/types.js';
 import { CHECK_ICON_SVG, COFFEE_ICON_SVG } from './icons.js';
 import { loadLanguage } from './constants.js';
@@ -318,10 +317,9 @@ type SettingsProbe =
   | { kind: 'disabled' }
   | { kind: 'error'; status: number };
 
-// apiFetchJson cannot tell the kiosk's "feature disabled" 404 apart from a
-// real failure, so this one probe stays on apiFetch to read the status.
+// A 404 means the orders feature is off, anything else not ok is a failure.
 async function probeSettings(): Promise<SettingsProbe> {
-  const r = await apiFetch('api/orders/settings');
+  const r = await fetchOrdersSettings();
   if (r.status === 404) return { kind: 'disabled' };
   if (!r.ok) return { kind: 'error', status: r.status };
   return { kind: 'ok', settings: (await r.json()) as OrdersSettings };

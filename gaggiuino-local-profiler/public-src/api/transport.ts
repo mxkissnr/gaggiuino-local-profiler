@@ -95,6 +95,11 @@ export async function apiFetch(url: string, opts: RequestInit = {}): Promise<Res
   return fetch(url, opts);
 }
 
+// #1626: not through apiFetch, which would count the ticket as a data write.
+export function fetchEventTicket(token: string): Promise<Response> {
+  return fetch('api/events/ticket', { method: 'POST', headers: { 'X-GLP-Token': token } });
+}
+
 export interface ApiFetchToBlobOptions {
   opts?: RequestInit | undefined;
   onProgress?: ((received: number, total: number | null) => void) | undefined;

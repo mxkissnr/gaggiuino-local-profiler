@@ -1,14 +1,7 @@
-// The one client of the photo route contract shared by every photo field
-// (#1845). A route answers with the updated entity JSON and takes four
-// request shapes:
-//   POST <route>                         — a new photo (drops any original);
-//   POST <route>?sticker=1               — a new photo that is a sticker
-//                                          cut-out (beans only, #1884);
-//   POST <route>?original=1&crop=x,y,w,h — the uncropped original of the
-//                                          photo just stored, plus its crop;
-//   POST <route>?crop=x,y,w,h            — re-crop the stored original.
-// All four answer with the entity, so the caller can replace its row.
-import { apiFetch } from './api/fetch.js';
+// The upload flow shared by every photo field (#1845), on top of the requests in
+// api/photos.ts. Every write answers with the updated entity JSON, so the caller
+// can replace its row.
+import { getPhoto, getPhotoOriginal, recropPhoto, uploadPhoto, uploadPhotoOriginal } from './api/photos.js';
 import type { ImageCrop } from './api/types.js';
 import { t } from './i18n.js';
 import { openCropEditor, cropQuery, isValidCrop } from './components/image-crop.js';
@@ -33,21 +26,13 @@ export type NewPhoto = Pick<CropEditorResult, 'blob' | 'original'> & {
  * that flag.
  */
 export async function saveNewPhoto(imageUrl: string, photo: NewPhoto): Promise<Response> {
-  const main = await apiFetch(photo.sticker ? `${imageUrl}?sticker=1` : imageUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': photo.blob.type },
-    body: photo.blob,
-  });
+  const main = await uploadPhoto(imageUrl, photo.blob, photo.sticker);
   if (!main.ok) return main;
   if (photo.original === null || photo.crop === null) {
     console.warn('photo-upload: no uncropped original, the photo cannot be re-cropped later');
     return main;
   }
-  const stored = await apiFetch(`${imageUrl}?original=1&crop=${cropQuery(photo.crop)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'image/jpeg' },
-    body: photo.original,
-  });
+  const stored = await uploadPhotoOriginal(imageUrl, photo.original, cropQuery(photo.crop));
   if (stored.ok) return stored;
   console.warn(`photo-upload: storing the original failed (${stored.status}), the photo is saved without one`);
   return main;
@@ -86,7 +71,7 @@ export async function adjustPhoto(
       // The stored main image is the finished cut-out: cropping it again would
       // flatten its transparency to JPEG, so there is no older-photo fallback.
       if (!isValidCrop(imageCrop)) return null;
-      const stored = await apiFetch(`${imageUrl}?original=1`, { cache: 'no-cache' });
+      const stored = await getPhotoOriginal(imageUrl);
       if (!stored.ok) return stored;
       const original = await stored.blob();
       const result = await openCropEditor(original, { ...shape, initialCrop: imageCrop });
@@ -99,14 +84,14 @@ export async function adjustPhoto(
       return saveNewPhoto(imageUrl, { blob: finished, crop: result.crop, original, sticker: true });
     }
     if (isValidCrop(imageCrop)) {
-      const original = await apiFetch(`${imageUrl}?original=1`, { cache: 'no-cache' });
+      const original = await getPhotoOriginal(imageUrl);
       if (original.ok) {
         const result = await openCropEditor(await original.blob(), { ...shape, initialCrop: imageCrop });
         if (!result) return null;
-        return apiFetch(`${imageUrl}?crop=${cropQuery(result.crop)}`, { method: 'POST' });
+        return recropPhoto(imageUrl, cropQuery(result.crop));
       }
     }
-    const current = await apiFetch(imageUrl, { cache: 'no-cache' });
+    const current = await getPhoto(imageUrl);
     if (!current.ok) return current;
     // The dialog shows the already-cropped image, so the user can only cut it
     // tighter — say so, or the missing widened area looks like a bug.

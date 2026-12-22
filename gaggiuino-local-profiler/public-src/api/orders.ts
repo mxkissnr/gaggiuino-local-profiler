@@ -21,6 +21,11 @@ export function getOrdersSettings(): Promise<OrdersSettings> {
   return apiFetchJson<OrdersSettings>('api/orders/settings');
 }
 
+/** GET /api/orders/settings as a response: the kiosk tells "orders are off" (404) from a failure. */
+export function fetchOrdersSettings(): Promise<Response> {
+  return apiFetch('api/orders/settings');
+}
+
 /**
  * POST /api/orders/settings — the backend overwrites the stored blob, so
  * callers round-trip the keys they want to keep and `enabled` is required.

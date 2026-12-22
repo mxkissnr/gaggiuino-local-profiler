@@ -121,7 +121,7 @@ components:
       properties:
         beanId: { type: integer, nullable: true, description: Library bean this part used; null when the bean is not in the library }
         coffee: { type: string, maxLength: 200, description: Bean name for this part }
-        grams:  { type: number, minimum: 0, maximum: 100, description: "Grams this part contributed — must be greater than 0" }
+        grams:  { type: number, minimum: 0, exclusiveMinimum: true, maximum: 100, description: Grams this part contributed }
 
     Annotation:
       type: object
@@ -130,7 +130,7 @@ components:
         rating:       { type: integer, minimum: 1, maximum: 5, nullable: true }
         coffee:       { type: string, maxLength: 200 }
         grinder:      { type: string, maxLength: 200 }
-        grindSetting: { type: string, maxLength: 100 }
+        grindSetting: { type: string, maxLength: 50 }
         dose:         { type: number, minimum: 0, maximum: 100, nullable: true }
         roastDate:    { type: string, format: date, maxLength: 10 }
         tds:          { type: number, minimum: 0, maximum: 30, nullable: true }
@@ -1456,7 +1456,7 @@ components:
       properties:
         id:        { type: string, example: "m_1716000000000" }
         name:      { type: string, maxLength: 200 }
-        emoji:     { type: string, maxLength: 10 }
+        emoji:     { type: string, maxLength: 8 }
         trending:  { type: boolean }
         createdAt: { type: integer, description: Unix ms }
         variants:
@@ -3614,7 +3614,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [ml], properties: { ml: { type: number, exclusiveMinimum: 0 } } }
+            schema: { type: object, required: [ml], properties: { ml: { type: number, minimum: 0, exclusiveMinimum: true } } }
       responses:
         "200": { description: Updated milk, content: { application/json: { schema: { $ref: '#/components/schemas/Milk' } } } }
         "400": { description: ml must be positive }
@@ -4079,7 +4079,7 @@ paths:
               required: [name]
               properties:
                 name:     { type: string, maxLength: 200 }
-                emoji:    { type: string, maxLength: 10, default: "☕" }
+                emoji:    { type: string, maxLength: 8, default: "☕" }
                 variants:
                   type: array
                   items: { type: string, maxLength: 50 }
@@ -4106,7 +4106,7 @@ paths:
               type: object
               properties:
                 name:     { type: string, maxLength: 200 }
-                emoji:    { type: string, maxLength: 10 }
+                emoji:    { type: string, maxLength: 8 }
                 trending: { type: boolean }
                 variants:
                   type: array
