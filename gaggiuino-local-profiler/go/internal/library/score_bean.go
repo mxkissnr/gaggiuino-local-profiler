@@ -15,24 +15,23 @@ import (
 // achievements also means the badge checks and the score agree by
 // construction instead of by copy.
 
-// ResolveBeanForShot resolves a shot's bean beanId-first, with a
-// case-insensitive coffee-name fallback. Returns nil when the shot has no
-// annotation, or the annotation matches no bean.
+// ResolveBeanForShot resolves a shot's bean, nil when its annotation matches
+// no library bean.
 func ResolveBeanForShot(shot shots.Shot, beans []Entity) Entity {
-	ann, _ := shot["annotation"].(map[string]any)
-	if ann == nil {
-		return nil
-	}
-	if raw, present := ann["beanId"]; present && raw != nil {
-		if id, ok := beanRefID(raw); ok {
-			for _, b := range beans {
-				if bid, ok := beanRefID(b["id"]); ok && bid == id {
-					return b
-				}
+	ann := shot.Annotation()
+	return FindAnnotatedBean(beans, ann.BeanID, ann.Coffee)
+}
+
+// FindAnnotatedBean finds the bean an annotation or one part of a mix names:
+// by id first, else by its name, ignoring case.
+func FindAnnotatedBean(beans []Entity, id int64, coffee string) Entity {
+	if id != 0 {
+		for _, b := range beans {
+			if bid, ok := beanRefID(b["id"]); ok && bid == id {
+				return b
 			}
 		}
 	}
-	coffee, _ := ann["coffee"].(string)
 	if coffee == "" {
 		return nil
 	}
@@ -70,12 +69,8 @@ func ScoreBean(shot shots.Shot, beans []Entity) *shots.Bean {
 	return &b
 }
 
-// beanRefID coerces a shot annotation's beanId to int64, accepting every
-// numeric shape an annotation carries depending on how far it has traveled
-// (an in-memory int64, the float64 encoding/json produces, or a json.Number
-// when a decoder is configured with UseNumber) — the same tolerance the
-// achievements asInt64 gave this field before the move. Strings are
-// deliberately NOT parsed: the old helper rejected them too.
+// beanRefID reads a bean id: the int64 a handler sets in memory, the float64
+// encoding/json produces, or a json.Number.
 func beanRefID(v any) (int64, bool) {
 	switch n := v.(type) {
 	case int64:

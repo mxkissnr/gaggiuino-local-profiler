@@ -2,6 +2,7 @@ package library
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
@@ -20,44 +21,35 @@ const DefaultLowStockThresholdG int64 = 100
 // single-bean shot yields its one bean, exactly as before. cmd/server's
 // annotation-saved hook runs CheckLowStock once per returned id.
 func ResolveLowStockBeanIDs(shot shots.Shot, beans []Entity) []int64 {
-	ann, _ := shot["annotation"].(map[string]any)
-	parts := shots.BeanMix(ann)
-	if len(parts) == 0 {
-		id := resolveLowStockBeanID(ann, beans)
-		if id == 0 {
-			return nil
+	ann := shot.Annotation()
+	if !ann.IsMix() {
+		if id := annotatedBeanID(beans, ann.BeanID, ann.Coffee); id != 0 {
+			return []int64{id}
 		}
-		return []int64{id}
+		return nil
 	}
-	ids := make([]int64, 0, len(parts))
-	seen := make(map[int64]bool, len(parts))
-	for _, part := range parts {
-		partAnn := map[string]any{"coffee": part.Coffee}
+	ids := make([]int64, 0, len(ann.Mix))
+	for _, part := range ann.Mix {
+		var partID int64
 		if part.BeanID != nil {
-			partAnn["beanId"] = *part.BeanID
+			partID = *part.BeanID
 		}
-		id := resolveLowStockBeanID(partAnn, beans)
-		if id == 0 || seen[id] {
-			continue
+		if id := annotatedBeanID(beans, partID, part.Coffee); id != 0 && !slices.Contains(ids, id) {
+			ids = append(ids, id)
 		}
-		seen[id] = true
-		ids = append(ids, id)
 	}
 	return ids
 }
 
-// resolveLowStockBeanID resolves one annotation map to its library bean id,
-// or 0 when it matches no bean.
-func resolveLowStockBeanID(ann map[string]any, beans []Entity) int64 {
-	if ann == nil {
-		return 0
-	}
-	bean := ResolveBeanForShot(shots.Shot{"annotation": ann}, beans)
+// annotatedBeanID is the id of the library bean FindAnnotatedBean finds, 0
+// for none.
+func annotatedBeanID(beans []Entity, id int64, coffee string) int64 {
+	bean := FindAnnotatedBean(beans, id, coffee)
 	if bean == nil {
 		return 0
 	}
-	id, _ := idOf(bean, "id")
-	return id
+	found, _ := idOf(bean, "id")
+	return found
 }
 
 // CheckLowStock sends the one-time "bean running low" HA notification for

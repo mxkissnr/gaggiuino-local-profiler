@@ -188,9 +188,8 @@ func shotsSortedByTimestamp(c *Context) []shots.Shot {
 
 // shotRatio returns yield / dose, or nil.
 func shotRatio(shot shots.Shot) *float64 {
-	ann, _ := shot["annotation"].(map[string]any)
-	dose, ok := asFloat64(ann["dose"])
-	if !ok || dose <= 0 {
+	dose := shot.Annotation().Dose
+	if dose == 0 {
 		return nil
 	}
 	w := finalWeightG(shot)
@@ -424,10 +423,9 @@ func bagFirstUseAgesDays(shotList []shots.Shot, beans []library.Entity) []float6
 					earliest, earliestTS = s, ts
 				}
 			}
-			ann, _ := earliest["annotation"].(map[string]any)
 			var age int
 			var ok bool
-			if id := library.AnnotationFrozenPortionID(ann); id != 0 {
+			if id := library.AnnotationFrozenPortionID(earliest.Annotation()); id != 0 {
 				age, ok = library.BeanAgeAtShot(bean, earliestTS, id)
 			} else {
 				raw := ""

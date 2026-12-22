@@ -368,9 +368,9 @@ func TestRecipeNullFields(t *testing.T) {
 }
 
 func TestGrindOfReadsNumbersAndText(t *testing.T) {
-	text, num := grindOf(14.0)
+	text, num := grindOf("14")
 	if text != "14" || num == nil || *num != 14 {
-		t.Fatalf("grindOf(14.0) = %q, %v, want \"14\", 14", text, num)
+		t.Fatalf("grindOf(14) = %q, %v, want \"14\", 14", text, num)
 	}
 	text, num = grindOf("Setting 13,5")
 	if text != "Setting 13,5" || num == nil || *num != 13.5 {
@@ -379,9 +379,5 @@ func TestGrindOfReadsNumbersAndText(t *testing.T) {
 	text, num = grindOf("")
 	if text != "" || num != nil {
 		t.Fatalf("grindOf(\"\") = %q, %v, want empty and nil", text, num)
-	}
-	text, num = grindOf(nil)
-	if text != "" || num != nil {
-		t.Fatalf("grindOf(nil) = %q, %v, want empty and nil", text, num)
 	}
 }

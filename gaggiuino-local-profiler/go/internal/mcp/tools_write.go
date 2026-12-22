@@ -296,7 +296,7 @@ func annotateShot(deps Deps, in annotateShotInput) (annotateShotOutput, error) {
 	if shot == nil {
 		return annotateShotOutput{}, fmt.Errorf("shot %d not found; use list_shots to find ids", in.ID)
 	}
-	if (in.BeanID != nil || in.DoseG != nil) && shots.IsBeanMix(annotationMap(shot)) {
+	if (in.BeanID != nil || in.DoseG != nil) && shot.Annotation().IsMix() {
 		return annotateShotOutput{}, fmt.Errorf("shot %d is a mixed shot (several beans); change its beans and dose in the app", in.ID)
 	}
 	// Same PatchAnnotation merge as the HTTP endpoint (#1273, #1411): unknown
@@ -309,8 +309,8 @@ func annotateShot(deps Deps, in annotateShotInput) (annotateShotOutput, error) {
 		patch["notes"] = *in.Notes
 	}
 	if in.GrindSetting != nil {
-		stored, _ := shot["annotation"].(map[string]any)
-		setting, err := fitGrindSetting(deps, shots.AnnotationGrinderID(stored), annotationString(shot, "grinder"), *in.GrindSetting)
+		stored := shot.Annotation()
+		setting, err := fitGrindSetting(deps, stored.GrinderID, stored.Grinder, *in.GrindSetting)
 		if err != nil {
 			return annotateShotOutput{}, err
 		}
@@ -331,7 +331,7 @@ func annotateShot(deps Deps, in annotateShotInput) (annotateShotOutput, error) {
 		// saves (#1991): stock, bean age and per-bean statistics key on them.
 		patch["beanId"] = float64(*in.BeanID)
 		patch["coffee"] = name
-		if prev := annotationFloat(shot, "beanId"); prev == nil || *prev != float64(*in.BeanID) {
+		if shot.Annotation().BeanID != *in.BeanID {
 			// The frozen portion, bean age and roast date described the old
 			// bean. Clearing them books the portion back to its bag, and
 			// PatchAnnotation derives the new bean's age from the library.
@@ -352,34 +352,19 @@ func annotateShot(deps Deps, in annotateShotInput) (annotateShotOutput, error) {
 		log.Printf("mcp: annotate_shot %d: saving: %v", in.ID, err)
 		return annotateShotOutput{}, fmt.Errorf("could not save the annotation for shot %d; try again", in.ID)
 	}
-	if ann == nil {
-		ann = map[string]any{}
-	}
-	out := annotateShotOutput{ID: in.ID}
-	if rating, ok := annotationRating(ann); ok {
-		out.Rating = &rating
-	}
-	if notes, ok := ann["notes"].(string); ok {
-		out.Notes = &notes
-	}
-	if setting, ok := ann["grindSetting"].(string); ok {
-		out.GrindSetting = &setting
-	}
-	if tag, ok := ann["tasteTag"].(string); ok {
-		out.TasteTag = &tag
+	saved := shots.ReadAnnotation(ann)
+	out := annotateShotOutput{
+		ID:           in.ID,
+		Rating:       optional(saved.Rating),
+		Notes:        optional(saved.Notes),
+		GrindSetting: optional(saved.GrindSetting),
+		TasteTag:     optional(saved.TasteTag),
+		BeanID:       optional(saved.BeanID),
+		Bean:         optional(saved.Coffee),
+		DoseG:        optional(saved.Dose),
 	}
 	if a, ok := shots.AnalysisOf(ann); ok {
 		out.Analysis = &shotAnalysis{Text: a.Text, Source: a.Source, SavedAt: a.SavedAt}
-	}
-	if id, ok := ann["beanId"].(float64); ok {
-		beanID := int64(id)
-		out.BeanID = &beanID
-	}
-	if coffee, ok := ann["coffee"].(string); ok {
-		out.Bean = &coffee
-	}
-	if dose, ok := ann["dose"].(float64); ok {
-		out.DoseG = &dose
 	}
 	// The annotation itself changes the shot; its dose also drives the library's
 	// derived bag stock, so both kinds changed (#1539 slice 2).
@@ -516,8 +501,11 @@ func formatValidationIssues(issues []shots.ValidationIssue) string {
 	return strings.Join(parts, "; ")
 }
 
-// annotationRating reads a stored annotation value as a 1-5 rating through the
-// same ratingValue parser the read tools use (#1622 slice 12).
-func annotationRating(ann map[string]any) (int, bool) {
-	return ratingValue(ann["rating"])
+// optional is nil for the zero value, so the JSON leaves the key out.
+func optional[T comparable](v T) *T {
+	var zero T
+	if v == zero {
+		return nil
+	}
+	return &v
 }

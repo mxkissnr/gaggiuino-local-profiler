@@ -50,19 +50,11 @@ type ComparativeSibling struct {
 // different bean is NOT rescued by a name match — the same #456 convention
 // library.ComputeBeanRemaining already follows), else a case-insensitive
 // coffee-name comparison.
-func comparativeSameBean(annA, annB map[string]any) bool {
-	beanIDA, hasA := annA["beanId"]
-	beanIDB, hasB := annB["beanId"]
-	if hasA && hasB && beanIDA != nil && beanIDB != nil {
-		fa, okA := toFloat(beanIDA)
-		fb, okB := toFloat(beanIDB)
-		if okA && okB {
-			return fa == fb
-		}
+func comparativeSameBean(a, b Annotation) bool {
+	if a.BeanID != 0 && b.BeanID != 0 {
+		return a.BeanID == b.BeanID
 	}
-	coffeeA, _ := annA["coffee"].(string)
-	coffeeB, _ := annB["coffee"].(string)
-	return coffeeA != "" && strings.EqualFold(strings.TrimSpace(coffeeA), strings.TrimSpace(coffeeB))
+	return a.Coffee != "" && strings.EqualFold(strings.TrimSpace(a.Coffee), strings.TrimSpace(b.Coffee))
 }
 
 // comparativeMatch is one reference shot's comparison key — what decides
@@ -70,11 +62,10 @@ func comparativeSameBean(annA, annB map[string]any) bool {
 // grinder and profile, dose within 1 g, a numeric grind setting).
 type comparativeMatch struct {
 	shotID          int64
-	ann             map[string]any
+	ann             Annotation
 	grinder         string
 	profile         string
 	dose            float64
-	hasDose         bool
 	currentGrind    float64
 	hasCurrentGrind bool
 	tasteTag        string
@@ -103,12 +94,12 @@ type comparableSibling struct {
 // no coffee or grinder (no advice is possible then), or is a mixed shot
 // (#1837): a bean mix has no single bean to compare grind settings against.
 func newComparativeMatch(shot Shot) *comparativeMatch {
-	ann := toMap(shot["annotation"])
-	if IsBeanMix(ann) {
+	ann := shot.Annotation()
+	if ann.IsMix() {
 		return nil
 	}
-	coffee := strings.ToLower(strings.TrimSpace(annotationStr(ann, "coffee")))
-	grinder := strings.ToLower(strings.TrimSpace(annotationStr(ann, "grinder")))
+	coffee := strings.ToLower(strings.TrimSpace(ann.Coffee))
+	grinder := strings.ToLower(strings.TrimSpace(ann.Grinder))
 	if coffee == "" || grinder == "" {
 		return nil
 	}
@@ -117,12 +108,12 @@ func newComparativeMatch(shot Shot) *comparativeMatch {
 		ann:      ann,
 		grinder:  grinder,
 		profile:  strings.ToLower(strings.TrimSpace(shot.profileName())),
-		tasteTag: tasteTagOf(ann),
+		tasteTag: ann.TasteTag,
 	}
-	m.grinderID = AnnotationGrinderID(ann)
+	m.grinderID = ann.GrinderID
 	m.scale = loadGrinderScale(m.grinderID, grinder)
 	m.toNow = loadGrindNormalizer(m.grinderID, grinder)
-	m.dose, m.hasDose = toFloat(ann["dose"])
+	m.dose = ann.Dose
 	m.currentGrind, m.hasCurrentGrind = m.position(shot, ann)
 	return m
 }
@@ -130,8 +121,8 @@ func newComparativeMatch(shot Shot) *comparativeMatch {
 // position is a shot's grind setting read on the grinder's scale and moved
 // to the grinder's current zero point, so shots on both sides of a
 // zero-point reset compare (#2311).
-func (m *comparativeMatch) position(s Shot, ann map[string]any) (float64, bool) {
-	p, ok := grindscale.Position(m.scale, annotationStr(ann, "grindSetting"))
+func (m *comparativeMatch) position(s Shot, ann Annotation) (float64, bool) {
+	p, ok := grindscale.Position(m.scale, ann.GrindSetting)
 	if !ok || m.toNow == nil {
 		return p, ok
 	}
@@ -151,7 +142,7 @@ func (m *comparativeMatch) sibling(s Shot, score *int) (comparableSibling, bool)
 		shotID:    s.id(),
 		grind:     g,
 		score:     *score,
-		tasteTag:  tasteTagOf(toMap(s["annotation"])),
+		tasteTag:  s.Annotation().TasteTag,
 		timestamp: int64(ts),
 		duration:  dur,
 	}, true
@@ -164,9 +155,9 @@ func (m *comparativeMatch) grindOf(s Shot) (float64, bool) {
 	if s.id() == m.shotID {
 		return 0, false
 	}
-	a := toMap(s["annotation"])
+	a := s.Annotation()
 	// A mixed shot is neither bean, so it never counts as a sibling (#1837).
-	if IsBeanMix(a) || !comparativeSameBean(m.ann, a) {
+	if a.IsMix() || !comparativeSameBean(m.ann, a) {
 		return 0, false
 	}
 	if !m.sameGrinder(a) {
@@ -175,11 +166,8 @@ func (m *comparativeMatch) grindOf(s Shot) (float64, bool) {
 	if strings.ToLower(strings.TrimSpace(s.profileName())) != m.profile {
 		return 0, false
 	}
-	if m.hasDose && m.dose > 0 {
-		sd, ok := toFloat(a["dose"])
-		if !ok || sd <= 0 || abs(sd-m.dose) > 1 {
-			return 0, false
-		}
+	if m.dose > 0 && (a.Dose == 0 || abs(a.Dose-m.dose) > 1) {
+		return 0, false
 	}
 	// Same grinder as the reference shot, so its scale reads this setting too.
 	return m.position(s, a)
@@ -188,11 +176,11 @@ func (m *comparativeMatch) grindOf(s Shot) (float64, bool) {
 // sameGrinder reports whether annotation a names the reference shot's
 // grinder: by id when both shots store one (a renamed grinder keeps its
 // shots, #2328), else by name, ignoring case.
-func (m *comparativeMatch) sameGrinder(a map[string]any) bool {
-	if id := AnnotationGrinderID(a); id > 0 && m.grinderID > 0 {
-		return id == m.grinderID
+func (m *comparativeMatch) sameGrinder(a Annotation) bool {
+	if a.GrinderID > 0 && m.grinderID > 0 {
+		return a.GrinderID == m.grinderID
 	}
-	return strings.ToLower(strings.TrimSpace(annotationStr(a, "grinder"))) == m.grinder
+	return strings.ToLower(strings.TrimSpace(a.Grinder)) == m.grinder
 }
 
 // advice ranks the comparable shots' grind settings and phrases the result
@@ -347,12 +335,6 @@ func (m *comparativeMatch) direction(diff float64) string {
 	default:
 		return "coarser"
 	}
-}
-
-// annotationStr reads ann[key] as a string, or "" if absent/not a string.
-func annotationStr(ann map[string]any, key string) string {
-	v, _ := ann[key].(string)
-	return v
 }
 
 func abs(v float64) float64 {

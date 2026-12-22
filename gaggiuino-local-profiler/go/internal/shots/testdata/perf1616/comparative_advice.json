@@ -34,11 +34,16 @@
   },
   "12": {
     "Type": "finer",
-    "Text": "1 comparable shots: grind 12.5 → score 79 — grind finer",
-    "SampleCount": 1,
-    "BestGrindSetting": 12.5,
-    "BestScore": 79,
+    "Text": "2 comparable shots: grind 11 → score 81 — grind finer",
+    "SampleCount": 2,
+    "BestGrindSetting": 11,
+    "BestScore": 81,
     "Siblings": [
+      {
+        "ShotID": 40,
+        "Grind": "11",
+        "Score": 81
+      },
       {
         "ShotID": 106,
         "Grind": "12.5",
@@ -68,7 +73,20 @@
   "174": null,
   "177": null,
   "179": null,
-  "18": null,
+  "18": {
+    "Type": "finer",
+    "Text": "1 comparable shots: grind 11 → score 81 — grind finer",
+    "SampleCount": 1,
+    "BestGrindSetting": 11,
+    "BestScore": 81,
+    "Siblings": [
+      {
+        "ShotID": 78,
+        "Grind": "11",
+        "Score": 81
+      }
+    ]
+  },
   "180": null,
   "20": null,
   "20000001": null,
@@ -82,7 +100,20 @@
   "26": null,
   "28": null,
   "31": null,
-  "34": null,
+  "34": {
+    "Type": "ok",
+    "Text": "1 comparable shots confirm your grind setting (avg score 75)",
+    "SampleCount": 1,
+    "BestGrindSetting": 12,
+    "BestScore": 75,
+    "Siblings": [
+      {
+        "ShotID": 2,
+        "Grind": "12",
+        "Score": 75
+      }
+    ]
+  },
   "39": {
     "Type": "finer",
     "Text": "1 comparable shots: grind 8.5 → score 80 — grind finer",
@@ -137,7 +168,20 @@
   "7": null,
   "72": null,
   "74": null,
-  "77": null,
+  "77": {
+    "Type": "finer",
+    "Text": "1 comparable shots: grind 9 → score 81 — grind finer",
+    "SampleCount": 1,
+    "BestGrindSetting": 9,
+    "BestScore": 81,
+    "Siblings": [
+      {
+        "ShotID": 164,
+        "Grind": "9",
+        "Score": 81
+      }
+    ]
+  },
   "80": null,
   "82": null,
   "85": null,

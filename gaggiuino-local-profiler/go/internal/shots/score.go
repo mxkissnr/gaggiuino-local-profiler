@@ -21,7 +21,7 @@ import (
 // TestScoreVersionPinsParityFixture fails when test/fixtures/score-parity.json's
 // expected scores change without a bump. It is spliced into SQL as a
 // literal, so it must stay a plain [a-z0-9] tag.
-const scoreVersion = "v6"
+const scoreVersion = "v7"
 
 // Bean is the subset of a library bean's fields the scorer reads
 // (brewTempC/brewRatio) to replace the generic fixed-band targets with the
@@ -502,7 +502,7 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 		})
 	}
 
-	ann := toMap(shot["annotation"])
+	ann := shot.Annotation()
 	// ss.weight already applies the `d.shotWeight || d.weight || []`
 	// truthiness rule (see scoreSeries.weight's doc comment).
 	wArr := ss.weight
@@ -511,7 +511,7 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 		finalW = maxOf(divAll(wArr, 10))
 	}
 
-	dose, _ := toFloat(ann["dose"])
+	dose := ann.Dose
 	if dose > 0 && finalW != 0 {
 		r := finalW / dose
 		var sRatio float64
@@ -565,8 +565,8 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 		})
 	}
 
-	tds, hasTDS := toFloat(ann["tds"])
-	if dose > 0 && hasTDS && tds != 0 && finalW != 0 {
+	tds := ann.TDS
+	if dose > 0 && tds > 0 && finalW != 0 {
 		ey := (finalW * tds) / dose
 		var sEY float64
 		switch {

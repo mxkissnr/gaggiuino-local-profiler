@@ -17,7 +17,7 @@ import (
 const (
 	// pinnedScoreVersion and pinnedParityDigest are updated together, and
 	// only together with a scoreVersion bump when an expected score changed.
-	pinnedScoreVersion = "v6"
+	pinnedScoreVersion = "v7"
 	pinnedParityDigest = "cdf09c3b9942d2fa62b7f54b26e075165cd215eb8a69ae3ab36a1dcc5bbfc82c"
 )
 

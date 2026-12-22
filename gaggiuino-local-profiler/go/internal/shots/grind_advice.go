@@ -188,7 +188,7 @@ func shotTasteOutcome(tag, dir string, timeFarOff bool) string {
 // It never overrides a warning (channeling, ratio) or the phase-time "none"
 // base, which gives no direction for a tag to refine (#2266).
 func applyShotTaste(base *GrindAdvice, shot Shot, target *TimeTarget, lang string) *GrindAdvice {
-	tag := tasteTagOf(toMap(shot["annotation"]))
+	tag := shot.Annotation().TasteTag
 	if base == nil || tag == "" || base.Type == "warning" {
 		return base
 	}

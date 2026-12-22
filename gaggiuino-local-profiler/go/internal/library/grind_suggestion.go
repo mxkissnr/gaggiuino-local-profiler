@@ -59,7 +59,7 @@ const minComboSamples = 3
 // grindShot is one shot of the history: its time, annotation and score.
 type grindShot struct {
 	ts    int64
-	ann   map[string]any
+	ann   shots.Annotation
 	score *int
 }
 
@@ -73,15 +73,12 @@ type beanQuery struct {
 
 // matches is the frontend's old rule: bean id first when both sides have
 // one, else a case-insensitive name match.
-func (q beanQuery) matches(ann map[string]any) bool {
-	if q.hasID {
-		if v, ok := ann["beanId"].(float64); ok {
-			return int64(v) == q.id
-		}
+func (q beanQuery) matches(ann shots.Annotation) bool {
+	if q.hasID && ann.BeanID != 0 {
+		return ann.BeanID == q.id
 	}
 	name := strings.TrimSpace(q.name)
-	coffee, _ := ann["coffee"].(string)
-	return name != "" && strings.EqualFold(strings.TrimSpace(coffee), name)
+	return name != "" && strings.EqualFold(strings.TrimSpace(ann.Coffee), name)
 }
 
 // valueText is an annotation value (string or number) as text.
@@ -98,19 +95,17 @@ func valueText(v any) string {
 func numberText(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
 // loadGrindShots returns the non-trashed shots keep accepts, newest first.
-func loadGrindShots(repo *shots.Repository, keep func(ann map[string]any) bool) ([]grindShot, error) {
+func loadGrindShots(repo *shots.Repository, keep func(ann shots.Annotation) bool) ([]grindShot, error) {
 	rows, err := repo.ScoredAnnotatedShots(func(s shots.Shot) bool {
-		ann, _ := s["annotation"].(map[string]any)
-		return ann != nil && keep(ann)
+		return keep(s.Annotation())
 	})
 	if err != nil {
 		return nil, err
 	}
 	out := make([]grindShot, 0, len(rows))
 	for _, r := range rows {
-		ann, _ := r.Shot["annotation"].(map[string]any)
 		ts, _ := r.Shot["timestamp"].(int64)
-		out = append(out, grindShot{ts: ts, ann: ann, score: r.Score})
+		out = append(out, grindShot{ts: ts, ann: r.Shot.Annotation(), score: r.Score})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].ts > out[j].ts })
 	return out, nil
@@ -118,13 +113,12 @@ func loadGrindShots(repo *shots.Repository, keep func(ann map[string]any) bool) 
 
 // onGrinder reports whether a shot annotation names library grinder g
 // (#2328): by id when the shot stores one, else by name, ignoring case.
-func onGrinder(ann map[string]any, g Entity, name string) bool {
-	if gid := shots.AnnotationGrinderID(ann); gid > 0 {
+func onGrinder(gid int64, grinder string, g Entity, name string) bool {
+	if gid > 0 {
 		id, ok := grindscale.GrinderID(g)
 		return ok && gid == id
 	}
-	n, _ := ann["grinder"].(string)
-	return strings.EqualFold(strings.TrimSpace(n), strings.TrimSpace(name))
+	return strings.EqualFold(strings.TrimSpace(grinder), strings.TrimSpace(name))
 }
 
 // bestGrindCombos groups the bean's scored shots by grinder and grind setting
@@ -138,14 +132,13 @@ func bestGrindCombos(beanShots []grindShot, grinders []Entity) []GrindCombo {
 	var order []string
 	groups := map[string]*group{}
 	for _, s := range beanShots {
-		grinder, _ := s.ann["grinder"].(string)
-		grinder = strings.TrimSpace(grinder)
+		grinder := strings.TrimSpace(s.ann.Grinder)
 		if grinder == "" || s.score == nil {
 			continue
 		}
 		// #2328: group by the grinder's id when the shot's grinder resolves,
 		// and show its current library name.
-		gid := shots.AnnotationGrinderID(s.ann)
+		gid := s.ann.GrinderID
 		ident := "name:" + strings.ToLower(grinder)
 		if g := grindscale.FindGrinder(grinders, gid, grinder); g != nil {
 			if id, ok := grindscale.GrinderID(g); ok {
@@ -156,7 +149,7 @@ func bestGrindCombos(beanShots []grindShot, grinders []Entity) []GrindCombo {
 			}
 		}
 		scale := grindscale.ForGrinder(grinders, gid, grinder)
-		pos, ok := grindscale.Position(scale, valueText(s.ann["grindSetting"]))
+		pos, ok := grindscale.Position(scale, s.ann.GrindSetting)
 		if !ok {
 			continue
 		}
@@ -201,8 +194,8 @@ func bestGrindCombos(beanShots []grindShot, grinders []Entity) []GrindCombo {
 // beanGrindShots is the bean's non-mixed shots (bean id first, else the
 // name), newest first.
 func beanGrindShots(repo *shots.Repository, q beanQuery) ([]grindShot, error) {
-	return loadGrindShots(repo, func(ann map[string]any) bool {
-		return !shots.IsBeanMix(ann) && q.matches(ann)
+	return loadGrindShots(repo, func(ann shots.Annotation) bool {
+		return !ann.IsMix() && q.matches(ann)
 	})
 }
 
@@ -283,11 +276,11 @@ func knownSetting(grinders []Entity, bean Entity, g Entity, grinder string) (str
 	known, _ := bean["knownGrindSettings"].([]any)
 	for _, raw := range known {
 		k, _ := raw.(map[string]any)
-		if (g != nil || grinder != "") && !onGrinder(k, g, grinder) {
+		name, _ := k["grinder"].(string)
+		id, setting := annotationID(k["grinderId"]), valueText(k["grindSetting"])
+		if (g != nil || grinder != "") && !onGrinder(id, name, g, grinder) {
 			continue
 		}
-		name, _ := k["grinder"].(string)
-		id, setting := shots.AnnotationGrinderID(k), valueText(k["grindSetting"])
 		if at, ok := idOf(k, "updatedAt"); ok {
 			setting = currentSetting(grinders, id, name, setting, at/1000)
 		}
@@ -323,8 +316,7 @@ func currentSetting(grinders []Entity, id int64, name, text string, atSec int64)
 }
 
 func currentShotSetting(grinders []Entity, shot *grindShot) string {
-	name, _ := shot.ann["grinder"].(string)
-	return currentSetting(grinders, shots.AnnotationGrinderID(shot.ann), name, valueText(shot.ann["grindSetting"]), shot.ts)
+	return currentSetting(grinders, shot.ann.GrinderID, shot.ann.Grinder, shot.ann.GrindSetting, shot.ts)
 }
 
 // suggestPrefill picks the bean's grinder, setting and dose (#310, #389,
@@ -342,15 +334,15 @@ func suggestPrefill(lib Library, q beanQuery, beanShots []grindShot, combos []Gr
 		lastGrindShot = lastForBean
 	} else {
 		for i := range beanShots {
-			if onGrinder(beanShots[i].ann, defGrinder, def) && valueText(beanShots[i].ann["grindSetting"]) != "" {
+			if onGrinder(beanShots[i].ann.GrinderID, beanShots[i].ann.Grinder, defGrinder, def) && beanShots[i].ann.GrindSetting != "" {
 				lastGrindShot = &beanShots[i]
 				break
 			}
 		}
 	}
 	grinder, setting := "", ""
-	if recent && lastGrindShot != nil && valueText(lastGrindShot.ann["grindSetting"]) != "" {
-		grinder, _ = lastGrindShot.ann["grinder"].(string)
+	if recent && lastGrindShot != nil && lastGrindShot.ann.GrindSetting != "" {
+		grinder = lastGrindShot.ann.Grinder
 		setting = currentShotSetting(lib.Grinders, lastGrindShot)
 	}
 	if setting == "" {
@@ -369,15 +361,15 @@ func suggestPrefill(lib Library, q beanQuery, beanShots []grindShot, combos []Gr
 	}
 	if lastGrindShot != nil {
 		if grinder == "" {
-			grinder, _ = lastGrindShot.ann["grinder"].(string)
+			grinder = lastGrindShot.ann.Grinder
 		}
 		if setting == "" {
 			setting = currentShotSetting(lib.Grinders, lastGrindShot)
 		}
 	}
 	dose := ""
-	if lastForBean != nil {
-		dose = valueText(lastForBean.ann["dose"])
+	if lastForBean != nil && lastForBean.ann.Dose > 0 {
+		dose = numberText(lastForBean.ann.Dose)
 	}
 	if def != "" {
 		grinder = def
@@ -444,8 +436,8 @@ func dialinStartGrind(lib Library, repo *shots.Repository, q beanQuery, s GrindS
 	if grinder == "" {
 		return nil, nil
 	}
-	grinderShots, err := loadGrindShots(repo, func(ann map[string]any) bool {
-		return onGrinder(ann, session, grinder)
+	grinderShots, err := loadGrindShots(repo, func(ann shots.Annotation) bool {
+		return onGrinder(ann.GrinderID, ann.Grinder, session, grinder)
 	})
 	if err != nil {
 		return nil, err
@@ -453,9 +445,9 @@ func dialinStartGrind(lib Library, repo *shots.Repository, q beanQuery, s GrindS
 	// #2387: newest first; a shot without a setting, or with one the grinder's
 	// scale cannot read, is skipped instead of ending the search.
 	for _, shot := range grinderShots {
-		id := shots.AnnotationGrinderID(shot.ann)
+		id := shot.ann.GrinderID
 		scale := grindscale.ForGrinder(lib.Grinders, id, grinder)
-		pos, ok := grindscale.Position(scale, valueText(shot.ann["grindSetting"]))
+		pos, ok := grindscale.Position(scale, shot.ann.GrindSetting)
 		if !ok {
 			continue
 		}

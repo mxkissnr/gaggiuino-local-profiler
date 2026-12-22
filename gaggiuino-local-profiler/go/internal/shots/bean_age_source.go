@@ -34,7 +34,7 @@ import (
 // beanAgeSource is the loader cmd/server installs: it loads whatever the lookup
 // needs (the library's beans) once and returns a per-annotation age function
 // over that snapshot.
-var beanAgeSource atomic.Pointer[func() (func(ann map[string]any, shotSec int64) (int, bool), error)]
+var beanAgeSource atomic.Pointer[func() (func(ann Annotation, shotSec int64) (int, bool), error)]
 
 // beanAgeSourceErrOnce logs a failing source only once — a DB read error would
 // otherwise print on every annotation save without ever being actionable.
@@ -43,7 +43,7 @@ var beanAgeSourceErrOnce sync.Once
 // SetBeanAgeSource installs the process-wide bean-age source. It is intended to
 // be called once at startup; passing nil restores the no-source behaviour (no
 // derived age is stored), which tests rely on.
-func SetBeanAgeSource(fn func() (func(ann map[string]any, shotSec int64) (int, bool), error)) {
+func SetBeanAgeSource(fn func() (func(ann Annotation, shotSec int64) (int, bool), error)) {
 	if fn == nil {
 		beanAgeSource.Store(nil)
 		return
@@ -70,7 +70,7 @@ func (r *Repository) shotTimestamp(id int64) (int64, bool, error) {
 // annotation, or nil when no age can be derived. Every reason to give up is a
 // nil result rather than an error: no source installed, a failing source (logged
 // once), a shot with no row or no usable timestamp.
-func (s *Service) loadBeanAge(shotID int64) func(ann map[string]any) (int, bool) {
+func (s *Service) loadBeanAge(shotID int64) func(ann Annotation) (int, bool) {
 	src := beanAgeSource.Load()
 	if src == nil {
 		return nil
@@ -89,7 +89,7 @@ func (s *Service) loadBeanAge(shotID int64) func(ann map[string]any) (int, bool)
 	if err != nil || !ok || ts <= 0 {
 		return nil
 	}
-	return func(ann map[string]any) (int, bool) {
+	return func(ann Annotation) (int, bool) {
 		return lookup(ann, ts)
 	}
 }

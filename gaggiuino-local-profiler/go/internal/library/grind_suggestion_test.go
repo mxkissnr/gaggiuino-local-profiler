@@ -13,7 +13,7 @@ import (
 
 func gs(ts int64, coffee, grinder, setting string, score int) grindShot {
 	sc := score
-	return grindShot{ts: ts, ann: map[string]any{"coffee": coffee, "grinder": grinder, "grindSetting": setting}, score: &sc}
+	return grindShot{ts: ts, ann: shots.ReadAnnotation(map[string]any{"coffee": coffee, "grinder": grinder, "grindSetting": setting}), score: &sc}
 }
 
 func TestBestGrindCombos_NeedThreeScoredShots(t *testing.T) {
@@ -21,7 +21,7 @@ func TestBestGrindCombos_NeedThreeScoredShots(t *testing.T) {
 	if got := bestGrindCombos(two, nil); len(got) != 0 {
 		t.Fatalf("two shots must not make a combo: %+v", got)
 	}
-	unscored := append(two, grindShot{ts: 0, ann: map[string]any{"grinder": "Niche", "grindSetting": "18"}})
+	unscored := append(two, grindShot{ts: 0, ann: shots.ReadAnnotation(map[string]any{"grinder": "Niche", "grindSetting": "18"})})
 	if got := bestGrindCombos(unscored, nil); len(got) != 0 {
 		t.Fatalf("an unscored shot does not count: %+v", got)
 	}
@@ -136,16 +136,16 @@ func TestBestGrindCombosEqualsSuggestionCombos(t *testing.T) {
 
 func TestBeanQuery_IdFirstThenName(t *testing.T) {
 	q := beanQuery{id: 7, hasID: true, name: "Bean A"}
-	if !q.matches(map[string]any{"beanId": 7.0, "coffee": "Other"}) {
+	if !q.matches(shots.ReadAnnotation(map[string]any{"beanId": 7.0, "coffee": "Other"})) {
 		t.Fatal("same id must match")
 	}
-	if q.matches(map[string]any{"beanId": 8.0, "coffee": "Bean A"}) {
+	if q.matches(shots.ReadAnnotation(map[string]any{"beanId": 8.0, "coffee": "Bean A"})) {
 		t.Fatal("another bean id must not be rescued by the name")
 	}
-	if !q.matches(map[string]any{"coffee": " bean a "}) {
+	if !q.matches(shots.ReadAnnotation(map[string]any{"coffee": " bean a "})) {
 		t.Fatal("a shot without bean id matches by name")
 	}
-	if (beanQuery{name: ""}).matches(map[string]any{"coffee": ""}) {
+	if (beanQuery{name: ""}).matches(shots.ReadAnnotation(map[string]any{"coffee": ""})) {
 		t.Fatal("an empty name matches nothing")
 	}
 }
@@ -176,7 +176,7 @@ func lib(grinders []Entity, beans ...Entity) Library {
 }
 
 func at(ts int64, grinder, setting string, dose float64) grindShot {
-	return grindShot{ts: ts, ann: map[string]any{"coffee": "Bean A", "grinder": grinder, "grindSetting": setting, "dose": dose}}
+	return grindShot{ts: ts, ann: shots.ReadAnnotation(map[string]any{"coffee": "Bean A", "grinder": grinder, "grindSetting": setting, "dose": dose})}
 }
 
 func TestSuggestPrefill_BestComboThenKnownThenLastShot(t *testing.T) {
@@ -371,8 +371,8 @@ func TestBestGrindCombos_GroupsByGrinderIDAndShowsTheCurrentName(t *testing.T) {
 	var beanShots []grindShot
 	for i := int64(1); i <= 4; i++ {
 		beanShots = append(beanShots,
-			grindShot{ts: i, score: &score, ann: map[string]any{"coffee": "Bean A", "grinder": "Niche", "grinderId": float64(5), "grindSetting": "12"}},
-			grindShot{ts: i, score: &score, ann: map[string]any{"coffee": "Bean A", "grinder": "Niche zero", "grinderId": float64(6), "grindSetting": "12"}})
+			grindShot{ts: i, score: &score, ann: shots.ReadAnnotation(map[string]any{"coffee": "Bean A", "grinder": "Niche", "grinderId": float64(5), "grindSetting": "12"})},
+			grindShot{ts: i, score: &score, ann: shots.ReadAnnotation(map[string]any{"coffee": "Bean A", "grinder": "Niche zero", "grinderId": float64(6), "grindSetting": "12"})})
 	}
 	combos := bestGrindCombos(beanShots, grinders)
 	if len(combos) != 2 {
