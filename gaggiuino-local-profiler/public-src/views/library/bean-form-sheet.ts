@@ -475,6 +475,7 @@ const BEAN_FIELD_ERRORS: Record<string, string> = {
   brew_temp_range: 'beanFormBrewTemp',
   brew_time_range: 'beanFormBrewTime',
   brew_ratio_format: 'beanFormBrewRatio',
+  roast_date_invalid: 'beanFormRoastDate',
 };
 
 // Marks the field a rejected save names; false when the error names none.
@@ -484,6 +485,7 @@ function _markBeanFieldError(e: unknown): boolean {
   const input = _field(id);
   const message = id === 'beanFormBrewRatio'
     ? t('bean_err_ratio')
+    : id === 'beanFormRoastDate' ? t('date_err_future')
     : t('bean_err_range', input.getAttribute('min') ?? '', input.getAttribute('max') ?? '');
   markFieldInvalid(input, message);
   return true;

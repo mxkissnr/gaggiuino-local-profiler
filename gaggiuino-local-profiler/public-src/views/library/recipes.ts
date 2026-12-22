@@ -9,7 +9,7 @@ import { WATER_DROP_ICON_SVG, SNOWFLAKE_ICON_SVG, LINK_ICON_SVG, ICON_TRASH } fr
 import { attachAutocomplete } from '../../components/autocomplete.js';
 import { showToast } from '../../components/toast.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
-import { markFieldInvalid } from '../../components/field-error.js';
+import { markFieldInvalid, markOutOfRange } from '../../components/field-error.js';
 import { bindFormAutosave } from '../../components/form-autosave.js';
 import { _renderBeanSelect } from '../shots/annotation.js';
 import type { Recipe } from '../../api/types.js';
@@ -206,6 +206,7 @@ async function _persistRecipe(): Promise<boolean> {
   if (_recipeSaveInFlight) return false;
   const name = (document.getElementById('recipeFormName') as HTMLInputElement).value.trim();
   if (!name) { markFieldInvalid(document.getElementById('recipeFormName')); return false; }
+  if (markOutOfRange(['recipeFormDose', 'recipeFormYield', 'recipeFormTime', 'recipeFormWaterTemp', 'recipeFormWaterG', 'recipeFormIceG'])) return false;
   const payload = {
     name,
     brewMethod:    (document.getElementById('recipeFormBrewMethod') as HTMLInputElement).value,

@@ -33,7 +33,7 @@ const { S } = await import('../public-src/state/index.js');
 const { t } = await import('../public-src/i18n.js');
 const { _shotTrackerAge, _renderFrozenPortionPills, updateDegassing, applyServedBeanAge } = await import('../public-src/views/shots/annotation.js');
 const { beanFreshBadge } = await import('../public-src/views/library/bean-card.js');
-const { renderFreshnessBadge, hideFreshnessBadge } = await import('../public-src/views/shots/detail-page.js');
+const { renderFreshnessBadge, renderUnknownBeanAge, hideFreshnessBadge } = await import('../public-src/views/shots/detail-page.js');
 
 const now = new Date(2026, 6, 5, 12).getTime(); // 2026-07-05 noon, local time
 
@@ -232,6 +232,14 @@ describe('annotation panel and badges with a frozen portion (#1953)', () => {
         expect(el.style.display).toBe('');
         hideFreshnessBadge(el);
         expect(el.style.display).toBe('none');
+    });
+
+    it('says why a shot without a date has no bean age (#2546)', () => {
+        const el = { className: 'badge badge--ok', textContent: '', title: 'x', style: { display: 'none' } } as unknown as HTMLElement;
+        renderUnknownBeanAge(el);
+        expect(el.textContent).toBe(t('bean_age_unknown'));
+        expect(el.className).toBe('badge');
+        expect(el.style.display).toBe('');
     });
 
     it('colours the shot page badge like the bean card and names the band in the tooltip (#2415)', async () => {

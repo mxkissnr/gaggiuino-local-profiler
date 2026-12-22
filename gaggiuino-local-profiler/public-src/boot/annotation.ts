@@ -5,10 +5,10 @@
 import { S } from '../state/index.js';
 import type { Bean } from '../api/types.js';
 import { renderStars, scheduleAutoSave, flushAutoSave, panelChoiceEdited, updateDegassing,
-         defaultGrinderName, _renderFrozenPortionPills,
+         _renderFrozenPortionPills,
          renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange } from '../views/shots.js';
 import { getGrindSuggestion } from '../api/library.js';
-import { checkGrindField, grindSelectId, refreshGrindField, renderGrindField, tidyGrindField } from '../views/shots/grind-field.js';
+import { checkGrindField, getGrindFieldValue, grindSelectId, refreshGrindField, renderGrindField, tidyGrindField } from '../views/shots/grind-field.js';
 import { addMixRow, isMixActive } from '../views/shots/annotation-mix.js';
 
 export function wireAnnotationPanel(): void {
@@ -53,20 +53,26 @@ export function wireAnnotationPanel(): void {
       // (best scored combo, then known-good grind, then its last shot) —
       // never the literal previous shot, which may have used a different bean.
       const doseEl    = document.getElementById('annDose') as HTMLInputElement | null;
+      const shotId      = S.primaryShotId;
+      const grinderThen = getGrinderFieldValue('annGrinder', 'annGrinderOther');
+      const doseThen    = doseEl?.value;
+      // The setting belongs to the previous bean, so it never stays.
+      renderGrindField('annGrindSetting', grinderThen, '');
       // #2329: the server picks grinder, setting and dose; applied once it
       // answers, unless the user picked another bean meanwhile.
       void getGrindSuggestion({ beanId: bean.id, bean: name }).catch(() => null).then(res => {
-        if (annCoffee.value.trim() !== name) return;
+        if (annCoffee.value.trim() !== name || S.primaryShotId !== shotId) return;
         const suggested = res?.prefill ?? { grinder: '', grindSetting: '', dose: '' };
-        if (suggested.grinder) renderGrinderField('annGrinder', 'annGrinderOther', suggested.grinder);
-        // #1954: with a default grinder the field must never keep the previous
-        // bean's value — an empty suggestion clears it.
-        if (suggested.grindSetting || defaultGrinderName(S.coffeeLibrary)) {
-          renderGrindField('annGrindSetting', getGrinderFieldValue('annGrinder', 'annGrinderOther'), suggested.grindSetting);
+        // Only fields the user left alone while the answer was on its way.
+        if (getGrinderFieldValue('annGrinder', 'annGrinderOther') === grinderThen && !getGrindFieldValue('annGrindSetting')) {
+          if (suggested.grinder) renderGrinderField('annGrinder', 'annGrinderOther', suggested.grinder);
+          renderGrindField('annGrindSetting', suggested.grinder || grinderThen, suggested.grindSetting);
         }
         // #1837: in a mix the dose is the rows' sum, so a bean change must not
         // overwrite it with this bean's own suggestion.
-        if (suggested.dose && doseEl && !isMixActive()) doseEl.value = suggested.dose;
+        if (suggested.dose && doseEl && doseEl.value === doseThen && !isMixActive()) doseEl.value = suggested.dose;
+        // The bean's own save may be through already: save the filled fields too.
+        scheduleAutoSave();
       });
 
       // #2481: the bean's age at the shot comes from the server's answer to

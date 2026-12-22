@@ -11,8 +11,9 @@ const charts = vi.hoisted(() => [] as unknown[]);
 vi.mock('chart.js/auto', () => ({
   default: class { data: unknown; canvas = { addEventListener() {} }; constructor(_c: unknown, config: { data: unknown }) { this.data = config.data; charts.push(config); } destroy() {} },
 }));
-const el = { classList: { add() {}, remove() {} }, style: {}, setAttribute() {}, addEventListener() {} };
-g.document = { getElementById: () => el, body: el, documentElement: el, querySelectorAll: () => [] };
+const el = { classList: { add() {}, remove() {} }, style: {}, setAttribute() {}, addEventListener() {}, focus() {} };
+const keys: ((e: { key: string; preventDefault: () => void }) => void)[] = [];
+g.document = { addEventListener: (_: string, fn: (typeof keys)[number]) => { keys.push(fn); }, removeEventListener: () => { keys.pop(); }, activeElement: null, contains: () => false, getElementById: () => el, body: el, documentElement: el, querySelectorAll: () => [] };
 
 const { S } = await import('../public-src/state/index.js');
 const { openChartFullscreen, updatePQChart } = await import('../public-src/views/shots/charts.js');
@@ -41,5 +42,14 @@ describe('fullscreen chart', () => {
     openChartFullscreen();
     const title = (charts.at(-1) as Config).options.plugins.tooltip.callbacks.title!;
     expect(title([{ parsed: { x: 5 } }])).toMatch(/^Time: /);
+  });
+
+  it('closes on Escape', () => {
+    openChartFullscreen();
+    const removed: string[] = [];
+    el.classList.remove = ((name: string) => { removed.push(name); }) as () => void;
+    keys.at(-1)?.({ key: 'Escape', preventDefault() {} });
+    expect(removed).toEqual(['open']);
+    expect(keys).toHaveLength(0);
   });
 });

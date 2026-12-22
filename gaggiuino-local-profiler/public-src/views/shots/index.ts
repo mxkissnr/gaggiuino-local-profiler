@@ -20,15 +20,14 @@ import { formatTimeWindow } from '../library/profile-time-target.js';
 import { mapShotDatapoints } from '../../utils.js';
 import { ensureCurves, getRawCurve, getCachedShotData, getShotMetrics, evictCurve, getCurveError } from '../../shot-curves.js';
 import { shotHasNoExtraction, _miniShotChart } from './grind.js';
-import { renderAnnotationPanel, annotationBusy, _applyShotDefaults } from './annotation.js';
+import { renderAnnotationPanel, annotationBusy, _applyShotDefaults, renderHeroPhoto } from './annotation.js';
 import { syncAnalysisRow } from './analysis.js';
 import { markDirty }                                          from '../../live-sync.js';
 import { updatePQChart }                                      from './charts.js';
-import { renderFreshnessBadge, hideFreshnessBadge, processGroupHtml, shotSubtitleText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, tempText, loadErrorText, syncShotDetailError } from './detail-page.js';
+import { renderFreshnessBadge, renderUnknownBeanAge, hideFreshnessBadge, processGroupHtml, shotSubtitleText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, tempText, loadErrorText, syncShotDetailError } from './detail-page.js';
 import { updateMachineBanner, updateOnboardingPanel }          from '../../components/onboarding.js';
 import { GEAR_ICON_SVG, COFFEE_ICON_SVG, TARGET_ICON_SVG, LIGHTNING_ICON_SVG, SCALE_ICON_SVG, BAR_CHART_ICON_SVG } from '../../icons.js';
-import { loadShotImageBlobUrl, invalidateShotImage }          from '../../bean-image.js';
-import { openLightbox }                                       from '../../components/lightbox.js';
+import { invalidateShotImage } from '../../bean-image.js';
 import { showToast }                                          from '../../components/toast.js';
 import { confirmDialog }                                      from '../../components/confirm-dialog.js';
 import type { Html } from '../../utils.js';
@@ -224,6 +223,23 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
 
   const loadError = document.getElementById('shotsLoadError');
   if (loadError) loadError.hidden = true;
+  _showShotsOrEmpty();
+  updateOnboardingPanel();
+  // Re-evaluate the machine-unreachable banner as soon as shots finish loading,
+  // instead of waiting for the next 30s updateStatus() poll (#288).
+  updateMachineBanner();
+
+  // Background: pull every remaining page of shot metadata so S.allShots
+  // holds the full history for analytics / dial-in wizard / per-machine
+  // counts, without blocking first paint. A quiet reload
+  // that kept older entries uses replaceOlder so the walk commits the full
+  // fresh list once instead of prepending page by page.
+  void loadAllShotMeta(token, S.shotsPageCursor, { replaceOlder: olderEntries.length > 0, fetched });
+}
+
+// Opens the last selected (else the newest) shot of the active machine, or
+// shows the empty state when none of its shots is loaded.
+function _showShotsOrEmpty(): void {
   const empty     = _el('empty-state');
   const chartArea = _el('chart-area');
   if (S.shots.length > 0) {
@@ -250,17 +266,6 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
     empty.style.display     = 'flex';
     chartArea.style.display = 'none';
   }
-  updateOnboardingPanel();
-  // Re-evaluate the machine-unreachable banner as soon as shots finish loading,
-  // instead of waiting for the next 30s updateStatus() poll (#288).
-  updateMachineBanner();
-
-  // Background: pull every remaining page of shot metadata so S.allShots
-  // holds the full history for analytics / dial-in wizard / per-machine
-  // counts, without blocking first paint. A quiet reload
-  // that kept older entries uses replaceOlder so the walk commits the full
-  // fresh list once instead of prepending page by page.
-  void loadAllShotMeta(token, S.shotsPageCursor, { replaceOlder: olderEntries.length > 0, fetched });
 }
 
 // #2476: what failed, why and the way out (loadErrorText), the HTTP status as
@@ -431,6 +436,8 @@ export async function loadAllShotMeta(
         S.shotsPageCursor = cursor;
         S.shotsHasMore    = !!page.hasMore;
         renderedSinceStart = true;
+        // The newest page may hold only other machines' shots.
+        if (S.shots.length && _el('empty-state').style.display === 'flex') _showShotsOrEmpty();
         const now = Date.now();
         if (now - lastRenderAt >= RENDER_THROTTLE_MS) {
           renderSidebar();
@@ -831,6 +838,8 @@ export async function updateView(): Promise<void> {
   const beanAge  = ann.beanAgeDays ?? null;
   if (!shotB && beanAge != null && beanAge >= 0 && beanAge <= 365) {
     void renderFreshnessBadge(freshEl, beanAge, freshnessBeanId(ann));
+  } else if (!shotB && beanAge == null && shotA.dateUnknown === true && (ann.beanId != null || ann.coffee)) {
+    renderUnknownBeanAge(freshEl);
   } else { hideFreshnessBadge(freshEl); }
 
   // Firmware version badge
@@ -845,18 +854,7 @@ export async function updateView(): Promise<void> {
   // Shot photo (#448, #850), #2152: the same image the note fields show
   // (_renderShotPhoto() in annotation.ts) is the verdict's round avatar,
   // hidden in A/B compare mode; a click opens it full screen.
-  const heroPhotoEl = _el('shotHeroPhoto') as HTMLImageElement | null;
-  if (heroPhotoEl) {
-    if (!shotB && shotA.image) {
-      heroPhotoEl.classList.add('has-photo');
-      heroPhotoEl.onclick = () => { if (heroPhotoEl.src) openLightbox(heroPhotoEl.src); };
-      void loadShotImageBlobUrl(shotA.id).then(url => { if (url) heroPhotoEl.src = url; });
-    } else {
-      heroPhotoEl.classList.remove('has-photo');
-      heroPhotoEl.removeAttribute('src');
-      heroPhotoEl.onclick = null;
-    }
-  }
+  renderHeroPhoto(!shotB && shotA.image ? shotA.id : null);
 
   // Phases -> a compact sub-line on the Recipe zone's duration card (#398).
   // The GaggiMate named-phase lookup below upgrades this later if it lands.

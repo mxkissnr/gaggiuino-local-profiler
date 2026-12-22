@@ -47,3 +47,29 @@ func TestPlaceOrder_KioskCannotSetRecipient(t *testing.T) {
 		}
 	}
 }
+
+// The guest kiosk key must not read finished orders beyond the live queue.
+func TestListOrders_KioskGetsNoHistory(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	kiosk, err := auth.LoadKioskKeyStore(filepath.Join(t.TempDir(), auth.KioskKeyFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := kiosk.Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO orders (id, data) VALUES ('old', '{"id":"old","status":"done","customer":"BETA","createdAt":1700000000000,"completedAt":1700000000000}')`); err != nil {
+		t.Fatal(err)
+	}
+	srv := auth.RequireToken("full-token", nil, kiosk)(newMux(h))
+	for credential, want := range map[string]int{key: 0, "full-token": 1} {
+		r := httptest.NewRequest(http.MethodGet, "/api/orders?history=1", nil)
+		r.Header.Set("X-GLP-Token", credential)
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, r)
+		if got := len(decodeBodyArray(t, rec.Body.Bytes())); got != want {
+			t.Errorf("orders = %d, want %d (status %d)", got, want, rec.Code)
+		}
+	}
+}

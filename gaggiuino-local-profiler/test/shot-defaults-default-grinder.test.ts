@@ -150,7 +150,7 @@ describe('default grinder in shot defaults (#1954)', () => {
 
     await saveShotDefaultsSettings();
 
-    expect(showToast).toHaveBeenCalledWith('Error: ');
+    expect(showToast).toHaveBeenCalledWith('Error saving');
     expect(mocks.saveShotDefaults).not.toHaveBeenCalled();
     expect(grinderRows().find(r => r.id === 2)?.isDefault).toBeUndefined();
     expect(docEls.get('shotDefaultsSaveBtn')?.innerHTML).not.toContain('Saved');
@@ -165,7 +165,7 @@ describe('default grinder in shot defaults (#1954)', () => {
 
     await saveShotDefaultsSettings();
 
-    expect(showToast).toHaveBeenCalledWith('Error: ');
+    expect(showToast).toHaveBeenCalledWith('Error saving');
     expect(docEls.get('shotDefaultsSaveBtn')?.innerHTML).not.toContain('Saved');
     // The previous defaults survive a rejected POST unchanged.
     expect(S.shotDefaults?.dose).toBe(17);

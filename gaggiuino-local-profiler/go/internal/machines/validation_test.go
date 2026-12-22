@@ -147,3 +147,36 @@ func TestValidateSettingsPayload(t *testing.T) {
 		t.Fatal("expected invalid JSON to be rejected")
 	}
 }
+
+// Numbers outside the profile editor's fields are refused; the limits
+// themselves and a hold value (-1) of a GaggiMate pump pass.
+func TestProfileNumbersInRange(t *testing.T) {
+	gaggiuino := func(body string) error {
+		var p ProfileInput
+		if err := json.Unmarshal([]byte(body), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p.Validate()
+	}
+	gaggimate := func(body string) error { return validateGaggiMateProfileBody(json.RawMessage(body)) }
+	for name, c := range map[string]struct {
+		check func(string) error
+		body  string
+		ok    bool
+	}{
+		"limits":            {gaggiuino, `{"name":"a","waterTemperature":150,"globalStopConditions":{"weight":2000},"phases":[{"target":{"start":0,"end":20,"time":600000},"stopConditions":{"time":0}}]}`, true},
+		"water temperature": {gaggiuino, `{"name":"a","waterTemperature":900,"phases":[{}]}`, false},
+		"negative time":     {gaggiuino, `{"name":"a","phases":[{"target":{"time":-5}}]}`, false},
+		"phase pressure":    {gaggiuino, `{"name":"a","phases":[{},{"target":{"end":90}}]}`, false},
+		"stop weight":       {gaggiuino, `{"name":"a","phases":[{"stopConditions":{"weight":2001}}]}`, false},
+		"global weight":     {gaggiuino, `{"name":"a","globalStopConditions":{"weight":-1},"phases":[{}]}`, false},
+		"gm limits":         {gaggimate, `{"label":"a","temperature":"93.5","phases":[{"duration":600,"temperature":0,"pump":{"target":"pressure","pressure":-1}}]}`, true},
+		"gm temperature":    {gaggimate, `{"label":"a","temperature":900,"phases":[{}]}`, false},
+		"gm duration":       {gaggimate, `{"label":"a","phases":[{"duration":-1}]}`, false},
+		"gm phase temp":     {gaggimate, `{"label":"a","phases":[{"temperature":"151"}]}`, false},
+	} {
+		if err := c.check(c.body); (err == nil) != c.ok {
+			t.Errorf("%s: err = %v, want ok %v", name, err, c.ok)
+		}
+	}
+}

@@ -220,6 +220,7 @@ func (r *Repository) RestoreShots(in RestoreInput) error {
 				// rating 9, a 5000-char note, a string beanId), which later breaks
 				// views or makes the next edit of that shot fail validation. Drop
 				// just the bad annotation; the shot itself is still restored.
+				DropUnusableAmounts(annMap)
 				if issues := ValidateAnnotation(annMap); len(issues) > 0 {
 					skippedInvalidAnnotations++
 					return nil

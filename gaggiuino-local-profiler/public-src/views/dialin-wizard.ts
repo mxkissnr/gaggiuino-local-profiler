@@ -88,9 +88,11 @@ interface DialinSession extends Record<string, unknown> {
   // step; a field that still shows them may take the next answer.
   autoGrind?: string;
   autoDose?: string;
+  // The user chose the grinder in the setup step, so no answer replaces it.
+  grinderPicked?: boolean;
 }
 
-interface DialinPrefill {
+export interface DialinPrefill {
   beanName?: string;
   beanId?: number | null;
   grinderName?: string;
@@ -131,7 +133,8 @@ export function openDialinWizard(prefill: DialinPrefill = {}): void {
       startedAt: Date.now(),
       bean: prefill.beanName || '',
       beanId,
-      grinder: grinderName || (bean?.knownGrindSettings as { grinder?: string }[] | undefined)?.[0]?.grinder || '',
+      grinder: grinderName || (bean?.knownGrindSettings as { grinder?: string }[] | undefined)?.[0]?.grinder
+        || S.coffeeLibrary?.grinders?.[0]?.name || '',
       dose: prefill.dose ?? '',
       // `|| 2` (not `?? 2`): the shared parser yields 0 for "1:0", which is
       // not a usable target — keep the old fallback to 2 for non-positive ratios.
@@ -198,6 +201,16 @@ async function _loadStartGrind(s: DialinSession | null): Promise<void> {
   let answer: GrindSuggestion | null;
   try {
     answer = await getGrindSuggestion({ beanId: s.beanId, bean: s.bean, grinder: s.grinder });
+    // Until the user picks a grinder, the one this bean was ground on is right.
+    const suggested = answer?.prefill.grinder;
+    if (suggested && suggested !== s.grinder && !s.grinderPicked && ask === _startGrindAsk && wizard.session() === s && s.status === 'setup') {
+      s.grinder = suggested;
+      if (document.getElementById('dwGrinder')) {
+        renderGrinderField('dwGrinder', 'dwGrinderOther', suggested);
+        refreshGrindField('dwStartGrind', suggested);
+      }
+      answer = await getGrindSuggestion({ beanId: s.beanId, bean: s.bean, grinder: suggested });
+    }
   } catch {
     return;
   }
@@ -491,12 +504,11 @@ function _showStartGrind(s: DialinSession): void {
 }
 
 // #1960: the setup step's two library fields use the same helpers as the
-// annotation panel. With nothing chosen yet the first grinder is preselected,
-// as this wizard always did.
+// annotation panel. With nothing chosen yet openDialinWizard() preselects the
+// first grinder.
 function _fillSetupFields(s: DialinSession): void {
   if (S.coffeeLibrary?.beans?.length) _renderBeanSelect(s.bean || null, s.beanId, 'dwBean');
-  const firstGrinder = (S.coffeeLibrary?.grinders?.[0]?.name as string | undefined) || '';
-  const grinder = s.grinder || firstGrinder;
+  const grinder = s.grinder;
   renderGrinderField('dwGrinder', 'dwGrinderOther', grinder);
   // #1961: this is a suggestion, not a saved value, so it must be a valid one.
   const scale = scaleForGrinder(S.coffeeLibrary?.grinders, grinder);
@@ -518,6 +530,8 @@ export function dialinSetupChoiceChange(): void {
 // Wired via the document-level [data-action] change delegation.
 export function dialinGrinderChange(): void {
   handleGrinderFieldChange('dwGrinder', 'dwGrinderOther');
+  const s = wizard.session();
+  if (s) s.grinderPicked = true;
   refreshGrindField('dwStartGrind', getGrinderFieldValue('dwGrinder', 'dwGrinderOther'));
   dialinSetupChoiceChange();
 }

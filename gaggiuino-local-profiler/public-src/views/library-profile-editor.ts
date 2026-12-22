@@ -26,7 +26,7 @@ import { TARGET_ICON_SVG, ICON_TRASH } from '../icons.js';
 import { confirmDialog } from '../components/confirm-dialog.js';
 import { attachDialogKeyboard } from '../components/dialog-a11y.js';
 import type { DialogKeyboardHandle } from '../components/dialog-a11y.js';
-import { markFieldInvalid } from '../components/field-error.js';
+import { markFieldInvalid, markOutOfRange } from '../components/field-error.js';
 import { bindPillSelects } from '../components/pill-select.js';
 import { phaseTimelineHtml, phaseHeadHtml, stopsFoldHtml, removePhaseButtonHtml } from '../components/phase-timeline.js';
 import { profileTimeTargetMenuItem, profileTimeTargetBadge, loadProfileTimeTargets, setProfileTimeTargetsChanged } from './library/profile-time-target.js';
@@ -499,11 +499,23 @@ function _collectProfile(): ProfileForm {
   };
 }
 
+// Names the first field outside its own min/max, in a hidden phase too.
+function _markBadNumber(): boolean {
+  if (markOutOfRange(['profileFormWaterTemp', 'profileFormCoffeeIn', 'profileFormCoffeeOut', 'profileFormRatio', 'profileFormWeight'])) return true;
+  return [...document.querySelectorAll<HTMLElement>('#profilePhaseList .pp-row')].some((row, i) => {
+    const ids = [...(row.querySelectorAll?.<HTMLInputElement>('input[type=number]') ?? [])].map(el => el.id);
+    if (!markOutOfRange(ids)) return false;
+    selectProfilePhase(i);
+    return markOutOfRange(ids); // again, now that the field can take the focus
+  });
+}
+
 // ── "Send to machine" ───────────────────────────────────────────────
 export async function sendProfileToMachine(): Promise<void> {
   const profile = _collectProfile();
   if (!profile.name) { markFieldInvalid(document.getElementById('profileFormName')); return; }
   if (!profile.phases.length) { window.showToast?.(t('profile_no_phases_error')); return; }
+  if (_markBadNumber()) return;
   if (!await confirmDialog(t('profile_confirm_send'), { destructive: true })) return;
 
   // Target the machine the form was opened for, not whatever is active now

@@ -483,6 +483,16 @@ export async function renderFreshnessBadge(freshEl: HTMLElement, days: number, b
   freshEl.style.display = '';
 }
 
+// #2546: a shot without a real date has a bean but no age at the shot; the
+// badge says so instead of staying away without a reason.
+export function renderUnknownBeanAge(freshEl: HTMLElement): void {
+  _freshnessToken++;
+  freshEl.className = 'badge';
+  freshEl.textContent = t('bean_age_unknown');
+  freshEl.title = '';
+  freshEl.style.display = '';
+}
+
 // A shot without a bean age (or a comparison) shows no badge, and a still
 // pending answer for the previous shot must not bring it back.
 export function hideFreshnessBadge(freshEl: HTMLElement): void {

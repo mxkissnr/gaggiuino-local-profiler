@@ -198,7 +198,7 @@ describe('dial-in wizard setup fields (#1960)', () => {
 
     openDialinWizard();
 
-    expect(session().grinder).toBe('');
+    expect(session().grinder).toBe('Grinder X');
     expect(dom.grinder.innerHTML).toContain('<option value="Grinder X" selected>');
 
     chooseBean(dom, 'Bean A', 1);
@@ -286,6 +286,22 @@ describe('dial-in wizard start grind after a setup change (#2409)', () => {
   afterEach(() => {
     closeDialinWizard();
     S.dialinSession = null;
+  });
+
+  it('takes the grinder the bean was ground on until the user picks one', async () => {
+    const dom = installEmptyDom();
+    const onY = { ...suggestion('7'), prefill: { grinder: 'Grinder Y', grindSetting: '7', dose: '' } };
+    grindSuggestion.mockResolvedValue(onY);
+    openDialinWizard({ beanName: 'Bean A', beanId: 1 });
+    await flushTasks();
+    expect(session().grinder).toBe('Grinder Y');
+    expect(grindSuggestion.mock.calls.map(c => (c[0] as { grinder: string }).grinder)).toEqual(['Grinder X', 'Grinder Y']);
+    expect(start.value).toBe('7');
+
+    dom.grinder.value = 'Grinder X';
+    dialinGrinderChange();
+    await flushTasks();
+    expect(session().grinder).toBe('Grinder X');
   });
 
   it('fills start grind and dose once a bean is chosen', async () => {

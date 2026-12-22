@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/img"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/jsnum"
 )
 
 // Repository is the SQL DB access for shots, annotations and the related
@@ -180,7 +181,7 @@ func (r *Repository) GetAnnotatedDoses() ([]AnnotatedDose, error) {
 		var (
 			coffee    sql.NullString
 			beanID    sql.NullInt64
-			dose      sql.NullFloat64
+			dose      any
 			beanMix   sql.NullString
 			timestamp int64
 		)
@@ -201,8 +202,15 @@ func (r *Repository) GetAnnotatedDoses() ([]AnnotatedDose, error) {
 			v := beanID.Int64
 			d.BeanID = &v
 		}
-		if dose.Valid {
-			v := dose.Float64
+		// A dose that is no number counts as none: one bad value must not fail
+		// every page that needs the bean stock.
+		if raw, ok := dose.([]byte); ok {
+			dose = string(raw)
+		}
+		if n, ok := dose.(int64); ok {
+			dose = float64(n)
+		}
+		if v, ok := jsnum.ParseFloat(dose); ok && v > 0 {
 			d.Dose = &v
 		}
 		out = append(out, d)

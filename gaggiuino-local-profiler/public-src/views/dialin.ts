@@ -17,6 +17,7 @@ import { COFFEE_ICON_SVG } from '../icons.js';
 import { _miniShotChart } from './shots/grind.js';
 import { getDialinPage } from '../api/analytics.js';
 import type { DialinRow, DialinVerdict } from '../api/analytics.js';
+import type { DialinPrefill } from './dialin-wizard.js';
 
 // The bean choice lives in a module variable for the session only: no API and
 // no stored-data change (#1465).
@@ -163,6 +164,10 @@ export async function renderDialin(): Promise<void> {
   const page = await getDialinPage({ bean: _chosenBean ?? '', n, machine }).catch(() => null);
   if (token !== _renderToken) return; // a newer render took over
 
+  const shown = page?.beans.find(b => b.key === page.bean);
+  const shownId = Number(shown?.key.match(/^id:(\d+)$/)?.[1]);
+  _shownBean = shown ? { beanName: shown.label, ...(shownId ? { beanId: shownId } : {}) } : {};
+
   const beanSelect = document.getElementById('dialinBeanSelect') as HTMLSelectElement | null;
   if (beanSelect) {
     // codeql[js/xss-through-dom] false positive: esc()/html already applied, see #760
@@ -218,6 +223,13 @@ export async function renderDialin(): Promise<void> {
   if (curvesChart) curvesChart.innerHTML = curves ?? html``;
   const curvesSection = document.getElementById('dialinCurves');
   if (curvesSection) curvesSection.hidden = curves === null;
+}
+
+// The bean the page shows, as the wizard's prefill; nothing for all beans.
+let _shownBean: DialinPrefill = {};
+
+export function shownDialinBean(): DialinPrefill {
+  return _shownBean;
 }
 
 export function setDialinBean(key: string): void {

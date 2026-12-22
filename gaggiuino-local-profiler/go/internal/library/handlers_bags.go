@@ -3,7 +3,6 @@ package library
 import (
 	"log"
 	"net/http"
-	"time"
 )
 
 // deleteBag handles DELETE /api/library/bean/:id/bag/:bagId.
@@ -70,20 +69,26 @@ func (h *Handlers) deleteBag(w http.ResponseWriter, r *http.Request) {
 	h.writeEnrichedBean(w, bean)
 }
 
+// The most a bag can hold and cost, matching the min/max of the bag fields.
+const (
+	maxBagStockG   = 20000
+	maxBagPriceEur = 1000
+)
+
 // validateBagFloatField parses body[key] with the same parseFloat-or-null
 // idiom as floatOrNilFalsy, but — unlike bean-level price_eur's
 // sanitizePrice, which silently clamps an out-of-range/unparseable value to
-// nil — treats a present-but-non-numeric or negative value as a hard 400.
+// nil — treats a present-but-non-numeric, negative or too large value as a hard 400.
 // Bag stock_g/price_eur are only ever set by the app's own numeric inputs,
 // so a value that fails to parse here means a client bug, not a legitimate
 // free-text omission the way a roaster-entered bean price can be.
-func validateBagFloatField(body Entity, key string) (any, bool) {
+func validateBagFloatField(body Entity, key string, limit float64) (any, bool) {
 	v, present := body[key]
 	if !present || v == nil {
 		return nil, true
 	}
 	f, ok := jsParseFloat(v)
-	if !ok || f < 0 {
+	if !ok || f < 0 || f > limit {
 		return nil, false
 	}
 	return f, true
@@ -115,8 +120,8 @@ func sanitizeBag(raw any) (Entity, bool) {
 			out[k] = v
 		}
 	}
-	stockG, _ := validateBagFloatField(bag, "stock_g")
-	priceEur, _ := validateBagFloatField(bag, "price_eur")
+	stockG, _ := validateBagFloatField(bag, "stock_g", maxBagStockG)
+	priceEur, _ := validateBagFloatField(bag, "price_eur", maxBagPriceEur)
 	sortOrder, sortOK := jsParseIntLoose(bag["sortOrder"])
 	if !sortOK {
 		sortOrder = effectiveSortOrder(bag)
@@ -128,26 +133,6 @@ func sanitizeBag(raw any) (Entity, bool) {
 	out["sortOrder"] = sortOrder
 	out["frozenPortions"] = sanitizeFrozenPortions(bag["frozenPortions"])
 	return out, true
-}
-
-// validateBagRoastDate implements the updateBag roastDate gate: a date
-// parseable as YYYY-MM-DD that's more than a day in the future almost
-// certainly means a client clock/timezone bug rather than an intentional
-// future roast date, so it's rejected outright — unlike bean-level roastDate
-// (trimMax), which never validates the string's content, just its length.
-func validateBagRoastDate(body Entity) (string, bool) {
-	roastDate := trimMax(body["roastDate"], 10)
-	if roastDate == "" {
-		return roastDate, true
-	}
-	parsed, err := time.Parse("2006-01-02", roastDate)
-	if err != nil {
-		return roastDate, true
-	}
-	if parsed.After(time.Now().AddDate(0, 0, 1)) {
-		return roastDate, false
-	}
-	return roastDate, true
 }
 
 // updateBag handles PUT /api/library/bean/{id}/bag/{bagId}: edit any bag's
@@ -195,15 +180,15 @@ func (h *Handlers) updateBag(w http.ResponseWriter, r *http.Request) {
 		if bagIdx == -1 {
 			return &apiError{http.StatusNotFound, "bag not found"}
 		}
-		roastDate, ok := validateBagRoastDate(body)
-		if !ok {
-			return &apiError{http.StatusBadRequest, "roastDate cannot be in the future"}
+		roastDate := trimMax(body["roastDate"], 10)
+		if !validPastDate(roastDate) {
+			return &apiError{http.StatusBadRequest, "roastDate must be a date that is not in the future"}
 		}
-		stockG, ok := validateBagFloatField(body, "stock_g")
+		stockG, ok := validateBagFloatField(body, "stock_g", maxBagStockG)
 		if !ok {
 			return &apiError{http.StatusBadRequest, "invalid stock_g"}
 		}
-		priceEur, ok := validateBagFloatField(body, "price_eur")
+		priceEur, ok := validateBagFloatField(body, "price_eur", maxBagPriceEur)
 		if !ok {
 			return &apiError{http.StatusBadRequest, "invalid price_eur"}
 		}

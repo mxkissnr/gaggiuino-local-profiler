@@ -338,7 +338,7 @@ describe('Coffee rows (#2164)', () => {
   it('the page feeds both rows from the same defaults as the notes sheet', () => {
     const src = read('views/shots/index.ts');
     expect(src).toContain('const prefill = _applyShotDefaults(ann);');
-    expect(src).toContain("import { renderAnnotationPanel, annotationBusy, _applyShotDefaults } from './annotation.js';");
+    expect(src).toContain("import { renderAnnotationPanel, annotationBusy, _applyShotDefaults, renderHeroPhoto } from './annotation.js';");
     expect(src).toContain("showCoffeeRow('beanVal', 'beanDefaultHint', beanLabel(ann, true), beanLabel(prefill, true));");
     expect(src).toContain("showCoffeeRow('grinderVal', 'grinderDefaultHint', grinderLabel, prefill?.grinder || '');");
   });
@@ -948,6 +948,10 @@ describe('A/B comparison on the shot page (#2276)', () => {
     // The badge described shot A, so a comparison hides it.
     expect(read('views/shots/index.ts')).toContain(
       'if (!shotB && beanAge != null && beanAge >= 0 && beanAge <= 365) {',
+    );
+    // #2546: only an undated single shot with a bean and no stored age says why.
+    expect(read('views/shots/index.ts')).toContain(
+      'if (!shotB && beanAge == null && shotA.dateUnknown === true && (ann.beanId != null || ann.coffee)) {',
     );
   });
 });

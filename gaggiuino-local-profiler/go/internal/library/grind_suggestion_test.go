@@ -257,8 +257,13 @@ func TestDialinStartGrind_ComboForGrinderThenKnown(t *testing.T) {
 	if got, _ := dialinStartGrind(lib(nil, bean), nil, q, s, "lagom"); got == nil || *got != "10" {
 		t.Fatalf("combo on the session grinder: %v", got)
 	}
-	if got, _ := dialinStartGrind(lib(nil, bean), nil, q, s, "Comandante"); got == nil || *got != "18" {
+	if got, _ := dialinStartGrind(lib(nil, bean), nil, q, s, ""); got == nil || *got != "18" {
 		t.Fatalf("best combo at all: %v", got)
+	}
+	// A chosen grinder without history never gets another grinder's number.
+	_, _, sqlDB := newTestHandlers(t)
+	if got, err := dialinStartGrind(lib(nil, bean), shots.NewRepository(sqlDB), q, s, "Comandante"); err != nil || got != nil {
+		t.Fatalf("grinder without history: %v %v, want none", got, err)
 	}
 	if got, _ := dialinStartGrind(lib(nil, bean), nil, q, GrindSuggestion{}, "Lagom"); got == nil || *got != "9.5" {
 		t.Fatalf("known setting: %v", got)

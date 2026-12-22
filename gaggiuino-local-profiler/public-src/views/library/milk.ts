@@ -7,6 +7,7 @@ import { esc, html, joinHtml } from '../../utils.js';
 import { CLOSE_ICON_SVG, MILK_ICON_SVG } from '../../icons.js';
 import { showToast } from '../../components/toast.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
+import { markOutOfRange } from '../../components/field-error.js';
 import type { Milk } from '../../api/types.js';
 
 // state/index.ts's CoffeeLibrary types the milk collection as Milk[]; this
@@ -70,6 +71,7 @@ export async function saveMilk(): Promise<void> {
   const emoji   = (document.getElementById('milkFormEmoji') as HTMLInputElement | null)?.value.trim() || '🥛';
   const stockMl = parseFloat((document.getElementById('milkFormStock') as HTMLInputElement | null)?.value ?? '') || 0;
   if (!name) return;
+  if (markOutOfRange(['milkFormStock'])) return;
   const saved = await libraryApi.createMilk({ name, emoji, stockMl });
   if (!saved) { showToast(t('gm_toast_save_error')); return; }
   const lib = _state().coffeeLibrary;

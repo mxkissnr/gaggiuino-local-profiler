@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -57,6 +58,32 @@ func (r *Repository) FindActive() ([]Order, error) {
 			out = append(out, o)
 		}
 	}
+	return out, nil
+}
+
+// orderHistoryRows is how many finished orders the app's order history shows.
+const orderHistoryRows = 20
+
+// FindWithHistory is FindActive plus the newest finished orders however old
+// they are, so the app's history is not empty after a week without orders.
+func (r *Repository) FindWithHistory() ([]Order, error) {
+	all, err := r.FindAll()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Order, 0, len(all))
+	finished := 0
+	for i := len(all) - 1; i >= 0; i-- { // FindAll is oldest first
+		active := isActiveOrder(all[i])
+		if status, _ := all[i]["status"].(string); status == "done" || status == "declined" {
+			finished++
+			active = active || finished <= orderHistoryRows
+		}
+		if active {
+			out = append(out, all[i])
+		}
+	}
+	slices.Reverse(out)
 	return out, nil
 }
 

@@ -12,7 +12,12 @@ import (
 // ── Orders list / mine / stats ──────────────────────────────────────────
 
 func (h *Handlers) listOrders(w http.ResponseWriter, r *http.Request) {
-	orders, err := h.repo.FindActive()
+	find := h.repo.FindActive
+	// The guest kiosk key reads the live queue only, not older guests' names.
+	if r.URL.Query().Get("history") == "1" && !auth.IsKioskRequest(r) {
+		find = h.repo.FindWithHistory
+	}
+	orders, err := find()
 	if err != nil {
 		internalError(w, err)
 		return

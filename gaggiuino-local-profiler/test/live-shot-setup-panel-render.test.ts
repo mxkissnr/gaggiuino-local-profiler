@@ -278,31 +278,45 @@ describe('renderLiveShotSetupPanel()', () => {
       beanSelect._fire('change');
     }
 
-    function servePrefill(grinder: string, grindSetting: string): void {
+    function servePrefill(grinder: string, grindSetting: string, dose = ''): void {
       grindSuggestionMock.mockResolvedValue({
-        combos: [], prefill: { grinder, grindSetting, dose: '' }, recent: { grinder: '', grindSetting: '', dose: '' }, startGrind: null,
+        combos: [], prefill: { grinder, grindSetting, dose }, recent: { grinder: '', grindSetting: '', dose: '' }, startGrind: null,
       });
     }
 
     // The served answer lands in a microtask; give it one macrotask to land.
     const settle = (): Promise<void> => new Promise<void>(resolve => { setTimeout(resolve, 0); });
 
-    function savedDraft(): { grinder?: string; grindSetting?: string } {
+    function savedDraft(): { grinder?: string; grindSetting?: string; dose?: number } {
       const raw = draftStore['glp_live_shot_setup_1'];
       if (raw === undefined) throw new Error('draft not persisted');
-      return JSON.parse(raw) as { grinder?: string; grindSetting?: string };
+      return JSON.parse(raw) as ReturnType<typeof savedDraft>;
     }
 
-    it('without a default copies the bean\'s first known entry, as before', () => {
+    it('without a default takes grinder, setting and dose from the server, never the raw known entry', async () => {
       setLibrary([{ name: 'Old Grinder' }], [{
         id: 42,
         name: 'Bean A',
         knownGrindSettings: [{ grinder: 'Old Grinder', grindSetting: '12' }],
       }]);
 
+      servePrefill('Old Grinder', '13', '18.5');
       pickBean('42', 'Bean A');
+      await settle();
 
-      expect(savedDraft()).toMatchObject({ grinder: 'Old Grinder', grindSetting: '12' });
+      expect(savedDraft()).toMatchObject({ grinder: 'Old Grinder', grindSetting: '13', dose: 18.5 });
+    });
+
+    it('replaces what the previous bean left, and drops its setting at once', async () => {
+      setLibrary([{ name: 'G1' }, { name: 'G2' }], [{ id: 42, name: 'Bean B' }]);
+      draftStore['glp_live_shot_setup_1'] = JSON.stringify({ coffee: 'Bean A', beanId: 7, grinder: 'G1', grindSetting: '11', dose: 18 });
+
+      servePrefill('G2', '24', '16');
+      pickBean('42', 'Bean B');
+      expect(savedDraft().grindSetting).toBe('');
+      await settle();
+
+      expect(savedDraft()).toMatchObject({ grinder: 'G2', grindSetting: '24', dose: 16 });
     });
 
     it('with a default and no history takes the default grinder and an empty setting', async () => {
@@ -343,16 +357,20 @@ describe('renderLiveShotSetupPanel()', () => {
       expect(savedDraft()).toMatchObject({ grinder: 'New Grinder', grindSetting: '24' });
     });
 
-    it('never overwrites a draft that already has a grinder', () => {
-      setLibrary(
-        [{ name: 'New Grinder', isDefault: true }],
-        [{ id: 42, name: 'Bean A', knownGrindSettings: [{ grinder: 'New Grinder', grindSetting: '24' }] }],
-      );
+    it('keeps the grinder when the bean has none, and a value typed before the answer', async () => {
+      setLibrary([{ name: 'G1' }], [{ id: 42, name: 'Bean A' }]);
       draftStore['glp_live_shot_setup_1'] = JSON.stringify({ grinder: 'Manual Grinder' });
 
+      servePrefill('', '', '');
       pickBean('42', 'Bean A');
+      await settle();
+      expect(savedDraft()).toMatchObject({ grinder: 'Manual Grinder', grindSetting: '' });
 
-      expect(savedDraft()).toMatchObject({ grinder: 'Manual Grinder' });
+      servePrefill('G1', '9', '16');
+      pickBean('42', 'Bean A');
+      draftStore['glp_live_shot_setup_1'] = JSON.stringify({ ...savedDraft(), grindSetting: '21' });
+      await settle();
+      expect(savedDraft()).toMatchObject({ grinder: 'Manual Grinder', grindSetting: '21' });
     });
   });
 });

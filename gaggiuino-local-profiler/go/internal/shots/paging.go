@@ -476,7 +476,8 @@ func (r *Repository) ScoredAnnotatedShots(keep func(Shot) bool) ([]ScoredShot, e
 	return out, nil
 }
 
-// CachedScores returns the score of every given shot that still exists,
+// CachedScores returns the score of every given shot that counts in the
+// statistics (CountsInStatistics, #2547),
 // keyed by shot id and resolved through the score cache; nil means the shot
 // has too little data to score. Only these shots are hydrated (#2480).
 func (r *Repository) CachedScores(ids []int64) (map[int64]*int, error) {
@@ -489,7 +490,9 @@ func (r *Repository) CachedScores(ids []int64) (map[int64]*int, error) {
 		return nil, err
 	}
 	for _, row := range rows {
-		out[row.id] = row.Score
+		if row.Shot.CountsInStatistics() {
+			out[row.id] = row.Score
+		}
 	}
 	return out, nil
 }

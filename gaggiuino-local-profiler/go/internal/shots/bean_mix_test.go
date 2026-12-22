@@ -265,3 +265,25 @@ func TestGetAnnotatedDoses_MalformedBeanMixFallsBackToSingleRow(t *testing.T) {
 		t.Errorf("row = %+v, want the top-level single-bean tuple", rows[0])
 	}
 }
+
+// A dose stored as text before it was validated must not fail the query that
+// the library, the achievements and the orders page need.
+func TestGetAnnotatedDoses_TextDoses(t *testing.T) {
+	_, _, sqlDB := newTestHandlers(t)
+	for i, dose := range []any{"abc", "18.5", float64(-3), float64(20)} {
+		insertShot(t, sqlDB, int64(i+1), 1700000000+int64(i), nil, "V60", nil, map[string]any{"coffee": "B", "beanId": float64(3), "dose": dose})
+	}
+	rows, err := NewRepository(sqlDB).GetAnnotatedDoses()
+	if err != nil {
+		t.Fatalf("GetAnnotatedDoses: %v", err)
+	}
+	var sum float64
+	for _, row := range rows {
+		if row.Dose != nil {
+			sum += *row.Dose
+		}
+	}
+	if len(rows) != 4 || sum != 38.5 {
+		t.Fatalf("%d rows with %v g in total, want 4 rows with 38.5 g", len(rows), sum)
+	}
+}

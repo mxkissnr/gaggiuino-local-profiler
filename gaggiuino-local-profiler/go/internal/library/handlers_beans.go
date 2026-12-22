@@ -131,9 +131,15 @@ func (h *Handlers) newBag(w http.ResponseWriter, r *http.Request) {
 			wasEmpty = true
 		}
 		roastDate := trimMax(body["roastDate"], 10)
+		if !validPastDate(roastDate) {
+			return &apiError{http.StatusBadRequest, "roastDate must be a date that is not in the future"}
+		}
+		if _, ok := validateBagFloatField(body, "stock_g", maxBagStockG); !ok && !blankField(body["stock_g"]) {
+			return &apiError{http.StatusBadRequest, "invalid stock_g"}
+		}
 		stockG := floatOrNilFalsy(body["stock_g"])
 		batchNumber := trimMax(body["batchNumber"], 50)
-		priceEur, ok := validateBagFloatField(body, "price_eur")
+		priceEur, ok := validateBagFloatField(body, "price_eur", maxBagPriceEur)
 		if !ok {
 			return &apiError{http.StatusBadRequest, "invalid price_eur"}
 		}

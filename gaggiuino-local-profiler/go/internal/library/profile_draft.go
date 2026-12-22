@@ -204,7 +204,7 @@ func profileDraftFor(bean Entity, lang string) ProfileDraft {
 			},
 		},
 		GlobalStopConditions: ProfileDraftStops{
-			Weight: coffeeIn * ratio,
+			Weight: coffeeOut,
 		},
 	}
 }

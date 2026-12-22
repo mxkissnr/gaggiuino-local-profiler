@@ -353,7 +353,7 @@
             </div>
 
             <!-- Fullscreen chart overlay -->
-            <div id="chartFullscreen">
+            <div id="chartFullscreen" role="dialog" aria-modal="true" data-i18n-aria-label="btn_fullscreen_tooltip" aria-label="Vollbild">
                 <div class="fs-header">
                     <div class="fs-tabs tabs-scroll">
                         <button type="button" class="chip" aria-pressed="true" id="fsTabZeit" data-i18n-html="tab_time"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg> Zeit</button>
@@ -436,7 +436,7 @@
                     </div>
                     <div class="annotation-field">
                         <label for="annTds">TDS % <span id="annTdsOptional" style="color:var(--gray-600);font-weight:normal" data-i18n="ann_tds_optional">(optional)</span></label>
-                        <input type="number" id="annTds" data-i18n-placeholder="ann_tds_ph" placeholder="z.B. 9.2" step="0.1" min="0" max="25">
+                        <input type="number" id="annTds" data-i18n-placeholder="ann_tds_ph" placeholder="z.B. 9.2" step="0.1" min="0" max="30">
                     </div>
                     <div class="annotation-field full-width">
                         <label for="annNotes" data-i18n="ann_notes">Notizen</label>
@@ -1176,32 +1176,32 @@
                 <section class="live-next" id="live-shot-setup">
                     <h2 class="section-title"><span data-i18n="live_setup_toggle">Bezug einstellen</span><span class="section-title__count" data-i18n="live_setup_hint">füllt die Notizen des nächsten Shots vor</span></h2>
                     <div class="settings-group">
-                        <button type="button" class="settings-row" data-action="live-setup-open" aria-haspopup="dialog">
+                        <button type="button" class="settings-row" data-action="live-setup-open" data-field="lsBean" aria-haspopup="dialog">
                             <span class="settings-row-text"><span class="settings-row-title" data-i18n="ann_coffee">Kaffee / Bohne</span></span>
                             <span class="settings-row-value" id="liveSetupBean">–</span>
                             <span class="settings-chev" aria-hidden="true"></span>
                         </button>
-                        <button type="button" class="settings-row" data-action="live-setup-open" aria-haspopup="dialog">
+                        <button type="button" class="settings-row" data-action="live-setup-open" data-field="lsGrinder" aria-haspopup="dialog">
                             <span class="settings-row-text"><span class="settings-row-title" data-i18n="ann_grinder">Mühle</span></span>
                             <span class="settings-row-value" id="liveSetupGrinder">–</span>
                             <span class="settings-chev" aria-hidden="true"></span>
                         </button>
-                        <button type="button" class="settings-row" data-action="live-setup-open" aria-haspopup="dialog">
+                        <button type="button" class="settings-row" data-action="live-setup-open" data-field="lsDose" aria-haspopup="dialog">
                             <span class="settings-row-text"><span class="settings-row-title" data-i18n="ann_dose">Dosis (g)</span></span>
                             <span class="settings-row-value" id="liveSetupDose">–</span>
                             <span class="settings-chev" aria-hidden="true"></span>
                         </button>
-                        <button type="button" class="settings-row" data-action="live-setup-open" aria-haspopup="dialog">
+                        <button type="button" class="settings-row" data-action="live-setup-open" data-field="lsBasket" aria-haspopup="dialog">
                             <span class="settings-row-text"><span class="settings-row-title" data-i18n="ann_basket">Sieb</span></span>
                             <span class="settings-row-value" id="liveSetupBasket">–</span>
                             <span class="settings-chev" aria-hidden="true"></span>
                         </button>
-                        <button type="button" class="settings-row" data-action="live-setup-open" aria-haspopup="dialog">
+                        <button type="button" class="settings-row" data-action="live-setup-open" data-field="lsPuckScreen" aria-haspopup="dialog">
                             <span class="settings-row-text"><span class="settings-row-title" data-i18n="ann_puckscreen">Puck Screen</span></span>
                             <span class="settings-row-value" id="liveSetupPuckScreen">–</span>
                             <span class="settings-chev" aria-hidden="true"></span>
                         </button>
-                        <button type="button" class="settings-row" id="liveSetupRecipeRow" data-action="live-setup-open" aria-haspopup="dialog" hidden>
+                        <button type="button" class="settings-row" id="liveSetupRecipeRow" data-action="live-setup-open" data-field="lsRecipe" aria-haspopup="dialog" hidden>
                             <span class="settings-row-text"><span class="settings-row-title" data-i18n="ann_recipe">Rezept</span></span>
                             <span class="settings-row-value" id="liveSetupRecipe">–</span>
                             <span class="settings-chev" aria-hidden="true"></span>
@@ -2007,11 +2007,11 @@
      selected phase's fields and the recipe rows; the layout is shared with the
      GaggiMate editor below. A sibling of #main for the same reason as that
      editor: on a phone it is a full-height sheet above the bottom navigation. -->
-<div id="profileEditorModal" class="guided-maint-overlay" style="display:none">
+<div id="profileEditorModal" class="guided-maint-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="profileEditorTitle">
     <div class="guided-maint-modal profile-editor-modal">
         <div class="lib-sheet-bar">
             <button type="button" class="lib-sheet-close" id="closeProfileFormBtn" data-i18n-aria-label="lib_sheet_close" aria-label="Close"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-            <h3 class="lib-sheet-bar-title" data-i18n="profile_editor_title">Profil-Editor</h3>
+            <h3 class="lib-sheet-bar-title" id="profileEditorTitle" data-i18n="profile_editor_title">Profil-Editor</h3>
             <div class="lib-sheet-bar-actions">
                 <button type="button" class="btn btn--primary" id="sendProfileToMachineBtn" data-i18n="profile_send_to_machine">An Maschine senden</button>
             </div>
@@ -2035,7 +2035,7 @@
                         </div>
                         <div class="settings-row settings-row-static">
                             <label class="settings-row-title" for="profileFormWaterTemp" data-i18n="profile_form_water_temp">Wassertemperatur (°C)</label>
-                            <input type="number" class="lib-input pe-row-input" id="profileFormWaterTemp" step="0.5" min="80" max="100" placeholder="93">
+                            <input type="number" class="lib-input pe-row-input" id="profileFormWaterTemp" step="0.5" min="0" max="150" placeholder="93">
                         </div>
                         <div class="settings-row settings-row-static">
                             <label class="settings-row-title" for="profileFormCoffeeIn" data-i18n="profile_form_coffee_in">Dosis (g)</label>
@@ -2066,7 +2066,7 @@
      below #bottom-nav's 150), so a modal nested inside it can never outrank
      the bottom nav no matter its own z-index. See #scanModal/#backupModal
      below for the same working pattern. -->
-<div id="gmProfileEditorModal" class="guided-maint-overlay" style="display:none">
+<div id="gmProfileEditorModal" class="guided-maint-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="gmEditorTitle">
     <div class="guided-maint-modal profile-editor-modal">
         <div class="lib-sheet-bar">
             <button type="button" class="lib-sheet-close" data-action="gm-editor-close" data-i18n-aria-label="lib_sheet_close" aria-label="Close"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>

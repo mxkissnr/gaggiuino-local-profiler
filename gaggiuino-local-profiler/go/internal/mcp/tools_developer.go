@@ -498,7 +498,11 @@ func getShotRaw(svc *shots.Service, in getShotRawInput) (getShotRawOutput, error
 	sort.Strings(keys)
 	series := make([]rawSeries, 0, len(keys))
 	for _, k := range keys {
-		series = append(series, rawSeries{Key: k, Unit: rawUnits[k], Values: scaleTenths(toFloats(d[k]))})
+		values := toFloats(d[k])
+		if k != "phaseIndex" { // a whole phase number, the only series not stored in tenths
+			values = scaleTenths(values)
+		}
+		series = append(series, rawSeries{Key: k, Unit: rawUnits[k], Values: values})
 	}
 
 	truncated := len(timeS) > maxRawSamples

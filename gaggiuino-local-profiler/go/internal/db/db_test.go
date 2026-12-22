@@ -427,3 +427,39 @@ func TestMigrateShotNativeIDs(t *testing.T) {
 		t.Errorf("shot_epochs has %d rows, want 0 (epoch 0 has no row)", n)
 	}
 }
+
+func TestRepairMillisecondDurations(t *testing.T) {
+	sqlDB := openRaw(t, filepath.Join(t.TempDir(), "glp.db"))
+	if err := InitSchema(sqlDB); err != nil {
+		t.Fatalf("InitSchema: %v", err)
+	}
+	const curve = `{"machineType":"gaggimate","datapoints":{"timeInShot":[0,270,273]}}`
+	for _, r := range []struct {
+		id, duration int64
+		data         string
+	}{
+		{1, 28169, curve},
+		{2, 282, curve},
+		{3, 28169, `{"datapoints":{"timeInShot":[0,270,273]}}`},
+		{4, 4000, `{"machineType":"gaggimate","datapoints":{"timeInShot":[0,3990]}}`},
+		{5, 28169, `{"machineType":"gaggimate"}`},
+	} {
+		if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, data, machine_id) VALUES (?, 1, ?, ?, 2)`, r.id, r.duration, r.data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if err := RepairMillisecondDurations(sqlDB); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, want := range map[int64]int64{1: 282, 2: 282, 3: 28169, 4: 4000, 5: 28169} {
+		var got int64
+		if err := sqlDB.QueryRow(`SELECT duration FROM shots WHERE id = ?`, id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("shot %d duration = %d, want %d", id, got, want)
+		}
+	}
+}

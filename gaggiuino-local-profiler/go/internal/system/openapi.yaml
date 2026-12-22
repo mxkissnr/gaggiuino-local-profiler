@@ -131,9 +131,9 @@ components:
         coffee:       { type: string, maxLength: 200 }
         grinder:      { type: string, maxLength: 200 }
         grindSetting: { type: string, maxLength: 100 }
-        dose:         { type: number, minimum: 0.1, maximum: 100, nullable: true }
+        dose:         { type: number, minimum: 0, maximum: 100, nullable: true }
         roastDate:    { type: string, format: date, maxLength: 10 }
-        tds:          { type: number, minimum: 0.1, maximum: 30, nullable: true }
+        tds:          { type: number, minimum: 0, maximum: 30, nullable: true }
         notes:        { type: string, maxLength: 2000 }
         tasteTag:     { type: string, enum: [sour, bitter, balanced, thin, null], nullable: true, description: "How the shot tasted. Feeds the grind advice, never the score. Send null or an empty string to clear" }
         analysis:
@@ -3838,6 +3838,10 @@ paths:
           in: query
           schema: { type: integer }
           description: "Scope to one machine's orders by its registry id (#326). Omitted = all machines."
+        - name: history
+          in: query
+          schema: { type: string, enum: ["1"] }
+          description: "1 adds the newest 20 finished orders however old they are; without it finished orders leave the list after 7 days. Ignored for the guest kiosk key."
       responses:
         "200":
           description: Array of orders

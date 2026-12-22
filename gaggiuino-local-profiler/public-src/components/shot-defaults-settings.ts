@@ -17,6 +17,7 @@ import type { LibraryRow } from '../state/index.js';
 import { t, tHtml } from '../i18n.js';
 import { esc, html, joinHtml } from '../utils.js';
 import { loadShotDefaults, loadDrinkMenu } from '../views/shots/annotation.js';
+import { markOutOfRange } from './field-error.js';
 import { CHECK_ICON_SVG } from '../icons.js';
 import type { ShotDefaults } from '../api/types.js';
 
@@ -127,13 +128,14 @@ export async function loadShotDefaultsSettingsCard(): Promise<void> {
 }
 
 export async function saveShotDefaultsSettings(): Promise<void> {
+  if (markOutOfRange(['sdDose'])) return;
   const coffeeSelect = document.getElementById('sdCoffee') as HTMLSelectElement | null;
   const beanIdAttr   = coffeeSelect?.selectedOptions[0]?.dataset.beanId;
 
   const grinderValue = (document.getElementById('sdGrinder') as HTMLSelectElement | null)?.value ?? '';
   if (!await _syncDefaultGrinderFlag(grinderValue)) {
     // Nothing is half-saved: a failed flag write aborts the whole save.
-    window.showToast?.(t('error_generic', ''));
+    window.showToast?.(t('gm_toast_save_error'));
     return;
   }
 
@@ -151,7 +153,7 @@ export async function saveShotDefaultsSettings(): Promise<void> {
   if (!saved) {
     // saveShotDefaults() resolves to null on any non-ok (or thrown) response,
     // so a rejected save must not look successful.
-    window.showToast?.(t('error_generic', ''));
+    window.showToast?.(t('gm_toast_save_error'));
     return;
   }
   S.shotDefaults = { ...saved };

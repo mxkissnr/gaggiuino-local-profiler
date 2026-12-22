@@ -18,7 +18,7 @@ import { closeDetailSheet } from '../components/detail-sheet.js';
 import { chooseShareFormat, pickCompareShot } from '../views/shots/detail-page.js';
 import { deleteShotAnalysis, openShotAnalysis } from '../views/shots/analysis.js';
 import { wireOverflowMenus } from '../components/overflow-menu.js';
-import { openDialinShot } from '../views/dialin.js';
+import { openDialinShot, shownDialinBean } from '../views/dialin.js';
 import { requestCloseBeanForm, editBean, deleteBean, toggleBeanActive, editGrinder, deleteGrinder,
          resetGrinderBurrs, deleteGrinderZeroPointEntry, toggleBeanQR, openNewBagForm, closeNewBagForm,
          saveNewBag, deleteBag, openEditBag, closeEditBag, saveEditBag, openBagStockEdit, closeBagStockEdit,
@@ -211,7 +211,7 @@ export function wireDelegation(): void {
       // #2152: the shot page's compare picker and share sheet rows.
       case 'pick-compare-shot':  pickCompareShot(numId()); break;
       case 'share-shot-card':    chooseShareFormat(el.dataset.format ?? 'square'); break;
-      case 'start-dialin':           openDialinWizard(); break;
+      case 'start-dialin':           openDialinWizard(shownDialinBean()); break;
       case 'start-dialin-from-bean': closeBeanSheet(); startDialinFromBean(numId()); break;
       case 'dialin-confirm-shot':    void dialinConfirmShot(numId(), el.dataset.match === '1'); break;
       case 'dialin-accept-next':     dialinAcceptNext(); break;
@@ -242,7 +242,7 @@ export function wireDelegation(): void {
       // picks that shot; a next-shot row opens the fields in the sheet.
       case 'live-ref-open':     openRefPicker(el); break;
       case 'live-ref-choose':   chooseReferenceShot(strId()); break;
-      case 'live-setup-open':   openLiveSetupSheet(); break;
+      case 'live-setup-open':   openLiveSetupSheet(el.dataset.field); break;
     }
   });
 

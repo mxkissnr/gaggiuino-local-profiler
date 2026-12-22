@@ -213,11 +213,11 @@ function _buildShotWrapper(shot: SidebarShot): HTMLElement {
       <div class="shot-row">
         <div class="shot-text">
           <div class="shot-line1">
-            <span class="shot-line1-name"><span class="profile-name-sidebar">${esc(profileName)}</span>${machineBadge}</span>
+            <span class="shot-line1-name"><span class="profile-name-sidebar">${esc(profileName)}</span></span>
             ${grindBadgeHtml}${scoreHtml}
           </div>
           <div class="shot-line2">${frozenBadge}${esc(line2)}</div>
-          <div class="shot-line3">${starsHtml}${timeHtml}</div>
+          <div class="shot-line3">${starsHtml}${machineBadge}${timeHtml}</div>
         </div>
       </div>
     `;

@@ -2,9 +2,11 @@ package orders
 
 import (
 	"database/sql"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestOrdersDisabled_404 verifies the isOrdersEnabled gate: every
@@ -698,5 +700,33 @@ func TestNormalizeSettings(t *testing.T) {
 	}
 	if s["enabled"] != true {
 		t.Errorf("enabled = %v; want true", s["enabled"])
+	}
+}
+
+// The app's history and the notify mapping's customer list reach further back
+// than the live queue's week.
+func TestOrders_HistoryAndCustomersOlderThanAWeek(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+	month := float64(time.Now().AddDate(0, -1, 0).UnixMilli())
+	for i := range 25 {
+		id := fmt.Sprintf("o%02d", i)
+		data := mustMarshal(t, map[string]any{"id": id, "status": "done", "customer": "BETA", "haUserId": "u1", "createdAt": month + float64(i), "completedAt": month + float64(i)})
+		if _, err := sqlDB.Exec(`INSERT INTO orders (id, data) VALUES (?, ?)`, id, string(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func(path string) []map[string]any {
+		return decodeBodyArray(t, doJSON(t, mux, http.MethodGet, path, nil).Body.Bytes())
+	}
+	if got := list("/api/orders"); len(got) != 0 {
+		t.Errorf("live queue has %d orders, want 0", len(got))
+	}
+	if got := list("/api/orders?history=1"); len(got) != orderHistoryRows || got[0]["id"] != "o24" {
+		t.Errorf("history = %v, want the newest %d orders", got, orderHistoryRows)
+	}
+	rec := doJSON(t, mux, http.MethodGet, "/api/orders/notify-mapping", nil)
+	if !strings.Contains(rec.Body.String(), "BETA") {
+		t.Errorf("customers = %s, want the customer of a month ago", rec.Body.String())
 	}
 }

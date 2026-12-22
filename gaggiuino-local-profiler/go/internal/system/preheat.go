@@ -119,17 +119,25 @@ func warmSystemState(ms, prev *MachineStatus) string {
 	}
 	switch *ms.ReadinessState {
 	case 0: // a gap of a few seconds between two states: keep what was shown
-		if prev != nil && prev.ReadinessState != nil {
+		if prev != nil && prev.ReadinessState != nil && prev.SystemState != "" {
 			return prev.SystemState
+		}
+		// Right after steaming nothing was shown before (#2539).
+		if farAboveTarget(ms) {
+			return "cooling"
 		}
 	case 2:
 		return "reheating"
 	case 3:
-		if ms.TargetTemperature > 0 && ms.Temperature > ms.TargetTemperature+brewTempFarAbove {
+		if farAboveTarget(ms) {
 			return "cooling"
 		}
 	}
 	return ""
+}
+
+func farAboveTarget(ms *MachineStatus) bool {
+	return ms.TargetTemperature > 0 && ms.Temperature > ms.TargetTemperature+brewTempFarAbove
 }
 
 // buildPreheatResponse is shared by GET /api/preheat and
@@ -422,6 +430,10 @@ type preheatStateFileShape struct {
 	// (#2247), keyed by machine id; the four fields above stay the default
 	// machine's, so an older binary still reads the file.
 	Machines map[int64]preheatStateFileShape `json:"machines,omitempty"`
+	// WarmupMinutes is every machine's own warm-up setting by machine id, the
+	// default machine's too (#2549), so ready-by plans with it after a restart
+	// before the machine was on.
+	WarmupMinutes map[int64]int `json:"warmupMinutes,omitempty"`
 }
 
 // preheatSaveMu serializes savePreheatState so two callers can't interleave
@@ -441,12 +453,18 @@ func (p *Poller) savePreheatState() {
 	p.state.mu.Lock()
 	readyByTargetAt := p.state.readyByTargetAt
 	plannedSwitchOnAt := p.state.plannedSwitchOnAt
+	warmup := map[int64]int{}
+	for id, m := range p.state.machines {
+		if m.warmupMinutes > 0 {
+			warmup[id] = m.warmupMinutes
+		}
+	}
 	p.state.mu.Unlock()
 
 	b, err := json.Marshal(preheatStateFileShape{
 		SwitchOnAt: snap.SwitchOnAt, SwitchOffAt: snap.SwitchOffAt,
 		ReadyByTargetAt: readyByTargetAt, PlannedSwitchOnAt: plannedSwitchOnAt,
-		Machines: p.otherPreheatStates(),
+		Machines: p.otherPreheatStates(), WarmupMinutes: warmup,
 	})
 	if err != nil {
 		log.Printf("system: saving preheat state: %v", err)
@@ -533,7 +551,7 @@ func (p *Poller) restoreOtherPreheatState(id int64, s preheatStateFileShape, now
 
 // loadPreheatState, called once from Start(): restores switchOnAt/switchOffAt
 // (only if within preheatStateTTL of now — no reviving a preheat session from
-// days ago) and any pending ready-by target, dropping a target that is already
+// days ago) and any pending ready-by target and the machines' warm-up settings, dropping a target that is already
 // stale so an app that was down across the target time never switches the
 // machine on late.
 func (p *Poller) loadPreheatState() {
@@ -545,6 +563,13 @@ func (p *Poller) loadPreheatState() {
 	if err := json.Unmarshal(data, &s); err != nil {
 		return
 	}
+	p.state.mu.Lock()
+	for id, minutes := range s.WarmupMinutes {
+		if validWarmupMinutes(int64(minutes)) {
+			p.state.machine(id).warmupMinutes = minutes
+		}
+	}
+	p.state.mu.Unlock()
 	for id, ms := range s.Machines {
 		p.restoreOtherPreheatState(id, ms, time.Now())
 	}

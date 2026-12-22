@@ -81,7 +81,7 @@ export function rotateKioskKey(): Promise<KioskKey> {
 
 /** GET /api/orders — active (pending + accepted) orders, newest-first. */
 export function listOrders(): Promise<Order[]> {
-  return apiFetchJson<Order[]>('api/orders');
+  return apiFetchJson<Order[]>('api/orders?history=1');
 }
 
 /**

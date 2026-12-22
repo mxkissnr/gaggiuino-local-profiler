@@ -1,3 +1,6 @@
+import { t } from '../i18n.js';
+import { localMidnightMs } from '../utils.js';
+
 // Marks a field that failed validation, at the field (#1962, docs/DESIGN.md
 // "Errors"). Clears as soon as the user types.
 //
@@ -53,4 +56,26 @@ export function markFieldInvalid(input: HTMLElement | null, message?: string): v
   };
   _marked.set(input, clear);
   input.addEventListener('input', clear);
+}
+
+// Marks the first of these inputs whose value is outside its own min/max, or
+// a date in the future; false when all are fine. The server checks the same
+// limits and stays the binding check; this only names the field.
+export function markOutOfRange(ids: readonly string[]): boolean {
+  for (const id of ids) {
+    const input = document.getElementById(id) as HTMLInputElement | null;
+    const raw = input?.value?.trim();
+    if (!input || !raw) continue;
+    if (input.type === 'date') {
+      if (localMidnightMs(raw) <= Date.now()) continue;
+      markFieldInvalid(input, t('date_err_future'));
+      return true;
+    }
+    const { min = '', max = '' } = input;
+    const value = parseFloat(raw);
+    if ((min === '' || value >= Number(min)) && (max === '' || value <= Number(max))) continue;
+    markFieldInvalid(input, t('bean_err_range', min, max));
+    return true;
+  }
+  return false;
 }
