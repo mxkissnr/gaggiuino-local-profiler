@@ -21,7 +21,7 @@ const fetchSpy = vi.spyOn(apiModule, 'apiFetch');
 const shotsApi = await import('../public-src/api/shots.js');
 const nextSpy = vi.spyOn(shotsApi, 'getProfileDialinNext');
 const { profileDialinOverride, openProfileDialinWizard, closeProfileDialinWizard, startProfileDialinFromList,
-  profileDialinToggleSymptom, profileDialinAcceptNext, profileDialinEnd } = await import('../public-src/views/profile-dialin-wizard.js');
+  profileDialinToggleSymptom, profileDialinAcceptNext, profileDialinEnd, renderProfileDialinWizard } = await import('../public-src/views/profile-dialin-wizard.js');
 const { t } = await import('../public-src/i18n.js');
 
 type NextBody = Parameters<typeof shotsApi.getProfileDialinNext>[0];
@@ -429,4 +429,16 @@ describe('profile dial-in asks the server (#2482)', () => {
     expect(s.status).toBe('ended');
     expect(s.convergenceReason).toBeUndefined();
   });
+});
+
+it('does not call a profile session dialed in when the round limit ended it (#2581)', () => {
+  const body = { innerHTML: '' };
+  g.document = { getElementById: (id: string) => (id === 'pdwBody' ? body : null), querySelectorAll: () => [] };
+  const summary = (convergenceReason: string): string => {
+    S.profileDialinSession = { status: 'converged', convergenceReason, rounds: [{ symptom: 'sour', score: 59, shotId: 5, appliedAdjustment: null }] };
+    renderProfileDialinWizard();
+    return body.innerHTML;
+  };
+  expect(summary('profile_dialin_converged_balanced')).toContain(t('dialin_wizard_converged_title'));
+  expect(summary('profile_dialin_safety_valve')).not.toContain(t('dialin_wizard_converged_title'));
 });

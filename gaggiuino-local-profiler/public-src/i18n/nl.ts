@@ -1009,7 +1009,6 @@ const nl: Partial<Translations> = {
     dialin_wizard_save_known:'Opslaan als bekende maalstand',
     dialin_wizard_save_known_done:'Opgeslagen!',
     dialin_wizard_goto_shot:'Naar shot',
-    dialin_wizard_continue:'Toch doorgaan',
     dialin_suggest_finer:(from,to)=>`↓ fijner, van ${from} → ${to}`,
     dialin_suggest_coarser:(from,to)=>`↑ grover, van ${from} → ${to}`,
     dialin_hold_repeat:'Zelfde maalstand aanhouden en opnieuw zetten',

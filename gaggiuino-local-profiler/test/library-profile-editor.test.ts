@@ -493,6 +493,17 @@ describe('profile list rows (#2165)', () => {
     return el.innerHTML;
   };
 
+  it('offers the profile dial-in only for a Gaggiuino (#2581)', () => {
+    const machines = S.machines, active = S.activeMachineId;
+    const withType = (type: string, shown: number | 'all' = 3): string => { S.machines = [{ id: 3, type, isDefault: true }]; S.activeMachineId = shown; return render(); };
+    try {
+      expect(withType('gaggiuino')).toContain('data-action="start-profile-dialin"');
+      expect(withType('gaggimate')).not.toContain('data-action="start-profile-dialin"');
+      // "All machines" lists the default machine's profiles.
+      expect(withType('gaggimate', 'all')).not.toContain('data-action="start-profile-dialin"');
+    } finally { S.machines = machines; S.activeMachineId = active; }
+  });
+
   it('opens the editor on a row tap and keeps the rest in a ⋯ menu', () => {
     const markup = render();
     expect(markup).toContain('<button type="button" class="lib-item-open" data-action="edit-profile" data-id="7">');

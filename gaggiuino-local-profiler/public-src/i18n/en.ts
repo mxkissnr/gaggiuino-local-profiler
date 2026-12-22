@@ -1009,7 +1009,6 @@ const en: Translations = {
     dialin_wizard_save_known:'Save as known grind setting',
     dialin_wizard_save_known_done:'Saved!',
     dialin_wizard_goto_shot:'Go to shot',
-    dialin_wizard_continue:'Keep going anyway',
     dialin_suggest_finer:(from,to)=>`↓ finer, from ${from} → ${to}`,
     dialin_suggest_coarser:(from,to)=>`↑ coarser, from ${from} → ${to}`,
     dialin_hold_repeat:'Keep the same grind setting and pull again',

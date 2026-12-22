@@ -36,12 +36,14 @@ const modal = {
   style: {} as Record<string, string>,
   classList: { add: (c: string) => { classes.add(c); }, remove: (c: string) => { classes.delete(c); } },
 };
+const body = { innerHTML: '' };
 g.document = {
-  getElementById: (id: string) => (id === 'dialinWizardModal' ? modal : null),
+  getElementById: (id: string) => (id === 'dialinWizardModal' ? modal : id === 'dwBody' ? body : null),
 };
 
 const { S } = await import('../public-src/state/index.js');
-const { openDialinWizard, closeDialinWizard } = await import('../public-src/views/dialin-wizard.js');
+const { t } = await import('../public-src/i18n.js');
+const { openDialinWizard, closeDialinWizard, startDialinFromBean, renderDialinWizard } = await import('../public-src/views/dialin-wizard.js');
 
 beforeEach(() => {
   S.dialinSession = null;
@@ -80,5 +82,32 @@ describe('guided dial-in wizard dialog (#2418)', () => {
     expect(tag).toContain('aria-modal="true"');
     expect(tag).toContain('aria-labelledby="dialinWizardTitle"');
     expect(index).toContain('<h3 class="lib-sheet-bar-title" data-i18n="dialin_wizard_title" id="dialinWizardTitle">');
+  });
+});
+
+describe('guided dial-in session (#2581)', () => {
+  const active = { status: 'active', bean: 'A', beanId: 1, grinder: '', rounds: [], pendingGrind: '10', candidateShotId: null, reviewRound: null, awaitingShotSince: null, targetRatio: 2 };
+
+  it("opens another bean's setup and continues the session of the same bean", () => {
+    S.coffeeLibrary = { beans: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }], grinders: [] };
+    S.dialinSession = { ...active };
+    startDialinFromBean(1);
+    expect(S.dialinSession).toMatchObject({ status: 'active', beanId: 1 });
+    try { startDialinFromBean(2); } catch { /* the setup fields need a real DOM */ }
+    expect(S.dialinSession).toMatchObject({ status: 'setup', beanId: 2 });
+  });
+
+  it('does not call a session dialed in when the round limit ended it', () => {
+    const summary = (reason: string): string => {
+      const round = { grindSetting: 8, shotId: 5, score: 59, seconds: 15, ratio: 2, channeling: false, suggestion: { type: 'x', reason, converged: true } };
+      S.dialinSession = { ...active, status: 'converged', rounds: [round] };
+      renderDialinWizard();
+      return body.innerHTML;
+    };
+    expect(summary('dialin_converged_hold')).toContain(t('dialin_wizard_converged_title'));
+    const limit = summary('dialin_safety_valve');
+    expect(limit).toContain(t('dialin_wizard_summary_title'));
+    expect(limit).not.toContain(t('dialin_wizard_converged_title'));
+    expect(limit).toContain(t('lib_sheet_close'));
   });
 });

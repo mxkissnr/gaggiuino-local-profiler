@@ -435,8 +435,10 @@ function _renderRound(s: ProfileDialinSession): Html {
 
 function _renderSummary(s: ProfileDialinSession): Html {
   const best = bestRound(s.rounds);
-  const title = s.status === 'converged' ? t('dialin_wizard_converged_title') : t('dialin_wizard_summary_title');
   const reasonKey = s.status === 'converged' ? _knownKey(s.convergenceReason) : null;
+  // The round limit ends the session too, but without a result.
+  const dialedIn = s.status === 'converged' && reasonKey !== 'profile_dialin_safety_valve';
+  const title = dialedIn ? t('dialin_wizard_converged_title') : t('dialin_wizard_summary_title');
   const reasonText = reasonKey ? t(reasonKey) : '';
   return html`<div class="dw-summary">
     <div class="card-title">${esc(title)}</div>
@@ -447,7 +449,7 @@ function _renderSummary(s: ProfileDialinSession): Html {
     </div>` : html``}
     <div class="dw-actions">
       ${best ? html`<button type="button" class="btn btn--quiet" data-action="goto-shot" data-id="${esc(best.shotId)}">${tHtml('dialin_wizard_goto_shot')}</button>` : html``}
-      <button type="button" class="btn btn--quiet" data-action="profile-dialin-close">${tHtml('dialin_wizard_continue')}</button>
+      <button type="button" class="btn btn--quiet" data-action="profile-dialin-close">${tHtml('lib_sheet_close')}</button>
     </div>
     ${renderChips(s.rounds, r => tHtml('profile_dialin_symptom_' + String(r.symptom)))}
   </div>`;

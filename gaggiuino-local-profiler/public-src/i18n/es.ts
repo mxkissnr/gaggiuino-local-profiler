@@ -1009,7 +1009,6 @@ const es: Partial<Translations> = {
     dialin_wizard_save_known:'Guardar como punto de molienda conocido',
     dialin_wizard_save_known_done:'¡Guardado!',
     dialin_wizard_goto_shot:'Ir al shot',
-    dialin_wizard_continue:'Continuar de todos modos',
     dialin_suggest_finer:(from,to)=>`↓ más fino, de ${from} → ${to}`,
     dialin_suggest_coarser:(from,to)=>`↑ más grueso, de ${from} → ${to}`,
     dialin_hold_repeat:'Mantén el mismo punto de molienda y vuelve a extraer',

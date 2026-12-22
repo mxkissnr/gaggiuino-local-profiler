@@ -1009,7 +1009,6 @@ const fr: Partial<Translations> = {
     dialin_wizard_save_known:'Enregistrer comme réglage de mouture connu',
     dialin_wizard_save_known_done:'Enregistré !',
     dialin_wizard_goto_shot:'Aller au shot',
-    dialin_wizard_continue:'Continuer quand même',
     dialin_suggest_finer:(from,to)=>`↓ plus fin, de ${from} → ${to}`,
     dialin_suggest_coarser:(from,to)=>`↑ plus grossier, de ${from} → ${to}`,
     dialin_hold_repeat:'Gardez le même réglage de mouture et refaites un shot',

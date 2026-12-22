@@ -172,6 +172,8 @@ export function openDialinWizard(prefill: DialinPrefill = {}): void {
 export function startDialinFromBean(beanId: number): void {
   const bean = S.coffeeLibrary?.beans?.find(b => b.id === beanId);
   if (!bean) return;
+  // A running session is only continued for its own bean.
+  if (S.dialinSession && S.dialinSession.beanId !== bean.id) S.dialinSession = null;
   openDialinWizard({
     beanName: bean.name as string,
     beanId: bean.id as number,
@@ -625,8 +627,10 @@ function _renderRound(s: DialinSession): Html {
 
 function _renderSummary(s: DialinSession): Html {
   const best = bestRound(s.rounds);
-  const title = s.status === 'converged' ? tHtml('dialin_wizard_converged_title') : tHtml('dialin_wizard_summary_title');
   const lastKey = s.status === 'converged' ? _reasonKey(s.rounds.at(-1)?.suggestion) : null;
+  // The round limit ends the session too, but without a result.
+  const dialedIn = s.status === 'converged' && lastKey !== 'dialin_safety_valve';
+  const title = dialedIn ? tHtml('dialin_wizard_converged_title') : tHtml('dialin_wizard_summary_title');
   const reasonText = lastKey ? t(lastKey) : '';
   return html`<div class="dw-summary">
     <div class="card-title">${title}</div>
@@ -638,7 +642,7 @@ function _renderSummary(s: DialinSession): Html {
     <div class="dw-actions">
       ${best ? html`<button type="button" class="btn btn--primary" data-action="dialin-save-known-grind">${tHtml('dialin_wizard_save_known')}</button>` : html``}
       ${best ? html`<button type="button" class="btn btn--quiet" data-action="goto-shot" data-id="${esc(best.shotId)}">${tHtml('dialin_wizard_goto_shot')}</button>` : html``}
-      <button type="button" class="btn btn--quiet" data-action="dialin-close">${tHtml('dialin_wizard_continue')}</button>
+      <button type="button" class="btn btn--quiet" data-action="dialin-close">${tHtml('lib_sheet_close')}</button>
     </div>
     ${renderChips(s.rounds, r => esc(_grindText(s, r.grindSetting)))}
   </div>`;

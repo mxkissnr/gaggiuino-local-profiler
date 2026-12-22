@@ -1009,7 +1009,6 @@ const it: Partial<Translations> = {
     dialin_wizard_save_known:'Salva come macinatura nota',
     dialin_wizard_save_known_done:'Salvato!',
     dialin_wizard_goto_shot:'Vai allo shot',
-    dialin_wizard_continue:'Continua comunque',
     dialin_suggest_finer:(from,to)=>`↓ più fine, da ${from} → ${to}`,
     dialin_suggest_coarser:(from,to)=>`↑ più grosso, da ${from} → ${to}`,
     dialin_hold_repeat:"Mantieni la stessa macinatura e ripeti l'estrazione",
