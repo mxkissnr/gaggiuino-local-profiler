@@ -152,7 +152,7 @@ export async function adjustBeanImage(): Promise<void> {
     : undefined);
   if (!r) return;
   const stored = await _storeBeanPhoto(id, r);
-  if (stored && sticker) window.showToast?.(t('sticker_done'));
+  if (stored && sticker) showToast(t('sticker_done'));
 }
 
 /**
@@ -194,7 +194,7 @@ export async function cutOutBeanSticker(): Promise<void> {
         if (stored.ok) original = await stored.blob();
       }
       const uploaded = await _storeBeanPhoto(id, await saveNewPhoto(url, { blob: png, crop, original, sticker: true }));
-      if (uploaded) window.showToast?.(t('sticker_done'));
+      if (uploaded) showToast(t('sticker_done'));
     } else {
       // Replace only the blob and mark it as a sticker: the crop and uncropped
       // original stay staged, so saveBeanInternal still posts the whole result.

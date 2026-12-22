@@ -2,7 +2,6 @@ package library
 
 import (
 	"errors"
-	"io"
 	"net/http"
 	"os"
 	"time"
@@ -245,14 +244,7 @@ func (h *Handlers) entityFor(id int64, noMatch bool, k entityKind) (Entity, bool
 }
 
 func decodeJSONBody(w http.ResponseWriter, r *http.Request) (Entity, bool) {
-	body, ok := httputil.DecodeJSONBody[Entity](w, r, jsonBodyLimit)
-	if !ok {
-		return nil, false
-	}
-	if body == nil {
-		body = Entity{}
-	}
-	return body, true
+	return httputil.DecodeJSONObject(w, r, jsonBodyLimit)
 }
 
 // rateLimitCreate applies the `lib:<ip>`-keyed guard every library
@@ -436,24 +428,4 @@ func (h *Handlers) serveOriginal(w http.ResponseWriter, r *http.Request, prefix 
 	w.Header().Set("Cache-Control", "private, no-cache")
 	w.Header().Set("Content-Type", "image/jpeg")
 	http.ServeFile(w, r, path)
-}
-
-// readUploadedImage handles the repeated raw-upload body handling every
-// entity's `POST .../image` route uses: an unrecognized Content-Type or an
-// empty body is "no image data" (400); an oversized body is rejected by
-// MaxBytesReader before ever reaching img.Save's own size check.
-func readUploadedImage(w http.ResponseWriter, r *http.Request) (data []byte, contentType string, ok bool) {
-	contentType = r.Header.Get("Content-Type")
-	_, typeKnown := img.ContentTypeKnown(contentType)
-	r.Body = http.MaxBytesReader(w, r.Body, img.MaxBytes)
-	data, err := io.ReadAll(r.Body)
-	if err != nil {
-		writeError(w, http.StatusRequestEntityTooLarge, "request entity too large")
-		return nil, "", false
-	}
-	if !typeKnown || len(data) == 0 {
-		writeError(w, http.StatusBadRequest, "no image data")
-		return nil, "", false
-	}
-	return data, contentType, true
 }

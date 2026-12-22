@@ -14,6 +14,7 @@ import { closeDetailSheet, openDetailSheet } from '../../components/detail-sheet
 import { markDirty } from '../../live-sync.js';
 import { annotationSaveErrorText } from './annotation.js';
 import { _shots } from './shared.js';
+import { showToast } from '../../components/toast.js';
 
 type StoredAnalysis = NonNullable<ShotAnnotation['analysis']>;
 
@@ -96,17 +97,17 @@ export async function deleteShotAnalysis(): Promise<void> {
   };
   try {
     const current = await getShot(id);
-    if (!current) { window.showToast?.(annotationSaveErrorText(false)); return; }
+    if (!current) { showToast(annotationSaveErrorText(false)); return; }
     const stored = analysisOf(current.annotation);
     if (stored && !_same(stored, analysis)) {
       store(current.annotation ?? {});
-      window.showToast?.(t('shot_analysis_changed'));
+      showToast(t('shot_analysis_changed'));
       return;
     }
     const r = await annotateShot(id, { analysis: null });
-    if (!r.ok) { window.showToast?.(annotationSaveErrorText(false)); return; }
+    if (!r.ok) { showToast(annotationSaveErrorText(false)); return; }
     store((await r.json() as AnnotateResult).annotation);
-  } catch { window.showToast?.(annotationSaveErrorText(true)); return; }
+  } catch { showToast(annotationSaveErrorText(true)); return; }
   // A panel save running next to the delete can answer later with the old
   // analysis. This page's own writes are not echoed back, so read the shot
   // again; the live-sync handler waits until no save is running.

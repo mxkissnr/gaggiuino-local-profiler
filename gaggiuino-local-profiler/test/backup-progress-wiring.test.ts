@@ -129,8 +129,7 @@ async function flushPromises(times = 20): Promise<void> {
 let doc: FakeDoc = makeDocument();
 g.document = doc;
 g.window = g;
-const showToast = vi.fn();
-g.showToast = showToast;
+const showToast = dialogs.toast;
 const i18n = await import('../public-src/i18n.js');
 g.location = { reload: vi.fn() };
 

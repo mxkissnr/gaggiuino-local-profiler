@@ -15,6 +15,7 @@ import type { NotifySettings, NotifySettingsUpdate } from '../api/types.js';
 import { t, tHtml } from '../i18n.js';
 import { html } from '../utils.js';
 import { CHECK_ICON_SVG } from '../icons.js';
+import { showToast } from './toast.js';
 
 type NotifyKey = 'notify_preheat_ready' | 'notify_low_stock';
 
@@ -54,7 +55,7 @@ export async function saveNotifySettings(): Promise<void> {
     body[key] = cb.checked;
   });
   const r = await putNotifySettings(body);
-  if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+  if (!r.ok) { showToast(t('error_generic', r.status)); return; }
   const btn = document.getElementById('notifySettingsSaveBtn');
   if (btn) {
     btn.innerHTML = html`${CHECK_ICON_SVG} ${tHtml('orders_types_saved')}`;

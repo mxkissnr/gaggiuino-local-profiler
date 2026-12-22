@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
+// The tests watch toasts on their window stub.
+vi.mock('../public-src/components/toast.js', () => ({
+  showToast: (...args: unknown[]) => { (globalThis as unknown as { window?: { showToast?: (...a: unknown[]) => void } }).window?.showToast?.(...args); },
+}));
+
 // views/library.ts's import chain (bags.ts -> views/library.ts -> state/i18n)
 // reads localStorage/navigator at module load time — stub the browser globals
 // so the module graph can be imported under vitest's node environment (same

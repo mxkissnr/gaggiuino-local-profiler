@@ -36,8 +36,7 @@ function report(shots: number): AnalyticsReport {
 }
 
 // analytics.ts pulls in state/index.ts/i18n.ts (localStorage/navigator at module
-// load) and its charts read window.calcShotScore at runtime — the same minimal
-// window stub as the other analytics tests. shouldBuildAnalyticsMore() is pure,
+// load), so it gets the same stubs as the other analytics tests. shouldBuildAnalyticsMore() is pure,
 // so the lazy fold's "closed → skip, first open → build" contract is pinned
 // without a DOM.
 type Analytics = typeof import('../public-src/views/analytics.js');
@@ -56,10 +55,7 @@ beforeAll(async () => {
     configurable: true, writable: true,
   });
   Object.defineProperty(globalThis, 'window', {
-    value: {
-      calcShotScore: () => null,
-      getShotData: () => ({}),
-    },
+    value: {},
     configurable: true, writable: true,
   });
   ({ shouldBuildAnalyticsMore, countVisibleMoreSections } = await import('../public-src/views/analytics.js'));

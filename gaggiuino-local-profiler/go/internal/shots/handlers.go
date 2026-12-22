@@ -3,7 +3,6 @@ package shots
 import (
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"os"
@@ -214,14 +213,7 @@ func parseID(param string) (int64, bool) {
 // (entity too large), anything else that fails to parse becomes a 400. It
 // writes the error response itself and returns ok=false on either.
 func decodeJSONBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
-	body, ok := httputil.DecodeJSONBody[map[string]any](w, r, jsonBodyLimit)
-	if !ok {
-		return nil, false
-	}
-	if body == nil {
-		body = map[string]any{}
-	}
-	return body, true
+	return httputil.DecodeJSONObject(w, r, jsonBodyLimit)
 }
 
 // ── handlers ────────────────────────────────────────────────────────────
@@ -920,7 +912,7 @@ func (h *Handlers) postImage(w http.ResponseWriter, r *http.Request) {
 // previous crop and the previous uncropped original (both describe the picture
 // being replaced).
 func (h *Handlers) replaceImage(w http.ResponseWriter, r *http.Request, id int64, shot Shot) {
-	data, contentType, ok := readShotImageBody(w, r)
+	data, contentType, ok := img.ReadUpload(w, r)
 	if !ok {
 		return
 	}
@@ -952,7 +944,7 @@ func (h *Handlers) replaceImage(w http.ResponseWriter, r *http.Request, id int64
 // upload body is ignored: a re-crop is a pure server-side operation on bytes
 // that are already on disk.
 func (h *Handlers) recropImage(w http.ResponseWriter, id int64, shot Shot, raw string) {
-	crop, ok := parseCropParam(raw)
+	crop, ok := img.ParseCropParam(raw)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid crop")
 		return
@@ -1000,7 +992,7 @@ func (h *Handlers) recropImage(w http.ResponseWriter, id int64, shot Shot, raw s
 // current photo and records the crop that produced that photo. The main image
 // is untouched.
 func (h *Handlers) storeOriginal(w http.ResponseWriter, r *http.Request, id int64, shot Shot, raw string) {
-	crop, ok := parseCropParam(raw)
+	crop, ok := img.ParseCropParam(raw)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid crop")
 		return
@@ -1009,7 +1001,7 @@ func (h *Handlers) storeOriginal(w http.ResponseWriter, r *http.Request, id int6
 		writeError(w, http.StatusConflict, "no image")
 		return
 	}
-	data, _, ok := readShotImageBody(w, r)
+	data, _, ok := img.ReadUpload(w, r)
 	if !ok {
 		return
 	}
@@ -1029,28 +1021,6 @@ func (h *Handlers) storeOriginal(w http.ResponseWriter, r *http.Request, id int6
 		return
 	}
 	h.writeImageResponse(w, updated)
-}
-
-// readShotImageBody reads the raw upload the image routes accept: an
-// unrecognized Content-Type or an empty body is "no image data" (400), an
-// oversized body is rejected by MaxBytesReader before img's own size check.
-func readShotImageBody(w http.ResponseWriter, r *http.Request) (data []byte, contentType string, ok bool) {
-	contentType = r.Header.Get("Content-Type")
-	_, typeKnown := img.ContentTypeKnown(contentType)
-	r.Body = http.MaxBytesReader(w, r.Body, img.MaxBytes)
-	data, err := io.ReadAll(r.Body)
-	if err != nil {
-		writeError(w, http.StatusRequestEntityTooLarge, "request entity too large")
-		return nil, "", false
-	}
-	// An unrecognized content type reaches the same "no image data" branch an
-	// empty body does, distinctly from img.Save's own "unsupported image" check:
-	// the raw body is only accepted for a known content type.
-	if !typeKnown || len(data) == 0 {
-		writeError(w, http.StatusBadRequest, "no image data")
-		return nil, "", false
-	}
-	return data, contentType, true
 }
 
 // writeImageResponse answers an image write with the updated shot. Only

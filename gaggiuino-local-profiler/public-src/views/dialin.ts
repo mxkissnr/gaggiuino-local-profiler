@@ -12,7 +12,7 @@ import { esc, formatDate, formatDelta, formatTimeLabel, html, joinHtml, scoreCla
 import type { Html } from '../utils.js';
 import { safeLocalStorage } from '../storage.js';
 import { openDetailSheet } from '../components/detail-sheet.js';
-import { getShotMetrics } from '../shot-curves.js';
+import { getShotMetrics, ensureCurves, getCachedShotData } from '../shot-curves.js';
 import { COFFEE_ICON_SVG } from '../icons.js';
 import { _miniShotChart } from './shots/grind.js';
 import { getDialinPage } from '../api/analytics.js';
@@ -105,7 +105,7 @@ function _dialinTicks(max: number, step: number): number[] {
 // is drawn last so it lies on top and gets the accent colour from CSS.
 export function _dialinCurvesHtml(shots: { id: number }[]): Html | null {
   const kept = shots
-    .map(s => (window.getShotDataById?.(s.id)?.pressure ?? [])
+    .map(s => (getCachedShotData(s.id)?.pressure ?? [])
       .filter(p => Number.isFinite(p.x) && Number.isFinite(p.y) && p.y > 0))
     .filter(points => points.length >= 3);
   if (!kept.length) return null;
@@ -193,7 +193,7 @@ export async function renderDialin(): Promise<void> {
   const locale = localeFor(S.currentLang);
 
   // #957: curves are lazy per shot — fetch the handful this grid shows first.
-  if (window.ensureCurves) await window.ensureCurves(rows.map(r => r.id));
+  await ensureCurves(rows.map(r => r.id));
   if (token !== _renderToken) return;
 
   const scores = rows.map(r => r.score);

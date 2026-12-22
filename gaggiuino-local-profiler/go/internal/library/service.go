@@ -13,8 +13,7 @@ import (
 
 // This file holds the library methods the REST handlers actually call:
 // getBeansInfo, computeGrinderWearStats, upsertKnownGrindSetting, setBeanImage.
-// The remaining pieces (maintenance, migrate*, checkLowStockNotify,
-// resolveBeanForAnnotation/findBeanByName) are not implemented — see doc.go.
+// The low-stock notification lives in low_stock.go.
 // computeBeanRemaining/getActiveBeans/getActiveMilks/deductMilkByName live in
 // orders_support.go; geocoding lives in geo.go.
 

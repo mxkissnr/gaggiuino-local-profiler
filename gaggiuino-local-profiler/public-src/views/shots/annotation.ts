@@ -20,6 +20,7 @@ import { getGrindFieldValue, renderGrindField } from './grind-field.js';
 import { initBeanMix, loadBeanMix, mixFields, mixParts, resetBeanMix } from './annotation-mix.js';
 import { cropAndUploadPhoto, adjustPhoto, savedPhotoRow } from '../../photo-upload.js';
 import type { PhotoCropShape } from '../../photo-upload.js';
+import { showToast } from '../../components/toast.js';
 
 // state/index.ts types shot rows as metadata-only ShotMeta (id/timestamp plus
 // an index signature) and the library rows as Record<string, unknown>; these
@@ -282,7 +283,7 @@ function _clearSaveError(): void {
 // that is no longer open has nothing left to mark, so it gets a toast.
 function _panelSaveFailed(id: number, prev: AnnotationData | null | undefined, offline: boolean, payload: AnnotationPayload): void {
   const message = annotationSaveErrorText(offline);
-  if (S.primaryShotId !== id) { window.showToast?.(message); return; }
+  if (S.primaryShotId !== id) { showToast(message); return; }
   if (_autoSaveTimer === null) {
     _unsavedChoice = { rating: payload.rating ?? null, tasteTag: payload.tasteTag ?? null };
     const savedRating = Number(prev?.rating) || 0;
@@ -997,7 +998,7 @@ export async function removeShotImage(): Promise<void> {
   if (!S.primaryShotId) return;
   const id = S.primaryShotId;
   const r = await deleteShotImage(id);
-  if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+  if (!r.ok) { showToast(t('error_generic', r.status)); return; }
   const idx = S.shots.findIndex(s => s.id === id);
   if (idx !== -1) {
     const entry = S.shots[idx];

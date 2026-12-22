@@ -157,15 +157,8 @@ func (r *Repository) findPage(cur Cursor, limit int, machineID int64, lookup bea
 	return r.runPageQuery(sb.String(), args, limit, lookup)
 }
 
-// FindTrashedPage mirrors FindPageExcludingTrash but drives the join FROM
-// trash (like FindTrashed), so it lists only trashed shots, newest first.
-// Like FindPageExcludingTrash it scores against the generic bands and is
-// only a test helper; production callers use Service.GetTrashPage →
-// findTrashedPage with a bean lookup.
-func (r *Repository) FindTrashedPage(cur Cursor, limit int, machineID int64) (Page, error) {
-	return r.findTrashedPage(cur, limit, machineID, nil)
-}
-
+// findTrashedPage mirrors findPage but drives the join FROM trash (like
+// FindTrashed), so it lists only trashed shots, newest first.
 func (r *Repository) findTrashedPage(cur Cursor, limit int, machineID int64, lookup beanLookup) (Page, error) {
 	var sb strings.Builder
 	sb.WriteString(`SELECT `)

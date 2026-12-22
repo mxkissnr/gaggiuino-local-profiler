@@ -16,6 +16,7 @@ import { confirmDialog } from '../components/confirm-dialog.js';
 // ever touched at call time, never at module load — same as
 // library/bean-form-sheet.ts.
 import { maintCustomFormBody, maintLogFormBody, openMaintTaskSheet } from './maintenance-sheet.js';
+import { showToast } from '../components/toast.js';
 
 // One task's status block as GET /api/maintenance serves it (flat for a
 // single machine, nested under machines[]/global for the fleet view).
@@ -517,12 +518,12 @@ export async function submitGuidedMaint(): Promise<void> {
 export async function markMaintDone(task: string, machineId?: string | number | null): Promise<void> {
   try {
     const r = await markMaintenanceDone(task, _writeMachineId(machineId));
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     _freshDone = { task, machineId: String(machineId ?? '') };
     _closeOpenTaskSheet();
     await loadMaintenanceView();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -532,10 +533,10 @@ export async function saveMaintThreshold(task: string, field: string, value: str
   try {
     const r = await saveMaintenanceThreshold(task, _writeMachineId(machineId), { [field]: parsed });
     if (r.ok) return;
-    window.showToast?.(t('error_generic', r.status));
+    showToast(t('error_generic', r.status));
     await refreshMaintenanceView(); // show the stored interval again
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -575,21 +576,21 @@ export async function setMaintMode(
              :                    { threshold_shots: defShots, threshold_days: defDays, threshold_g: null };
   try {
     const r = await saveMaintenanceThreshold(task, _writeMachineId(machineId), body);
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     await refreshMaintenanceView();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
 export async function toggleMaintDisabled(task: string, machineId?: string | number | null, disabled?: boolean): Promise<void> {
   try {
     const r = await saveMaintenanceThreshold(task, _writeMachineId(machineId), { disabled });
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     _closeOpenTaskSheet();
     await loadMaintenanceView();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -597,10 +598,10 @@ export async function toggleMaintDisabled(task: string, machineId?: string | num
 export async function toggleMaintPaused(task: string, machineId?: string | number | null, paused?: boolean): Promise<void> {
   try {
     const r = await saveMaintenanceThreshold(task, _writeMachineId(machineId), { paused });
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     await refreshMaintenanceView();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -616,11 +617,11 @@ export async function addCustomMaintTask(machineId?: string | number | null): Pr
   };
   try {
     const r = await addCustomMaintenanceTask(_writeMachineId(machineId), body);
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     if (document.getElementById('customTaskLabel')) requestCloseDetailSheet();
     await loadMaintenanceView();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -628,11 +629,11 @@ export async function deleteCustomMaintTask(task: string, machineId?: string | n
   if (!await confirmDialog(t('maint_confirm_delete_custom', task.replace('custom_', '')), { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
   try {
     const r = await deleteCustomMaintenanceTask(task, _writeMachineId(machineId));
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     _closeOpenTaskSheet();
     await loadMaintenanceView();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -641,10 +642,10 @@ export async function renameCustomMaintTask(task: string, newLabel: string, mach
   if (!label) return;
   try {
     const r = await saveMaintenanceThreshold(task, _writeMachineId(machineId), { label });
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     await refreshMaintenanceView();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -767,11 +768,11 @@ export async function submitMaintLogEntry(): Promise<void> {
   if (!task || !date) return;
   try {
     const r = await addMaintenanceLogEntry(_writeMachineId(), { task, date, notes });
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     closeMaintLogForm();
     void loadMaintLog();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -779,9 +780,9 @@ export async function deleteMaintLogEntry(id: number | string): Promise<void> {
   if (!await confirmDialog(t('maint_log_confirm_delete'), { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
   try {
     const r = await deleteMaintenanceLogEntry(id);
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     void loadMaintLog();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }

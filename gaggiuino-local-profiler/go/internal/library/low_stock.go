@@ -11,7 +11,7 @@ import (
 // DefaultLowStockThresholdG is the remaining-grams threshold below which a
 // bean's current bag triggers the one-time "bean running low" notification
 // (#228, restored in Go for #1671), used when the ui-prefs store holds no valid
-// `bean_low_stock_g` (#1835). Same value the legacy Node backend used.
+// `bean_low_stock_g` (#1835).
 const DefaultLowStockThresholdG int64 = 100
 
 // ResolveLowStockBeanIDs resolves the library bean ids a shot's annotation
@@ -128,8 +128,7 @@ func CheckLowStock(repo *Repository, doses func() ([]shots.AnnotatedDose, error)
 }
 
 // lowStockNotified reports whether bag already carries the one-time
-// low-stock stamp. A missing, null or zero value reads as "not yet notified",
-// matching the legacy Node truthiness check.
+// low-stock stamp. A missing, null or zero value reads as "not yet notified".
 func lowStockNotified(bag Entity) bool {
 	v, present := bag["lowStockNotifiedAt"]
 	if !present || v == nil {

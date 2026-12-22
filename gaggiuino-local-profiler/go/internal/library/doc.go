@@ -30,16 +30,6 @@
 //	restore_sanitize.go      whole-entity sanitizers, for the backup domain's
 //	                          restore path
 //
-// # Deliberately not implemented
-//
-// The five migrateX() methods (migrateImportedNotes/migrateNotesToFlavors/
-// migrateOriginToOrigins/migrateVarietyToSpecies/migrateAnnotationBeanIds)
-// are one-time startup migrations against data already migrated on every
-// install this binary can run against, so they are not implemented. None of
-// the five turned out to be live business logic on inspection (all are
-// idempotent, guarded by "already has the new field" checks) — no flag
-// needed there.
-//
 // # Cross-domain wiring
 //
 //   - The maintenance-table cleanup POST /api/library/grinder/:id/delete

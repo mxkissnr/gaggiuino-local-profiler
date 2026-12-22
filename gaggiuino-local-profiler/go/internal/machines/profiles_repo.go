@@ -47,12 +47,6 @@ type ProfileRow struct {
 	UpdatedAt     int64
 }
 
-// ToSummary projects a row to the same {id, name, utility} shape
-// ProfileSummary already uses elsewhere, for list responses.
-func (row ProfileRow) ToSummary() ProfileSummary {
-	return ProfileSummary{ID: row.PublicID(), Name: row.Name, Utility: row.Utility}
-}
-
 // PublicID is the value the HTTP layer hands to the frontend: the real
 // remote id once known, otherwise the "local:<LocalID>" placeholder.
 func (row ProfileRow) PublicID() string {

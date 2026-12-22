@@ -229,7 +229,6 @@ export async function getProfileDraft(beanId: number, lang: string): Promise<Pro
 
 export type GrindSuggestion = components['schemas']['GrindSuggestion'];
 export type GrindCombo = components['schemas']['GrindCombo'];
-export type GrindPrefill = components['schemas']['GrindPrefill'];
 
 // A bean's grind suggestions, decided by the server (#2329): best combos, the
 // annotation prefill and the Dial-In start grind. null when the request fails.

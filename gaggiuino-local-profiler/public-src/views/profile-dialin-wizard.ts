@@ -26,6 +26,8 @@ import { markFieldInvalid } from '../components/field-error.js';
 import { getProfileDialinNext } from '../api/shots.js';
 import type { ProfileDialinAnswer, ProfileDialinRequest, ProfileDialinSuggestion } from '../api/shots.js';
 import { bestRound, checkForCandidate, createWizardSession, renderChips, scoreBadgeClass, startAwaitingShot } from './wizard-session.js';
+import { getShotCurve, getRawCurve } from '../shot-curves.js';
+import { showToast } from '../components/toast.js';
 
 // state/index.ts types the session as Record<string, unknown> and shot rows
 // as metadata-only ShotMeta; these aliases name the fields this wizard
@@ -239,7 +241,7 @@ async function _sendUpdatedProfile(s: ProfileDialinSession, nextProfile: DialinP
   const r = await machinesApi.saveMachineProfile(s.profileId, requestBody);
   if (!r.ok) {
     const body = await r.json().catch(() => ({})) as { error?: string };
-    window.showToast?.(t('profile_send_error') + (body.error ? `: ${body.error}` : ''));
+    showToast(t('profile_send_error') + (body.error ? `: ${body.error}` : ''));
     return false;
   }
   if (token !== s._profileReqToken) return false;
@@ -281,7 +283,7 @@ async function _commitRound(s: ProfileDialinSession, rr: ProfileDialinReviewRoun
   if (_commitStale(s, rr, token)) return;
   if (!answer) {
     if (status === 400 && override !== null) markFieldInvalid(input);
-    else window.showToast?.(t('mbk_err_generic'));
+    else showToast(t('mbk_err_generic'));
     return;
   }
   if (answer.appliedAdjustment) {
@@ -357,9 +359,9 @@ export function renderProfileDialinWizard(): void {
 
   if (!s.candidateShotId && !s.reviewRound) checkForCandidate(s, wizard.shots());
   // #957: the candidate mini-chart needs its curve — fetch then re-render.
-  if (s.candidateShotId && window.getRawCurve && !window.getRawCurve(s.candidateShotId)) {
+  if (s.candidateShotId && !getRawCurve(s.candidateShotId)) {
     const pendingId = s.candidateShotId;
-    void window.getShotCurve?.(pendingId).then(() => {
+    void getShotCurve(pendingId).then(() => {
       if (S.profileDialinSession?.candidateShotId === pendingId) renderProfileDialinWizard();
     });
   }

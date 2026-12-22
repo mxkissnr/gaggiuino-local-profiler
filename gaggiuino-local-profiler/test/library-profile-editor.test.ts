@@ -2,6 +2,11 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+// The tests watch toasts on their window stub.
+vi.mock('../public-src/components/toast.js', () => ({
+  showToast: (...args: unknown[]) => { (globalThis as unknown as { window?: { showToast?: (...a: unknown[]) => void } }).window?.showToast?.(...args); },
+}));
+
 // library-profile-editor.ts imports state/index.ts/i18n.ts/api/transport.ts, which read
 // localStorage/navigator at module load time — stub the minimum browser
 // globals needed so the module graph can be imported under vitest's node

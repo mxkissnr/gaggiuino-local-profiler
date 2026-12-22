@@ -307,7 +307,8 @@ let showToast: ReturnType<typeof vi.fn>;
 
 beforeEach(async () => {
   doc = new FakeDocument();
-  showToast = vi.fn();
+  showToast = mocks.toast;
+  showToast.mockClear();
   g.document = doc;
   g.window = { matchMedia: () => ({ matches: false }), showToast };
   mocks.saveBean.mockReset();

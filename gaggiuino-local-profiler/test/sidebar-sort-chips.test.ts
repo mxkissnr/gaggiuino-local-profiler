@@ -92,8 +92,6 @@ describe('#2093 shot list sort chips', () => {
       { id: 2, timestamp: 2, duration: 200, score: 95, annotation: {} },
       { id: 3, timestamp: 3, duration: 400, score: 80, annotation: { rating: 2 } },
     ];
-    const w = (g.window ??= {}) as { calcShotScore?: unknown };
-    w.calcShotScore = (s: { score: number }) => s.score;
     const order = { score: [2, 3, 1], rating: [1, 3, 2], duration: [3, 1, 2] } as const;
     for (const [mode, ids] of Object.entries(order)) {
       S.currentSort = mode;
@@ -102,6 +100,5 @@ describe('#2093 shot list sort chips', () => {
       S.sortAsc = true;
       expect(sortedShots().map(s => s.id), mode).toEqual([...ids].reverse());
     }
-    delete w.calcShotScore;
   });
 });

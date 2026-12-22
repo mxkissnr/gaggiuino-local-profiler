@@ -20,10 +20,7 @@ beforeAll(async () => {
     configurable: true, writable: true,
   });
   Object.defineProperty(globalThis, 'window', {
-    value: {
-      calcShotScore: (shot: { score?: number | null }) => shot.score ?? null,
-      getShotData: () => ({}),
-    },
+    value: {},
     configurable: true, writable: true,
   });
   ({ tasteTagOf, TASTE_TAGS } = await import('../public-src/views/shots/grind.js'));

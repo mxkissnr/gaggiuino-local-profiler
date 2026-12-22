@@ -9,7 +9,6 @@ const g = globalThis as unknown as Record<string, unknown>;
 g.localStorage ??= { getItem: () => null, setItem: () => {} };
 g.navigator ??= { language: 'en-US' };
 g.window = {
-  calcShotScore: (shot: { score?: number | null }) => shot.score ?? null,
   matchMedia: () => ({ matches: true }),
 };
 

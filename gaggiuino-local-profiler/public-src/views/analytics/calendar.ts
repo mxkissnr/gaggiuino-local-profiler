@@ -6,6 +6,7 @@ import type { Html } from '../../utils.js';
 import { openDetailSheet } from '../../components/detail-sheet.js';
 import type { DetailAnchorPoint } from '../../components/detail-sheet.js';
 import type { AnalyticsReport } from '../../api/analytics.js';
+import { calcShotScore } from '../shots/utils.js';
 import { _analyticsReport, _dateFromKey, _dayKeyNum, _fmtCalendarDay, _keyFromNum } from './shared.js';
 import type { ShotRow } from './shared.js';
 
@@ -95,7 +96,7 @@ export function openCalendarDayDetail(day: string, anchor: HTMLElement | DetailA
   const rows = shots.map(s => {
     const time = new Date(s.timestamp * 1000).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
     const name = s.annotation?.coffee || s.profile?.name || s.profileName || '';
-    const sc = window.calcShotScore ? window.calcShotScore(s) : null;
+    const sc = calcShotScore(s);
     const scHtml = sc !== null ? html`<span class="${esc(scoreClass(sc))}">${esc(sc)}</span>` : esc('—');
     return html`<div class="bests-row"><span class="bests-lbl">${esc(time)} · ${esc(name)}</span><span class="bests-val">${scHtml} <button type="button" class="bests-link" data-action="goto-shot" data-id="${esc(s.id)}">→</button></span></div>`;
   });

@@ -5,6 +5,13 @@ import { dirname, join } from 'node:path';
 import type { DialinRow, DialinVerdict } from '../public-src/api/analytics.js';
 import type { ShotMetrics } from '../public-src/api/types.js';
 
+const curves = vi.hoisted(() => ({ byId: (_id: number): unknown => null }));
+vi.mock('../public-src/shot-curves.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../public-src/shot-curves.js')>(),
+  ensureCurves: () => Promise.resolve(),
+  getCachedShotData: (id: number) => curves.byId(id),
+}));
+
 // The page is decided in Go (#2382); this view only renders it.
 const pageStub: { value: unknown; calls: unknown[] } = vi.hoisted(() => ({ value: null, calls: [] }));
 vi.mock('../public-src/api/analytics.js', () => ({
@@ -187,7 +194,7 @@ describe('_dialinRowHtml (#1465)', () => {
       const { formatDate } = await import('../public-src/utils.js');
       const { __resetCurveCacheForTests } = await import('../public-src/shot-curves.js');
       __resetCurveCacheForTests();
-      (g.window as Record<string, unknown>).getShotDataById = () => null;
+      curves.byId = () => null;
       const r = row({ id: 2, durationS: 28 });
       const out = _dialinRowHtml(r, 89, [], 'en-US');
       const when = formatDate(r.timestamp * 1000, 'en-US', 'short', true);
@@ -201,7 +208,7 @@ describe('_dialinRowHtml (#1465)', () => {
     });
 
     it('names the grind avatar for screen readers and shows a cup without a grind', () => {
-      (g.window as Record<string, unknown>).getShotDataById = () => null;
+      curves.byId = () => null;
       const withGrind = _dialinRowHtml(row({ id: 2, grind: 12 }), 89, [], 'en-US');
       expect(withGrind).toContain('title="Grind setting"');
       expect(withGrind).toContain('<span class="dialin-grind-label">Grind setting </span>12');
@@ -212,7 +219,7 @@ describe('_dialinRowHtml (#1465)', () => {
     });
 
     it('leaves out an empty sub line', () => {
-      (g.window as Record<string, unknown>).getShotDataById = () => null;
+      curves.byId = () => null;
       const out = _dialinRowHtml(row({ id: 2 }), 89, [], 'en-US');
       expect(out).toContain('settings-row-title');
       expect(out).not.toContain('settings-row-sub');
@@ -252,8 +259,7 @@ describe('renderDialin (#1465)', () => {
   });
 
   beforeEach(() => {
-    (g.window as Record<string, unknown>).getShotDataById = () => ({ pressure: [{ x: 1, y: 90 }] });
-    (g.window as Record<string, unknown>).ensureCurves = async () => {};
+    curves.byId = () => ({ pressure: [{ x: 1, y: 90 }] });
   });
 
   it('switches the verdict to "Last N shots" for all beans', async () => {
@@ -387,8 +393,7 @@ function installSheetDom(host: SheetHost): void {
 
 describe('openDialinShot (#1465)', () => {
   it('fills the sheet with the shot date and a "Go to shot" action', async () => {
-    (g.window as Record<string, unknown>).getShotDataById = () => ({ pressure: [{ x: 1, y: 90 }] });
-    (g.window as Record<string, unknown>).ensureCurves = async () => {};
+    curves.byId = () => ({ pressure: [{ x: 1, y: 90 }] });
     pageStub.value = servedPage({
       bean: 'id:1',
       shots: [row({ id: 7, yield: 36, ratio: 2, dose: 18, profile: 'Profil X', bean: 'Bean A' })],
@@ -437,7 +442,7 @@ describe('desktop pressure curves (#1465)', () => {
       2: [{ x: 0.5, y: 2 }, { x: 1.5, y: 7 }, { x: 2.5, y: 6 }],
       1: [{ x: 1, y: 5 }, { x: 2, y: 5 }],
     };
-    (g.window as Record<string, unknown>).getShotDataById = (id: number) => ({ pressure: pressure[id] ?? [] });
+    curves.byId = (id: number) => ({ pressure: pressure[id] ?? [] });
 
     const out = _dialinCurvesHtml(shots3);
 
@@ -460,7 +465,7 @@ describe('desktop pressure curves (#1465)', () => {
   });
 
   it('gives null when no shot has pressure data', () => {
-    (g.window as Record<string, unknown>).getShotDataById = () => null;
+    curves.byId = () => null;
     expect(_dialinCurvesHtml(shots3)).toBeNull();
   });
 
@@ -469,7 +474,7 @@ describe('desktop pressure curves (#1465)', () => {
       3: [{ x: 0, y: 1 }, { x: 12, y: 9 }, { x: 25, y: 8 }],
       2: [{ x: 0.5, y: 2 }, { x: 10, y: 7 }, { x: 20, y: 6 }],
     };
-    (g.window as Record<string, unknown>).getShotDataById = (id: number) => ({ pressure: pressure[id] ?? [] });
+    curves.byId = (id: number) => ({ pressure: pressure[id] ?? [] });
 
     const markup = _dialinCurvesHtml([shot(3), shot(2)]) ?? '';
 
@@ -504,14 +509,14 @@ describe('desktop pressure curves (#1465)', () => {
       3: [{ x: 0, y: 1 }, { x: 12, y: 9 }, { x: 25, y: 8 }],
       2: [{ x: 0.5, y: 2 }, { x: 10, y: 7 }, { x: 20, y: 6 }],
     };
-    (g.window as Record<string, unknown>).getShotDataById = (id: number) => ({ pressure: both[id] ?? [] });
+    curves.byId = (id: number) => ({ pressure: both[id] ?? [] });
     const twoCurves = _dialinCurvesHtml([shot(3), shot(2)]) ?? '';
     expect(twoCurves).toContain('Newest shot');
     expect(twoCurves).toContain('Earlier shots');
     expect(twoCurves).toContain('dialin-curves-key dialin-curves-key--newest');
     expect(twoCurves.match(/class="dialin-curves-key(?: dialin-curves-key--newest)?"/g) ?? []).toHaveLength(2);
 
-    (g.window as Record<string, unknown>).getShotDataById = (id: number) => ({ pressure: id === 3 ? both[3] : [] });
+    curves.byId = (id: number) => ({ pressure: id === 3 ? both[3] : [] });
     const oneCurve = _dialinCurvesHtml([shot(3), shot(2)]) ?? '';
     expect(oneCurve).toContain('Newest shot');
     expect(oneCurve).not.toContain('Earlier shots');
@@ -533,8 +538,7 @@ describe('desktop pressure curves (#1465)', () => {
       dialinCurvesChart: { innerHTML: '' },
     };
     installDom(ids);
-    (g.window as Record<string, unknown>).getShotDataById = () => ({ pressure: [{ x: 0, y: 1 }, { x: 1, y: 9 }, { x: 2, y: 9 }] });
-    (g.window as Record<string, unknown>).ensureCurves = async () => {};
+    curves.byId = () => ({ pressure: [{ x: 0, y: 1 }, { x: 1, y: 9 }, { x: 2, y: 9 }] });
 
     await renderDialin();
 

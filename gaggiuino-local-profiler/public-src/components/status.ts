@@ -306,7 +306,7 @@ export async function exportDevDb(): Promise<void> {
         ? t('backup_progress_download', Math.floor((received / total) * 100))
         : t('backup_progress_preparing')));
       if (!res.ok) {
-        if (window.showToast) window.showToast(t('settings_devtools_export_db_failed'));
+        showToast(t('settings_devtools_export_db_failed'));
         return;
       }
       const d = new Date();
@@ -314,10 +314,10 @@ export async function exportDevDb(): Promise<void> {
       const filename = `glp-db-export-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_` +
         `${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}.db`;
       await shareOrDownloadBlob(res.blob, filename, { title: filename });
-      if (window.showToast) window.showToast(t('backup_progress_done'));
+      showToast(t('backup_progress_done'));
     });
   } catch {
-    if (window.showToast) window.showToast(t('settings_devtools_export_db_failed'));
+    showToast(t('settings_devtools_export_db_failed'));
   }
 }
 

@@ -10,6 +10,7 @@ import type { McpSettingsInput } from '../api/types.js';
 import { t, tHtml } from '../i18n.js';
 import { html } from '../utils.js';
 import { CHECK_ICON_SVG } from '../icons.js';
+import { showToast } from './toast.js';
 
 // Remembered from the last GET so the disable logic and save() agree on
 // whether the developer tools are part of this build at all.
@@ -61,7 +62,7 @@ export async function saveMcpSettings(): Promise<void> {
   };
   const r = await postMcpSettings(body);
   if (!r.ok) {
-    if (window.showToast) window.showToast(t('error_generic', r.status));
+    showToast(t('error_generic', r.status));
     return;
   }
   const btn = document.getElementById('mcpSettingsSaveBtn');

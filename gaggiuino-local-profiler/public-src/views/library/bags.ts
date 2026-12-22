@@ -430,7 +430,7 @@ export async function reorderBags(beanId: number, bagIds: number[]): Promise<voi
     // The reorder didn't stick: tell the user and re-render so the DOM
     // returns to the server's (unchanged) order instead of keeping the
     // unsaved arrangement the drag left behind.
-    window.showToast?.(t('error_generic', ''));
+    showToast(t('error_generic', ''));
     library.renderBeanList();
     return;
   }

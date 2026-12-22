@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseGrindScale, scaleForGrinder, inGrindRange, snapGrind,
-  grindValues, numericGrind, normalizeGrindInput, prefillGrind, GRIND_REFERENCE_SPAN,
+  grindValues, numericGrind, normalizeGrindInput, prefillGrind,
   parseGrind, formatGrind, grindPosition, storedGrindScale,
 } from '../public-src/grind-scale.js';
 import type { GrindScale } from '../public-src/grind-scale.js';
@@ -162,10 +162,6 @@ describe('scaleForGrinder', () => {
     expect(scaleForGrinder(grinders, 'Nope')).toBeNull();
     expect(scaleForGrinder(grinders, '')).toBeNull();
     expect(scaleForGrinder(undefined, 'Lagom')).toBeNull();
-  });
-
-  it('keeps the reference span the fixed numbers were sized for', () => {
-    expect(GRIND_REFERENCE_SPAN).toBe(50);
   });
 });
 

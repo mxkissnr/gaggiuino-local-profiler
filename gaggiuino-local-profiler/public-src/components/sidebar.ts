@@ -4,7 +4,7 @@ import { localeFor } from '../constants.js';
 import { esc, html, joinHtml, scoreClass, formatTimeLabel, groupShotsByDay } from '../utils.js';
 import type { Html } from '../utils.js';
 import { STAR_ICON_SVG , SNOWFLAKE_ICON_SVG, CLOSE_ICON_SVG} from '../icons.js';
-import { resolveBeanForAnnotation } from '../views/shots/utils.js';
+import { calcShotScore, resolveBeanForAnnotation } from '../views/shots/utils.js';
 import { beanLabel, beanMix } from '../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../shared/bean-mix.js';
 import type { ShotMeta } from '../state/index.js';
@@ -43,7 +43,7 @@ interface SidebarShot extends ShotMeta {
 // updateView is on window, calcShotScore/getShotData are set from shots.ts
 
 // #969: collapsed month groups render lazily — instead of building (and
-// running window.calcShotScore for) every wrapper in a multi-year history up
+// running calcShotScore for) every wrapper in a multi-year history up
 // front, a collapsed group appends an empty body and stashes its shot list
 // here. toggleMonthGroup() drains its entry on first expand; an active search
 // in filterShots() drains the whole map. Module-level rather than on the DOM
@@ -161,7 +161,7 @@ function _buildShotWrapper(shot: SidebarShot): HTMLElement {
     // (renderSidebar()), not per-row.
     // #957: the row badge uses the server-computed score straight off the
     // metadata row — no curve fetch, list rows never carry datapoints.
-    const sc   = window.calcShotScore ? window.calcShotScore(shot) : null;
+    const sc   = calcShotScore(shot);
     // #2272: an aborted shot has no score; the server marks it and the row
     // shows that mark in the score's place.
     const scoreHtml = sc !== null && sc !== undefined
@@ -490,8 +490,8 @@ export function sortedShots(): SidebarShot[] {
     return S.sortAsc ? list : list.reverse();
   if (S.currentSort === 'score')
     return list.sort((a, b) => dir * (
-      ((window.calcShotScore ? window.calcShotScore(a) : null) ?? -1) -
-      ((window.calcShotScore ? window.calcShotScore(b) : null) ?? -1)
+      (calcShotScore(a) ?? -1) -
+      (calcShotScore(b) ?? -1)
     ));
   if (S.currentSort === 'rating')
     return list.sort((a, b) => dir * ((a.annotation?.rating || 0) - (b.annotation?.rating || 0)));

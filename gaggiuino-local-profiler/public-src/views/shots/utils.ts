@@ -1,6 +1,6 @@
 import { S }                    from '../../state/index.js';
-import { mapShotDatapoints, resolveBeanForAnnotation as _resolveBeanForAnnotation } from '../../utils.js';
-import type { ShotDatapoints, ShotSeries } from '../../utils.js';
+import { resolveBeanForAnnotation as _resolveBeanForAnnotation } from '../../utils.js';
+import type { ShotDatapoints } from '../../utils.js';
 import { getScoreHints } from '../../shot-curves.js';
 import type { ScoreHints } from '../../shot-curves.js';
 import { isBeanMix } from '../../shared/bean-mix.js';
@@ -94,19 +94,9 @@ export function _roastDateFromLibrary(
 
 // ── Shot data ─────────────────────────────────────────────────────────────
 
-// getShotData(shot) reads shot.datapoints directly — only valid for a shot
-// object that actually carries its curve blob (synthetic/demo data, a shot
-// just fetched from GET /api/shots/{id}, or a live-brew payload). List rows
-// from GET /api/shots no longer carry datapoints: go through the curve cache
-// (shot-curves.ts getShotCurve / getCachedShotData) for those.
-export function getShotData(shot: { datapoints?: ShotDatapoints } | null | undefined): ShotSeries | null {
-  if (!shot) return null;
-  return mapShotDatapoints(shot.datapoints);
-}
-
 // The score the server computed (#2310: the Go backend is the only scorer,
 // bean-aware per #450). A row without one has no score.
-export function calcShotScore(shot: ShotLike | null | undefined): number | null {
+export function calcShotScore(shot: { id?: unknown; score?: number | null | undefined } | null | undefined): number | null {
   return shot?.score ?? null;
 }
 

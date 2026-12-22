@@ -448,7 +448,7 @@ export function openOrderEta(id: string, anchor: HTMLElement | null): void {
 
 export async function acceptOrder(id: string): Promise<void> {
   const r = await postOrderAccept(id, _orderEta(id));
-  if (!r.ok) window.showToast?.(t('error_generic', r.status));
+  if (!r.ok) showToast(t('error_generic', r.status));
   void loadOrdersView();
 }
 
@@ -461,14 +461,14 @@ export async function submitDecline(id: string): Promise<void> {
   const input  = document.getElementById(`declineReason_${id}`) as HTMLInputElement | null;
   const reason = input ? input.value.trim() : '';
   const r = await postOrderDecline(id, reason);
-  if (!r.ok) window.showToast?.(t('error_generic', r.status));
+  if (!r.ok) showToast(t('error_generic', r.status));
   delete S._ordersDeclineOpen[_idKey(id)];
   void loadOrdersView();
 }
 
 export async function completeOrder(id: string): Promise<void> {
   const r = await postOrderComplete(id);
-  if (!r.ok) window.showToast?.(t('error_generic', r.status));
+  if (!r.ok) showToast(t('error_generic', r.status));
   void loadOrdersView();
 }
 
@@ -595,14 +595,14 @@ export function renderOrdersStats(stats: OrderStats | null | undefined): void {
 
 export async function deleteOrder(id: string): Promise<void> {
   const r = await deleteOrderById(id);
-  if (!r.ok) window.showToast?.(t('error_generic', r.status));
+  if (!r.ok) showToast(t('error_generic', r.status));
   void loadOrdersView();
 }
 
 export async function clearOrderHistory(): Promise<void> {
   if (!await confirmDialog(t('orders_confirm_clear_history'), { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
   const r = await deleteOrderHistory();
-  if (!r.ok) window.showToast?.(t('error_generic', r.status));
+  if (!r.ok) showToast(t('error_generic', r.status));
   void loadOrdersView();
 }
 
@@ -716,7 +716,7 @@ export async function saveBroadcastRecipients(): Promise<void> {
   const recipients = [...list.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked')]
     .map(cb => cb.dataset.svc).filter(Boolean) as string[];
   const r = await postOrdersSettings({ broadcastRecipients: recipients });
-  if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+  if (!r.ok) { showToast(t('error_generic', r.status)); return; }
   const btn = document.getElementById('ordersBroadcastSaveBtn');
   if (btn) {
     btn.innerHTML = html`${CHECK_ICON_SVG} ${tHtml('orders_broadcast_saved')}`;
@@ -732,7 +732,7 @@ export async function saveNotifyToggles(): Promise<void> {
     body[cb.dataset.notifyKey as string] = cb.checked;
   });
   const r = await postOrdersSettings(body);
-  if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+  if (!r.ok) { showToast(t('error_generic', r.status)); return; }
   const btn = document.getElementById('ordersTypesSaveBtn');
   if (btn) {
     btn.innerHTML = html`${CHECK_ICON_SVG} ${tHtml('orders_types_saved')}`;
@@ -744,7 +744,7 @@ export async function saveBaristaNotify(): Promise<void> {
   const sel = document.getElementById('ordersBaristaSelect') as HTMLSelectElement | null;
   if (!sel) return;
   const r = await postOrdersSettings({ baristaNotifyService: sel.value || null });
-  if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+  if (!r.ok) { showToast(t('error_generic', r.status)); return; }
   const btn = document.getElementById('ordersBaristaSaveBtn');
   if (btn) {
     btn.innerHTML = html`${CHECK_ICON_SVG} ${tHtml('orders_barista_saved')}`;
@@ -925,7 +925,7 @@ function renderKioskLink(section: HTMLElement, key: string): void {
     const value = input?.value ?? '';
     if (!value) return;
     navigator.clipboard?.writeText(value)
-      .then(() => window.showToast?.(t('orders_kiosk_link_copied')))
+      .then(() => showToast(t('orders_kiosk_link_copied')))
       .catch(() => {});
   });
   document.getElementById('ordersKioskRotateBtn')?.addEventListener('click', () => {
@@ -940,7 +940,7 @@ async function rotateKioskLinkAndRender(section: HTMLElement): Promise<void> {
   try {
     renderKioskLink(section, (await rotateKioskKey()).kioskKey);
   } catch (err) {
-    window.showToast?.(t('error_generic', err instanceof Error ? err.message : String(err)));
+    showToast(t('error_generic', err instanceof Error ? err.message : String(err)));
   }
 }
 

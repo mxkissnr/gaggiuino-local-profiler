@@ -27,7 +27,7 @@ vi.mock('../public-src/api/library.js', async (importOriginal) => ({
   }),
 }));
 g.navigator    ??= { language: 'en-US' };
-g.window       ??= { calcShotScore: () => null, getShotData: () => ({}) };
+g.window       ??= {};
 
 const { S } = await import('../public-src/state/index.js');
 const { t } = await import('../public-src/i18n.js');
