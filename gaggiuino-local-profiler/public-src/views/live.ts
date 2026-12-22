@@ -20,7 +20,7 @@ import { getDefaultMachineId } from '../components/machines-settings.js';
 import { machineWarningLabel, renderMachineControl } from '../components/machine-control.js';
 import { openDetailSheet, requestCloseDetailSheet } from '../components/detail-sheet.js';
 import { localeFor, buildRecordedGmPhaseRanges } from '../constants.js';
-import { renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange,
+import { _applyShotDefaults, renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange,
          _renderBeanSelect, _renderBasketSelect, _renderPuckScreenSelect, _renderRecipeSelect } from './shots/annotation.js';
 import { safeLocalStorage } from '../storage.js';
 import { beanLabel } from '../shared/bean-mix.js';
@@ -252,6 +252,12 @@ function _loadLiveSetupDraft(): LiveSetupDraft {
   }
 }
 
+// #2583: what the next shot gets: the draft, and the shot logging defaults for
+// every field the draft does not hold. A field cleared in the draft stays empty.
+function _liveSetupValues(draft: LiveSetupDraft): LiveSetupDraft & { drinkType?: string | null } {
+  return { ...(_applyShotDefaults({}) as LiveSetupDraft), ...draft };
+}
+
 function _saveLiveSetupDraft(draft: LiveSetupDraft): void {
   try {
     localStorage.setItem(_liveSetupStorageKey(), JSON.stringify(draft));
@@ -293,7 +299,8 @@ function _libraryName(list: readonly { id: number; name: string }[] | undefined,
   return list?.find(x => x.id === id)?.name || NO_VALUE;
 }
 
-export function renderLiveSetupSummary(draft: LiveSetupDraft = _loadLiveSetupDraft()): void {
+export function renderLiveSetupSummary(stored: LiveSetupDraft = _loadLiveSetupDraft()): void {
+  const draft = _liveSetupValues(stored);
   const lib = S.coffeeLibrary;
   const set = (id: string, text: string): void => {
     const el = document.getElementById(id);
@@ -330,8 +337,8 @@ export function openLiveSetupSheet(fieldId?: string): void {
 let _lsWired = false;
 
 export function renderLiveShotSetupPanel(): void {
-  const draft = _loadLiveSetupDraft();
-  renderLiveSetupSummary(draft);
+  const draft = _liveSetupValues(_loadLiveSetupDraft());
+  renderLiveSetupSummary();
   _renderBeanSelect(draft.coffee || '', draft.beanId ?? null, 'lsBean');
   _renderBasketSelect(draft.basketId ?? null, 'lsBasket');
   _renderPuckScreenSelect(draft.puckScreenId ?? null, 'lsPuckScreen');
@@ -416,19 +423,15 @@ export function renderLiveShotSetupPanel(): void {
   });
 }
 
-// Writes the current draft onto shotId's annotation — called once a shot
-// that started while this draft was active finishes syncing. Only sends
-// the fields the draft actually has a value for (an empty draft sends
-// nothing — no-ops rather than a POST) and only when the shot's annotation
-// is still blank: by the time this runs (4s after brew end + sync delay),
-// the backend's shot-defaults auto-fill (#654) may already have populated
-// it from the bean/grinder library defaults for this machine, and blindly
-// overwriting here would silently clobber that instead of merging with it
-// — this feature only ever fills a shot that would otherwise stay
-// unannotated, same as #654 itself.
+// Writes the draft, filled up with the shot logging defaults (#2583), onto
+// shotId's annotation once a shot that started while the draft was active has
+// synced. An empty draft sends nothing: the shot stays unannotated and its
+// notes open with the defaults (#654). A shot that already has setup values is
+// left alone.
 async function _applyLiveSetupToShot(shotId: number): Promise<void> {
-  const draft = _loadLiveSetupDraft();
-  if (!Object.keys(draft).length) return;
+  const stored = _loadLiveSetupDraft();
+  if (!Object.keys(stored).length) return;
+  const draft = _liveSetupValues(stored);
   const shot = S.shots.find(s => s.id === shotId);
   const existing: LiveShotAnnotation = (shot?.annotation as LiveShotAnnotation | undefined) || {};
   const alreadyAnnotated = !!(existing.coffee || existing.beanId != null || existing.grinder ||
@@ -444,6 +447,7 @@ async function _applyLiveSetupToShot(shotId: number): Promise<void> {
   if (draft.basketId != null) payload.basketId = draft.basketId;
   if (draft.puckScreenId != null) payload.puckScreenId = draft.puckScreenId;
   if (draft.recipeId != null) payload.recipeId = draft.recipeId;
+  if (draft.drinkType) payload.drinkType = draft.drinkType;
   if (!Object.keys(payload).length) return;
 
   try {

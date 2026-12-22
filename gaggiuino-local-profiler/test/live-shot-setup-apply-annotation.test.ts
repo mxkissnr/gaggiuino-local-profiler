@@ -48,7 +48,9 @@ vi.mock('../public-src/shot-curves.js', () => ({
   getShotMetrics: () => null,
 }));
 
+let shotDefaults: Record<string, unknown> = {};
 vi.mock('../public-src/views/shots/annotation.js', () => ({
+  _applyShotDefaults: () => shotDefaults,
   renderGrinderField: () => {},
   getGrinderFieldValue: () => '',
   handleGrinderFieldChange: () => {},
@@ -184,6 +186,21 @@ describe('_applyLiveSetupToShot (via fetchLiveData brew-end transition)', () => 
     expect(payload).not.toHaveProperty('beanId');
   });
 
+  // #2583
+  it('fills the fields the draft leaves open with the shot defaults, and keeps a cleared field empty', async () => {
+    shotDefaults = { coffee: 'Default bean', beanId: 9, dose: 18, basketId: 5, puckScreenId: 6, grinder: 'K6', drinkType: 'espresso' };
+    draftStore[draftKey(1)] = JSON.stringify({ coffee: 'Bean', beanId: 3, puckScreenId: null });
+    try {
+      await triggerBrewEnd({
+        newShotsAfterSync: [
+          { id: 10, machineId: 1, timestamp: 0, annotation: {} },
+          { id: 12, machineId: 1, timestamp: 0, annotation: {} },
+        ],
+      });
+    } finally { shotDefaults = {}; }
+    expect(annotateShotMock.mock.calls[0]?.[1]).toEqual({ coffee: 'Bean', beanId: 3, dose: 18, basketId: 5, grinder: 'K6', drinkType: 'espresso' });
+  });
+
   it('does not overwrite a shot that already has an annotation (e.g. #654 shot-defaults)', async () => {
     draftStore[draftKey(1)] = JSON.stringify({ grinder: 'Niche Zero' });
 
@@ -198,7 +215,9 @@ describe('_applyLiveSetupToShot (via fetchLiveData brew-end transition)', () => 
   });
 
   it('sends nothing when the draft is empty', async () => {
-    // No draft written to draftStore at all for this machine.
+    // No draft written to draftStore at all for this machine; defaults alone
+    // stay a suggestion in the shot's notes.
+    shotDefaults = { dose: 18 };
     await triggerBrewEnd({
       newShotsAfterSync: [
         { id: 10, machineId: 1, timestamp: 0, annotation: {} },
@@ -206,6 +225,7 @@ describe('_applyLiveSetupToShot (via fetchLiveData brew-end transition)', () => 
       ],
     });
 
+    shotDefaults = {};
     expect(annotateShotMock).not.toHaveBeenCalled();
   });
 

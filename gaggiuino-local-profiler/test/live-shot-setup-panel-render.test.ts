@@ -24,7 +24,9 @@ vi.mock('../public-src/api/library.js', async importOriginal => ({
 }));
 
 const renderBeanSelectMock = vi.fn();
+let shotDefaults: Record<string, unknown> = {};
 vi.mock('../public-src/views/shots/annotation.js', () => ({
+  _applyShotDefaults: () => shotDefaults,
   renderGrinderField: vi.fn(),
   getGrinderFieldValue: () => '',
   handleGrinderFieldChange: () => {},
@@ -133,6 +135,15 @@ describe('renderLiveShotSetupPanel()', () => {
     expect(doc.getElementById('lsDose').value).toBe(18.2);
     expect(doc.getElementById('lsGrindSetting').value).toBe('4.5');
     expect(renderBeanSelectMock).toHaveBeenCalledWith('Ethiopia Yirgacheffe', 42, 'lsBean');
+  });
+
+  it('shows the shot defaults where the draft holds nothing, without storing them (#2583)', () => {
+    shotDefaults = { coffee: 'Default bean', beanId: 9, dose: 18 };
+    try { renderLiveShotSetupPanel(); } finally { shotDefaults = {}; }
+
+    expect(doc.getElementById('lsDose').value).toBe(18);
+    expect(renderBeanSelectMock).toHaveBeenCalledWith('Default bean', 9, 'lsBean');
+    expect(draftStore['glp_live_shot_setup_1']).toBeUndefined();
   });
 
   it('an empty draft clears the inputs back to blank rather than leaving stale values', () => {
