@@ -10,7 +10,7 @@ import (
 // and an age the source cannot resolve never disturbs the merged value.
 
 // withBeanAgeSource installs a source for one test and removes it afterwards.
-func withBeanAgeSource(t *testing.T, fn func() (func(map[string]any, int64) (int, bool), error)) {
+func withBeanAgeSource(t *testing.T, fn func() (func(Annotation, int64) (int, bool), error)) {
 	t.Helper()
 	SetBeanAgeSource(fn)
 	t.Cleanup(func() { SetBeanAgeSource(nil) })
@@ -20,8 +20,8 @@ func withBeanAgeSource(t *testing.T, fn func() (func(map[string]any, int64) (int
 // the shot timestamp it was asked about.
 func fixedBeanAgeSource(t *testing.T, days int, ok bool, gotSec *int64) {
 	t.Helper()
-	withBeanAgeSource(t, func() (func(map[string]any, int64) (int, bool), error) {
-		return func(_ map[string]any, shotSec int64) (int, bool) {
+	withBeanAgeSource(t, func() (func(Annotation, int64) (int, bool), error) {
+		return func(_ Annotation, shotSec int64) (int, bool) {
 			if gotSec != nil {
 				*gotSec = shotSec
 			}
@@ -109,7 +109,7 @@ func TestPatchAnnotation_UnresolvedAgeLetsClientClear(t *testing.T) {
 func TestPatchAnnotation_FailingSourceDoesNotFailTheSave(t *testing.T) {
 	_, repo, sqlDB := newTestHandlers(t)
 	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, map[string]any{"beanAgeDays": float64(77)})
-	withBeanAgeSource(t, func() (func(map[string]any, int64) (int, bool), error) {
+	withBeanAgeSource(t, func() (func(Annotation, int64) (int, bool), error) {
 		return nil, errors.New("library unavailable")
 	})
 	svc := NewService(repo)

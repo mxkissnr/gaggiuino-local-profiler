@@ -185,17 +185,17 @@ func BeanAgeAtShot(bean Entity, shotSec, frozenPortionID int64) (int, bool) {
 
 // AnnotationFrozenPortionID reads the frozen portion an annotation names. A
 // mixed shot never takes a portion's age (#1953).
-func AnnotationFrozenPortionID(ann map[string]any) int64 {
-	if shots.IsBeanMix(ann) {
+func AnnotationFrozenPortionID(ann shots.Annotation) int64 {
+	if ann.IsMix() {
 		return 0
 	}
-	return annotationID(ann["frozenPortionId"])
+	return ann.FrozenPortionID
 }
 
 // BeanAgeForAnnotation resolves the annotation's library bean and returns the
 // shot's bean age under the shared rule.
-func BeanAgeForAnnotation(beans []Entity, ann map[string]any, shotSec int64) (int, bool) {
-	bean := ResolveBeanForShot(shots.Shot{"annotation": ann}, beans)
+func BeanAgeForAnnotation(beans []Entity, ann shots.Annotation, shotSec int64) (int, bool) {
+	bean := FindAnnotatedBean(beans, ann.BeanID, ann.Coffee)
 	if bean == nil {
 		return 0, false
 	}

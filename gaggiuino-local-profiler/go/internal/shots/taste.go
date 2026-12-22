@@ -22,19 +22,6 @@ func TasteTags() []string {
 	return slices.Clone(tasteTags)
 }
 
-// tasteTagOf returns ann's tag. An absent or unknown value is "": a backup
-// from a newer version may carry a tag this one does not know.
-func tasteTagOf(ann map[string]any) string {
-	tag := annotationStr(ann, "tasteTag")
-	if slices.Contains(tasteTags, tag) {
-		return tag
-	}
-	return ""
-}
-
-// TasteTagOf is the annotation's known taste tag, "" for none (#2382).
-func TasteTagOf(ann map[string]any) string { return tasteTagOf(ann) }
-
 // checkTasteTag validates a tag being written. It is deliberately not part of
 // ValidateAnnotation: a restore drops every annotation failing that check, and
 // one unknown tag must not cost a whole annotation.

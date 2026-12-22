@@ -194,20 +194,9 @@ func donationDatapoints(shot shots.Shot) map[string]any {
 	return out
 }
 
-// donationRating returns the annotation's star rating when it is a whole
-// number from 1 to 5.
-func donationRating(ann map[string]any) (int, bool) {
-	f, ok := ann["rating"].(float64)
-	if !ok || f != math.Trunc(f) || f < 1 || f > 5 {
-		return 0, false
-	}
-	return int(f), true
-}
-
 // donationDrinkType maps a menu drink id to itself for the built-in drinks
 // and to "other" for a user-made one.
-func donationDrinkType(v any) *string {
-	s, _ := v.(string)
+func donationDrinkType(s string) *string {
 	if s == "" {
 		return nil
 	}
@@ -219,8 +208,7 @@ func donationDrinkType(v any) *string {
 
 // donationTasteTag returns the annotation's taste tag when it is one of the
 // four known values; anything else, numbers included, is left out as nil.
-func donationTasteTag(v any) *string {
-	s, _ := v.(string)
+func donationTasteTag(s string) *string {
 	if !donationTasteTags[s] {
 		return nil
 	}
@@ -296,9 +284,8 @@ func (d Dependencies) buildShotDonation(since int64) (donationFile, error) {
 		Shots:      []donationShot{},
 	}
 	for _, shot := range all {
-		ann, _ := shot["annotation"].(map[string]any)
-		rating, ok := donationRating(ann)
-		if !ok {
+		ann := shot.Annotation()
+		if ann.Rating == 0 {
 			continue
 		}
 		ts, _ := shot["timestamp"].(int64)
@@ -313,7 +300,7 @@ func (d Dependencies) buildShotDonation(since int64) (donationFile, error) {
 			ProfileKey:  donationProfileKey(profile),
 			Profile:     profile,
 			Datapoints:  donationDatapoints(shot),
-			Annotation:  donationAnnotation{Rating: rating, DrinkType: donationDrinkType(ann["drinkType"]), TasteTag: donationTasteTag(ann["tasteTag"])},
+			Annotation:  donationAnnotation{Rating: ann.Rating, DrinkType: donationDrinkType(ann.DrinkType), TasteTag: donationTasteTag(ann.TasteTag)},
 			Scores:      map[string]*int{},
 		}
 		m := shots.ComputeShotMetrics(shot)
@@ -323,8 +310,8 @@ func (d Dependencies) buildShotDonation(since int64) (donationFile, error) {
 		if m.HasYield {
 			row.Annotation.Yield = donationNumPtr(m.YieldG)
 		}
-		if tds, ok := ann["tds"].(float64); ok && tds > 0 {
-			row.Annotation.TDS = donationNumPtr(tds)
+		if ann.TDS > 0 {
+			row.Annotation.TDS = donationNumPtr(ann.TDS)
 		}
 		if bean := library.ResolveBeanForShot(shot, lib.Beans); bean != nil {
 			if level, _ := bean["roastLevel"].(string); donationRoastLevels[level] {
@@ -487,13 +474,9 @@ func donationMachineType(types map[int64]string, machineID any) *string {
 
 // donationBeanAge returns the stored bean age in days, else the library's
 // shared rule for the shot's bean, else nil.
-func donationBeanAge(beans []library.Entity, ann map[string]any, shotSec int64) *int {
-	if f, ok := ann["beanAgeDays"].(float64); ok && f >= 0 && f == math.Trunc(f) {
-		days := int(f)
-		return &days
-	}
-	if ann == nil {
-		return nil
+func donationBeanAge(beans []library.Entity, ann shots.Annotation, shotSec int64) *int {
+	if ann.BeanAgeDays != nil {
+		return ann.BeanAgeDays
 	}
 	if days, ok := library.BeanAgeForAnnotation(beans, ann, shotSec); ok {
 		return &days

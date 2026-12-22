@@ -592,13 +592,13 @@ func TestAnnotateShotStoresBeanAge(t *testing.T) {
 	if err := libRepo.SaveLibrary(lib); err != nil {
 		t.Fatalf("SaveLibrary: %v", err)
 	}
-	shots.SetBeanAgeSource(func() (func(map[string]any, int64) (int, bool), error) {
+	shots.SetBeanAgeSource(func() (func(shots.Annotation, int64) (int, bool), error) {
 		loaded, err := libRepo.GetLibrary()
 		if err != nil {
 			return nil, err
 		}
 		beans := loaded.Beans
-		return func(ann map[string]any, shotSec int64) (int, bool) {
+		return func(ann shots.Annotation, shotSec int64) (int, bool) {
 			return library.BeanAgeForAnnotation(beans, ann, shotSec)
 		}, nil
 	})
@@ -973,7 +973,7 @@ func TestAnnotateShotRejectsBeanAndDoseForMixedShot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAnnotation: %v", err)
 	}
-	if !shots.IsBeanMix(ann) || ann["dose"] != float64(18) || ann["rating"] != float64(5) {
+	if !shots.ReadAnnotation(ann).IsMix() || ann["dose"] != float64(18) || ann["rating"] != float64(5) {
 		t.Fatalf("stored annotation = %v, want the mix and dose kept and rating 5", ann)
 	}
 }

@@ -240,8 +240,7 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 	ageOf := s.loadBeanAge(shotID)
 	grinders, haveGrinders := loadGrinders()
 	return s.repo.updateAnnotation(shotID, func(ann map[string]any) error {
-		prevGrinder, prevGrinderID := annotationStr(ann, "grinder"), AnnotationGrinderID(ann)
-		prevBean := map[string]any{"beanId": ann["beanId"], "coffee": ann["coffee"]}
+		prev := ReadAnnotation(ann)
 		coffeeChanged := patchChangesCoffeeOnly(patch, ann)
 		if coffeeChanged {
 			delete(ann, "beanId")
@@ -265,20 +264,21 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 		if len(issues) > 0 {
 			return &AnnotationValidationError{Issues: issues}
 		}
+		storeAmountsAsNumbers(ann)
 		ageResolved := false
 		if ageOf != nil {
-			if days, ok := ageOf(ann); ok {
+			if days, ok := ageOf(ReadAnnotation(ann)); ok {
 				ann["beanAgeDays"] = float64(days)
 				ageResolved = true
 			}
 		}
 		_, sendsAge := patch["beanAgeDays"]
-		staleAge := coffeeChanged || (!sendsAge && namesOtherBean(prevBean, ann))
-		if patchClearsBean(patch, ann) || (staleAge && !ageResolved) {
+		staleAge := coffeeChanged || (!sendsAge && namesOtherBean(prev, ReadAnnotation(ann)))
+		if patchClearsBean(patch, ReadAnnotation(ann)) || (staleAge && !ageResolved) {
 			delete(ann, "beanAgeDays")
 		}
 		if haveGrinders {
-			applyGrinderID(ann, prevGrinder, prevGrinderID, grinders)
+			applyGrinderID(ann, prev.Grinder, prev.GrinderID, grinders)
 		}
 		return nil
 	}, stockHook())
@@ -315,13 +315,11 @@ func patchChangesCoffeeOnly(patch, ann map[string]any) bool {
 // one beanId or none the coffee names decide, ignoring case and spaces: a bean
 // that left the library, or an old name-only annotation that gets its beanId,
 // is no change. A mix counts by its main bean, the top-level one.
-func namesOtherBean(prev, next map[string]any) bool {
-	prevID, hadID := toFloat(prev["beanId"])
-	nextID, hasID := toFloat(next["beanId"])
-	if hadID && hasID {
-		return prevID != nextID
+func namesOtherBean(prev, next Annotation) bool {
+	if prev.BeanID != 0 && next.BeanID != 0 {
+		return prev.BeanID != next.BeanID
 	}
-	return !strings.EqualFold(strings.TrimSpace(annotationStr(prev, "coffee")), strings.TrimSpace(annotationStr(next, "coffee")))
+	return !strings.EqualFold(strings.TrimSpace(prev.Coffee), strings.TrimSpace(next.Coffee))
 }
 
 // patchClearsBean reports whether the patch touched the bean and the merged
@@ -329,17 +327,13 @@ func namesOtherBean(prev, next map[string]any) bool {
 // age then describes no bean and goes (#2452); a bean that is still named but
 // left the library keeps its stored age (#1788). A patch that leaves the bean
 // keys alone never drops an age.
-func patchClearsBean(patch, ann map[string]any) bool {
-	touched := false
+func patchClearsBean(patch map[string]any, merged Annotation) bool {
 	for _, k := range []string{"coffee", "beanId", "beanMix"} {
-		if _, ok := patch[k]; ok {
-			touched = true
-		}
-		if v, ok := ann[k]; ok && v != nil && v != "" {
-			return false
+		if _, touched := patch[k]; touched {
+			return !merged.NamesBean()
 		}
 	}
-	return touched
+	return false
 }
 
 // SetImage sets the shot's image extension and returns the updated shot.

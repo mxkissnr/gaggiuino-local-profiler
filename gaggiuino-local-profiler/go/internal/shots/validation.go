@@ -131,6 +131,22 @@ func DropUnusableFields(ann map[string]any) {
 			delete(ann, a.key)
 		}
 	}
+	storeAmountsAsNumbers(ann)
+}
+
+// storeAmountsAsNumbers turns an amount sent as text ("18.3") into the number
+// it is, so clients that read the stored annotation see one type.
+func storeAmountsAsNumbers(ann map[string]any) {
+	for _, a := range annotationAmounts {
+		if _, isText := ann[a.key].(string); !isText {
+			continue
+		}
+		if f := annotationAmount(ann[a.key]); f > 0 {
+			ann[a.key] = f
+		} else {
+			delete(ann, a.key)
+		}
+	}
 }
 
 // ValidateAnnotation validates an annotation body against the annotation

@@ -16,7 +16,7 @@ func mixAnnotation() map[string]any {
 }
 
 func TestBeanMix_TwoParts(t *testing.T) {
-	parts := BeanMix(mixAnnotation())
+	parts := ReadAnnotation(mixAnnotation()).Mix
 	if len(parts) != 2 {
 		t.Fatalf("BeanMix = %+v, want 2 parts", parts)
 	}
@@ -26,7 +26,7 @@ func TestBeanMix_TwoParts(t *testing.T) {
 	if parts[1].BeanID == nil || *parts[1].BeanID != 7 || parts[1].Coffee != "Bean B" || parts[1].Grams != 8 {
 		t.Errorf("part 1 = %+v, want bean 7 / Bean B / 8 g", parts[1])
 	}
-	if !IsBeanMix(mixAnnotation()) {
+	if !ReadAnnotation(mixAnnotation()).IsMix() {
 		t.Error("IsBeanMix = false, want true")
 	}
 }
@@ -34,10 +34,10 @@ func TestBeanMix_TwoParts(t *testing.T) {
 func TestBeanMix_AbsentOrSingleBean(t *testing.T) {
 	check := func(name string, ann map[string]any) {
 		t.Run(name, func(t *testing.T) {
-			if parts := BeanMix(ann); parts != nil {
+			if parts := ReadAnnotation(ann).Mix; parts != nil {
 				t.Errorf("BeanMix = %+v, want nil", parts)
 			}
-			if IsBeanMix(ann) {
+			if ReadAnnotation(ann).IsMix() {
 				t.Error("IsBeanMix = true, want false")
 			}
 		})
@@ -56,7 +56,7 @@ func TestBeanMix_PartsWithoutOptionalBeanID(t *testing.T) {
 		map[string]any{"coffee": "Bean A", "grams": float64(10)},
 		map[string]any{"beanId": nil, "coffee": "Bean B", "grams": float64(8)},
 	}
-	parts := BeanMix(map[string]any{"beanMix": mix})
+	parts := ReadAnnotation(map[string]any{"beanMix": mix}).Mix
 	if len(parts) != 2 {
 		t.Fatalf("BeanMix = %+v, want 2 parts", parts)
 	}
@@ -66,16 +66,16 @@ func TestBeanMix_PartsWithoutOptionalBeanID(t *testing.T) {
 }
 
 func TestBeanLabel(t *testing.T) {
-	if got := BeanLabel(mixAnnotation()); got != "Bean A + Bean B" {
+	if got := ReadAnnotation(mixAnnotation()).BeanLabel(); got != "Bean A + Bean B" {
 		t.Errorf("BeanLabel(mix) = %q, want %q", got, "Bean A + Bean B")
 	}
-	if got := BeanLabel(map[string]any{"coffee": "Bean A"}); got != "Bean A" {
+	if got := ReadAnnotation(map[string]any{"coffee": "Bean A"}).BeanLabel(); got != "Bean A" {
 		t.Errorf("BeanLabel(single) = %q, want %q", got, "Bean A")
 	}
-	if got := BeanLabel(map[string]any{}); got != "" {
+	if got := ReadAnnotation(map[string]any{}).BeanLabel(); got != "" {
 		t.Errorf("BeanLabel(empty) = %q, want empty", got)
 	}
-	if got := BeanLabel(nil); got != "" {
+	if got := ReadAnnotation(nil).BeanLabel(); got != "" {
 		t.Errorf("BeanLabel(nil) = %q, want empty", got)
 	}
 }

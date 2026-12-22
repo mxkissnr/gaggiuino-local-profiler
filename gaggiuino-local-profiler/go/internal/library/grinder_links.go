@@ -29,7 +29,7 @@ func backfillKnownGrindIDs(lib *Library) int {
 		known, _ := bean["knownGrindSettings"].([]any)
 		for _, raw := range known {
 			k, ok := raw.(map[string]any)
-			if !ok || shots.AnnotationGrinderID(k) > 0 {
+			if !ok || annotationID(k["grinderId"]) > 0 {
 				continue
 			}
 			name, _ := k["grinder"].(string)
@@ -48,7 +48,7 @@ func renameKnownGrindGrinder(beans []Entity, id int64, name string) {
 	for _, bean := range beans {
 		known, _ := bean["knownGrindSettings"].([]any)
 		for _, raw := range known {
-			if k, ok := raw.(map[string]any); ok && id > 0 && shots.AnnotationGrinderID(k) == id {
+			if k, ok := raw.(map[string]any); ok && id > 0 && annotationID(k["grinderId"]) == id {
 				k["grinder"] = name
 			}
 		}

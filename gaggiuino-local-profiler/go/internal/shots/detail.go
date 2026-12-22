@@ -237,11 +237,8 @@ func shotYieldWith(shot Shot, datapoints func() map[string]any) (float64, bool) 
 	if shot == nil {
 		return 0, false
 	}
-	ann := toMap(shot["annotation"])
-	for _, key := range [...]string{"totalWeight", "yield"} {
-		if v, ok := toFloat(ann[key]); ok && v > 0 {
-			return v, true
-		}
+	if y := shot.Annotation().Yield; y > 0 {
+		return y, true
 	}
 	d := datapoints()
 	// wArr replicates the `d.shotWeight || d.weight || []` truthiness quirk
@@ -337,9 +334,9 @@ func ComputeShotMetrics(shot Shot) ShotMetrics {
 	}
 	m.Channeling = detectChanneling(times, pressures)
 
-	ann := toMap(shot["annotation"])
-	if dose, ok := toFloat(ann["dose"]); ok && dose > 0 {
-		m.DoseG = dose
+	ann := shot.Annotation()
+	if ann.Dose > 0 {
+		m.DoseG = ann.Dose
 		m.HasDose = true
 	}
 
@@ -353,8 +350,8 @@ func ComputeShotMetrics(shot Shot) ShotMetrics {
 		m.HasRatio = true
 	}
 
-	if tds, ok := toFloat(ann["tds"]); ok && tds > 0 && m.HasDose && m.HasYield {
-		m.EY = (m.YieldG * tds) / m.DoseG
+	if ann.TDS > 0 && m.HasDose && m.HasYield {
+		m.EY = (m.YieldG * ann.TDS) / m.DoseG
 		m.HasEY = true
 	}
 

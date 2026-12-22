@@ -333,7 +333,7 @@ func (r *Repository) GrinderUses() ([]GrinderUse, error) {
 		if v, _ := decodeJSONValue(values).([]any); len(v) == 4 {
 			u.Grinder, _ = v[0].(string)
 			u.Dose = v[1]
-			u.GrinderID = AnnotationGrinderID(map[string]any{"grinderId": v[2]})
+			u.GrinderID = annotationID(v[2])
 			u.RecipeID = v[3]
 		}
 		out = append(out, u)

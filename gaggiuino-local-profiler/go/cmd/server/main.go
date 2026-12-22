@@ -916,14 +916,14 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 // function over that snapshot, using the shared rule in internal/library.
 // internal/shots cannot import internal/library (library imports shots), which
 // is why the rule is injected (#2025).
-func beanAgeLoader(libRepo *library.Repository) func() (func(map[string]any, int64) (int, bool), error) {
-	return func() (func(map[string]any, int64) (int, bool), error) {
+func beanAgeLoader(libRepo *library.Repository) func() (func(shots.Annotation, int64) (int, bool), error) {
+	return func() (func(shots.Annotation, int64) (int, bool), error) {
 		lib, err := libRepo.GetLibrary()
 		if err != nil {
 			return nil, err
 		}
 		beans := lib.Beans
-		return func(ann map[string]any, shotSec int64) (int, bool) {
+		return func(ann shots.Annotation, shotSec int64) (int, bool) {
 			return library.BeanAgeForAnnotation(beans, ann, shotSec)
 		}, nil
 	}
@@ -938,7 +938,7 @@ const beanAgesRecomputedKey = "bean_ages_recomputed_v2" //gitleaks:allow (kv fla
 // recomputeStoredBeanAgesOnce re-derives every stored annotation age with the
 // shared rule once, then sets the kv flag. It never fails buildApp: every error
 // is only logged, and the flag stays unset so the next start retries.
-func recomputeStoredBeanAgesOnce(sqlDB *sql.DB, repo *shots.Repository, load func() (func(map[string]any, int64) (int, bool), error)) {
+func recomputeStoredBeanAgesOnce(sqlDB *sql.DB, repo *shots.Repository, load func() (func(shots.Annotation, int64) (int, bool), error)) {
 	done, err := db.GetKVBool(sqlDB, beanAgesRecomputedKey)
 	if err != nil {
 		log.Printf("bean ages: reading the recompute flag, leaving the pass for the next start: %v", err)

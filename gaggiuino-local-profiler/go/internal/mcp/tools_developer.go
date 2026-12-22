@@ -638,8 +638,8 @@ func toDatasetRow(row shots.PageRow, all func(shots.Shot) []shots.ModelScore) da
 		UsedBeanTarget: row.UsedBeanTarget,
 		ModelScores:    modelScoresOutput(all(shot)),
 		BeanComponents: beanComponents(shot),
-		GrindSetting:   annotationString(shot, "grindSetting"),
-		Notes:          truncate(annotationString(shot, "notes"), maxDatasetNotes),
+		GrindSetting:   shot.Annotation().GrindSetting,
+		Notes:          truncate(shot.Annotation().Notes, maxDatasetNotes),
 		StopMode:       ctl.StopMode,
 		FreeResult:     ctl.FreeResult,
 		PhaseControl:   phaseControlList(ctl.Phases),
@@ -652,7 +652,8 @@ func toDatasetRow(row shots.PageRow, all func(shots.Shot) []shots.ModelScore) da
 	if r, ok := ratingOf(shot); ok {
 		out.Rating = &r
 	}
-	out.TDSPct = annotationFloat(shot, "tds")
+	tds := shot.Annotation().TDS
+	out.TDSPct = optionalFloat(tds > 0, tds)
 	return out
 }
 
@@ -664,22 +665,6 @@ func phaseControlList(phases []shots.PhaseControl) string {
 		parts[i] = p.Control
 	}
 	return strings.Join(parts, ",")
-}
-
-// annotationFloat reads a numeric annotation value or reports it absent. TDS
-// is stored as a JSON number (float64 after unmarshal), but an integer is
-// accepted too.
-func annotationFloat(shot shots.Shot, key string) *float64 {
-	switch v := annotationMap(shot)[key].(type) {
-	case float64:
-		out := v
-		return &out
-	case int64:
-		out := float64(v)
-		return &out
-	default:
-		return nil
-	}
 }
 
 // get_preheat_history bounds: how many of the retained runs one call returns.

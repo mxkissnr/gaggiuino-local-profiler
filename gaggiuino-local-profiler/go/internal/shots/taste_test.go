@@ -7,13 +7,13 @@ import (
 	"testing"
 )
 
-// TestTasteTagOf: only the four shipped tags come back; anything else — an
+// TestAnnotationTasteTag: only the four shipped tags come back; anything else — an
 // absent key, an empty string, a number, an unknown tag from a newer version —
 // reads as no tag at all.
-func TestTasteTagOf(t *testing.T) {
+func TestAnnotationTasteTag(t *testing.T) {
 	for _, tag := range []string{tasteSour, tasteBitter, tasteBalanced, tasteThin} {
-		if got := tasteTagOf(map[string]any{"tasteTag": tag}); got != tag {
-			t.Errorf("tasteTagOf(%q) = %q, want %q", tag, got, tag)
+		if got := ReadAnnotation(map[string]any{"tasteTag": tag}).TasteTag; got != tag {
+			t.Errorf("TasteTag of (%q) = %q, want %q", tag, got, tag)
 		}
 	}
 	for _, ann := range []map[string]any{
@@ -25,8 +25,8 @@ func TestTasteTagOf(t *testing.T) {
 		{"tasteTag": "astringent"},
 		{"tasteTag": nil},
 	} {
-		if got := tasteTagOf(ann); got != "" {
-			t.Errorf("tasteTagOf(%#v) = %q, want no tag", ann, got)
+		if got := ReadAnnotation(ann).TasteTag; got != "" {
+			t.Errorf("TasteTag of (%#v) = %q, want no tag", ann, got)
 		}
 	}
 }

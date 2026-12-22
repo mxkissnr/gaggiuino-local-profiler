@@ -55,16 +55,6 @@ func loadGrinders() ([]map[string]any, bool) {
 	return grinders, true
 }
 
-// AnnotationGrinderID is the library grinder id an annotation stores, 0 when
-// it stores none.
-func AnnotationGrinderID(ann map[string]any) int64 {
-	f, ok := toFloat(ann["grinderId"])
-	if !ok || f <= 0 || f != math.Trunc(f) {
-		return 0
-	}
-	return int64(f)
-}
-
 // applyGrinderID sets the merged annotation's grinderId. prevName and prevID
 // are the stored grinder name and id before the merge. Without a grinder name
 // there is no id; while the name is unchanged (ignoring case and spaces) the

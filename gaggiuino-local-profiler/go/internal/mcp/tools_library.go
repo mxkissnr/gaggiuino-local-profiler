@@ -474,7 +474,7 @@ func knownGrinds(bean library.Entity) []knownGrindSetting {
 		if grinder == "" && setting == "" {
 			continue
 		}
-		out = append(out, knownGrindSetting{Grinder: grinder, GrinderID: shots.AnnotationGrinderID(m), GrindSetting: setting})
+		out = append(out, knownGrindSetting{Grinder: grinder, GrinderID: shots.ReadAnnotation(m).GrinderID, GrindSetting: setting})
 	}
 	return out
 }

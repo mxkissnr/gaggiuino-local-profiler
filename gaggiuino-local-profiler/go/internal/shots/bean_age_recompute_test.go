@@ -18,7 +18,7 @@ func TestRecomputeStoredBeanAges_RewritesDifferingValue(t *testing.T) {
 	})
 
 	var seen []int64
-	age := func(ann map[string]any, shotSec int64) (int, bool) {
+	age := func(ann Annotation, shotSec int64) (int, bool) {
 		seen = append(seen, shotSec)
 		return 21, true
 	}
@@ -76,7 +76,7 @@ func TestRecomputeStoredBeanAges_UnresolvedKeepsStored(t *testing.T) {
 		before[id] = raw
 	}
 
-	changed, err := repo.RecomputeStoredBeanAges(func(map[string]any, int64) (int, bool) { return 0, false })
+	changed, err := repo.RecomputeStoredBeanAges(func(Annotation, int64) (int, bool) { return 0, false })
 	if err != nil {
 		t.Fatalf("RecomputeStoredBeanAges: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestRecomputeStoredBeanAges_AddsMissingKey(t *testing.T) {
 	_, repo, sqlDB := newTestHandlers(t)
 	insertShot(t, sqlDB, 1, 1_700_000_000, nil, "", nil, map[string]any{"coffee": "A"})
 
-	changed, err := repo.RecomputeStoredBeanAges(func(map[string]any, int64) (int, bool) { return 33, true })
+	changed, err := repo.RecomputeStoredBeanAges(func(Annotation, int64) (int, bool) { return 33, true })
 	if err != nil {
 		t.Fatalf("RecomputeStoredBeanAges: %v", err)
 	}
@@ -133,7 +133,7 @@ func TestRecomputeStoredBeanAges_IncludesTrashedShots(t *testing.T) {
 	})
 	insertTrashEntry(t, sqlDB, 1, 1_700_000_500)
 
-	changed, err := repo.RecomputeStoredBeanAges(func(map[string]any, int64) (int, bool) { return 21, true })
+	changed, err := repo.RecomputeStoredBeanAges(func(Annotation, int64) (int, bool) { return 21, true })
 	if err != nil {
 		t.Fatalf("RecomputeStoredBeanAges: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestRecomputeStoredBeanAges_SkipsInvalidJSON(t *testing.T) {
 		"beanAgeDays": float64(115),
 	})
 
-	changed, err := repo.RecomputeStoredBeanAges(func(map[string]any, int64) (int, bool) { return 21, true })
+	changed, err := repo.RecomputeStoredBeanAges(func(Annotation, int64) (int, bool) { return 21, true })
 	if err != nil {
 		t.Fatalf("RecomputeStoredBeanAges: %v", err)
 	}
@@ -197,7 +197,7 @@ func TestRecomputeStoredBeanAges_SkipsZeroTimestamp(t *testing.T) {
 	})
 
 	called := false
-	changed, err := repo.RecomputeStoredBeanAges(func(map[string]any, int64) (int, bool) {
+	changed, err := repo.RecomputeStoredBeanAges(func(Annotation, int64) (int, bool) {
 		called = true
 		return 21, true
 	})
@@ -229,7 +229,7 @@ func TestRecomputeStoredBeanAges_Idempotent(t *testing.T) {
 	})
 	insertShot(t, sqlDB, 2, 1_700_000_001, nil, "", nil, map[string]any{"coffee": "B"})
 
-	age := func(map[string]any, int64) (int, bool) { return 21, true }
+	age := func(Annotation, int64) (int, bool) { return 21, true }
 	if _, err := repo.RecomputeStoredBeanAges(age); err != nil {
 		t.Fatalf("first RecomputeStoredBeanAges: %v", err)
 	}

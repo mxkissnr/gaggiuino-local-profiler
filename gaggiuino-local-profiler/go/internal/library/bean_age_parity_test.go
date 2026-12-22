@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
+
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 	"time"
 	_ "time/tzdata" // the fixture's zone must load on hosts without a tz database
 )
@@ -98,7 +100,7 @@ func TestBeanAgeParityFixture(t *testing.T) {
 			bean := Entity(c.Bean)
 			withLocalStamp(t, loc, c.Name, bean)
 			shotSec := localMs(t, loc, c.Name, c.ShotLocal) / 1000
-			got, ok := BeanAgeForAnnotation([]Entity{bean}, c.Annotation, shotSec)
+			got, ok := BeanAgeForAnnotation([]Entity{bean}, shots.ReadAnnotation(c.Annotation), shotSec)
 			if c.Expected == nil {
 				if ok {
 					t.Fatalf("got age %d, want no age", got)

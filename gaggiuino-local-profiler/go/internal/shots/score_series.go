@@ -325,6 +325,8 @@ func toFloat(v any) (float64, bool) {
 		return n, true
 	case int64:
 		return float64(n), true
+	case int:
+		return float64(n), true
 	default:
 		return 0, false
 	}

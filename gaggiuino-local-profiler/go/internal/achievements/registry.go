@@ -71,10 +71,8 @@ func badges() []badge {
 		}},
 		{ID: "first_rating", Card: "basics", Stamp: "star", Check: func(c *Context) bool {
 			for _, s := range c.Shots {
-				if ann, _ := s["annotation"].(map[string]any); ann != nil {
-					if v, present := ann["rating"]; present && v != nil {
-						return true
-					}
+				if s.Annotation().Rating != 0 {
+					return true
 				}
 			}
 			return false
@@ -418,9 +416,8 @@ func badges() []badge {
 				if bean == nil {
 					continue
 				}
-				ann, _ := s["annotation"].(map[string]any)
-				dose, doseOK := asFloat64(ann["dose"])
-				if !doseOK || !(dose > 0) {
+				dose := s.Annotation().Dose
+				if dose == 0 {
 					continue
 				}
 				ts, _ := asInt64(s["timestamp"])
@@ -486,7 +483,7 @@ func badges() []badge {
 		}},
 		{ID: "secret_house_blend", Card: "secret", Secret: true, Check: func(c *Context) bool {
 			for _, s := range c.Shots {
-				if ann, _ := s["annotation"].(map[string]any); shots.IsBeanMix(ann) {
+				if s.Annotation().IsMix() {
 					return true
 				}
 			}

@@ -19,12 +19,10 @@ import (
 // frozenPortionBooked), and undoing the choice gives back exactly that. An
 // older annotation without a record gives back the full amount.
 func ApplyAnnotationStock(repo *Repository, menu func() ([]Entity, error), prev, next map[string]any) error {
-	prevDrink := annotationText(prev["drinkType"])
-	nextDrink := annotationText(next["drinkType"])
-	prevMilk := annotationID(prev["milkType"])
-	nextMilk := annotationID(next["milkType"])
-	prevPortion := annotationID(prev["frozenPortionId"])
-	nextPortion := annotationID(next["frozenPortionId"])
+	before, after := shots.ReadAnnotation(prev), shots.ReadAnnotation(next)
+	prevDrink, nextDrink := strings.TrimSpace(before.DrinkType), strings.TrimSpace(after.DrinkType)
+	prevMilk, nextMilk := before.MilkType, after.MilkType
+	prevPortion, nextPortion := before.FrozenPortionID, after.FrozenPortionID
 
 	milkChanged := prevDrink != nextDrink || prevMilk != nextMilk
 	portionChanged := prevPortion != nextPortion
@@ -107,17 +105,7 @@ const (
 	portionBookedKey = shots.AnnotationPortionBookedKey
 )
 
-// annotationText reads an annotation string field, trimming surrounding
-// whitespace; any non-string value reads as "".
-func annotationText(v any) string {
-	s, ok := v.(string)
-	if !ok {
-		return ""
-	}
-	return strings.TrimSpace(s)
-}
-
-// annotationID reads an annotation id field; a missing, unparseable or
+// annotationID reads a stored id field; a missing, unparseable or
 // non-positive value reads as 0 ("no value").
 func annotationID(v any) int64 {
 	id, ok := jsParseIntLoose(v)

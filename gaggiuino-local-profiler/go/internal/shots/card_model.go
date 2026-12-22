@@ -107,13 +107,6 @@ func (c *cardModel) datapoints() map[string]any {
 	return DatapointsMap(c.shot)
 }
 
-func (c *cardModel) annotation() map[string]any {
-	if a, ok := c.shot["annotation"].(map[string]any); ok {
-		return a
-	}
-	return map[string]any{}
-}
-
 // tenthsSeries reads dp[key] as a number array and divides each by 10 —
 // reuses score.go's floatSlice/divAll.
 func tenthsSeries(dp map[string]any, key string) []float64 {
@@ -140,18 +133,6 @@ func cardNum(v any) float64 {
 func strField(m map[string]any, key string) string {
 	s, _ := m[key].(string)
 	return s
-}
-
-func numField(m map[string]any, key string) (float64, bool) {
-	v, ok := m[key]
-	if !ok || v == nil {
-		return 0, false
-	}
-	switch v.(type) {
-	case float64, float32, int, int64:
-		return cardNum(v), true
-	}
-	return 0, false
 }
 
 // ── small numeric formatting ──────────────────────
@@ -214,7 +195,7 @@ func (c *cardModel) svg() string {
 	p := c.pal
 	L := c.layout()
 	dp := c.datapoints()
-	ann := c.annotation()
+	ann := c.shot.Annotation()
 	fig := c.figures(dp)
 
 	pressure := tenthsSeries(dp, "pressure")
@@ -251,12 +232,12 @@ func (c *cardModel) svg() string {
 		profileName = cardText(c.lang, "unknown")
 	}
 	// A mixed shot (#1837) names every bean in its dose: "A + B".
-	bean := BeanLabel(ann)
-	machine := firstNonEmpty(strField(ann, "machine"), strField(c.shot, "machine"))
+	bean := ann.BeanLabel()
+	machine := firstNonEmpty(ann.Machine, strField(c.shot, "machine"))
 
 	var dose, yieldG *float64
-	if v, ok := numField(ann, "dose"); ok && v > 0 {
-		r := math.Round(v*10) / 10
+	if ann.Dose > 0 {
+		r := math.Round(ann.Dose*10) / 10
 		dose = &r
 	}
 	if fig.hasYield && fig.yield > 0 {
@@ -267,14 +248,11 @@ func (c *cardModel) svg() string {
 	avgPres, hasAvgPres := avgFiltered(pressure, func(v float64) bool { return v > 1.5 })
 	avgTemp, hasAvgTemp := avgFiltered(temp, func(v float64) bool { return v > 50 })
 
-	var rating int
-	if v, ok := numField(ann, "rating"); ok {
-		rating = int(math.Round(v))
-	}
+	rating := ann.Rating
 
 	// The origin map is keyed by a single bean, so a mixed shot keeps the
 	// primary bean for the origin chip while the headline shows every bean.
-	primaryBean := strField(ann, "coffee")
+	primaryBean := ann.Coffee
 	originCode := ""
 	if c.deps.beanOriginCode != nil && primaryBean != "" {
 		originCode = c.deps.beanOriginCode(primaryBean)

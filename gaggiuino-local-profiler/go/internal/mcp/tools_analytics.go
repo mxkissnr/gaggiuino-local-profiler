@@ -158,27 +158,26 @@ func (f analyticsBeanFilter) matches(shot shots.Shot, beans []library.Entity) bo
 	// One ref per bean: the annotation itself, or one per mixed-shot part
 	// (whose own bean id counts even when the library no longer has it).
 	type beanRef struct {
-		ann map[string]any
-		id  int64
+		coffee string
+		beanID int64
+		id     int64 // counts even without a library bean
 	}
-	ann := annotationMap(shot)
-	refs := []beanRef{{ann: ann}}
-	if parts := shots.BeanMix(ann); len(parts) > 0 {
+	ann := shot.Annotation()
+	refs := []beanRef{{coffee: ann.Coffee, beanID: ann.BeanID}}
+	if ann.IsMix() {
 		refs = refs[:0]
-		for _, part := range parts {
-			ref := beanRef{ann: map[string]any{"coffee": part.Coffee}}
+		for _, part := range ann.Mix {
+			ref := beanRef{coffee: part.Coffee}
 			if part.BeanID != nil {
-				ref.id = *part.BeanID
-				ref.ann["beanId"] = *part.BeanID
+				ref.id, ref.beanID = *part.BeanID, *part.BeanID
 			}
 			refs = append(refs, ref)
 		}
 	}
 	for _, ref := range refs {
-		coffee, _ := ref.ann["coffee"].(string)
 		id := ref.id
-		names := []string{coffee}
-		if bean := library.ResolveBeanForShot(shots.Shot{"annotation": ref.ann}, beans); bean != nil {
+		names := []string{ref.coffee}
+		if bean := library.FindAnnotatedBean(beans, ref.beanID, ref.coffee); bean != nil {
 			id = entityID(bean)
 			names = append(names, entityStr(bean, "name"))
 		}

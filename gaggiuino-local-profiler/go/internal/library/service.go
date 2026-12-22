@@ -181,7 +181,9 @@ func UpsertKnownGrindSetting(lib *Library, beanID int64, grinder, grindSetting s
 		filtered := make([]any, 0, len(existing))
 		for _, e := range existing {
 			em, _ := e.(Entity)
-			if onGrinder(em, g, grinder) {
+			emID := annotationID(em["grinderId"])
+			emName, _ := em["grinder"].(string)
+			if onGrinder(emID, emName, g, grinder) {
 				continue
 			}
 			filtered = append(filtered, e)
