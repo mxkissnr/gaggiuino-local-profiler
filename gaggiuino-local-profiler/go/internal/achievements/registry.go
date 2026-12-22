@@ -171,7 +171,7 @@ func badges() []badge {
 			Progress: func(c *Context) int { return len(processesCovered(c.Beans)) }},
 		{ID: "experimental", Card: "beans", Stamp: "bolt", Check: func(c *Context) bool {
 			for _, b := range c.Beans {
-				if textMatchesAny(strOf(b["process"]), experimentalKeywords) {
+				if textMatchesAny(library.ReadBean(b).Process, experimentalKeywords) {
 					return true
 				}
 			}
@@ -497,18 +497,8 @@ func badges() []badge {
 func countryCodes(beans []library.Entity) map[string]bool {
 	set := map[string]bool{}
 	for _, b := range beans {
-		var list []any
-		if origins, _ := b["origins"].([]any); len(origins) > 0 {
-			list = origins
-		} else if code := strOf(b["origin"]); code != "" {
-			list = []any{map[string]any{"code": code}}
-		}
-		for _, o := range list {
-			if om, _ := o.(map[string]any); om != nil {
-				if code := strOf(om["code"]); code != "" {
-					set[code] = true
-				}
-			}
+		for _, o := range library.ReadBean(b).Origins {
+			set[o.Code] = true
 		}
 	}
 	return set
@@ -517,7 +507,7 @@ func countryCodes(beans []library.Entity) map[string]bool {
 func roasterNames(beans []library.Entity) map[string]bool {
 	set := map[string]bool{}
 	for _, b := range beans {
-		if r := strings.TrimSpace(strOf(b["roaster"])); r != "" {
+		if r := strings.TrimSpace(library.ReadBean(b).Roaster); r != "" {
 			set[strings.ToLower(r)] = true
 		}
 	}
@@ -528,7 +518,7 @@ func processesCovered(beans []library.Entity) map[string]bool {
 	set := map[string]bool{}
 	for _, b := range beans {
 		for key, keywords := range processKeywords {
-			if textMatchesAny(strOf(b["process"]), keywords) {
+			if textMatchesAny(library.ReadBean(b).Process, keywords) {
 				set[key] = true
 			}
 		}
@@ -575,7 +565,7 @@ func flavoredShots(c *Context) []shots.Shot {
 		if bean == nil {
 			continue
 		}
-		if fl, ok := bean["flavors"].([]any); ok && len(fl) > 0 {
+		if len(library.ReadBean(bean).Flavors) > 0 {
 			out = append(out, s)
 		}
 	}

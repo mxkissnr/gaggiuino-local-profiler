@@ -238,7 +238,7 @@ func listBeans(deps Deps, in listBeansInput) (listBeansOutput, error) {
 		now         = time.Now()
 	)
 	for _, bean := range beans[offset:end] {
-		if !dosesLoaded && !dosesFailed && deps.ShotsRepo != nil && tracksStock(bean) {
+		if !dosesLoaded && !dosesFailed && deps.ShotsRepo != nil && library.ReadBean(bean).TracksStock() {
 			dosesLoaded = true
 			rows, derr := deps.ShotsRepo.GetAnnotatedDoses()
 			if derr != nil {
@@ -257,22 +257,20 @@ func listBeans(deps Deps, in listBeansInput) (listBeansOutput, error) {
 }
 
 func toBeanInfo(bean library.Entity, allBeans []library.Entity, doseRows []shots.AnnotatedDose, now time.Time) beanInfo {
+	read := library.ReadBean(bean)
 	out := beanInfo{
-		ID:      entityID(bean),
-		Name:    entityStr(bean, "name"),
-		Roaster: entityStr(bean, "roaster"),
+		ID:      read.ID,
+		Name:    read.Name,
+		Roaster: read.Roaster,
 		Origin:  entityStr(bean, "origin"),
-		Origins: beanOrigins(bean),
-		Process: entityStr(bean, "process"),
-		Flavors: beanFlavors(bean),
+		Origins: beanOrigins(read),
+		Process: read.Process,
+		Flavors: read.Flavors,
 		// #1977: roast_level is the bean's own light..dark level, not the legacy
 		// roastType (a process-style label such as "espresso").
-		RoastLevel: entityStr(bean, "roastLevel"),
+		RoastLevel: read.RoastLevel,
 		Active:     entityActive(bean),
-	}
-	// Only a real boolean true means decaf; an absent or malformed value does not.
-	if decaf, ok := bean["decaf"].(bool); ok {
-		out.Decaf = decaf
+		Decaf:      read.Decaf,
 	}
 	if roastDate := beanRoastDate(bean, doseRows, allBeans); roastDate != "" {
 		out.RoastDate = roastDate
@@ -432,33 +430,8 @@ func frozenPortionTotals(bean library.Entity, doseRows []shots.AnnotatedDose, al
 	if bag == nil {
 		return 0, 0, false
 	}
-	portions, _ := bag["frozenPortions"].([]any)
-	for _, raw := range portions {
-		p, _ := raw.(map[string]any)
-		if p == nil {
-			continue
-		}
-		if _, thawed := p["thawedAt"]; thawed {
-			continue
-		}
-		remaining, hasRemaining := entityInt(p, "remainingCount")
-		if !hasRemaining {
-			remaining, _ = entityInt(p, "portionCount")
-		}
-		if remaining <= 0 {
-			continue
-		}
-		weight, hasWeight := entityFloat(p, "portionWeight_g")
-		if !hasWeight {
-			continue
-		}
-		grams += weight * float64(remaining)
-		count += remaining
-	}
-	if count == 0 {
-		return 0, 0, false
-	}
-	return grams, count, true
+	grams, count = library.ReadBag(bag).Frozen()
+	return grams, count, count > 0
 }
 
 func knownGrinds(bean library.Entity) []knownGrindSetting {
@@ -517,7 +490,7 @@ func beanMatchesQuery(bean library.Entity, query string) bool {
 	}
 	// Match origins through the same list the output reports, so a legacy bean
 	// that only carries the scalar origin still matches.
-	for _, origin := range beanOrigins(bean) {
+	for _, origin := range library.ReadBean(bean).Origins {
 		if strings.Contains(strings.ToLower(origin.Code), query) {
 			return true
 		}
@@ -529,67 +502,12 @@ func beanMatchesQuery(bean library.Entity, query string) bool {
 // entered them, falling back to the legacy scalar origin when the origins list
 // is absent or empty. It returns nil when the bean has no origin at all, so
 // omitempty drops the key.
-func beanOrigins(bean library.Entity) []originShare {
+func beanOrigins(bean library.Bean) []originShare {
 	var out []originShare
-	if raw, ok := bean["origins"].([]any); ok && len(raw) > 0 {
-		for _, item := range raw {
-			m, _ := item.(map[string]any)
-			if m == nil {
-				continue
-			}
-			code := strings.TrimSpace(entityStr(m, "code"))
-			if code == "" {
-				continue
-			}
-			share := originShare{Code: code}
-			if percent, ok := entityFloat(m, "percent"); ok {
-				share.Percent = &percent
-			}
-			out = append(out, share)
-		}
-	}
-	if len(out) > 0 {
-		return out
-	}
-	if code := strings.TrimSpace(entityStr(bean, "origin")); code != "" {
-		return []originShare{{Code: code}}
-	}
-	return nil
-}
-
-func beanFlavors(bean library.Entity) []string {
-	raw, _ := bean["flavors"].([]any)
-	var out []string
-	for _, item := range raw {
-		flavor, ok := item.(string)
-		if !ok {
-			continue
-		}
-		flavor = strings.TrimSpace(flavor)
-		if flavor == "" {
-			continue
-		}
-		out = append(out, flavor)
+	for _, o := range bean.Origins {
+		out = append(out, originShare{Code: o.Code, Percent: o.Percent})
 	}
 	return out
-}
-
-// tracksStock reports whether the bean has any stock to track -- bean-level
-// stock_g, or any bag's own stock_g. Both the remaining-stock maths and the
-// current-bag simulation need the annotated doses, so either shape means this
-// page's beans need them loaded.
-func tracksStock(bean library.Entity) bool {
-	if v, ok := entityFloat(bean, "stock_g"); ok && v > 0 {
-		return true
-	}
-	bags, _ := bean["bags"].([]any)
-	for _, raw := range bags {
-		bag, _ := raw.(map[string]any)
-		if v, ok := entityFloat(bag, "stock_g"); ok && v > 0 {
-			return true
-		}
-	}
-	return false
 }
 
 func encodeOffsetCursor(offset int) string {

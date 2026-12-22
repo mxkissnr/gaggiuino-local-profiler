@@ -56,15 +56,10 @@ func ScoreBean(shot shots.Shot, beans []Entity) *shots.Bean {
 	if resolved == nil {
 		return nil
 	}
-	b := shots.Bean{}
-	if id, ok := beanRefID(resolved["id"]); ok {
-		b.ID = id
-	}
-	if t, ok := scoreBeanFloat(resolved["brewTempC"]); ok && t > 0 {
-		b.BrewTempC = &t
-	}
-	if r, _ := resolved["brewRatio"].(string); r != "" {
-		b.BrewRatio = r
+	read := ReadBean(resolved)
+	b := shots.Bean{ID: read.ID, BrewRatio: read.BrewRatio}
+	if read.BrewTempC > 0 {
+		b.BrewTempC = &read.BrewTempC
 	}
 	return &b
 }

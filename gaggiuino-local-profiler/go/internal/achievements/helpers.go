@@ -206,44 +206,6 @@ func beanID(bean library.Entity) (int64, bool) {
 	return asInt64(bean["id"])
 }
 
-// bagAtShotTime returns which bag of `bean` was open at shotTimestampSec.
-func bagAtShotTime(bean library.Entity, shotTimestampSec int64) library.Entity {
-	bags, _ := bean["bags"].([]any)
-	if len(bags) == 0 {
-		return nil
-	}
-	shotMs := shotTimestampSec * 1000
-	var candidates []library.Entity
-	var all []library.Entity
-	for _, b := range bags {
-		bag, _ := b.(map[string]any)
-		if bag == nil {
-			continue
-		}
-		all = append(all, bag)
-		openedAt, _ := asInt64(bag["openedAt"])
-		if openedAt <= shotMs {
-			candidates = append(candidates, bag)
-		}
-	}
-	pool := candidates
-	if len(pool) == 0 {
-		pool = all
-	}
-	if len(pool) == 0 {
-		return nil
-	}
-	best := pool[0]
-	bestOpened, _ := asInt64(best["openedAt"])
-	for _, bag := range pool[1:] {
-		o, _ := asInt64(bag["openedAt"])
-		if o > bestOpened {
-			best, bestOpened = bag, o
-		}
-	}
-	return best
-}
-
 // currentDayStreak returns the length of the run of consecutive local
 // calendar days in dateSet that ends today or yesterday. Days are the
 // server's local calendar days (time.Local), the same day the shot list's
@@ -387,63 +349,22 @@ func bagFirstUseAgesDays(shotList []shots.Shot, beans []library.Entity) []float6
 		if bean == nil {
 			continue
 		}
-		bags, _ := bean["bags"].([]any)
-		type bagRef struct{ bag library.Entity }
-		refs := []bagRef{}
-		if len(bags) > 0 {
-			for _, b := range bags {
-				if bm, _ := b.(map[string]any); bm != nil {
-					refs = append(refs, bagRef{bm})
-				}
+		// The first shot of each bag; a bean without bags counts as one (-1).
+		read := library.ReadBean(bean)
+		first := map[int]shots.Shot{}
+		firstTS := map[int]int64{}
+		for _, s := range beanShots {
+			ts, _ := asInt64(s["timestamp"])
+			bag := read.BagAt(ts * 1000)
+			if _, seen := first[bag]; !seen || ts < firstTS[bag] {
+				first[bag], firstTS[bag] = s, ts
 			}
-		} else {
-			refs = append(refs, bagRef{nil})
 		}
-
-		for _, ref := range refs {
-			var shotsForBag []shots.Shot
-			if ref.bag != nil {
-				for _, s := range beanShots {
-					ts, _ := asInt64(s["timestamp"])
-					if sameEntity(bagAtShotTime(bean, ts), ref.bag) {
-						shotsForBag = append(shotsForBag, s)
-					}
-				}
-			} else {
-				shotsForBag = beanShots
+		for bag, shot := range first {
+			portion := library.AnnotationFrozenPortionID(shot.Annotation())
+			if age, ok := library.BeanAgeAtShot(bean, firstTS[bag], portion); ok {
+				ages = append(ages, float64(age))
 			}
-			if len(shotsForBag) == 0 {
-				continue
-			}
-			earliest := shotsForBag[0]
-			earliestTS, _ := asInt64(earliest["timestamp"])
-			for _, s := range shotsForBag[1:] {
-				ts, _ := asInt64(s["timestamp"])
-				if ts < earliestTS {
-					earliest, earliestTS = s, ts
-				}
-			}
-			var age int
-			var ok bool
-			if id := library.AnnotationFrozenPortionID(earliest.Annotation()); id != 0 {
-				age, ok = library.BeanAgeAtShot(bean, earliestTS, id)
-			} else {
-				raw := ""
-				if ref.bag != nil {
-					raw, _ = ref.bag["roastDate"].(string)
-				}
-				if raw == "" {
-					raw, _ = bean["roastDate"].(string)
-				}
-				if raw == "" {
-					continue
-				}
-				age, ok = library.RoastAgeDays(raw, time.Unix(earliestTS, 0))
-			}
-			if !ok {
-				continue
-			}
-			ages = append(ages, float64(age))
 		}
 	}
 	return ages
@@ -494,24 +415,6 @@ func taskField(conf map[string]map[string]any, task, key string) any {
 
 func sortFloats(s []float64) {
 	sort.Float64s(s)
-}
-
-func sameEntity(a, b library.Entity) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	ai, aok := asInt64(a["id"])
-	bi, bok := asInt64(b["id"])
-	if aok && bok {
-		return ai == bi
-	}
-	// bags without ids: fall back to pointer identity via map address is
-	// impossible for maps; compare openedAt+roastDate as a composite key.
-	ao, _ := asInt64(a["openedAt"])
-	bo, _ := asInt64(b["openedAt"])
-	ar, _ := a["roastDate"].(string)
-	br, _ := b["roastDate"].(string)
-	return ao == bo && ar == br
 }
 
 // localParts returns the server-local calendar/clock parts of a Unix-seconds
