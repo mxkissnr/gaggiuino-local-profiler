@@ -1,4 +1,5 @@
 import { S } from './state/index.js';
+import { fetchEventTicket } from './api/transport.js';
 
 // #735: thin wrapper around EventSource for the single multiplexed
 // GET /api/events stream (live-snapshot/preheat-update). No Ingress
@@ -130,7 +131,7 @@ function triggerFallback(onFallback?: () => void): void {
 // like any unauthenticated stream, and the error counter below handles that.
 async function ticketedStreamUrl(token: string): Promise<string> {
   try {
-    const r = await fetch('api/events/ticket', { method: 'POST', headers: { 'X-GLP-Token': token } });
+    const r = await fetchEventTicket(token);
     if (r.ok) {
       const { ticket } = await r.json() as { ticket?: string };
       if (ticket) return `api/events?ticket=${encodeURIComponent(ticket)}`;

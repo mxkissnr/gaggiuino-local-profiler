@@ -108,7 +108,7 @@ func buildRestorePlan(b map[string]any, images restoreImages, shotCount int) res
 			for idStr, raw := range ann {
 				m, ok := raw.(map[string]any)
 				_, idErr := strconv.ParseInt(idStr, 10, 64)
-				shots.DropUnusableAmounts(m)
+				shots.DropUnusableFields(m)
 				if !ok || idErr != nil || len(shots.ValidateAnnotation(m)) > 0 {
 					plan.annotationsSkipped++
 					continue

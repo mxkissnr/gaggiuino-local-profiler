@@ -4,7 +4,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-	"unicode/utf8"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/jsnum"
 )
@@ -202,14 +201,16 @@ func enumStringField(body Entity, key string, allowed map[string]bool) (value st
 	return s, true, true
 }
 
+// truncateUTF8 cuts s to max characters, the unit openapi.yaml's maxLength and
+// an input's maxlength count in; "ü" is one.
 func truncateUTF8(s string, max int) string {
 	if len(s) <= max {
 		return s
 	}
-	for max > 0 && !utf8.RuneStart(s[max]) {
-		max--
+	if r := []rune(s); len(r) > max {
+		return string(r[:max])
 	}
-	return s[:max]
+	return s
 }
 
 // floatOrNilFalsy implements the extremely common `parseFloat(v) || null`

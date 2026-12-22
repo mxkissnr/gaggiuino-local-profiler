@@ -115,10 +115,17 @@ func amountInRange(v any, limit float64) bool {
 	return v == nil || (ok && f >= 0 && f <= limit)
 }
 
-// DropUnusableAmounts removes a dose or TDS outside its range from an
-// annotation of a backup, so the restore keeps the rest of it. Installs could
-// store such values before they were validated.
-func DropUnusableAmounts(ann map[string]any) {
+// DropUnusableFields removes a dose or TDS outside its range and a grinder name
+// or roast date that is no text or too long from an annotation of a backup, so
+// the restore keeps the rest of it. Installs could store such values before
+// they were validated.
+func DropUnusableFields(ann map[string]any) {
+	for key, maxLen := range map[string]int{"grinder": 200, "roastDate": 10} {
+		var issues []ValidationIssue
+		if checkString(&issues, ann, key, maxLen, true); len(issues) > 0 {
+			delete(ann, key)
+		}
+	}
 	for _, a := range annotationAmounts {
 		if !amountInRange(ann[a.key], a.max) {
 			delete(ann, a.key)
@@ -133,7 +140,9 @@ func DropUnusableAmounts(ann map[string]any) {
 func ValidateAnnotation(body map[string]any) []ValidationIssue {
 	var issues []ValidationIssue
 	checkString(&issues, body, "coffee", 200, false)
+	checkString(&issues, body, "grinder", 200, true)
 	checkString(&issues, body, "grindSetting", 50, false)
+	checkString(&issues, body, "roastDate", 10, true)
 	checkString(&issues, body, "notes", 2000, false)
 	checkString(&issues, body, "drinkType", 50, true)
 	checkInt(&issues, body, "milkType", true)

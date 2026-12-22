@@ -799,3 +799,22 @@ func TestMaintenanceLog_ShotScopePerEntry(t *testing.T) {
 		t.Errorf("shotScope by task = %v; want waterfilter=all, backflush=machine", got)
 	}
 }
+
+// A label's limit counts characters: 60 umlauts are 120 bytes.
+func TestCustomTask_RenameToLongUmlautLabel(t *testing.T) {
+	h, repo, _, _ := newTestHandlers(t)
+	mux := newMux(h)
+	doJSON(t, mux, http.MethodPost, "/api/maintenance/custom", mustMarshal(t, map[string]any{"label": "Task"}))
+	want := strings.Repeat("ü", 60)
+	rec := doJSON(t, mux, http.MethodPost, "/api/maintenance/custom_task/threshold", mustMarshal(t, map[string]any{"label": want}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	maint, err := repo.GetMaintenance(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := maint["custom_task"]["label"]; got != want {
+		t.Errorf("label = %v, want the 60 umlauts", got)
+	}
+}
