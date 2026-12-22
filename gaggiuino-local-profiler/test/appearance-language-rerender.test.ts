@@ -21,6 +21,7 @@ vi.mock('../public-src/components/machines-settings.js', () => ({
   renderMachineSwitcher: vi.fn(),
 }));
 vi.mock('../public-src/components/shot-defaults-settings.js', () => ({ renderShotDefaultsSettingsCard: vi.fn() }));
+vi.mock('../public-src/components/status.js', () => ({ updateStatus: vi.fn() }));
 vi.mock('../public-src/storage.js', () => ({
   safeLocalStorage: { getItem: () => null, setItem: () => {} },
 }));
@@ -47,7 +48,8 @@ const { wireAppearance } = await import('../public-src/boot/appearance.js');
 const { setLang } = await import('../public-src/i18n.js');
 const { renderHomeCountrySelect } = await import('../public-src/boot/home-country.js');
 const { renderBottomNavSettings } = await import('../public-src/components/bottom-nav.js');
-const { renderMachineSwitcher } = await import('../public-src/components/machines-settings.js');
+const { updateStatus } = await import('../public-src/components/status.js');
+const { renderMachineSwitcher, renderAccentSwatches } = await import('../public-src/components/machines-settings.js');
 const { renderShotDefaultsSettingsCard } = await import('../public-src/components/shot-defaults-settings.js');
 
 const setLangMock = vi.mocked(setLang);
@@ -106,5 +108,14 @@ describe('language switch on the Appearance page (#2286)', () => {
     expect(renderBottomNavSettingsMock).not.toHaveBeenCalled();
     expect(renderMachineSwitcherMock).not.toHaveBeenCalled();
     expect(renderShotDefaultsSettingsCardMock).not.toHaveBeenCalled();
+  });
+
+  it('redraws the accent names and the machine display (#2585)', () => {
+    wireAppearance();
+    vi.mocked(renderAccentSwatches).mockClear();
+    fireChange();
+
+    expect(renderAccentSwatches).toHaveBeenCalledTimes(1);
+    expect(updateStatus).toHaveBeenCalledTimes(1);
   });
 });

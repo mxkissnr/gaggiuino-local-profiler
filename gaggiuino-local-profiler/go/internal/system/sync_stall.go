@@ -1,10 +1,12 @@
 package system
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"strconv"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
@@ -76,7 +78,7 @@ func (p *Poller) startEpochForStalledSync(machineID int64) (next shots.ShotEpoch
 
 // postNewShotEpoch serves POST /api/machines/{id}/new-shot-epoch (#2351),
 // the button at a stalled machine in Settings → Machines. 200 {ok, epoch}
-// when a new epoch started; 409 {error, code: "not_stalled"} when the
+// when a new epoch started, and a sync starts in the background; 409 {error, code: "not_stalled"} when the
 // machine's sync is not stalled (nothing changes, so a double click starts
 // one epoch); 400 for an id that is not a positive number; 404 for an
 // unknown machine.
@@ -105,4 +107,6 @@ func (h *Handlers) postNewShotEpoch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "epoch": next.Epoch})
+	// #2585: import the new shots now, whenever the last manual sync ran.
+	httputil.SafeGo("system: sync after a new shot numbering", func() { h.poller.RunManualSync(context.Background()) })
 }

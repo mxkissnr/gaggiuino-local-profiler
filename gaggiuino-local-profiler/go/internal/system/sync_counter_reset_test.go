@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
@@ -827,6 +828,17 @@ func assertShotCount(t *testing.T, repo *shots.Repository, want int) {
 	}
 }
 
+// waitForShotCount waits for a sync running in the background.
+func waitForShotCount(t *testing.T, repo *shots.Repository, want int) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if n, err := repo.Count(); err == nil && n == want {
+			return
+		}
+	}
+	assertShotCount(t, repo, want)
+}
+
 // TestSyncDefaultMachineShots_CounterResetDetectedWhenLatestPassesLocalMax is
 // the review finding: after a reset the user brewed more shots than GLP held
 // before the next sync, so latest (7) is not below the local max (5). The
@@ -1485,6 +1497,9 @@ func postNewShotEpoch(mux *http.ServeMux, id string) *httptest.ResponseRecorder 
 func TestNewShotEpoch_ImportsNewShotsUnderFreshNumbers(t *testing.T) {
 	p, repo, mux, machineID := newSyncStallTest(t, `[{"lastShotId":7}]`, stalledMachineShots())
 	syncDefaultTimes(t, p, syncStallCycles)
+	if !p.tryStartManualSync() {
+		t.Fatal("tryStartManualSync() = false, want the cooldown to start here")
+	}
 
 	rec := postNewShotEpoch(mux, strconv.FormatInt(machineID, 10))
 	if rec.Code != http.StatusOK {
@@ -1498,7 +1513,8 @@ func TestNewShotEpoch_ImportsNewShotsUnderFreshNumbers(t *testing.T) {
 		t.Fatal("SyncStalled still true after the new epoch started")
 	}
 
-	syncDefaultTimes(t, p, 1)
+	// #2585: the request starts the sync itself, also right after a manual one.
+	waitForShotCount(t, repo, 7)
 
 	for native := int64(6); native <= 7; native++ {
 		s, err := repo.FindByID(shots.ToGlobalShotID(machineID, 5+native))
@@ -1562,6 +1578,7 @@ func TestNewShotEpoch_DoubleClickStartsOneEpoch(t *testing.T) {
 			t.Fatalf("round %d: click after the burst = %d %s, want 409 not_stalled", round, rec.Code, rec.Body.String())
 		}
 		assertEpoch(t, repo, machineID, shots.ShotEpoch{Epoch: 1, Offset: 5})
+		waitForShotCount(t, repo, 7) // the started sync must not outlive its database
 	}
 }
 

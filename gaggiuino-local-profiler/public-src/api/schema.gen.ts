@@ -7834,7 +7834,7 @@ export interface paths {
         put?: never;
         /**
          * Start a new shot numbering for a machine whose sync is stalled (#2351)
-         * @description Answers the Settings → Machines notice for a machine whose GET /api/status machines[].syncStalled is true. Starts the machine's next counter epoch through the same code as an automatic counter reset; the next sync imports the machine's shots under new GLP numbers and leaves stored shots alone. Acts only while the sync is stalled, so a repeated request starts nothing.
+         * @description Answers the Settings → Machines notice for a machine whose GET /api/status machines[].syncStalled is true. Starts the machine's next counter epoch through the same code as an automatic counter reset and starts a sync, which imports the machine's shots under new GLP numbers and leaves stored shots alone. Acts only while the sync is stalled, so a repeated request starts nothing.
          */
         post: {
             parameters: {

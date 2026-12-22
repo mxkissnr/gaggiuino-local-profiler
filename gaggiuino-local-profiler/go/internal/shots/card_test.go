@@ -2,6 +2,7 @@ package shots
 
 import (
 	"bytes"
+	"fmt"
 	"image/png"
 	"math"
 	"net/http"
@@ -454,6 +455,23 @@ func TestCardSVG_TextUsesFigtree(t *testing.T) {
 	}
 	if strings.Contains(svg, `font-family="Go"`) {
 		t.Errorf("card SVG still uses the Go family alone")
+	}
+}
+
+// TestSvgBufText_ArrowIsItsOwnElement covers #2585: resvg sets a whole
+// element in the fallback font when one glyph is missing, so the arrow must
+// not share an element with text, and the parts must keep the anchor's edge.
+func TestSvgBufText_ArrowIsItsOwnElement(t *testing.T) {
+	var s svgBuf
+	s.text(100, 20, 30, true, "#fff", "end", "18 → 30 g")
+	svg := s.b.String()
+	for _, part := range []string{">18</text>", ">→</text>", ">30 g</text>"} {
+		if !strings.Contains(svg, part) {
+			t.Errorf("SVG lacks an element %q: %s", part, svg)
+		}
+	}
+	if want := fmt.Sprintf(`x="%s"`, fnum(100-textWidth("30 g", 30, true))); !strings.Contains(svg, want) {
+		t.Errorf("the last part does not end at the anchor, want %s in %s", want, svg)
 	}
 }
 

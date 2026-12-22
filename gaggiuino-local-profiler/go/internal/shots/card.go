@@ -395,7 +395,23 @@ func (s *svgBuf) raw(str string)                 { s.b.WriteString(str) }
 func (s *svgBuf) printf(format string, a ...any) { fmt.Fprintf(&s.b, format, a...) }
 
 // text emits a <text> at (x, baselineY). anchor is "", "middle" or "end".
+// Figtree's latin cut has no →, and resvg then sets the whole element in the
+// fallback font, so "a → b" becomes three elements (#2585).
 func (s *svgBuf) text(x, y, size float64, bold bool, fill, anchor, content string) {
+	if from, to, ok := strings.Cut(content, " → "); ok {
+		gap := textWidth(" ", size, bold)
+		toX := textWidth(from, size, bold) + gap + measureText("→", size, regularSF, "go") + gap
+		switch anchor {
+		case "middle":
+			x -= (toX + textWidth(to, size, bold)) / 2
+		case "end":
+			x -= toX + textWidth(to, size, bold)
+		}
+		s.text(x, y, size, bold, fill, "", from)
+		s.text(x+textWidth(from, size, bold)+gap, y, size, bold, fill, "", "→")
+		s.text(x+toX, y, size, bold, fill, "", to)
+		return
+	}
 	weight := ""
 	if bold {
 		weight = ` font-weight="600"`
