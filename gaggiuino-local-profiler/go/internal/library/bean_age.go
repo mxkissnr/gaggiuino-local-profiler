@@ -99,9 +99,9 @@ func RoastAgeDays(roastDate string, at time.Time) (int, bool) {
 // frozenPortionAgeDays is a frozen portion's own age (#1953): full
 // calendar age up to frozenAt, the frozen stretch at frozenAgeFactor and any
 // thawed time at full rate, floored once at the end.
-func frozenPortionAgeDays(roastDate string, portion Entity, atMs int64) (int, bool) {
-	frozenAt, ok := msOf(portion, "frozenAt")
-	if !ok || frozenAt <= 0 {
+func frozenPortionAgeDays(roastDate string, portion FrozenPortion, atMs int64) (int, bool) {
+	frozenAt := portion.FrozenAt
+	if frozenAt <= 0 {
 		return 0, false
 	}
 	if atMs < frozenAt {
@@ -114,7 +114,7 @@ func frozenPortionAgeDays(roastDate string, portion Entity, atMs int64) (int, bo
 	at := float64(atMs)
 	frozen := float64(frozenAt)
 	frozenEnd := at
-	if thawedAt := msOr0(portion, "thawedAt"); thawedAt > frozenAt && thawedAt < atMs {
+	if thawedAt := portion.ThawedAt; thawedAt > frozenAt && thawedAt < atMs {
 		frozenEnd = float64(thawedAt)
 	}
 	elapsed := (frozenEnd-frozen)*frozenAgeFactor + (at - frozenEnd)
@@ -127,8 +127,7 @@ func frozenPortionAgeDays(roastDate string, portion Entity, atMs int64) (int, bo
 
 // BeanAgeAtShot gives a shot's bean age: the named frozen portion's own
 // effective age, or the plain age of the bag that was open at the shot (the
-// latest openedAt at or before the shot, a missing openedAt counting as 0, the
-// first bag winning on ties), falling back to the bean's roast date.
+// bag Bean.BagAt names), falling back to the bean's roast date.
 func BeanAgeAtShot(bean Entity, shotSec, frozenPortionID int64) (int, bool) {
 	// The bound keeps the millisecond conversion below in range for a corrupt
 	// stored timestamp; no real shot comes anywhere near it.
@@ -136,49 +135,20 @@ func BeanAgeAtShot(bean Entity, shotSec, frozenPortionID int64) (int, bool) {
 		return 0, false
 	}
 	shotMs := shotSec * 1000
+	b := ReadBean(bean)
 	if frozenPortionID != 0 {
-		for _, rawBag := range bagsOf(bean) {
-			bag, _ := rawBag.(Entity)
-			if bag == nil {
-				continue
-			}
-			portions, _ := bag["frozenPortions"].([]any)
-			for _, rawPortion := range portions {
-				portion, _ := rawPortion.(Entity)
-				if portion == nil {
-					continue
+		for _, bag := range b.Bags {
+			for _, portion := range bag.Portions {
+				if portion.ID == frozenPortionID {
+					return frozenPortionAgeDays(bag.RoastDate, portion, shotMs)
 				}
-				if id, ok := idOf(portion, "id"); !ok || id != frozenPortionID {
-					continue
-				}
-				roastDate, _ := bag["roastDate"].(string)
-				if roastDate == "" {
-					roastDate, _ = bean["roastDate"].(string)
-				}
-				return frozenPortionAgeDays(roastDate, portion, shotMs)
 			}
 		}
 		return 0, false
 	}
-	roastDate, _ := bean["roastDate"].(string)
-	var winner Entity
-	var bestOpened int64
-	for _, rawBag := range bagsOf(bean) {
-		bag, _ := rawBag.(Entity)
-		if bag == nil {
-			continue
-		}
-		openedAt := msOr0(bag, "openedAt")
-		if openedAt > shotMs || (winner != nil && openedAt <= bestOpened) {
-			continue
-		}
-		bestOpened = openedAt
-		winner = bag
-	}
-	if winner != nil {
-		if rd, _ := winner["roastDate"].(string); rd != "" {
-			roastDate = rd
-		}
+	roastDate := b.RoastDate
+	if i := b.BagAt(shotMs); i != -1 && b.Bags[i].OpenedAt <= shotMs {
+		roastDate = b.Bags[i].RoastDate
 	}
 	return RoastAgeDays(roastDate, time.Unix(shotSec, 0))
 }

@@ -127,7 +127,7 @@ func withFreshness(bean Entity, prefs map[string]any, now time.Time) Entity {
 		for k, v := range portion {
 			np[k] = v
 		}
-		if days, ok := frozenPortionAgeDays(roastDate, portion, now.UnixMilli()); ok {
+		if days, ok := frozenPortionAgeDays(roastDate, readPortion(portion), now.UnixMilli()); ok {
 			np["ageDays"] = days
 			np["freshness"] = resolveFreshness(days, bean, prefs).State
 		}

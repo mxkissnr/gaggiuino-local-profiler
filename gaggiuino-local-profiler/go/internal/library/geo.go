@@ -359,18 +359,13 @@ func ResolveBeanOriginCode(coffeeName string, repo *Repository) string {
 		if strings.ToLower(strings.TrimSpace(strOf(bean["name"]))) != name {
 			continue
 		}
-		// origins array first (blend-capable), then the legacy scalar
-		// origin.
-		var code string
-		if origins, ok := bean["origins"].([]any); ok && len(origins) > 0 {
-			if first, ok := origins[0].(map[string]any); ok {
-				code = strOf(first["code"])
-			}
-		} else {
-			code = strOf(bean["origin"])
+		origins := ReadBean(bean).Origins
+		if len(origins) == 0 {
+			return ""
 		}
-		if code != "" && IsCoffeeCountryCode(code) {
-			return strings.ToUpper(strings.TrimSpace(code))
+		code := origins[0].Code
+		if IsCoffeeCountryCode(code) {
+			return strings.ToUpper(code)
 		}
 		return ""
 	}

@@ -64,41 +64,29 @@ func beanFacts(side *CompareSide, bean library.Entity) {
 // bag is the current one, else the next full one in queue order (the bag the
 // shelf's stock line describes). Nil without a price, a bag weight or a dose.
 func pricePerShot(bean library.Entity, dose *float64) *float64 {
-	bag := priceBag(bean)
-	price, _ := numberOf(bag["price_eur"])
-	grams, _ := numberOf(bag["stock_g"])
-	if price <= 0 || grams <= 0 || dose == nil || *dose <= 0 {
+	bag := priceBag(library.ReadBean(bean))
+	if bag == nil || bag.PricePerGram() == 0 || dose == nil || *dose <= 0 {
 		return nil
 	}
-	v := math.Floor(price/grams*(*dose)*100+0.5) / 100
+	v := math.Floor(bag.PricePerGram()*(*dose)*100+0.5) / 100
 	return &v
 }
 
 // priceBag is the decorated bean's current bag, else its first upcoming bag
-// (a tracked bag with grams left, or an untracked only bag) by sortOrder,
-// else openedAt; nil when there is none.
-func priceBag(bean library.Entity) library.Entity {
-	bags, _ := bean["bags"].([]any)
-	var next library.Entity
-	nextKey := 0.0
-	for _, raw := range bags {
-		bag, _ := raw.(library.Entity)
-		if bag == nil {
-			continue
-		}
-		if bag["current"] == true {
+// (a tracked bag with grams left, or an untracked only bag) in queue order;
+// nil when there is none.
+func priceBag(bean library.Bean) *library.Bag {
+	var next *library.Bag
+	for i := range bean.Bags {
+		bag := &bean.Bags[i]
+		if bag.Current {
 			return bag
 		}
-		remaining, tracked := numberOf(bag["remainingG"])
-		if !(tracked && remaining > 0) && (tracked || len(bags) != 1) {
+		if bag.RemainingG == nil && len(bean.Bags) != 1 || bag.RemainingG != nil && *bag.RemainingG <= 0 {
 			continue
 		}
-		key, ok := numberOf(bag["sortOrder"])
-		if !ok {
-			key, _ = numberOf(bag["openedAt"])
-		}
-		if next == nil || key < nextKey {
-			next, nextKey = bag, key
+		if next == nil || bag.SortOrder < next.SortOrder {
+			next = bag
 		}
 	}
 	return next
