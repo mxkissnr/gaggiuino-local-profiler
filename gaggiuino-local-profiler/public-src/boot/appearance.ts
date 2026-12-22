@@ -7,6 +7,7 @@ import { setLang } from '../i18n.js';
 import { onThemeChange, applyChartTheme } from '../utils.js';
 import { THEME_STORAGE_KEY, applyTheme, migrateLegacyAccent } from '../theme.js';
 import { applyActiveMachineAccentTheme, renderAccentSwatches, renderMachineSwitcher } from '../components/machines-settings.js';
+import { updateStatus } from '../components/status.js';
 import { renderShotDefaultsSettingsCard } from '../components/shot-defaults-settings.js';
 import { safeLocalStorage } from '../storage.js';
 import { renderHomeCountrySelect, wireHomeCountrySetting } from './home-country.js';
@@ -67,6 +68,7 @@ export function wireAppearance(): void {
   // #2465: the topbar machine switcher ("All machines") and the shot logging
   // defaults dropdowns ("no default", also the Coffee row's value) are built
   // with t() as well.
+  // #2585: so are the accent swatches' names and the topbar's machine display.
   if (langSelect) {
     langSelect.addEventListener('change', () => {
       setLang(langSelect.value, () => {
@@ -74,6 +76,8 @@ export function wireAppearance(): void {
         renderBottomNavSettings();
         renderMachineSwitcher();
         renderShotDefaultsSettingsCard();
+        renderAccentSwatches();
+        void updateStatus();
       });
     });
   }

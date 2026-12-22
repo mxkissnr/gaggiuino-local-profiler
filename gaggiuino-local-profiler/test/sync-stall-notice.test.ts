@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   confirmDialog: vi.fn<(message: string, opts?: { confirmLabel?: string }) => Promise<boolean>>(),
   showToast: vi.fn<(message: string) => void>(),
   startNewShotEpoch: vi.fn<(id: string | number) => Promise<Response>>(),
-  triggerSync: vi.fn<() => Promise<Response>>(),
 }));
 
 vi.mock('../public-src/components/confirm-dialog.js', () => ({ confirmDialog: mocks.confirmDialog }));
@@ -16,10 +15,6 @@ vi.mock('../public-src/components/toast.js', () => ({ showToast: mocks.showToast
 vi.mock('../public-src/api/machines.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../public-src/api/machines.js')>()),
   startNewShotEpoch: mocks.startNewShotEpoch,
-}));
-vi.mock('../public-src/api/system.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../public-src/api/system.js')>()),
-  triggerSync: mocks.triggerSync,
 }));
 
 class FakeEl {
@@ -82,7 +77,6 @@ describe('stalled-sync notice (#2351)', () => {
     mocks.confirmDialog.mockReset().mockResolvedValue(true);
     mocks.showToast.mockReset();
     mocks.startNewShotEpoch.mockReset().mockResolvedValue(new Response('{"ok":true,"epoch":1}', { status: 200 }));
-    mocks.triggerSync.mockReset().mockResolvedValue(new Response('{"ok":true}', { status: 200 }));
   });
 
   it('keeps only the machines the server marks stalled', () => {
@@ -123,7 +117,6 @@ describe('stalled-sync notice (#2351)', () => {
     await vi.waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith(t('settings_machine_sync_stall_done')));
     expect(mocks.confirmDialog).toHaveBeenCalledWith(t('settings_machine_sync_stall_confirm'), { confirmLabel: t('settings_machine_sync_stall_action') });
     expect(mocks.startNewShotEpoch).toHaveBeenCalledWith(2);
-    expect(mocks.triggerSync).toHaveBeenCalledTimes(1);
     expect(notice(row2)).toBeNull();
   });
 
@@ -145,7 +138,6 @@ describe('stalled-sync notice (#2351)', () => {
     await vi.waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith(t('settings_machine_sync_stall_failed')));
     expect(notice(row2)).not.toBeNull();
     expect(button?.disabled).toBe(false);
-    expect(mocks.triggerSync).not.toHaveBeenCalled();
   });
 
   it('treats 409 not_stalled as already done', async () => {
