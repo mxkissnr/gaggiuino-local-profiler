@@ -224,6 +224,23 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
 
   const loadError = document.getElementById('shotsLoadError');
   if (loadError) loadError.hidden = true;
+  _showShotsOrEmpty();
+  updateOnboardingPanel();
+  // Re-evaluate the machine-unreachable banner as soon as shots finish loading,
+  // instead of waiting for the next 30s updateStatus() poll (#288).
+  updateMachineBanner();
+
+  // Background: pull every remaining page of shot metadata so S.allShots
+  // holds the full history for analytics / dial-in wizard / per-machine
+  // counts, without blocking first paint. A quiet reload
+  // that kept older entries uses replaceOlder so the walk commits the full
+  // fresh list once instead of prepending page by page.
+  void loadAllShotMeta(token, S.shotsPageCursor, { replaceOlder: olderEntries.length > 0, fetched });
+}
+
+// Opens the last selected (else the newest) shot of the active machine, or
+// shows the empty state when none of its shots is loaded.
+function _showShotsOrEmpty(): void {
   const empty     = _el('empty-state');
   const chartArea = _el('chart-area');
   if (S.shots.length > 0) {
@@ -250,17 +267,6 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
     empty.style.display     = 'flex';
     chartArea.style.display = 'none';
   }
-  updateOnboardingPanel();
-  // Re-evaluate the machine-unreachable banner as soon as shots finish loading,
-  // instead of waiting for the next 30s updateStatus() poll (#288).
-  updateMachineBanner();
-
-  // Background: pull every remaining page of shot metadata so S.allShots
-  // holds the full history for analytics / dial-in wizard / per-machine
-  // counts, without blocking first paint. A quiet reload
-  // that kept older entries uses replaceOlder so the walk commits the full
-  // fresh list once instead of prepending page by page.
-  void loadAllShotMeta(token, S.shotsPageCursor, { replaceOlder: olderEntries.length > 0, fetched });
 }
 
 // #2476: what failed, why and the way out (loadErrorText), the HTTP status as
@@ -431,6 +437,8 @@ export async function loadAllShotMeta(
         S.shotsPageCursor = cursor;
         S.shotsHasMore    = !!page.hasMore;
         renderedSinceStart = true;
+        // The newest page may hold only other machines' shots.
+        if (S.shots.length && _el('empty-state').style.display === 'flex') _showShotsOrEmpty();
         const now = Date.now();
         if (now - lastRenderAt >= RENDER_THROTTLE_MS) {
           renderSidebar();

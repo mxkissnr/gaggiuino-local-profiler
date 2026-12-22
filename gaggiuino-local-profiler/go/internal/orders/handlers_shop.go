@@ -345,7 +345,7 @@ func (h *Handlers) notifyServices(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) getNotifyMapping(w http.ResponseWriter, r *http.Request) {
-	orders, err := h.repo.FindActive()
+	orders, err := h.repo.FindAll()
 	if err != nil {
 		internalError(w, err)
 		return

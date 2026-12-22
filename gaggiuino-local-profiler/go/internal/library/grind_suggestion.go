@@ -433,7 +433,7 @@ func dialinStartGrind(lib Library, repo *shots.Repository, q beanQuery, s GrindS
 				}
 			}
 			// #1954: with a default grinder another grinder's combo is on another scale.
-			if def == "" && len(s.Combos) > 0 {
+			if grinder == "" && len(s.Combos) > 0 {
 				return startSetting(lib.Grinders, 0, s.Combos[0].Grinder, s.Combos[0].GrindSetting), nil
 			}
 			if g, gid, v, ok := knownSetting(lib.Grinders, findBean(lib.Beans, q), session, grinder); ok {

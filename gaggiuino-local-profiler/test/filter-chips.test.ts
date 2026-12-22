@@ -503,7 +503,7 @@ describe('card titles (#2120)', () => {
 // the dialog's first child: the close button first, then the title.
 const DIALOG_TITLES = [
   ['guidedMaintModal', 'id="guidedMaintTitle"'],
-  ['profileEditorModal', 'data-i18n="profile_editor_title"'],
+  ['profileEditorModal', 'id="profileEditorTitle"'],
   ['flavorWheelModal', 'id="flavorWheelTitle"'],
   ['dialinWizardModal', 'data-i18n="dialin_wizard_title"'],
   ['profileDialinWizardModal', 'data-i18n="profile_dialin_title"'],

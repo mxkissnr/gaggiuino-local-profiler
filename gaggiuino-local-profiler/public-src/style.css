@@ -26,6 +26,7 @@
            font-family:'Figtree',sans-serif declarations this file used to
            repeat on almost every button/input/select. */
         button, input, select, textarea { font-family: inherit; }
+        input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 
         /* #921: browser/OS autofill (and Chrome's own remembered-value
            suggestions) paints inputs with a hardcoded light background via
@@ -666,6 +667,7 @@
         .analytics-verdict-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
         .analytics-verdict-text { min-width: 0; }
         .analytics-verdict-title { margin: 0; font-size: var(--fs-5); font-weight: 600; color: var(--gray-100); line-height: 1.2; }
+        @media (max-width: 640px) { .analytics-verdict-title { font-size: var(--fs-4); } }
         .analytics-verdict-sub { margin: var(--sp-1) 0 0; font-size: var(--fs-1); color: var(--gray-500); }
         .analytics-verdict-score { display: flex; flex-direction: column; align-items: flex-end; flex: 0 0 auto; }
         .analytics-verdict-score-num { font-size: var(--fs-6); font-weight: 700; line-height: 1; }
@@ -1263,7 +1265,8 @@
         .shot-similar > summary::-webkit-details-marker { display: none; }
         .shot-similar[open] > summary .settings-chev { transform: rotate(45deg); }
         .shot-similar .settings-row-sub { white-space: normal; }
-        .shot-rating .btn { margin-left: auto; }
+        .shot-rating { flex-wrap: wrap; }
+        .shot-rating .btn { margin-left: auto; white-space: nowrap; flex-shrink: 0; }
         .shot-analysis-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
         .shot-taste .settings-row-text { gap: var(--sp-2); }
         /* #2306: a Process label wraps instead of ending in an ellipsis on a phone. */
@@ -1323,6 +1326,8 @@
             display: flex;
             flex-wrap: wrap;
             gap: var(--sp-3) var(--sp-5);
+            /* Hides the divider of a card that wrapped to the start of a line. */
+            overflow: clip; overflow-clip-margin: 4px;
         }
         /* A column flex box, so `order` below can put the VALUE first while the
            markup keeps label-then-value (the label carries the data-i18n hook
@@ -1607,6 +1612,7 @@
         .lib-last-grind-value { color: var(--gray-200); font-weight: 600; }
         .lib-last-grind-ago { color: var(--gray-500); }
         .lib-form-field-check { display: flex; align-items: center; padding-top: var(--sp-5); }
+        .lib-form-field-check:only-child { padding-top: 0; }
         .lib-check-label { display: flex; align-items: center; gap: var(--sp-2); cursor: pointer; font-size: var(--fs-2); color: var(--gray-300); }
         .lib-check-label input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--ok); cursor: pointer; }
         .lib-new-bag-form { margin-top: var(--sp-2); padding: var(--sp-3) var(--sp-3); background: color-mix(in srgb, var(--paper) 3%, transparent); border: 1px solid var(--gray-800); border-radius:var(--radius); }
@@ -2143,6 +2149,7 @@
         .backup-section-empty { margin-left: auto; font-size: var(--fs-1); color:var(--gray-600); }
         .backup-secrets-row { border-top:1px solid var(--gray-800); margin-top: var(--sp-1); padding-top: var(--sp-3); }
         .backup-passphrase-row { display:flex; flex-direction:column; gap: var(--sp-1); }
+        .backup-passphrase-row .machine-form-label { margin-bottom: 0; }
         .backup-modal-hint { font-size: var(--fs-1); color:var(--gray-500); margin: 0; }
         .backup-preview { background:var(--gray-800); border-radius:var(--radius); padding: var(--sp-3) var(--sp-3); font-size: var(--fs-1); color:var(--gray-400); display:flex; flex-direction:column; gap: var(--sp-1); min-height:1.2em; }
         .backup-modal-error { color:var(--err); font-size: var(--fs-1); }
@@ -2250,6 +2257,7 @@
         #liveMachineIcon { width: 64px; height: 104px; overflow: hidden; }
         #liveMachineIcon .m-svg { width: auto; height: 100%; display: block; }
         #live-idle.unreachable .analytics-verdict-title { color: var(--err); }
+        #live-idle.unreachable :is(.analytics-verdict-sub:has(#liveIdlePressure), .analytics-verdict-score) { display: none; }
         .live-notes .live-note { margin: 0; min-height: 52px; font-size: var(--fs-2); color: var(--gray-200); }
         .live-notes .live-note--warn { color: var(--warn); font-weight: 600; }
         #liveFlushBtn { width: 100%; }
@@ -2714,6 +2722,8 @@
         /* .analytics-filter-row sets display:flex, which would beat the UA
            rule for [hidden] — the scope chips need the explicit one. */
         .maint-toolbar [hidden] { display: none; }
+        /* On a phone the hint and the two buttons each start a line of their own. */
+        @media (max-width: 899px) { .maint-toolbar > :is(.maint-scope-hint, .maint-toolbar-spacer) { flex: 1 0 100%; } }
         .maint-scope-hint { color:var(--gray-600); font-size: var(--fs-1); }
 
         .maint-verdict .btn { margin-top: var(--sp-4); }
@@ -2902,6 +2912,8 @@
         /* #2301: the setup wizard is as tall as its step; max-height and the scrolling .dw-body still come from the dial-in wizard rules above. */
         .setup-wizard-modal { height: auto; }
         .dw-body { flex:1 1 auto; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap: var(--sp-3); }
+        /* Room for the focus ring, which the scroll box would cut off. */
+        .dw-body { margin: calc(-1 * var(--sp-1)); padding: var(--sp-1); }
         .dw-setup { display:flex; flex-direction:column; gap: var(--sp-3); }
         .dw-round-label { font-size: var(--fs-1); color:var(--gray-500); font-weight:700; }
         .dw-grind-display { font-size: var(--fs-6); font-weight:700; color:var(--gray-100); text-align:center; padding: var(--sp-4) 0; }
@@ -3146,6 +3158,7 @@
         .toggle-switch input:checked + .toggle-track:before { transform:translateX(18px); }
         .orders-menu-item { flex-direction:column; align-items:stretch; gap: var(--sp-2); }
         .orders-menu-item-top { display:flex; align-items:center; gap: var(--sp-3); }
+        @media (max-width: 899px) { .orders-menu-item-top { flex-wrap: wrap; } .orders-menu-item-top .orders-menu-item-name { flex-basis: 60%; } }
         .orders-menu-item-name { flex:1; min-width:0; }
         .orders-menu-variants { display:flex; flex-wrap:wrap; gap: var(--sp-1); align-items:center; }
         .orders-menu-variant-chip { --input-chip-c: var(--gray-500); --input-chip-ink: var(--gray-300); }

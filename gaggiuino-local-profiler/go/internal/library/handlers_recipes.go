@@ -75,6 +75,11 @@ func (h *Handlers) updateRecipe(w http.ResponseWriter, r *http.Request) {
 	}
 	recipe, found, err := UpdateRecipe(h.repo, id, body)
 	if err != nil {
+		var verr *ValidationError
+		if errors.As(err, &verr) {
+			writeError(w, http.StatusBadRequest, verr.Message)
+			return
+		}
 		internalError(w, err)
 		return
 	}

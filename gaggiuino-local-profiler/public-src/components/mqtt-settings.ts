@@ -5,6 +5,7 @@
 // service is registered (manual entry fallback). The transport radio choice
 // is only applied on explicit "Speichern" (not live-toggled) so switching to
 // MQTT can't take effect with a still-blank host mid-edit.
+import { markOutOfRange } from './field-error.js';
 import {
   getMqttSettings, getMqttDiscovery,
   saveMqttSettings as saveMqttSettingsRequest,
@@ -91,6 +92,7 @@ export function setMqttTransport(value: string): void {
 }
 
 export async function saveMqttSettings(): Promise<void> {
+  if (markOutOfRange(['mqttPort'])) return;
   const resultEl = document.getElementById('mqttSettingsResult');
   const payload: MqttSettingsInput = {
     transport: _selectedTransport,

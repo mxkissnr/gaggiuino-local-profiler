@@ -1,3 +1,5 @@
+import { attachDialogKeyboard } from '../../components/dialog-a11y.js';
+import type { DialogKeyboardHandle } from '../../components/dialog-a11y.js';
 import Chart from 'chart.js/auto';
 import type { ChartDataset } from 'chart.js';
 import { S }                                              from '../../state/index.js';
@@ -119,6 +121,8 @@ export function updatePQChart(): void {
 
 // ── Fullscreen chart ──────────────────────────────────────────────────
 
+let _fsKeyboard: DialogKeyboardHandle | null = null;
+
 export function openChartFullscreen(): void {
   (document.getElementById('chartFullscreen') as HTMLElement).classList.add('open');
   document.body.style.overflow = 'hidden';
@@ -126,10 +130,16 @@ export function openChartFullscreen(): void {
   (document.getElementById('fsTabZeit') as HTMLElement).setAttribute('aria-pressed', String(S.currentFsTab === 'zeit'));
   (document.getElementById('fsTabPQ') as HTMLElement).setAttribute('aria-pressed', String(S.currentFsTab === 'pq'));
   (screen.orientation as unknown as { lock?: (o: string) => Promise<void> } | undefined)?.lock?.('landscape').catch(() => {});
+  _fsKeyboard?.release();
+  _fsKeyboard = attachDialogKeyboard(document.getElementById('chartFullscreen'), closeChartFullscreen, {
+    initialFocus: document.getElementById('closeFullscreenBtn'),
+  });
   renderFsChart();
 }
 
 export function closeChartFullscreen(): void {
+  _fsKeyboard?.release();
+  _fsKeyboard = null;
   (document.getElementById('chartFullscreen') as HTMLElement).classList.remove('open');
   document.body.style.overflow = '';
   chartRegistry.dispose('fsChart');

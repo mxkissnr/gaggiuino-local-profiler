@@ -9,7 +9,7 @@ import { getPreheat, getLiveData } from '../api/system.js';
 import { setWatchedMachine } from '../sse.js';
 import { annotateShot, getShotAdvice } from '../api/shots.js';
 import type { ShotAdvice } from '../api/shots.js';
-import type { Bean, MachineControlState, ShotAnnotation, ShotMetrics } from '../api/types.js';
+import type { MachineControlState, ShotAnnotation, ShotMetrics } from '../api/types.js';
 import { mapToXY, formatTimeLabel, chartColors, mapShotDatapoints, formatDate, html, esc, joinHtml, scoreClass } from '../utils.js';
 import { quickRatingHtml } from '../components/quick-rating.js';
 import type { ShotDatapoints, ShotSeries } from '../utils.js';
@@ -25,7 +25,7 @@ import { renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange,
 import { safeLocalStorage } from '../storage.js';
 import { beanLabel } from '../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../shared/bean-mix.js';
-import { defaultGrinderName, tasteTagOf } from './shots/grind.js';
+import { tasteTagOf } from './shots/grind.js';
 import { getGrindSuggestion } from '../api/library.js';
 import { checkGrindField, getGrindFieldValue as grindFieldValue, grindSelectId,
          refreshGrindField, renderGrindField, tidyGrindField } from './shots/grind-field.js';
@@ -266,14 +266,18 @@ function _saveLiveSetupDraft(draft: LiveSetupDraft): void {
   renderLiveSetupSummary(draft);
 }
 
-// #2329: the server's prefill for the live setup draft; applied only while the
-// draft still names that bean and has no grinder or setting of its own.
-async function _applyServedPrefill(beanId: number | null, coffee: string | undefined): Promise<void> {
-  const p = (await getGrindSuggestion({ beanId, bean: coffee ?? null }).catch(() => null))?.prefill;
+// #2329: the server's prefill for the live setup draft. It replaces what the
+// previous bean left there, unless the draft names another bean by now or the
+// user changed a field while the answer was on its way.
+async function _applyServedPrefill(asked: LiveSetupDraft): Promise<void> {
+  const p = (await getGrindSuggestion({ beanId: asked.beanId ?? null, bean: asked.coffee ?? null }).catch(() => null))?.prefill;
   const d = _loadLiveSetupDraft();
-  if (!p || d.beanId !== beanId || d.grinder || d.grindSetting) return;
-  d.grinder = p.grinder;
-  d.grindSetting = p.grindSetting;
+  if (!p || d.beanId !== asked.beanId || d.coffee !== asked.coffee) return;
+  if (d.grinder === asked.grinder && !d.grindSetting) {
+    if (p.grinder) d.grinder = p.grinder;
+    d.grindSetting = p.grindSetting;
+  }
+  if (p.dose && d.dose === asked.dose) d.dose = parseFloat(p.dose) || null;
   _saveLiveSetupDraft(d);
   renderLiveShotSetupPanel();
 }
@@ -309,7 +313,7 @@ export function renderLiveSetupSummary(draft: LiveSetupDraft = _loadLiveSetupDra
 
 // #2153: the fields stay one element with their ids and listeners; the
 // detail sheet holds it while open and puts it back on close (#2038).
-export function openLiveSetupSheet(): void {
+export function openLiveSetupSheet(fieldId?: string): void {
   const panel = document.getElementById('lsFields');
   if (!panel) return;
   openDetailSheet({
@@ -319,6 +323,8 @@ export function openLiveSetupSheet(): void {
     content: panel,
     onClose: () => renderLiveSetupSummary(),
   });
+  // The tapped row's own field is where the user wants to be.
+  if (fieldId) document.getElementById(fieldId)?.focus();
 }
 
 let _lsWired = false;
@@ -347,28 +353,12 @@ export function renderLiveShotSetupPanel(): void {
     d.coffee = beanSelect.value;
     const opt = beanSelect.selectedOptions[0];
     d.beanId = opt?.dataset.beanId ? parseInt(opt.dataset.beanId, 10) : null;
-    // Prefill grinder/grind setting from the bean's known-grind-setting
-    // record (dial-in-wizard's own prefill source, see library.ts) — only
-    // when the user hasn't already typed something into those fields, so
-    // this never clobbers a manual override.
-    //
-    // #1954: with a default grinder in the library the first known entry is
-    // not a safe source — it is whichever grinder the bean was dialled in on
-    // first, and the draft is written onto the next shot, so copying another
-    // grinder's number here would pollute that grinder's history. The
-    // grind module's bean-aware suggestion already restricts itself to the
-    // default grinder's own history.
-    if (!d.grinder && !d.grindSetting && d.beanId != null) {
-      if (defaultGrinderName(S.coffeeLibrary)) {
-        void _applyServedPrefill(d.beanId, d.coffee); // #2329: the server picks the setting
-      } else {
-        const bean = (S.coffeeLibrary?.beans || []).find((b): b is Bean => b.id === d.beanId);
-        const known = bean?.knownGrindSettings?.[0];
-        if (known) { d.grinder = known.grinder || ''; d.grindSetting = known.grindSetting || ''; }
-      }
-    }
+    // The grind setting belongs to the previous bean and is written onto the
+    // next shot, so it goes at once; the server's prefill fills it again.
+    d.grindSetting = '';
     _saveLiveSetupDraft(d);
     renderLiveShotSetupPanel();
+    if (d.coffee) void _applyServedPrefill(d);
   });
 
   document.getElementById('lsGrinder')?.addEventListener('change', () => {

@@ -232,6 +232,9 @@ func UpdateGrinder(repo *Repository, id int64, body Entity) (Entity, bool, error
 	if err != nil {
 		return nil, false, err
 	}
+	if !validPastDate(body["purchaseDate"]) {
+		return nil, false, &ValidationError{Message: "invalid purchaseDate"}
+	}
 	var grinder Entity
 	err = repo.Update(func(lib *Library) error {
 		idx := findEntityIndex(lib.Grinders, id)
@@ -381,6 +384,9 @@ func UpdatePuckScreen(repo *Repository, id int64, body Entity) (Entity, bool, er
 // UpdateMilk applies a partial update to milk id, mirroring
 // PUT /api/library/milk/:id.
 func UpdateMilk(repo *Repository, id int64, body Entity) (Entity, bool, error) {
+	if err := amountError(body, milkAmounts); err != nil {
+		return nil, false, err
+	}
 	var milk Entity
 	err := repo.Update(func(lib *Library) error {
 		idx := findEntityIndex(lib.Milks, id)
@@ -415,6 +421,9 @@ func UpdateMilk(repo *Repository, id int64, body Entity) (Entity, bool, error) {
 // UpdateRecipe applies a partial update to recipe id, mirroring
 // PUT /api/library/recipe/:id.
 func UpdateRecipe(repo *Repository, id int64, body Entity) (Entity, bool, error) {
+	if err := amountError(body, recipeAmounts); err != nil {
+		return nil, false, err
+	}
 	var recipe Entity
 	err := repo.Update(func(lib *Library) error {
 		idx := findEntityIndex(lib.Recipes, id)

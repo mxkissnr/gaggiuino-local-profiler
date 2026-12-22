@@ -162,3 +162,27 @@ func stringOfLen(n int) string {
 	}
 	return string(b)
 }
+
+func TestValidateAnnotation_DoseAndTDSRange(t *testing.T) {
+	for _, tc := range []struct {
+		key string
+		v   any
+		ok  bool
+	}{
+		{"dose", 0.0, true}, {"dose", 100.0, true}, {"dose", "18.5", true}, {"dose", "", true}, {"dose", nil, true},
+		{"dose", -3.0, false}, {"dose", 150.0, false}, {"dose", "18,5", false}, {"dose", true, false}, {"dose", "NaN", false},
+		{"tds", 30.0, true}, {"tds", 40.0, false},
+	} {
+		if got := !hasIssue(ValidateAnnotation(map[string]any{tc.key: tc.v}), tc.key); got != tc.ok {
+			t.Errorf("%s=%v accepted = %v, want %v", tc.key, tc.v, got, tc.ok)
+		}
+	}
+	if !hasIssue(ValidateShotDefaults(map[string]any{"dose": 101.0}), "dose") {
+		t.Error("shot defaults accept a dose of 101 g")
+	}
+	ann := map[string]any{"dose": "18,5", "tds": 9.0, "notes": "keep"}
+	DropUnusableAmounts(ann)
+	if _, has := ann["dose"]; has || ann["tds"] != 9.0 || ann["notes"] != "keep" {
+		t.Errorf("after DropUnusableAmounts: %v", ann)
+	}
+}

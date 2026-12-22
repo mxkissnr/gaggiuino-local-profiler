@@ -122,7 +122,7 @@ describe('rejected writes surface a toast (#1614)', () => {
 
     await saveShotDefaultsSettings();
 
-    expect(showToast).toHaveBeenCalledWith('Error: ');
+    expect(showToast).toHaveBeenCalledWith('Error saving');
     expect(btn.innerHTML).not.toContain('Saved');
   });
 });

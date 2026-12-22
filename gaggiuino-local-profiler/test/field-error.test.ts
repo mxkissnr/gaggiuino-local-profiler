@@ -2,7 +2,11 @@
 // and focused, and it clears on the next input. The node test env has no DOM,
 // so this fake stands in for the few methods the helper touches.
 import { describe, it, expect } from 'vitest';
-import { clearFieldInvalid, markFieldInvalid } from '../public-src/components/field-error.js';
+
+const g = globalThis as unknown as Record<string, unknown>;
+g.localStorage ??= { getItem: () => null, setItem: () => {} };
+g.navigator ??= { language: 'en-US' };
+const { clearFieldInvalid, markFieldInvalid, markOutOfRange } = await import('../public-src/components/field-error.js');
 
 class FakeInput {
   id = '';
@@ -137,5 +141,27 @@ describe('markFieldInvalid (#1962)', () => {
     clearFieldInvalid(asField(untouched));
     clearFieldInvalid(null);
     expect(untouched.removed).toBe(0);
+  });
+});
+
+describe('markOutOfRange', () => {
+  function check(props: { value: string; min?: string; max?: string; type?: string }): { bad: boolean; note: string | undefined } {
+    const { created } = installNoteDocument();
+    const input = Object.assign(new FakeInput(), { id: 'f' }, props);
+    const doc = globalThis.document as unknown as { getElementById: (id: string) => unknown };
+    const notes = doc.getElementById;
+    doc.getElementById = id => (id === 'f' ? input : notes(id));
+    return { bad: markOutOfRange(['missing', 'f']), note: created[0]?.textContent };
+  }
+
+  it('names the range at a number outside it and accepts blank and boundary values', () => {
+    expect(check({ value: '-5', min: '0', max: '100' })).toEqual({ bad: true, note: 'Enter a value from 0 to 100.' });
+    expect(check({ value: '101', min: '0', max: '100' }).bad).toBe(true);
+    for (const value of ['', '0', '100']) expect(check({ value, min: '0', max: '100' }).bad).toBe(false);
+  });
+
+  it('refuses a date in the future', () => {
+    expect(check({ value: '2999-01-01', type: 'date' }).bad).toBe(true);
+    expect(check({ value: '2024-05-01', type: 'date' }).bad).toBe(false);
   });
 });

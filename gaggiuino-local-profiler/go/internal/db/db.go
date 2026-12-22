@@ -108,6 +108,10 @@ func Open(path string) (*sql.DB, error) {
 		sqlDB.Close()
 		return nil, err
 	}
+	if err := RepairMillisecondDurations(sqlDB); err != nil {
+		sqlDB.Close()
+		return nil, err
+	}
 	if _, err := EnsureInstallID(sqlDB); err != nil {
 		sqlDB.Close()
 		return nil, err
@@ -571,6 +575,26 @@ func BackfillShotProfileNames(sqlDB *sql.DB) error {
 		   AND json_extract(data, '$.profile.name') <> ''
 	`); err != nil {
 		return fmt.Errorf("db: backfilling shots.profile_name: %w", err)
+	}
+	return nil
+}
+
+// RepairMillisecondDurations rescales GaggiMate shots stored before v2.2.3,
+// whose duration is in milliseconds instead of tenths of a second. Such a
+// duration is about 100 times the shot's last sample time; from 20 times on it
+// cannot be anything else. The lower bound keeps the check from parsing the
+// curves of ordinary shots, and a repaired row no longer matches.
+func RepairMillisecondDurations(sqlDB *sql.DB) error {
+	if _, err := sqlDB.Exec(`
+		UPDATE shots
+		   SET duration = CAST(ROUND(duration / 100.0) AS INTEGER)
+		 WHERE duration >= 3000
+		   AND json_valid(data)
+		   AND json_extract(data, '$.machineType') = 'gaggimate'
+		   AND json_extract(data, '$.datapoints.timeInShot[#-1]') > 0
+		   AND duration > 20 * json_extract(data, '$.datapoints.timeInShot[#-1]')
+	`); err != nil {
+		return fmt.Errorf("db: repairing millisecond shot durations: %w", err)
 	}
 	return nil
 }

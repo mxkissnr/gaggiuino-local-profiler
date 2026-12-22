@@ -58,3 +58,16 @@ func parseFloatComma(s string) *float64 {
 	}
 	return &f
 }
+
+// joinListParts drops the empty parts of a comma list ("washed, , dried"), as
+// a shop page yields them for markup between the entries.
+func joinListParts(s string) string {
+	parts := strings.Split(s, ",")
+	kept := parts[:0]
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			kept = append(kept, p)
+		}
+	}
+	return strings.Join(kept, ", ")
+}

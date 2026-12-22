@@ -12,6 +12,8 @@ const g = globalThis as unknown as Record<string, unknown>;
 g.localStorage ??= { getItem: () => null, setItem: () => {} };
 g.navigator    ??= { language: 'en-US' };
 g.window       ??= {};
+const emptyState = { style: { display: 'none' } };
+g.document     ??= { getElementById: () => emptyState };
 
 // #969: loadAllShotMeta() calls renderSidebar() after every page of its
 // background walk — mock it out so the assertions below can count calls

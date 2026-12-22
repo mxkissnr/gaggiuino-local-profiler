@@ -530,7 +530,7 @@ export function buildTrendChart() {
     data: {
       labels,
       datasets: [
-        { label: t('sort_score'), data: scoreData, borderColor: themeColor('--gray-600', '#52525b'),
+        { label: t('sort_score'), data: scoreData, clip: false, borderColor: themeColor('--gray-600', '#52525b'),
           pointBackgroundColor: pointColors,
           pointBorderColor: scoreData.map(sc => sc >= 100 ? '#f3e1c0' : _scoreChartColor(sc)),
           pointBorderWidth: scoreData.map(sc => sc >= 100 ? 2 : 1),
@@ -557,7 +557,8 @@ export function buildTrendChart() {
         }
       },
       plugins: {
-        legend: { labels: { color: C.tick, font: { size: 11 }, usePointStyle: true } },
+        // A line sample: a point would take the first shot's score colour.
+        legend: { labels: { color: C.tick, font: { size: 11 }, boxWidth: 16, boxHeight: 0 } },
       },
       scales: {
         x: { ticks: { color: _mutedTickColor(), font: { size: 10 }, autoSkip: false, maxRotation: 0,

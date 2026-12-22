@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 )
 
 func doJSON(t *testing.T, mux *http.ServeMux, method, path string, body []byte) *httptest.ResponseRecorder {
@@ -1448,5 +1449,54 @@ func TestRecipe_CreateRequiresName(t *testing.T) {
 	rec := doJSON(t, mux, http.MethodPost, "/api/library/recipe", mustMarshal(t, map[string]any{}))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+}
+
+// Values outside the range of their form field are refused on create and
+// update, and nothing of them is stored.
+func TestLibrary_RefusesValuesOutOfRange(t *testing.T) {
+	h, _, _ := newTestHandlers(t)
+	mux := newMux(h)
+	create := func(kind string, body map[string]any) (int, string) {
+		body["name"] = "BETA"
+		rec := doJSON(t, mux, http.MethodPost, "/api/library/"+kind, mustMarshal(t, body))
+		if rec.Code != http.StatusOK {
+			return rec.Code, ""
+		}
+		return rec.Code, itoa(int64(decodeBody(t, rec.Body.Bytes())["id"].(float64)))
+	}
+	future := time.Now().AddDate(1, 0, 0).Format("2006-01-02")
+	for _, tc := range []struct {
+		kind, key string
+		good      any
+		bad       []any
+	}{
+		{"recipe", "targetDose_g", 18, []any{-5, 101}},
+		{"recipe", "targetTime_s", 30, []any{-1, 3601}},
+		{"recipe", "waterTemp_c", 93, []any{101}},
+		{"milk", "stockMl", 1000, []any{-500, 20001}},
+		{"grinder", "purchaseDate", "2024-05-01", []any{future, "abc"}},
+		{"bean", "roastDate", "2024-05-01", []any{future, "abc"}},
+		{"bean", "stock_g", 250, []any{-1, 20001}},
+	} {
+		code, id := create(tc.kind, map[string]any{tc.key: tc.good})
+		if code != http.StatusOK {
+			t.Fatalf("%s %s=%v: create status %d", tc.kind, tc.key, tc.good, code)
+		}
+		for _, bad := range tc.bad {
+			if code, _ := create(tc.kind, map[string]any{tc.key: bad}); code != http.StatusBadRequest {
+				t.Errorf("create %s %s=%v: status %d, want 400", tc.kind, tc.key, bad, code)
+			}
+			rec := doJSON(t, mux, http.MethodPut, "/api/library/"+tc.kind+"/"+id, mustMarshal(t, map[string]any{tc.key: bad}))
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("update %s %s=%v: status %d, want 400", tc.kind, tc.key, bad, rec.Code)
+			}
+		}
+	}
+	_, beanID := create("bean", map[string]any{})
+	for _, bad := range []map[string]any{{"roastDate": "abc"}, {"roastDate": future}, {"stock_g": -1}, {"stock_g": 20001}, {"price_eur": 1001}} {
+		if rec := doJSON(t, mux, http.MethodPost, "/api/library/bean/"+beanID+"/new-bag", mustMarshal(t, bad)); rec.Code != http.StatusBadRequest {
+			t.Errorf("new bag %v: status %d, want 400", bad, rec.Code)
+		}
 	}
 }

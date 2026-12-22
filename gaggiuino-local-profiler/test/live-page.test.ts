@@ -458,7 +458,7 @@ describe('Live page markup and wiring (#2153)', () => {
     const src = read('boot/delegation.ts');
     expect(src).toContain("case 'live-ref-open':     openRefPicker(el); break;");
     expect(src).toContain("case 'live-ref-choose':   chooseReferenceShot(strId()); break;");
-    expect(src).toContain("case 'live-setup-open':   openLiveSetupSheet(); break;");
+    expect(src).toContain("case 'live-setup-open':   openLiveSetupSheet(el.dataset.field); break;");
   });
 
   it('colours the figures by series and keeps the pulse and the bar still under reduced motion', () => {

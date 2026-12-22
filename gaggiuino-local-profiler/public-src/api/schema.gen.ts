@@ -3961,6 +3961,8 @@ export interface paths {
                     status?: "pending" | "accepted" | "done" | "declined";
                     /** @description Scope to one machine's orders by its registry id (#326). Omitted = all machines. */
                     machine?: number;
+                    /** @description 1 adds the newest 20 finished orders however old they are; without it finished orders leave the list after 7 days. */
+                    history?: "1";
                 };
                 header?: never;
                 path?: never;

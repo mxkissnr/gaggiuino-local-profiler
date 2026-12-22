@@ -13,7 +13,7 @@ import { cropAndUploadPhoto, adjustPhoto, savedPhotoRow } from '../../photo-uplo
 import type { PhotoCropShape } from '../../photo-upload.js';
 import { openLightbox } from '../../components/lightbox.js';
 import { loadGrinderImageBlobUrl, invalidateGrinderImage } from '../../bean-image.js';
-import { markFieldInvalid } from '../../components/field-error.js';
+import { markFieldInvalid, markOutOfRange } from '../../components/field-error.js';
 import { bindFormAutosave } from '../../components/form-autosave.js';
 import { renderGrinderScaleForm, readGrinderScaleForm } from '../shots/grind-field.js';
 import type { Grinder } from '../../api/types.js';
@@ -80,6 +80,12 @@ function _zeroPointValue(grinder: GrinderRow | null | undefined): string {
 }
 
 // ── Grinder list ──────────────────────────────────────────────────────────
+// The purchase date in the app's language; free text from older versions as is.
+function _dateText(raw: string | null | undefined): string {
+  const ms = localMidnightMs(toIsoDateInput(raw));
+  return Number.isNaN(ms) ? raw || '' : formatDate(ms, localeFor(S.currentLang));
+}
+
 export function renderGrinderList(): void {
   const el = document.getElementById('grinderListUI');
   if (!el) return;
@@ -94,7 +100,7 @@ export function renderGrinderList(): void {
   }
   // codeql[js/xss-through-dom] false positive: esc()/escapeHtml() already applied, see #760
   el.innerHTML = joinHtml(grinders.map(g => {
-    const extra = [g.burrType, g.purchaseDate].filter(Boolean).join(' · ');
+    const extra = [g.burrType, _dateText(g.purchaseDate)].filter(Boolean).join(' · ');
     const zeroPoint = _currentZeroPoint(g);
     return html`
     <div class="lib-item">
@@ -238,6 +244,7 @@ async function _persistGrinder(): Promise<boolean> {
   const burrType     = _input('grinderFormBurrType').value.trim();
   const purchaseDate = _input('grinderFormPurchaseDate').value.trim();
   if (!name) { markFieldInvalid(_input('grinderFormName')); return false; }
+  if (markOutOfRange(['grinderFormPurchaseDate'])) return false;
   // #1961: undefined means the scale fields are invalid and already say so.
   const scale = readGrinderScaleForm();
   if (scale === undefined) return false;
