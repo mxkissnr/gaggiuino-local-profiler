@@ -3841,7 +3841,7 @@ paths:
         - name: history
           in: query
           schema: { type: string, enum: ["1"] }
-          description: "1 adds the newest 20 finished orders however old they are; without it finished orders leave the list after 7 days."
+          description: "1 adds the newest 20 finished orders however old they are; without it finished orders leave the list after 7 days. Ignored for the guest kiosk key."
       responses:
         "200":
           description: Array of orders
