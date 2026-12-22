@@ -31,6 +31,7 @@ import { bindPillSelects } from '../components/pill-select.js';
 import { phaseTimelineHtml, phaseHeadHtml, stopsFoldHtml, removePhaseButtonHtml } from '../components/phase-timeline.js';
 import { profileTimeTargetMenuItem, profileTimeTargetBadge, loadProfileTimeTargets, setProfileTimeTargetsChanged } from './library/profile-time-target.js';
 import { showToast } from '../components/toast.js';
+import { getActiveMachine } from '../components/machines-settings.js';
 
 const ICON_COPY: Html   = html`<svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15" aria-hidden="true"><path d="M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M19,21H8V7H19V21Z"/></svg>`;
 
@@ -140,7 +141,7 @@ export function renderProfileList(): void {
     return;
   }
   // The profile dial-in adjusts fields only a Gaggiuino profile has.
-  const canDialIn = S.machines.find(m => m.id === concreteActiveMachineId())?.type !== 'gaggimate';
+  const canDialIn = getActiveMachine()?.type !== 'gaggimate';
   // codeql[js/xss-through-dom] false positive: esc()/escapeHtml() already applied, see #760
   el.innerHTML = joinHtml(S.machineProfiles.map(p => html`<div class="lib-item${p.utility ? html` lib-item-utility` : html``}">
       <button type="button" class="lib-item-open" data-action="edit-profile" data-id="${esc(p.id as string | number)}">

@@ -495,10 +495,12 @@ describe('profile list rows (#2165)', () => {
 
   it('offers the profile dial-in only for a Gaggiuino (#2581)', () => {
     const machines = S.machines, active = S.activeMachineId;
-    const withType = (type: string): string => { S.machines = [{ id: 3, type, isDefault: true }]; S.activeMachineId = 3; return render(); };
+    const withType = (type: string, shown: number | 'all' = 3): string => { S.machines = [{ id: 3, type, isDefault: true }]; S.activeMachineId = shown; return render(); };
     try {
       expect(withType('gaggiuino')).toContain('data-action="start-profile-dialin"');
       expect(withType('gaggimate')).not.toContain('data-action="start-profile-dialin"');
+      // "All machines" lists the default machine's profiles.
+      expect(withType('gaggimate', 'all')).not.toContain('data-action="start-profile-dialin"');
     } finally { S.machines = machines; S.activeMachineId = active; }
   });
 
