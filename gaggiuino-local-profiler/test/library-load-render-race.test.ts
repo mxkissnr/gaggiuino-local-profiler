@@ -85,3 +85,15 @@ describe('loadLibrary (#526 render race)', () => {
     expect(S.coffeeLibrary.beans).toEqual([bean]);
   });
 });
+
+// The server resolves the shot defaults against the library, so a renamed or
+// deleted bean must reach new shots without a page reload.
+it('reads the shot defaults again when the library changed', async () => {
+  g.document = fakeDocument().document;
+  S.shotDefaults = { coffee: 'Old name', beanId: 1 };
+  S.coffeeLibrary = { beans: [bean], grinders: [] };
+  g.fetch = (url: string) => Promise.resolve({ ok: true, json: () => Promise.resolve(
+    String(url).includes('shots/defaults') ? { coffee: 'New name', beanId: 1 } : { beans: [{ ...bean, name: 'New name' }], grinders: [] }) });
+  await loadLibrary();
+  expect(S.shotDefaults).toEqual({ coffee: 'New name', beanId: 1 });
+});

@@ -380,7 +380,7 @@ func (h *Handlers) lastShot(w http.ResponseWriter, r *http.Request) {
 
 // getDefaults serves GET /api/shots/defaults (#654).
 func (h *Handlers) getDefaults(w http.ResponseWriter, r *http.Request) {
-	defaults, err := h.repo.GetShotDefaults()
+	defaults, err := h.repo.resolvedShotDefaults()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Internal server error")
 		return

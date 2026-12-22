@@ -317,6 +317,15 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// #2481: the served shot bean age is the stored one; keep it in step with
 	// every later library edit.
 	startBeanAgeRefresher(hub, changes, shotsRepo, beanAgeLoader(libRepo), beanAgeRefreshWait)
+	// The shot defaults follow a renamed or deleted bean, basket and puck screen.
+	shots.SetShotDefaultsResolver(func(defaults map[string]any) error {
+		lib, err := libRepo.GetLibrary()
+		if err != nil {
+			return err
+		}
+		library.ResolveShotDefaults(lib, defaults)
+		return nil
+	})
 	// #1961: same injection as the bean source above. A library read error
 	// leaves the advice on its no-scale behaviour.
 	shots.SetGrinderScaleSource(func(grinderID int64, grinder string) *grindscale.Scale {

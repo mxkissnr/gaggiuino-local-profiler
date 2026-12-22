@@ -411,11 +411,8 @@ func (h *Handlers) createMachineProfile(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	var mid struct {
-		MachineID *int64 `json:"machineId"`
-	}
-	_ = json.Unmarshal(rawBody, &mid)
-	machine, adapter, ok := h.resolveWithAdapter(w, r, mid.MachineID, true)
+	machineID, rawBody := takeMachineID(rawBody)
+	machine, adapter, ok := h.resolveWithAdapter(w, r, machineID, true)
 	if !ok {
 		return
 	}
@@ -500,11 +497,8 @@ func (h *Handlers) updateMachineProfile(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	var mid struct {
-		MachineID *int64 `json:"machineId"`
-	}
-	_ = json.Unmarshal(rawBody, &mid)
-	machine, adapter, ok := h.resolveWithAdapter(w, r, mid.MachineID, true)
+	machineID, rawBody := takeMachineID(rawBody)
+	machine, adapter, ok := h.resolveWithAdapter(w, r, machineID, true)
 	if !ok {
 		return
 	}
