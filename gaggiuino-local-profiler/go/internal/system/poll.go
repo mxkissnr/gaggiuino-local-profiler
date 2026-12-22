@@ -495,16 +495,23 @@ func (p *Poller) maybeFetchWarmupMinutes(ctx context.Context, machine *machines.
 		return
 	}
 	minutes := 0
-	if v, ok := jsNumberToInt64(parsed["warmupMinutes"]); ok && v >= 1 && v <= 120 {
+	if v, ok := jsNumberToInt64(parsed["warmupMinutes"]); ok && validWarmupMinutes(v) {
 		minutes = int(v)
 	}
 
 	p.state.mu.Lock()
 	ms = p.state.machine(machine.ID)
 	ms.warmupMinutesFetched = true
+	changed := ms.warmupMinutes != minutes
 	ms.warmupMinutes = minutes
 	p.state.mu.Unlock()
+	if changed {
+		p.savePreheatState()
+	}
 }
+
+// validWarmupMinutes is the range a machine's warm-up setting is used in.
+func validWarmupMinutes(v int64) bool { return v >= 1 && v <= 120 }
 
 // preheatMinutesFor is machine id's warm-up window for ready-by planning and
 // the preheat history's predicted ready time: the machine's own warm-up

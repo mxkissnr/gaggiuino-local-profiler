@@ -14,7 +14,7 @@ import type { Html } from '../utils.js';
 import { phasePlugin, buildGmPhaseRanges } from '../constants.js';
 import type { GmPhaseRange } from '../constants.js';
 import { bindPillSelects } from '../components/pill-select.js';
-import { markFieldInvalid } from '../components/field-error.js';
+import { markFieldInvalid, markOutOfRange } from '../components/field-error.js';
 import { attachDialogKeyboard } from '../components/dialog-a11y.js';
 import type { DialogKeyboardHandle } from '../components/dialog-a11y.js';
 import { loadMachineProfileList, loadProfileForEditing } from './library-profile-editor.js';
@@ -130,6 +130,7 @@ export async function saveGaggiMateProfile(): Promise<void> {
   if (!_profile || _saving) return;
   if (!_profile.label?.trim()) { markFieldInvalid(document.getElementById('gmLabel')); return; }
   if (!_profile.phases?.length) { window.showToast?.(t('gm_toast_phase_required')); return; }
+  if (_markBadNumber()) return;
   _saving = true;
   _render();
 
@@ -166,6 +167,20 @@ export async function saveGaggiMateProfile(): Promise<void> {
   }
 }
 
+// Names the first number outside its field's min/max. Only one phase is in the
+// page at a time, so each is shown in turn.
+function _markBadNumber(): boolean {
+  const shown = _currentPhaseIdx;
+  for (let i = 0; i < (_profile?.phases?.length ?? 0); i++) {
+    _currentPhaseIdx = i;
+    _render();
+    const inputs = document.getElementById('gmEditorBody')?.querySelectorAll?.<HTMLInputElement>('input[type=number]') ?? [];
+    if (markOutOfRange([...inputs].map(el => el.id))) return true;
+  }
+  _currentPhaseIdx = shown;
+  return false;
+}
+
 // ── Internal ──────────────────────────────────────────────────────────────
 
 function _openEditor(profile: GmProfile): void {
@@ -176,6 +191,7 @@ function _openEditor(profile: GmProfile): void {
   _inputsBound = false;
   const modal = document.getElementById('gmProfileEditorModal') as HTMLElement;
   modal.style.display = 'flex';
+  _trackPointer(modal);
   (document.getElementById('gmEditorTitle') as HTMLElement).textContent =
     profile.id != null ? t('gm_editor_title_edit') : t('gm_editor_title_new');
   _render();
@@ -187,17 +203,62 @@ function _openEditor(profile: GmProfile): void {
   });
 }
 
+// A typed value (`change`, fired as the field loses focus).
 function _set(updates: Partial<GmProfile>): void {
   _profile = { ..._profile, ...updates };
-  _render();
+  _renderAfterEdit();
 }
 
-function _setPhase(idx: number, updates: Partial<GmPhase>): void {
+function _updatePhase(idx: number, updates: Partial<GmPhase>): void {
   const phases = [...(_profile!.phases || [])];
   const prev = phases[idx] ?? {};
   phases[idx] = { ...prev, ...updates };
   _profile = { ..._profile, phases };
+}
+
+function _setPhase(idx: number, updates: Partial<GmPhase>): void {
+  _updatePhase(idx, updates);
   _render();
+}
+
+function _editPhase(idx: number, updates: Partial<GmPhase>): void {
+  _updatePhase(idx, updates);
+  _renderAfterEdit();
+}
+
+let _pointerDown = false;
+let _renderQueued = false;
+
+// `change` fires between the press and the release of the click that ended
+// the edit, or before Tab moves the focus. Rebuilding the body right then
+// would remove the pressed button or the next field, so it waits for both.
+function _renderAfterEdit(): void {
+  if (_renderQueued) return;
+  _renderQueued = true;
+  const run = (): void => {
+    if (_pointerDown) { setTimeout(run, 30); return; }
+    _renderQueued = false;
+    if (_profile) _render();
+  };
+  setTimeout(run, 0);
+}
+
+function _trackPointer(modal: HTMLElement): void {
+  if (modal.dataset?.gmPointer) return;
+  if (modal.dataset) modal.dataset.gmPointer = '1';
+  modal.addEventListener?.('pointerdown', () => { _pointerDown = true; }, true);
+  for (const type of ['pointerup', 'pointercancel']) {
+    globalThis.addEventListener?.(type, () => { _pointerDown = false; }, true);
+  }
+}
+
+// The focused control, found again after the rebuild by its id or its data-*.
+function _focusSelector(body: HTMLElement): string | null {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el || typeof body.contains !== 'function' || !body.contains(el)) return null;
+  if (el.id) return `#${el.id}`;
+  const keys = ['action', 'idx', 'val', 'tidx'].filter(k => el.dataset[k] !== undefined);
+  return el.dataset.action ? keys.map(k => `[data-${k}="${el.dataset[k] ?? ''}"]`).join('') : null;
 }
 
 function _addPhase(): void {
@@ -235,6 +296,7 @@ function _render(): void {
   const body = document.getElementById('gmEditorBody');
   if (!body || !_profile) return;
   const isPro = _profile.type === 'pro';
+  const focused = _focusSelector(body);
   try {
     body.innerHTML = _renderBody(isPro);
     _initChart();
@@ -245,6 +307,11 @@ function _render(): void {
   // Stub DOMs in other views' tests hand over a body without querySelectorAll.
   if (typeof body.querySelectorAll === 'function') bindPillSelects(body);
   _bindInputs();
+  if (focused) {
+    const el = body.querySelector<HTMLElement>(focused);
+    el?.focus({ preventScroll: true });
+    if (el instanceof HTMLInputElement) el.select();
+  }
 }
 
 function _renderBody(isPro: boolean): Html {
@@ -573,7 +640,7 @@ function _phaseTypeSelect(ph: GmPhase, i: number, action: string): Html {
 function _durationField(ph: GmPhase, i: number, action: string): Html {
   return html`<div class="lib-form-field">
       <label for="gm-duration-${esc(i)}">${tHtml('gm_field_duration')}</label>
-      <input type="number" class="lib-input" value="${esc(ph.duration ?? 0)}" min="1" max="${esc(MAX_PHASE_DUR)}" step="1" id="gm-duration-${esc(i)}"
+      <input type="number" class="lib-input" value="${esc(ph.duration ?? 0)}" min="0.1" max="3600" step="1" id="gm-duration-${esc(i)}"
         data-action="${esc(action)}" data-idx="${esc(i)}">
     </div>`;
 }
@@ -635,12 +702,12 @@ function _pumpTargetFields(mode: string | undefined, pressure: number, flow: num
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:.5rem">
       <div class="lib-form-field">
         <label for="gm-${esc(prefix)}-pressure-${esc(i)}">${mode === 'pressure' ? tHtml('gm_field_pressure_target') : tHtml('gm_field_pressure_max')} (bar)</label>
-        <input type="number" class="lib-input" value="${esc(pressure)}" min="0.1" max="20" step="0.01" id="gm-${esc(prefix)}-pressure-${esc(i)}"
+        <input type="number" class="lib-input" value="${esc(pressure)}" min="0" max="20" step="0.01" id="gm-${esc(prefix)}-pressure-${esc(i)}"
           data-action="gm-${esc(prefix)}-pressure" data-idx="${esc(i)}">
       </div>
       <div class="lib-form-field">
         <label for="gm-${esc(prefix)}-flow-${esc(i)}">${mode === 'flow' ? tHtml('gm_field_flow_target') : tHtml('gm_field_flow_max')} (ml/s)</label>
-        <input type="number" class="lib-input" value="${esc(flow)}" min="0.1" max="20" step="0.01" id="gm-${esc(prefix)}-flow-${esc(i)}"
+        <input type="number" class="lib-input" value="${esc(flow)}" min="0" max="20" step="0.01" id="gm-${esc(prefix)}-flow-${esc(i)}"
           data-action="gm-${esc(prefix)}-flow" data-idx="${esc(i)}">
       </div>
     </div>`;
@@ -812,7 +879,7 @@ function _renderProTarget(tg: GmTarget, phaseIdx: number, targetIdx: number): Ht
   return html`
     <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.25rem">
       <span style="flex:1;font-size:.9em">${esc(tt.label)}</span>
-      <input type="number" class="lib-input" style="width:80px" aria-label="${esc(tt.label)}" value="${esc(tg.value ?? 0)}" min="0" max="2000" step="0.1"
+      <input type="number" class="lib-input" style="width:80px" aria-label="${esc(tt.label)}" value="${esc(tg.value ?? 0)}" min="${esc(tt.operator === 'gte' ? 0.1 : 0)}" max="2000" step="0.1" id="gm-target-${esc(phaseIdx)}-${esc(targetIdx)}"
         data-action="gm-pro-target-value" data-idx="${esc(phaseIdx)}" data-tidx="${esc(targetIdx)}">
       <span style="opacity:.6;font-size:.85em">${esc(tt.unit)}</span>
       <button type="button" class="btn btn--danger btn--icon" data-action="gm-pro-remove-target"
@@ -834,8 +901,8 @@ function _rampTargetLabel(v: string): string {
 // ── Input bindings (called after each _render) ────────────────────────────
 
 function _bindInputs(): void {
-  // `change`, not `input` — every callback triggers a full _render() that
-  // replaces innerHTML, so `input` (fires per keystroke) dropped focus mid-type.
+  // `change`, not `input` — every callback rebuilds the body, which must not
+  // happen per keystroke.
   _bind('gmLabel', 'change', e => _set({ label: (e.target as HTMLInputElement).value }));
   _bind('gmDescription', 'change', e => _set({ description: (e.target as HTMLInputElement).value }));
   _bind('gmTemperature', 'change', e => _set({ temperature: parseFloat((e.target as HTMLInputElement).value) || 0 }));
@@ -864,18 +931,18 @@ function _bindInputs(): void {
 
     switch (action) {
       case 'gm-std-phase-name':
-      case 'gm-pro-phase-name':   _setPhase(idx, { name: el.value }); break;
+      case 'gm-pro-phase-name':   _editPhase(idx, { name: el.value }); break;
       case 'gm-std-duration':
-      case 'gm-pro-duration':     _setPhase(idx, { duration: num() }); break;
-      case 'gm-pro-temperature':  _setPhase(idx, { temperature: num() }); break;
+      case 'gm-pro-duration':     _editPhase(idx, { duration: num() }); break;
+      case 'gm-pro-temperature':  _editPhase(idx, { temperature: num() }); break;
       case 'gm-std-pump-power':
-      case 'gm-pro-pump-power': { const pv = parseFloat(el.value); _setPhase(idx, { pump: isNaN(pv) ? 100 : pv }); break; }
+      case 'gm-pro-pump-power': { const pv = parseFloat(el.value); _editPhase(idx, { pump: isNaN(pv) ? 100 : pv }); break; }
       case 'gm-std-pressure':
-      case 'gm-pro-pressure': { const pump = ph().pump; _setPhase(idx, { pump: { ...(typeof pump === 'object' ? pump : {}), pressure: num() } }); break; }
+      case 'gm-pro-pressure': { const pump = ph().pump; _editPhase(idx, { pump: { ...(typeof pump === 'object' ? pump : {}), pressure: num() } }); break; }
       case 'gm-std-flow':
-      case 'gm-pro-flow':     { const pump = ph().pump; _setPhase(idx, { pump: { ...(typeof pump === 'object' ? pump : {}), flow: num() } }); break; }
+      case 'gm-pro-flow':     { const pump = ph().pump; _editPhase(idx, { pump: { ...(typeof pump === 'object' ? pump : {}), flow: num() } }); break; }
       case 'gm-pro-ramp-duration':
-        _setPhase(idx, { transition: { ...(ph().transition ?? {}), duration: num() } });
+        _editPhase(idx, { transition: { ...(ph().transition ?? {}), duration: num() } });
         break;
       case 'gm-std-vol-target': {
         const val = num();
@@ -885,7 +952,7 @@ function _bindInputs(): void {
         if (val <= 0) { if (at >= 0) targets.splice(at, 1); }
         else if (at >= 0) targets[at] = { ...targets[at], value: val };
         else targets.push({ type: 'volumetric', operator: 'gte', value: val });
-        _setPhase(idx, { targets });
+        _editPhase(idx, { targets });
         break;
       }
       case 'gm-pro-target-value': {
@@ -893,7 +960,7 @@ function _bindInputs(): void {
         const targets = [...(ph().targets || [])];
         const prevTarget = targets[tidx] ?? {};
         targets[tidx] = { ...prevTarget, value: num() };
-        _setPhase(idx, { targets });
+        _editPhase(idx, { targets });
         break;
       }
     }

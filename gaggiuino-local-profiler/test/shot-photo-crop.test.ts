@@ -58,7 +58,7 @@ const { t } = await import('../public-src/i18n.js');
 // views/shots/index.js first, at module load, before any fake `document`: its
 // import chain registers load-time listeners only when `document` exists.
 await import('../public-src/views/shots/index.js');
-const { uploadShotImage, adjustShotImage, removeShotImage, _renderShotPhoto } =
+const { uploadShotImage, adjustShotImage, removeShotImage, _renderShotPhoto, renderHeroPhoto } =
   await import('../public-src/views/shots/annotation.js');
 
 const CROP = { x: 0.125, y: 0, w: 0.75, h: 1 };
@@ -316,5 +316,32 @@ describe('Crop photo button on a shot (#1845)', () => {
     expect('image' in row()).toBe(false);
     expect('imageCrop' in row()).toBe(false);
     expect(adjustBtn.style.display).toBe('none');
+  });
+});
+
+describe('photo avatar next to the score (#2565)', () => {
+  it('shows only a loaded photo of the open shot', async () => {
+    const shown = new Set<string>();
+    const hero = {
+      src: '', onclick: null, removeAttribute() { hero.src = ''; },
+      classList: { remove: (c: string) => shown.delete(c), toggle: (c: string, on: boolean) => (on ? shown.add(c) : shown.delete(c)) },
+    };
+    g.document = { getElementById: (id: string) => (id === 'shotHeroPhoto' ? hero : null) };
+    S.primaryShotId = 7;
+    mocks.loadShotImageBlobUrl.mockResolvedValueOnce(null);
+    renderHeroPhoto(7);
+    await flush();
+    expect(shown.has('has-photo')).toBe(false);
+
+    mocks.loadShotImageBlobUrl.mockResolvedValueOnce('blob:7');
+    renderHeroPhoto(7);
+    S.primaryShotId = 8; // another shot was opened meanwhile
+    await flush();
+    expect(hero.src).toBe('');
+
+    mocks.loadShotImageBlobUrl.mockResolvedValueOnce('blob:8');
+    renderHeroPhoto(8);
+    await flush();
+    expect([hero.src, shown.has('has-photo')]).toEqual(['blob:8', true]);
   });
 });

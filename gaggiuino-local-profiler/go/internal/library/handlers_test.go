@@ -141,6 +141,7 @@ func TestBean_SaveRejectsOutOfRangeFields(t *testing.T) {
 		{"brewRatio", "abc", "brew_ratio_format"},
 		{"brewRatio", "2:1", "brew_ratio_format"},
 		{"brewRatio", "1:0", "brew_ratio_format"},
+		{"brewRatio", "1:200", "brew_ratio_format"},
 		{"brewRatio", 2.0, "brew_ratio_format"},
 	}
 	for _, tc := range cases {

@@ -947,7 +947,7 @@ describe('bean values Go refuses are marked at the field (#2277) and rare fields
 
     const ratio = doc.getElementById('beanFormBrewRatio')!;
     expect(ratio.getAttribute('aria-invalid')).toBe('true');
-    expect(doc.getElementById('beanFormBrewRatioError')!.textContent).toBe('Enter the ratio as 1:N, for example 1:2.2.');
+    expect(doc.getElementById('beanFormBrewRatioError')!.textContent).toBe('Enter the ratio as 1:N, for example 1:2.2, at most 1:30.');
     expect(showToast).not.toHaveBeenCalled();
     expect(ratio.value).toBe('abc');
     // A rejected edit leaves the row in the list untouched.

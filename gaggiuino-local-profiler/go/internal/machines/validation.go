@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/jsnum"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines/proto"
 )
 
@@ -89,8 +90,9 @@ const maxProfileNameLen = 200
 const maxPhaseNameLen = 100
 
 // Validate applies the structural checks: 1-200 chars for name, at least
-// one phase, and at most 100 chars for each phase name. Numeric fields have
-// no bounds, so none are enforced here.
+// one phase, and at most 100 chars for each phase name, and refuses numbers
+// outside the profile editor's fields (#2565): a negative time would wrap to
+// about 49 days in the unsigned wire field.
 func (p ProfileInput) Validate() error {
 	if len(p.Name) < 1 || len(p.Name) > maxProfileNameLen {
 		return fmt.Errorf("name must be 1-%d characters", maxProfileNameLen)
@@ -102,17 +104,80 @@ func (p ProfileInput) Validate() error {
 		if ph.Name != nil && len(*ph.Name) > maxPhaseNameLen {
 			return fmt.Errorf("phases[%d].name must be at most %d characters", i, maxPhaseNameLen)
 		}
+		if err := checkRanges(fmt.Sprintf("phases[%d].", i), ph.ranges()); err != nil {
+			return err
+		}
+	}
+	return checkRanges("", p.ranges())
+}
+
+// Upper bounds of the profile editor's fields; the lower bound is always 0.
+const (
+	maxProfileTempC  = 150
+	maxProfileTimeMs = 600_000
+	maxProfileRate   = 20 // bar or ml/s
+	maxProfileAmount = 2000
+	maxGaggiMateSecs = 3600
+)
+
+type profileRange struct {
+	name  string
+	value *float64
+	max   float64
+}
+
+func checkRanges(prefix string, ranges []profileRange) error {
+	for _, r := range ranges {
+		if r.value != nil && !(*r.value >= 0 && *r.value <= r.max) {
+			return fmt.Errorf("%s%s must be between 0 and %g", prefix, r.name, r.max)
+		}
 	}
 	return nil
 }
 
+func (ph PhaseInput) ranges() []profileRange {
+	out := []profileRange{
+		{"waterTemperature", ph.WaterTemperature, maxProfileTempC},
+		{"restriction", ph.Restriction, maxProfileRate},
+	}
+	if t := ph.Target; t != nil {
+		out = append(out,
+			profileRange{"target.start", t.Start, maxProfileRate}, profileRange{"target.end", t.End, maxProfileRate},
+			profileRange{"target.time", t.Time, maxProfileTimeMs}, profileRange{"target.volume", t.Volume, maxProfileAmount})
+	}
+	if c := ph.StopConditions; c != nil {
+		out = append(out,
+			profileRange{"stopConditions.time", c.Time, maxProfileTimeMs},
+			profileRange{"stopConditions.pressureAbove", c.PressureAbove, maxProfileRate},
+			profileRange{"stopConditions.pressureBelow", c.PressureBelow, maxProfileRate},
+			profileRange{"stopConditions.flowAbove", c.FlowAbove, maxProfileRate},
+			profileRange{"stopConditions.flowBelow", c.FlowBelow, maxProfileRate},
+			profileRange{"stopConditions.weight", c.Weight, maxProfileAmount},
+			profileRange{"stopConditions.waterPumpedInPhase", c.WaterPumpedInPhase, maxProfileAmount})
+	}
+	return out
+}
+
+func (p ProfileInput) ranges() []profileRange {
+	out := []profileRange{{"waterTemperature", p.WaterTemperature, maxProfileTempC}}
+	if g := p.GlobalStopConditions; g != nil {
+		out = append(out, profileRange{"globalStopConditions.time", g.Time, maxProfileTimeMs},
+			profileRange{"globalStopConditions.weight", g.Weight, maxProfileAmount},
+			profileRange{"globalStopConditions.waterPumped", g.WaterPumped, maxProfileAmount})
+	}
+	return out
+}
+
 // validateGaggiMateProfileBody checks the minimum structural requirements for a
 // GaggiMate profile JSON before it is forwarded to the device. GaggiMate uses
-// "label" (not "name") and "phases" (same as Gaggiuino's phases field).
+// "label" (not "name") and "phases" (same as Gaggiuino's phases field). Of the
+// numbers only temperatures and durations are checked; the machine may send
+// them as strings, so they are read leniently.
 func validateGaggiMateProfileBody(raw json.RawMessage) error {
 	var p struct {
-		Label  string `json:"label"`
-		Phases []any  `json:"phases"`
+		Label       string `json:"label"`
+		Temperature any    `json:"temperature"`
+		Phases      []any  `json:"phases"`
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return fmt.Errorf("invalid JSON: %w", err)
@@ -123,7 +188,22 @@ func validateGaggiMateProfileBody(raw json.RawMessage) error {
 	if len(p.Phases) < 1 {
 		return fmt.Errorf("phases must have at least 1 entry")
 	}
-	return nil
+	number := func(v any) *float64 {
+		if f, ok := jsnum.ParseFloat(v); ok {
+			return &f
+		}
+		return nil
+	}
+	for i, ph := range p.Phases {
+		m, _ := ph.(map[string]any)
+		if err := checkRanges(fmt.Sprintf("phases[%d].", i), []profileRange{
+			{"temperature", number(m["temperature"]), maxProfileTempC},
+			{"duration", number(m["duration"]), maxGaggiMateSecs},
+		}); err != nil {
+			return err
+		}
+	}
+	return checkRanges("", []profileRange{{"temperature", number(p.Temperature), maxProfileTempC}})
 }
 
 // InjectIDIfAbsent injects {"id":<pathID>} into a GaggiMate profile JSON body

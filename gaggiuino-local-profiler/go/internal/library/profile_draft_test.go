@@ -111,10 +111,13 @@ func TestProfileDraft_StopWeightFollowsTheRatio(t *testing.T) {
 		"ratio":     {Entity{"brewRatio": "1:2.5"}, 45},
 		"no ratio":  {Entity{}, 36},
 		"malformed": {Entity{"brewRatio": "strong"}, 36},
+		"rounded":   {Entity{"brewRatio": "1:2.35"}, 42.3},
+		"limit":     {Entity{"brewRatio": "1:30"}, 540},
+		"too high":  {Entity{"brewRatio": "1:200"}, 36},
 	}
 	for name, c := range cases {
 		draft := profileDraftFor(c.bean, "de")
-		if !approx(draft.GlobalStopConditions.Weight, c.want) {
+		if got := draft.GlobalStopConditions.Weight; got != c.want || got != draft.Recipe.CoffeeOut {
 			t.Errorf("%s: stop weight = %v, want %v", name, draft.GlobalStopConditions.Weight, c.want)
 		}
 	}

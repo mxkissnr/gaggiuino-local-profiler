@@ -903,6 +903,25 @@ export async function updateDegassing(days: number | null | undefined, beanId?: 
 // Same crop as the shot photo always had: circle guide, square export.
 const SHOT_PHOTO: PhotoCropShape = { shape: 'circle' };
 
+// The photo as the verdict's round avatar; null hides it.
+export function renderHeroPhoto(shotId: number | null): void {
+  const el = document.getElementById('shotHeroPhoto') as HTMLImageElement | null;
+  if (!el) return;
+  if (shotId === null) {
+    el.classList.remove('has-photo');
+    el.removeAttribute('src');
+    el.onclick = null;
+    return;
+  }
+  el.onclick = () => { if (el.src) openLightbox(el.src); };
+  void loadShotImageBlobUrl(shotId).then(url => {
+    // Not the photo of a shot opened before this one, nor a ring without one.
+    if (S.primaryShotId !== shotId) return;
+    el.classList.toggle('has-photo', !!url);
+    if (url) el.src = url;
+  });
+}
+
 // Exported for the tests, same as the other underscore helpers here.
 export function _renderShotPhoto(shot: { id: number; image?: string | null | undefined }): void {
   const thumb  = document.getElementById('annPhotoThumb') as HTMLImageElement;
@@ -966,7 +985,10 @@ async function _storeShotPhoto(id: number, r: Response): Promise<void> {
   }
   invalidateShotImage(id);
   // The open panel may show another shot by now.
-  if (S.primaryShotId === id) _renderShotPhoto({ id, image: saved.image });
+  if (S.primaryShotId === id) {
+    _renderShotPhoto({ id, image: saved.image });
+    if (S.compareShotId == null) renderHeroPhoto(saved.image ? id : null);
+  }
   renderSidebar();
   updateSidebarHighlighting();
 }
@@ -984,6 +1006,7 @@ export async function removeShotImage(): Promise<void> {
   }
   invalidateShotImage(id);
   _renderShotPhoto({ id, image: null });
+  if (S.primaryShotId === id) renderHeroPhoto(null);
   renderSidebar();
   updateSidebarHighlighting();
 }

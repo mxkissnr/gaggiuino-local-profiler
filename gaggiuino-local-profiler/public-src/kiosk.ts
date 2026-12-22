@@ -48,6 +48,8 @@ interface KioskState {
   guestName: string;
   selectedDrink: MenuItem | null;
   selectedVariants: string[];
+  // An order is on its way: the menu reload must not free the button again.
+  submitting: boolean;
   menu: MenuItem[];
   resetTimer: ReturnType<typeof setTimeout> | null;
 }
@@ -56,6 +58,7 @@ const state: KioskState = {
   guestName: '',
   selectedDrink: null,
   selectedVariants: [],
+  submitting: false,
   menu: [],
   resetTimer: null,
 };
@@ -149,7 +152,7 @@ function renderSelection(): void {
     btn.classList.toggle('selected', selectedId !== null && btn.dataset.id === selectedId);
   });
   renderVariants();
-  byId<HTMLButtonElement>('placeOrder').disabled = state.selectedDrink === null;
+  byId<HTMLButtonElement>('placeOrder').disabled = state.selectedDrink === null || state.submitting;
 }
 
 function renderVariants(): void {
@@ -193,6 +196,7 @@ export function changeName(): void {
   const input = byId<HTMLInputElement>('nameInput');
   input.value = '';
   byId<HTMLInputElement>('noteInput').value = '';
+  byId('orderError').textContent = '';
   byId<HTMLButtonElement>('nameNext').disabled = true;
   renderSelection();
   showStep('name');
@@ -206,6 +210,8 @@ async function submitOrder(): Promise<void> {
   if (!drink) return;
   const placeBtn = byId<HTMLButtonElement>('placeOrder');
   const errorEl = byId('orderError');
+  if (state.submitting) return;
+  state.submitting = true;
   placeBtn.disabled = true;
   errorEl.textContent = '';
   try {
@@ -222,13 +228,14 @@ async function submitOrder(): Promise<void> {
         : res.status === 401
           ? kioskKeyError(body?.error ?? t('kiosk_order_failed'))
           : (body?.error ?? t('kiosk_order_failed'));
-      placeBtn.disabled = false;
       return;
     }
     onOrderPlaced((await res.json()) as Order);
   } catch {
     errorEl.textContent = t('kiosk_connection_failed');
-    placeBtn.disabled = false;
+  } finally {
+    state.submitting = false;
+    placeBtn.disabled = state.selectedDrink === null;
   }
 }
 
@@ -268,6 +275,7 @@ function resetToName(): void {
   const input = byId<HTMLInputElement>('nameInput');
   input.value = '';
   byId<HTMLInputElement>('noteInput').value = '';
+  byId('orderError').textContent = '';
   byId<HTMLButtonElement>('nameNext').disabled = true;
   renderSelection();
   showStep('name');
@@ -296,7 +304,9 @@ function renderQueue(orders: Order[], eta: QueueEta | null): void {
 }
 
 async function refreshQueue(): Promise<void> {
-  const orders = await listOrders().catch(() => [] as Order[]);
+  // Without an answer the last list stays; "no orders" would be wrong.
+  const orders = await listOrders().catch(() => null);
+  if (!orders) return;
   const eta = await getQueueEta().catch(() => null);
   renderQueue(orders, eta);
 }
