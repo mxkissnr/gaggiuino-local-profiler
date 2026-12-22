@@ -56,6 +56,8 @@ before(async () => {
     });
     // GET /api/token answers only 10 times a minute.
     await context.route('**/api/token', route => route.fulfill({ json: { apiToken: token } }));
+    // A choice that reached the server, such as the machine, would open the next test with it.
+    await context.route('**/api/ui-prefs', route => (route.request().method() === 'GET' ? route.continue() : route.fulfill({ json: {} })));
     page = await context.newPage();
 });
 
