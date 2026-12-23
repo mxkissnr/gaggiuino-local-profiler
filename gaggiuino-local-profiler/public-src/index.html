@@ -1616,7 +1616,7 @@
         <div class="settings-card" id="popupSettingsCard" style="display:none"></div>
         <!-- Machine/library notification toggles (#614) — moved out of the
              Orders admin panel (which only exists when enable_orders: true)
-             since notify_preheat_ready/notify_low_stock fire regardless of
+             since they (and notify_maintenance_due, #2587) fire regardless of
              Orders being enabled (internal/system's preheat notifier,
              internal/library's low-stock scan). Always visible; reads/writes
              them through GET/PUT /api/notify/settings, which Go serves whether
@@ -1634,8 +1634,12 @@
                     <input type="checkbox" id="ntSettingsLowStock" data-notify-key="notify_low_stock">
                     <label for="ntSettingsLowStock" data-i18n="orders_type_low_stock">Bohnen-Bestand niedrig</label>
                 </div>
+                <div class="orders-broadcast-row">
+                    <input type="checkbox" id="ntSettingsMaintenanceDue" data-notify-key="notify_maintenance_due">
+                    <label for="ntSettingsMaintenanceDue" data-i18n="nav_maintenance">Wartung</label>
+                </div>
             </div>
-            <!-- #2359: the device both notifications go to. The script shows
+            <!-- #2359: the device these notifications go to. The script shows
                  the row with the service name, or the no-device line. -->
             <p class="settings-card-desc" id="notifySettingsTargetRow" hidden><span data-i18n="settings_notify_target">Gesendet an</span> <span id="notifySettingsTarget"></span></p>
             <p class="settings-card-desc" id="notifySettingsNoTarget" data-i18n="settings_notify_target_none" hidden>Kein Gerät festgelegt, daher wird nichts gesendet.</p>

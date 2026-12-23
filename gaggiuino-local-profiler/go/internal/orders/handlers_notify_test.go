@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// #2359: the Settings -> Notifications card reads its two toggles and the
+// #2359: the Settings -> Notifications card reads its three toggles and the
 // notify device through GET /api/notify/settings and writes the toggles (never
 // the device) through PUT; neither is behind the orders gate. /api/orders/settings keeps its 404 while orders are
 // off: the kiosk page and the integration's order card read it as "orders off".
@@ -30,7 +30,7 @@ func TestOrdersSettings_404WhileOrdersOff(t *testing.T) {
 }
 
 // TestNotifySettings_WorksWhileOrdersOff pins the card's whole round trip with
-// orders off: GET serves the three values, PUT stores the toggles into the
+// orders off: GET serves the toggles and the device, PUT stores the toggles into the
 // shared blob and leaves the other keys alone.
 func TestNotifySettings_WorksWhileOrdersOff(t *testing.T) {
 	h, repo, _ := newTestHandlers(t)
@@ -48,18 +48,18 @@ func TestNotifySettings_WorksWhileOrdersOff(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET status = %d; body=%s", rec.Code, rec.Body.String())
 	}
-	want := map[string]any{"notify_preheat_ready": true, "notify_low_stock": true, "baristaNotifyService": "notify.barista"}
+	want := map[string]any{"notify_preheat_ready": true, "notify_low_stock": true, "notify_maintenance_due": true, "baristaNotifyService": "notify.barista"}
 	if got := decodeBody(t, rec.Body.Bytes()); !reflect.DeepEqual(got, want) {
 		t.Errorf("GET = %v; want %v (absent toggles read as on, nothing else served)", got, want)
 	}
 
 	rec = doJSON(t, mux, http.MethodPut, "/api/notify/settings", mustMarshal(t, map[string]any{
-		"notify_preheat_ready": false, "notify_low_stock": false,
+		"notify_preheat_ready": false, "notify_low_stock": false, "notify_maintenance_due": false,
 	}))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d; body=%s", rec.Code, rec.Body.String())
 	}
-	want = map[string]any{"notify_preheat_ready": false, "notify_low_stock": false, "baristaNotifyService": "notify.barista"}
+	want = map[string]any{"notify_preheat_ready": false, "notify_low_stock": false, "notify_maintenance_due": false, "baristaNotifyService": "notify.barista"}
 	if got := decodeBody(t, rec.Body.Bytes()); !reflect.DeepEqual(got, want) {
 		t.Errorf("PUT = %v; want %v", got, want)
 	}
@@ -68,11 +68,12 @@ func TestNotifySettings_WorksWhileOrdersOff(t *testing.T) {
 		t.Fatalf("GetSettings: %v", err)
 	}
 	wantSaved := Settings{
-		"enabled":              true,
-		"baristaNotifyService": "notify.barista",
-		"notify_new_order":     false,
-		"notify_preheat_ready": false,
-		"notify_low_stock":     false,
+		"enabled":                true,
+		"baristaNotifyService":   "notify.barista",
+		"notify_new_order":       false,
+		"notify_preheat_ready":   false,
+		"notify_low_stock":       false,
+		"notify_maintenance_due": false,
 	}
 	if !reflect.DeepEqual(saved, wantSaved) {
 		t.Errorf("stored settings = %v; want %v (same blob, other keys kept)", saved, wantSaved)
@@ -80,7 +81,7 @@ func TestNotifySettings_WorksWhileOrdersOff(t *testing.T) {
 }
 
 // TestNotifySettings_PutRejectsBadInput pins the all-or-nothing PUT: any key
-// besides the two toggles (the read-only device included) or a non-boolean
+// besides the three toggles (the read-only device included) or a non-boolean
 // toggle answers 400 and changes nothing.
 func TestNotifySettings_PutRejectsBadInput(t *testing.T) {
 	h, repo, _ := newTestHandlers(t)
@@ -96,6 +97,7 @@ func TestNotifySettings_PutRejectsBadInput(t *testing.T) {
 		"an order toggle":            `{"notify_new_order":false}`,
 		"string toggle":              `{"notify_low_stock":"no"}`,
 		"number toggle":              `{"notify_preheat_ready":0}`,
+		"maintenance as a string":    `{"notify_maintenance_due":"no"}`,
 		"null toggle":                `{"notify_low_stock":null}`,
 		"a valid device (read-only)": `{"baristaNotifyService":"notify.mobile_app_pixel"}`,
 		"clearing the device":        `{"baristaNotifyService":null}`,

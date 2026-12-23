@@ -724,6 +724,20 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// or delays marking done.
 	maintenanceRepo.SetOnTaskDone(machinesHandlers.ResetMaintenanceCounter)
 
+	// #2587: once an hour, push the maintenance tasks that became due to the
+	// barista device, gated on notify_maintenance_due/baristaNotifyService.
+	maintenance.StartDueCheck(ctx, time.Hour, func() error {
+		return maintenance.CheckDue(maintenanceRepo, shotsRepo, registry, func(due []maintenance.DueTask) bool {
+			lang := haClient.GetHaLanguage(ctx)
+			names := make([]string, len(due))
+			for i, t := range due {
+				names[i] = maintenanceTaskName(lang, t)
+			}
+			return baristaNotify(ctx, "notify_maintenance_due",
+				ha.NotifyText(lang, "maintenance_due_title"), strings.Join(names, ", "), "glp_maintenance_due")
+		})
+	})
+
 	// #1136: a firmware update triggered from the app shows up in the
 	// machine's maintenance log. Wired as a callback (not a direct import)
 	// for the same import-cycle reason as the grinder-delete hook above --
@@ -1099,4 +1113,25 @@ func (l tcpNoDelayListener) Accept() (net.Conn, error) {
 		_ = tcpConn.SetNoDelay(true)
 	}
 	return conn, nil
+}
+
+// maintenanceTaskName is a due task's name in the maintenance push (#2587),
+// with its machine in brackets when there are several.
+func maintenanceTaskName(lang string, t maintenance.DueTask) string {
+	var name string
+	switch {
+	case strings.HasPrefix(t.Key, "custom_"):
+		name = t.Label
+	case strings.HasPrefix(t.Key, "grinder_"):
+		name = ha.NotifyText(lang, "maintenance_grinder", t.GrinderName)
+	default:
+		name = ha.NotifyText(lang, "maintenance_"+t.Key)
+	}
+	if name == "" {
+		name = t.Key
+	}
+	if t.MachineName != "" {
+		name += " (" + t.MachineName + ")"
+	}
+	return name
 }

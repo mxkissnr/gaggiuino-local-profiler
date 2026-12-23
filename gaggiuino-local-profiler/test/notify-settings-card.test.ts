@@ -87,7 +87,7 @@ beforeEach(() => {
   fetchSpy.mockReset();
   showToast.mockReset();
   g.window = { showToast };
-  list = new FakeList(['notify_preheat_ready', 'notify_low_stock']);
+  list = new FakeList(['notify_preheat_ready', 'notify_low_stock', 'notify_maintenance_due']);
   btn = new FakeButton();
   targetRow = new FakeLine();
   target = new FakeLine();
@@ -96,7 +96,7 @@ beforeEach(() => {
 
 describe('loadNotifySettingsCard', () => {
   it('reads the notify settings route, not the orders settings route (#2359)', async () => {
-    answer({ notify_preheat_ready: true, notify_low_stock: true, baristaNotifyService: null });
+    answer({ notify_preheat_ready: true, notify_low_stock: true, notify_maintenance_due: true, baristaNotifyService: null });
     await loadNotifySettingsCard();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(fetchSpy.mock.calls[0]?.[0]).toBe('api/notify/settings');
@@ -104,7 +104,7 @@ describe('loadNotifySettingsCard', () => {
 
   it('loads the toggles while the orders feature is off (#2359)', async () => {
     S.ordersFeature = false;
-    answer({ notify_preheat_ready: false, notify_low_stock: true, baristaNotifyService: 'notify.barista' });
+    answer({ notify_preheat_ready: false, notify_low_stock: true, notify_maintenance_due: true, baristaNotifyService: 'notify.barista' });
     await loadNotifySettingsCard();
     expect(fetchSpy.mock.calls[0]?.[0]).toBe('api/notify/settings');
     expect(list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked).toBe(false);
@@ -112,7 +112,7 @@ describe('loadNotifySettingsCard', () => {
   });
 
   it('shows the notify device the server reports (#2359)', async () => {
-    answer({ notify_preheat_ready: true, notify_low_stock: true, baristaNotifyService: 'notify.mobile_app_pixel' });
+    answer({ notify_preheat_ready: true, notify_low_stock: true, notify_maintenance_due: true, baristaNotifyService: 'notify.mobile_app_pixel' });
     await loadNotifySettingsCard();
     expect(target.textContent).toBe('notify.mobile_app_pixel');
     expect(targetRow.hidden).toBe(false);
@@ -120,7 +120,7 @@ describe('loadNotifySettingsCard', () => {
   });
 
   it('shows the no-device hint when the server reports no device (#2359)', async () => {
-    answer({ notify_preheat_ready: true, notify_low_stock: true, baristaNotifyService: null });
+    answer({ notify_preheat_ready: true, notify_low_stock: true, notify_maintenance_due: true, baristaNotifyService: null });
     await loadNotifySettingsCard();
     expect(targetRow.hidden).toBe(true);
     expect(noTarget.hidden).toBe(false);
@@ -143,7 +143,20 @@ describe('loadNotifySettingsCard', () => {
 });
 
 describe('saveNotifySettings', () => {
-  it('PUTs only the two toggle keys to the notify settings route (#2359)', async () => {
+  it('loads and saves the maintenance toggle (#2587)', async () => {
+    const box = list!.querySelector('[data-notify-key="notify_maintenance_due"]');
+    answer({ notify_preheat_ready: true, notify_low_stock: true, notify_maintenance_due: false, baristaNotifyService: null });
+    await loadNotifySettingsCard();
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
+    await saveNotifySettings();
+    expect(JSON.parse(fetchSpy.mock.calls[1]?.[1]?.body as string)).toEqual({
+      notify_preheat_ready: true, notify_low_stock: true, notify_maintenance_due: true,
+    });
+  });
+
+  it('PUTs only the three toggle keys to the notify settings route (#2359)', async () => {
     list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked = true;
     list!.querySelector('[data-notify-key="notify_low_stock"]').checked = false;
     fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
@@ -152,7 +165,7 @@ describe('saveNotifySettings', () => {
     expect(fetchSpy).toHaveBeenNthCalledWith(1, 'api/notify/settings', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ notify_preheat_ready: true, notify_low_stock: false }),
+      body: JSON.stringify({ notify_preheat_ready: true, notify_low_stock: false, notify_maintenance_due: false }),
     });
   });
 

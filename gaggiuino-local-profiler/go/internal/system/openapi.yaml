@@ -1506,6 +1506,7 @@ components:
         baristaNotifyService: { type: string, nullable: true, description: "notify.* service that receives new-order notifications" }
         notify_preheat_ready: { type: boolean, description: "Default true (absent = on)" }
         notify_low_stock:     { type: boolean, description: "Default true (absent = on)" }
+        notify_maintenance_due: { type: boolean, description: "Default true (absent = on)" }
         notify_shop_state:    { type: boolean, description: "Default true (absent = on)" }
         notify_new_order:     { type: boolean, description: "Default true (absent = on)" }
         notify_order_status:  { type: boolean, description: "Default true (absent = on)" }
@@ -1513,19 +1514,21 @@ components:
     NotifySettings:
       type: object
       description: "#2359: the Settings -> Notifications card's values, stored in the same blob as OrdersSettings and served whether or not the orders feature is on"
-      required: [notify_preheat_ready, notify_low_stock, baristaNotifyService]
+      required: [notify_preheat_ready, notify_low_stock, notify_maintenance_due, baristaNotifyService]
       properties:
         notify_preheat_ready: { type: boolean, description: "Notify when the machine has finished preheating (absent in storage = on)" }
         notify_low_stock:     { type: boolean, description: "Notify when a bean's stock runs low (absent in storage = on)" }
-        baristaNotifyService: { type: string, nullable: true, description: "notify.<service> that receives both, the same device as the barista's new-order notification; null = no device, nothing is sent" }
+        notify_maintenance_due: { type: boolean, description: "Notify when a maintenance task becomes due (absent in storage = on)" }
+        baristaNotifyService: { type: string, nullable: true, description: "notify.<service> that receives all three, the same device as the barista's new-order notification; null = no device, nothing is sent" }
 
     NotifySettingsUpdate:
       type: object
-      description: Partial update of the two toggles; the device is read-only here (chosen in the Orders panel)
+      description: Partial update of the three toggles; the device is read-only here (chosen in the Orders panel)
       additionalProperties: false
       properties:
         notify_preheat_ready: { type: boolean }
         notify_low_stock:     { type: boolean }
+        notify_maintenance_due: { type: boolean }
 
     NotifyMapping:
       type: object

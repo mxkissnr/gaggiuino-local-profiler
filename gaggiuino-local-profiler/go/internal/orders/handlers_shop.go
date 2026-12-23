@@ -4,7 +4,9 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/ha"
@@ -99,7 +101,7 @@ func (h *Handlers) activeMilks(w http.ResponseWriter, r *http.Request) {
 
 // notifyToggleKeys are the settings keys that toggle a notification (#603).
 var notifyToggleKeys = []string{
-	"notify_preheat_ready", "notify_low_stock", "notify_shop_state",
+	"notify_preheat_ready", "notify_low_stock", "notify_maintenance_due", "notify_shop_state",
 	"notify_new_order", "notify_order_status",
 }
 
@@ -165,10 +167,10 @@ func (h *Handlers) postSettings(w http.ResponseWriter, r *http.Request) {
 
 // ── Notification settings (#2359) ──────────────────────────────────────
 
-// notifyCardToggleKeys are the two notifications that fire whether or not the
-// orders feature is on: the machine finishing its preheat and a bean running
-// low. Settings -> Notifications owns them.
-var notifyCardToggleKeys = []string{"notify_preheat_ready", "notify_low_stock"}
+// notifyCardToggleKeys are the three notifications that fire whether or not the
+// orders feature is on: the machine finishing its preheat, a bean running low
+// and a maintenance task becoming due (#2587). Settings -> Notifications owns them.
+var notifyCardToggleKeys = []string{"notify_preheat_ready", "notify_low_stock", "notify_maintenance_due"}
 
 // notifySettingsView reduces the stored orders_settings blob to the values
 // GET/PUT /api/notify/settings serve. An absent toggle counts as on (the rule
@@ -195,7 +197,7 @@ func (h *Handlers) getNotifySettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // putNotifySettings serves PUT /api/notify/settings: a partial update of the
-// two toggles, merged into the same orders_settings blob POST
+// three toggles, merged into the same orders_settings blob POST
 // /api/orders/settings writes (no second copy, no migration). The notify
 // device is read-only here; it is chosen in the Orders panel. Unlike the
 // orders route, which drops a bad value silently, any other key (the device
@@ -208,14 +210,12 @@ func (h *Handlers) putNotifySettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for key, v := range body {
-		switch key {
-		case "notify_preheat_ready", "notify_low_stock":
-			if _, isBool := v.(bool); !isBool {
-				writeError(w, http.StatusBadRequest, key+" must be a boolean")
-				return
-			}
-		default:
-			writeError(w, http.StatusBadRequest, "only notify_preheat_ready and notify_low_stock can be set")
+		if !slices.Contains(notifyCardToggleKeys, key) {
+			writeError(w, http.StatusBadRequest, "only "+strings.Join(notifyCardToggleKeys, ", ")+" can be set")
+			return
+		}
+		if _, isBool := v.(bool); !isBool {
+			writeError(w, http.StatusBadRequest, key+" must be a boolean")
 			return
 		}
 	}

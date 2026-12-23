@@ -10857,6 +10857,8 @@ export interface components {
             /** @description Default true (absent = on) */
             notify_low_stock?: boolean;
             /** @description Default true (absent = on) */
+            notify_maintenance_due?: boolean;
+            /** @description Default true (absent = on) */
             notify_shop_state?: boolean;
             /** @description Default true (absent = on) */
             notify_new_order?: boolean;
@@ -10869,13 +10871,16 @@ export interface components {
             notify_preheat_ready: boolean;
             /** @description Notify when a bean's stock runs low (absent in storage = on) */
             notify_low_stock: boolean;
-            /** @description notify.<service> that receives both, the same device as the barista's new-order notification; null = no device, nothing is sent */
+            /** @description Notify when a maintenance task becomes due (absent in storage = on) */
+            notify_maintenance_due: boolean;
+            /** @description notify.<service> that receives all three, the same device as the barista's new-order notification; null = no device, nothing is sent */
             baristaNotifyService: string | null;
         };
-        /** @description Partial update of the two toggles; the device is read-only here (chosen in the Orders panel) */
+        /** @description Partial update of the three toggles; the device is read-only here (chosen in the Orders panel) */
         NotifySettingsUpdate: {
             notify_preheat_ready?: boolean;
             notify_low_stock?: boolean;
+            notify_maintenance_due?: boolean;
         };
         /** @description Map of haUserId → notify service name (e.g. "notify.mobile_app_phone") */
         NotifyMapping: {
