@@ -264,7 +264,9 @@ func ComputeMaintenanceStats(shotsRepo *shots.Repository, libRepo *library.Repos
 
 		stat := Stat{}
 		for k, v := range task {
-			stat[k] = v
+			if k != dueNotifiedKey {
+				stat[k] = v
+			}
 		}
 		stat["daysSince"] = daysSince
 		stat["shotsSince"] = shotsSince

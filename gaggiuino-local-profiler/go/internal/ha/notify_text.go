@@ -3,8 +3,8 @@ package ha
 import "fmt"
 
 // notifyTextCatalog holds the localized text of the automatic HA pushes GLP
-// sends: preheat ready and low stock (#1671), order status and the coffee bar
-// opening or closing. The language is the HA
+// sends: preheat ready and low stock (#1671), maintenance due (#2587), order
+// status and the coffee bar opening or closing. The language is the HA
 // instance language (Client.GetHaLanguage), so a German HA user gets German
 // text. A body that takes values carries fmt verbs filled by NotifyText.
 var notifyTextCatalog = map[string]map[string]string{
@@ -26,6 +26,14 @@ var notifyTextCatalog = map[string]map[string]string{
 		"shop_open_body":        "Die Maschine ist bereit — Bestellungen über das Menü Kaffeebar aufgeben.",
 		"shop_closed_title":     "🚫 Kaffeebar geschlossen",
 		"shop_closed_body":      "Die Bestellannahme wurde beendet.",
+
+		"maintenance_due_title":   "Wartung fällig",
+		"maintenance_descaling":   "Entkalken",
+		"maintenance_backflush":   "Backflush",
+		"maintenance_grouphead":   "Gruppenkopf Service",
+		"maintenance_gaskets":     "Dichtungen & Siebe",
+		"maintenance_waterfilter": "Wasserfilter",
+		"maintenance_grinder":     "Mühle %s",
 	},
 	"en": {
 		"preheat_title":         "☕ Machine ready",
@@ -45,6 +53,14 @@ var notifyTextCatalog = map[string]map[string]string{
 		"shop_open_body":        "The machine is ready — order from the coffee bar menu.",
 		"shop_closed_title":     "🚫 Coffee bar closed",
 		"shop_closed_body":      "Orders are closed.",
+
+		"maintenance_due_title":   "Maintenance due",
+		"maintenance_descaling":   "Descaling",
+		"maintenance_backflush":   "Backflush",
+		"maintenance_grouphead":   "Group Head Service",
+		"maintenance_gaskets":     "Gaskets & Screens",
+		"maintenance_waterfilter": "Water Filter",
+		"maintenance_grinder":     "Grinder %s",
 	},
 	"it": {
 		"preheat_title":         "☕ Macchina pronta",
@@ -64,6 +80,14 @@ var notifyTextCatalog = map[string]map[string]string{
 		"shop_open_body":        "La macchina è pronta — ordina dal menu del bar.",
 		"shop_closed_title":     "🚫 Bar chiuso",
 		"shop_closed_body":      "Gli ordini sono chiusi.",
+
+		"maintenance_due_title":   "Manutenzione in scadenza",
+		"maintenance_descaling":   "Decalcificazione",
+		"maintenance_backflush":   "Backflush",
+		"maintenance_grouphead":   "Servizio Gruppo",
+		"maintenance_gaskets":     "Guarnizioni & Filtri",
+		"maintenance_waterfilter": "Filtro acqua",
+		"maintenance_grinder":     "Macinacaffè %s",
 	},
 	"fr": {
 		"preheat_title":         "☕ Machine prête",
@@ -83,6 +107,14 @@ var notifyTextCatalog = map[string]map[string]string{
 		"shop_open_body":        "La machine est prête — commande depuis le menu du bar à café.",
 		"shop_closed_title":     "🚫 Bar à café fermé",
 		"shop_closed_body":      "Les commandes sont fermées.",
+
+		"maintenance_due_title":   "Entretien à faire",
+		"maintenance_descaling":   "Détartrage",
+		"maintenance_backflush":   "Backflush",
+		"maintenance_grouphead":   "Service groupe",
+		"maintenance_gaskets":     "Joints & Filtres",
+		"maintenance_waterfilter": "Filtre eau",
+		"maintenance_grinder":     "Moulin %s",
 	},
 	"es": {
 		"preheat_title":         "☕ Máquina lista",
@@ -102,6 +134,14 @@ var notifyTextCatalog = map[string]map[string]string{
 		"shop_open_body":        "La máquina está lista — pide desde el menú de la cafetería.",
 		"shop_closed_title":     "🚫 Cafetería cerrada",
 		"shop_closed_body":      "Ya no se aceptan pedidos.",
+
+		"maintenance_due_title":   "Mantenimiento pendiente",
+		"maintenance_descaling":   "Descalcificación",
+		"maintenance_backflush":   "Backflush",
+		"maintenance_grouphead":   "Servicio grupo",
+		"maintenance_gaskets":     "Juntas & Filtros",
+		"maintenance_waterfilter": "Filtro agua",
+		"maintenance_grinder":     "Molinillo %s",
 	},
 	"nl": {
 		"preheat_title":         "☕ Machine gereed",
@@ -121,6 +161,14 @@ var notifyTextCatalog = map[string]map[string]string{
 		"shop_open_body":        "De machine is klaar — bestel via het koffiebarmenu.",
 		"shop_closed_title":     "🚫 Koffiebar gesloten",
 		"shop_closed_body":      "Bestellen is niet meer mogelijk.",
+
+		"maintenance_due_title":   "Onderhoud nodig",
+		"maintenance_descaling":   "Ontkalken",
+		"maintenance_backflush":   "Terugspoelen",
+		"maintenance_grouphead":   "Groepskop Service",
+		"maintenance_gaskets":     "Pakkingen & Zeven",
+		"maintenance_waterfilter": "Waterfilter",
+		"maintenance_grinder":     "Molen %s",
 	},
 	"pt": {
 		"preheat_title":         "☕ Máquina pronta",
@@ -140,6 +188,14 @@ var notifyTextCatalog = map[string]map[string]string{
 		"shop_open_body":        "A máquina está pronta — peça pelo menu da cafeteria.",
 		"shop_closed_title":     "🚫 Cafeteria fechada",
 		"shop_closed_body":      "Os pedidos foram encerrados.",
+
+		"maintenance_due_title":   "Manutenção pendente",
+		"maintenance_descaling":   "Descalcificação",
+		"maintenance_backflush":   "Backflush",
+		"maintenance_grouphead":   "Revisão do grupo",
+		"maintenance_gaskets":     "Borrachas e chuveiros",
+		"maintenance_waterfilter": "Filtro de água",
+		"maintenance_grinder":     "Moinho %s",
 	},
 }
 

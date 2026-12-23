@@ -1,11 +1,11 @@
 // Machine/library notification toggles: the Settings -> Notifications card
-// (#614). notify_preheat_ready and notify_low_stock fire whether or not the
-// orders feature is on, so their toggles live in this always-visible card
+// (#614). notify_preheat_ready, notify_low_stock and notify_maintenance_due
+// (#2587) fire whether or not the orders feature is on, so their toggles live in this always-visible card
 // rather than in the Orders panel. The card reads and writes them through
 // GET/PUT /api/notify/settings (#2359), which Go does not gate on
 // enable_orders (every /api/orders* route answers 404 while orders are off).
 // Go keeps them in the same stored settings as the Orders panel's other three
-// toggles and resolves an absent toggle to on. The device both notifications
+// toggles and resolves an absent toggle to on. The device these notifications
 // go to is chosen in the Orders panel; this card only shows it, so a user with
 // orders off still sees where they go and can switch them off. Loaded at app
 // init (boot/data.ts) and by the Settings page's push row, so it doesn't
@@ -17,9 +17,9 @@ import { html } from '../utils.js';
 import { CHECK_ICON_SVG } from '../icons.js';
 import { showToast } from './toast.js';
 
-type NotifyKey = 'notify_preheat_ready' | 'notify_low_stock';
+type NotifyKey = 'notify_preheat_ready' | 'notify_low_stock' | 'notify_maintenance_due';
 
-const KEYS: NotifyKey[] = ['notify_preheat_ready', 'notify_low_stock'];
+const KEYS: NotifyKey[] = ['notify_preheat_ready', 'notify_low_stock', 'notify_maintenance_due'];
 
 // Shows the notify device under the toggles: its service name (textContent,
 // never markup), or the "no device" hint when the server reports none.
@@ -36,7 +36,7 @@ function renderNotifyTarget(service: string | null | undefined): void {
 export async function loadNotifySettingsCard(): Promise<void> {
   const list = document.getElementById('notifySettingsList');
   if (!list) return;
-  // A failed load shows both toggles on (the server's default for an unset
+  // A failed load shows every toggle on (the server's default for an unset
   // toggle) and no device line.
   const settings: NotifySettings | null = await getNotifySettings().catch(() => null);
   KEYS.forEach(key => {
