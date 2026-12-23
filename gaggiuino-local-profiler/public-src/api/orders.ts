@@ -50,7 +50,7 @@ export function getNotifySettings(): Promise<NotifySettings> {
 }
 
 /**
- * PUT /api/notify/settings — a partial update of the two toggles; the device
+ * PUT /api/notify/settings — a partial update of the three toggles; the device
  * is read-only here. Go rejects any other key or a bad value with 400 and
  * stores nothing.
  */

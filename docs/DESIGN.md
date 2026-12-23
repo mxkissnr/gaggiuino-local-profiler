@@ -10,7 +10,7 @@ The app runs inside Home Assistant, so every page follows Home Assistant's inter
 4. **Cards group list rows.** A row has an icon or avatar, a title, a subtitle, a value and a chevron, with hairlines between rows. A card may carry a small grey heading with a counter. This replaces card stacks and tile grids. Pictures still come first where they carry information: charts, bean stickers, the machine icon.
 5. **One floating action button** for the page's main action, if the page has one.
 6. **A click opens details.** A centred dialog on desktop (900 px and wider), a bottom sheet with a handle on phones. The page itself does not grow.
-7. **Settings are a grouped list** that leads to sub-pages, like Home Assistant's settings. On desktop the list sits on the left and the open sub-page on the right; on a phone the sub-page replaces the list and has a back arrow. A sub-page is a list of rows with the control on the right: a switch, pills, a dropdown, or a value with a chevron that opens a dialog.
+7. **Settings are a grouped list** that leads to sub-pages, like Home Assistant's settings. On desktop the list sits on the left and the open sub-page on the right; on a phone the sub-page replaces the list and has a back arrow. A sub-page is a list of rows with the control on the right: a switch, pills, a dropdown, or a value with a chevron that opens a dialog. The highlight of a row reaches both card edges.
 8. **Rarely used things are folded away.** Like "Empty & archive" in the library.
 
 Statistics (#1467), maintenance (#1923) and the coffee library's shelf still follow the earlier style: one sticky toolbar with search and chips, boxless sections under a section title, sticker tiles, and details in a popover next to the target on desktop. Their verdict, folds and two-column desktop layout already match these rules; the rest moves over in a later pass. Until then, a change to those pages keeps their current style rather than mixing the two.
@@ -77,7 +77,7 @@ The same kind of control behaves the same way on every page.
 - **Popups wait for a usable page.** Achievement and What's New popups open only once a machine has an address, so a fresh install is never covered by one while it is still being set up. Nothing is marked as seen while they wait, so each one still appears once the machine exists.
 - **Numbers.** Put the unit in the label, always set min, max and step, and accept a comma as decimal separator. Users type in their own locale, and limits stop impossible values early.
 - **Dates.** Format every date through one shared helper with a short and a long form. Views that format on their own drift apart.
-- **Switches.** A toggle takes effect immediately; a checkbox belongs in a form with a save button. The control then tells the user whether anything still has to be saved.
+- **Switches.** A toggle takes effect immediately; a checkbox belongs in a form with a save button. The control then tells the user whether anything still has to be saved. A plain on/off setting is a switch directly on its settings sub-page, never behind a dialog; a dialog is for values that are saved together. The one exception is the AI assistant dialog: it grants access, so it is saved on purpose.
 - **States.** Every view defines its loading, empty and error state. No view is ever blank or stuck without saying why.
 
 ## Checklist before a UI pull request

@@ -1623,19 +1623,19 @@
              or not orders are on (#2359), and shows the device they go to
              (components/notify-settings.ts fills it). -->
         <div class="settings-card">
-            <h3 class="card-title" data-i18n="settings_notify_title">Benachrichtigungen</h3>
+            <h3 class="card-title" data-i18n="settings_push_title">Benachrichtigungen von Maschine und Bibliothek</h3>
             <p class="settings-card-desc" data-i18n="settings_notify_desc">Welche automatischen Benachrichtigungen der Maschine und der Kaffee-Bibliothek sollen gesendet werden?</p>
             <div class="orders-broadcast-list" id="notifySettingsList">
                 <div class="orders-broadcast-row">
-                    <input type="checkbox" id="ntSettingsPreheatReady" data-notify-key="notify_preheat_ready">
+                    <label class="toggle-switch"><input type="checkbox" id="ntSettingsPreheatReady" data-notify-key="notify_preheat_ready"><span class="toggle-track"></span></label>
                     <label for="ntSettingsPreheatReady" data-i18n="orders_type_preheat_ready">Maschine betriebsbereit</label>
                 </div>
                 <div class="orders-broadcast-row">
-                    <input type="checkbox" id="ntSettingsLowStock" data-notify-key="notify_low_stock">
+                    <label class="toggle-switch"><input type="checkbox" id="ntSettingsLowStock" data-notify-key="notify_low_stock"><span class="toggle-track"></span></label>
                     <label for="ntSettingsLowStock" data-i18n="orders_type_low_stock">Bohnen-Bestand niedrig</label>
                 </div>
                 <div class="orders-broadcast-row">
-                    <input type="checkbox" id="ntSettingsMaintenanceDue" data-notify-key="notify_maintenance_due">
+                    <label class="toggle-switch"><input type="checkbox" id="ntSettingsMaintenanceDue" data-notify-key="notify_maintenance_due"><span class="toggle-track"></span></label>
                     <label for="ntSettingsMaintenanceDue" data-i18n="nav_maintenance">Wartung</label>
                 </div>
             </div>
@@ -1644,9 +1644,6 @@
             <p class="settings-card-desc" id="notifySettingsTargetRow" hidden><span data-i18n="settings_notify_target">Gesendet an</span> <span id="notifySettingsTarget"></span></p>
             <p class="settings-card-desc" id="notifySettingsNoTarget" data-i18n="settings_notify_target_none" hidden>Kein Gerät festgelegt, daher wird nichts gesendet.</p>
             <p class="settings-card-desc" data-i18n="settings_notify_target_hint">Das Gerät wählst du unter Bestellungen → Kiosk-Link und Benachrichtigungen → Barista-Benachrichtigung.</p>
-            <div class="orders-notify-actions">
-                <button type="button" class="btn btn--tonal" id="notifySettingsSaveBtn" data-i18n="orders_types_save">Speichern</button>
-            </div>
         </div>
         </section>
         <section class="settings-page" data-settings-page="coffee" hidden>

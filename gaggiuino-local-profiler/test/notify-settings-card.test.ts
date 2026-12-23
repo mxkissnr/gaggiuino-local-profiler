@@ -45,10 +45,6 @@ class FakeList {
   querySelectorAll(): FakeCheckbox[] { return this._boxes; }
 }
 
-class FakeButton {
-  textContent = '';
-  innerHTML = '';
-}
 
 // The device line (#notifySettingsTargetRow holding #notifySettingsTarget)
 // and the no-device hint (#notifySettingsNoTarget), both hidden in markup.
@@ -60,14 +56,12 @@ class FakeLine {
 const showToast = vi.fn();
 
 let list: FakeList | undefined;
-let btn: FakeButton;
 let targetRow: FakeLine;
 let target: FakeLine;
 let noTarget: FakeLine;
 g.document = {
   getElementById: (id: string) => {
     if (id === 'notifySettingsList') return list;
-    if (id === 'notifySettingsSaveBtn') return btn;
     if (id === 'notifySettingsTargetRow') return targetRow;
     if (id === 'notifySettingsTarget') return target;
     if (id === 'notifySettingsNoTarget') return noTarget;
@@ -75,7 +69,7 @@ g.document = {
   },
 };
 
-const { loadNotifySettingsCard, saveNotifySettings } = await import('../public-src/components/notify-settings.js');
+const { loadNotifySettingsCard, saveNotifySwitch } = await import('../public-src/components/notify-settings.js');
 
 function answer(body: unknown): void {
   fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve(body) } as unknown as Response);
@@ -88,7 +82,6 @@ beforeEach(() => {
   showToast.mockReset();
   g.window = { showToast };
   list = new FakeList(['notify_preheat_ready', 'notify_low_stock', 'notify_maintenance_due']);
-  btn = new FakeButton();
   targetRow = new FakeLine();
   target = new FakeLine();
   noTarget = new FakeLine();
@@ -142,54 +135,65 @@ describe('loadNotifySettingsCard', () => {
   });
 });
 
-describe('saveNotifySettings', () => {
-  it('loads and saves the maintenance toggle (#2587)', async () => {
-    const box = list!.querySelector('[data-notify-key="notify_maintenance_due"]');
-    answer({ notify_preheat_ready: true, notify_low_stock: true, notify_maintenance_due: false, baristaNotifyService: null });
+describe('saveNotifySwitch (#2589)', () => {
+  const ok = () => ({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
+  const failed = () => ({ ok: false, status: 500, json: () => Promise.resolve({}) } as unknown as Response);
+  const box = (key: string) => list!.querySelector(`[data-notify-key="${key}"]`);
+  const flip = (key: string, on: boolean) => {
+    box(key).checked = on;
+    return saveNotifySwitch(box(key) as unknown as HTMLInputElement);
+  };
+
+  beforeEach(async () => {
+    answer({ notify_preheat_ready: true, notify_low_stock: true, notify_maintenance_due: true, baristaNotifyService: null });
     await loadNotifySettingsCard();
-    expect(box.checked).toBe(false);
-    box.checked = true;
-    fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
-    await saveNotifySettings();
-    expect(JSON.parse(fetchSpy.mock.calls[1]?.[1]?.body as string)).toEqual({
-      notify_preheat_ready: true, notify_low_stock: true, notify_maintenance_due: true,
-    });
+    fetchSpy.mockReset();
   });
 
-  it('PUTs only the three toggle keys to the notify settings route (#2359)', async () => {
-    list!.querySelector('[data-notify-key="notify_preheat_ready"]').checked = true;
-    list!.querySelector('[data-notify-key="notify_low_stock"]').checked = false;
-    fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
-    await saveNotifySettings();
+  it('stores only the flipped switch, also while the orders feature is off', async () => {
+    S.ordersFeature = false;
+    fetchSpy.mockResolvedValueOnce(ok());
+    await flip('notify_maintenance_due', false);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(fetchSpy).toHaveBeenNthCalledWith(1, 'api/notify/settings', {
+    expect(fetchSpy).toHaveBeenCalledWith('api/notify/settings', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ notify_preheat_ready: true, notify_low_stock: false, notify_maintenance_due: false }),
+      body: JSON.stringify({ notify_maintenance_due: false }),
     });
-  });
-
-  it('saves while the orders feature is off without an error toast (#2359)', async () => {
-    S.ordersFeature = false;
-    fetchSpy.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
-    await saveNotifySettings();
-    expect(fetchSpy.mock.calls[0]?.[0]).toBe('api/notify/settings');
+    expect(box('notify_maintenance_due').checked).toBe(false);
     expect(showToast).not.toHaveBeenCalled();
-    expect(btn.innerHTML).toContain('Saved');
   });
 
-  it('shows the saved confirmation as a drawn icon plus text, not a baked-in glyph (#811)', async () => {
-    fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
-    await saveNotifySettings();
-    expect(btn.innerHTML).toContain('Saved');
-    expect(btn.innerHTML).toContain('<svg');
-    expect(btn.innerHTML).not.toContain('✓'); // no leftover '✓' glyph
-  });
-
-  it('shows the error toast and not the saved state when the PUT fails', async () => {
-    fetchSpy.mockResolvedValueOnce({ ok: false, status: 500, json: () => Promise.resolve({}) } as unknown as Response);
-    await saveNotifySettings();
+  it('puts the switch back and shows an error when the server refuses', async () => {
+    fetchSpy.mockResolvedValueOnce(failed());
+    await flip('notify_low_stock', false);
+    expect(box('notify_low_stock').checked).toBe(true);
     expect(showToast).toHaveBeenCalledWith('Error: 500');
-    expect(btn.innerHTML).not.toContain('Saved');
+  });
+
+  it('puts the switch back and says so when the app is unreachable', async () => {
+    fetchSpy.mockRejectedValueOnce(new Error('offline'));
+    await flip('notify_low_stock', false);
+    expect(box('notify_low_stock').checked).toBe(true);
+    expect(showToast).toHaveBeenCalledWith('Not saved');
+  });
+
+  it('goes back to the last stored value, not to the one from the page load', async () => {
+    fetchSpy.mockResolvedValueOnce(ok()).mockResolvedValueOnce(failed());
+    await flip('notify_low_stock', false);
+    await flip('notify_low_stock', true);
+    expect(box('notify_low_stock').checked).toBe(false);
+  });
+
+  it('sends quick flips one after the other', async () => {
+    let release: (r: Response) => void = () => {};
+    fetchSpy.mockReturnValueOnce(new Promise<Response>(resolve => { release = resolve; })).mockResolvedValueOnce(ok());
+    const first = flip('notify_low_stock', false);
+    const second = flip('notify_preheat_ready', false);
+    await Promise.resolve();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    release(ok());
+    await Promise.all([first, second]);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 });

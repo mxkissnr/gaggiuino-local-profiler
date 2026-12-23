@@ -11,7 +11,7 @@ import { openMachineForm, saveMachineForm, testMachineForm, onThemeCustomColorAC
          onThemeCustomColorBChange, onThemeGradientToggleChange, onMachineTypeChange } from '../components/machines-settings.js';
 import { openSetupWizard, closeSetupWizard } from '../views/setup-wizard.js';
 import { setMqttTransport, saveMqttSettings, applyMqttToMachine } from '../components/mqtt-settings.js';
-import { saveNotifySettings } from '../components/notify-settings.js';
+import { saveNotifySwitch } from '../components/notify-settings.js';
 import { renderMcpSettingsCard, saveMcpSettings } from '../components/mcp-settings.js';
 import { saveMachineControlSetting } from '../components/machine-control.js';
 import { saveShotDefaultsSettings } from '../components/shot-defaults-settings.js';
@@ -88,7 +88,7 @@ export function wireSettings(): void {
   });
   document.getElementById('mqttSaveBtn')?.addEventListener('click', () => { void saveMqttSettings(); });
   document.getElementById('mqttApplyToMachineBtn')?.addEventListener('click', () => { void applyMqttToMachine(); });
-  document.getElementById('notifySettingsSaveBtn')?.addEventListener('click', () => { void saveNotifySettings(); });
+  document.getElementById('notifySettingsList')?.addEventListener('change', ev => { void saveNotifySwitch(ev.target as HTMLInputElement); });
   document.getElementById('mcpSettingsSaveBtn')?.addEventListener('click', () => { void saveMcpSettings(); });
   // #1288: write/developer tools only apply while the server is on, so their disabled state follows the master toggle.
   document.getElementById('mcpEnabled')?.addEventListener('change', () => renderMcpSettingsCard());

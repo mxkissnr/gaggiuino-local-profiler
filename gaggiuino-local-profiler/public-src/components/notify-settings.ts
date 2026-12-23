@@ -8,13 +8,11 @@
 // toggles and resolves an absent toggle to on. The device these notifications
 // go to is chosen in the Orders panel; this card only shows it, so a user with
 // orders off still sees where they go and can switch them off. Loaded at app
-// init (boot/data.ts) and by the Settings page's push row, so it doesn't
-// depend on views/orders.ts's code ever having run.
+// init (boot/data.ts), so it doesn't depend on views/orders.ts's code ever
+// having run. Each switch is stored as soon as it is flipped (#2589).
 import { getNotifySettings, putNotifySettings } from '../api/orders.js';
 import type { NotifySettings, NotifySettingsUpdate } from '../api/types.js';
-import { t, tHtml } from '../i18n.js';
-import { html } from '../utils.js';
-import { CHECK_ICON_SVG } from '../icons.js';
+import { t } from '../i18n.js';
 import { showToast } from './toast.js';
 
 type NotifyKey = 'notify_preheat_ready' | 'notify_low_stock' | 'notify_maintenance_due';
@@ -33,32 +31,42 @@ function renderNotifyTarget(service: string | null | undefined): void {
   if (none) none.hidden = service !== null;
 }
 
+// What the server stores; a failed save puts the switch back to it.
+const _stored: Partial<Record<NotifyKey, boolean>> = {};
+// One save at a time: the server merges each one into the stored settings.
+let _saving: Promise<void> = Promise.resolve();
+
+function _box(key: NotifyKey): HTMLInputElement | null {
+  return document.getElementById('notifySettingsList')?.querySelector<HTMLInputElement>(`[data-notify-key="${key}"]`) ?? null;
+}
+
 export async function loadNotifySettingsCard(): Promise<void> {
-  const list = document.getElementById('notifySettingsList');
-  if (!list) return;
-  // A failed load shows every toggle on (the server's default for an unset
+  if (!document.getElementById('notifySettingsList')) return;
+  // A failed load shows every switch on (the server's default for an unset
   // toggle) and no device line.
   const settings: NotifySettings | null = await getNotifySettings().catch(() => null);
   KEYS.forEach(key => {
-    const cb = list.querySelector<HTMLInputElement>(`[data-notify-key="${key}"]`);
-    if (cb) cb.checked = settings ? settings[key] : true;
+    _stored[key] = settings ? settings[key] : true;
+    const box = _box(key);
+    if (box) box.checked = _stored[key];
   });
   renderNotifyTarget(settings ? settings.baristaNotifyService : undefined);
 }
 
-export async function saveNotifySettings(): Promise<void> {
-  const list = document.getElementById('notifySettingsList');
-  if (!list) return;
-  const body: NotifySettingsUpdate = {};
-  list.querySelectorAll<HTMLInputElement>('[data-notify-key]').forEach(cb => {
-    const key = cb.dataset.notifyKey as NotifyKey;
-    body[key] = cb.checked;
-  });
-  const r = await putNotifySettings(body);
-  if (!r.ok) { showToast(t('error_generic', r.status)); return; }
-  const btn = document.getElementById('notifySettingsSaveBtn');
-  if (btn) {
-    btn.innerHTML = html`${CHECK_ICON_SVG} ${tHtml('orders_types_saved')}`;
-    setTimeout(() => { btn.textContent = t('orders_types_save'); }, 2000);
-  }
+async function _save(key: NotifyKey, on: boolean): Promise<void> {
+  const update: NotifySettingsUpdate = { [key]: on };
+  const r = await putNotifySettings(update).catch(() => null);
+  if (r?.ok) { _stored[key] = on; return; }
+  const box = _box(key);
+  if (box) box.checked = _stored[key] ?? true;
+  showToast(r ? t('error_generic', r.status) : t('autosave_failed'));
+}
+
+/** Stores one flipped switch; the change listener on the card's list calls it. */
+export function saveNotifySwitch(box: HTMLInputElement): Promise<void> {
+  const key = KEYS.find(k => k === box.dataset.notifyKey);
+  if (!key) return Promise.resolve();
+  const on = box.checked;
+  _saving = _saving.then(() => _save(key, on));
+  return _saving;
 }
