@@ -17,7 +17,7 @@ import { annotateShot, getDialinNextGrind } from '../api/shots.js';
 import type { DialinNextGrindRequest, DialinSuggestion } from '../api/shots.js';
 import type { ShotAnnotationInput } from '../api/types.js';
 import { esc, html, parseBrewRatio } from '../utils.js';
-import { markFieldInvalid } from '../components/field-error.js';
+import { markFieldInvalid, markOutOfRange } from '../components/field-error.js';
 import { attachDialogKeyboard } from '../components/dialog-a11y.js';
 import type { DialogKeyboardHandle } from '../components/dialog-a11y.js';
 import type { Html } from '../utils.js';
@@ -319,6 +319,7 @@ export function dialinAcceptNext(): void {
   if (!s) return;
 
   if (s.status === 'setup') {
+    if (markOutOfRange(['dwDose', 'dwRatio'])) return;
     _readSetupChoice(s);
     s.dose        = parseFloat((document.getElementById('dwDose') as HTMLInputElement | null)?.value as string) || null;
     s.targetRatio = parseFloat((document.getElementById('dwRatio') as HTMLInputElement | null)?.value as string) || 2;
