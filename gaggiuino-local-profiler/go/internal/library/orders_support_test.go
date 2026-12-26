@@ -444,6 +444,9 @@ func TestDecorateBeanStatus_FrozenG(t *testing.T) {
 	if got["frozenG"] != 71.6 {
 		t.Fatalf("frozenG = %v, want 71.6 (2 x 18.5 + 2 x 17.3)", got["frozenG"])
 	}
+	if got["looseG"] != 428.4 {
+		t.Fatalf("looseG = %v, want 428.4 (500 - 71.6)", got["looseG"])
+	}
 
 	untracked := Entity{"id": int64(2), "name": "Untracked", "bags": []any{
 		Entity{"id": int64(5), "frozenPortions": []any{
@@ -452,10 +455,28 @@ func TestDecorateBeanStatus_FrozenG(t *testing.T) {
 	}}
 	if got := decorateBeanStatus(untracked, nil, []Entity{untracked}); got["frozenG"] != 18.0 {
 		t.Fatalf("untracked frozenG = %v, want 18", got["frozenG"])
+	} else if _, has := got["looseG"]; has {
+		t.Fatal("an untracked bag has no loose stock to report")
 	}
 
 	plain := Entity{"id": int64(3), "name": "Plain", "bags": []any{Entity{"id": int64(7), "stock_g": float64(250)}}}
-	if _, has := decorateBeanStatus(plain, nil, []Entity{plain})["frozenG"]; has {
-		t.Fatal("a bean with nothing frozen must not carry frozenG")
+	for _, key := range []string{"frozenG", "looseG"} {
+		if _, has := decorateBeanStatus(plain, nil, []Entity{plain})[key]; has {
+			t.Fatalf("a bean with nothing frozen must not carry %s", key)
+		}
+	}
+}
+
+// #2610: more frozen than a bag has left counts as 0 there and does not shrink
+// the next bag.
+func TestDecorateBeanStatus_LooseGPerBag(t *testing.T) {
+	bean := Entity{"id": int64(1), "name": "Two bags", "bags": []any{
+		Entity{"id": int64(1), "stock_g": float64(18), "sortOrder": int64(0), "frozenPortions": []any{
+			Entity{"id": int64(2), "frozenAt": float64(500), "portionCount": float64(13), "portionWeight_g": float64(18), "remainingCount": float64(13)},
+		}},
+		Entity{"id": int64(3), "stock_g": float64(250), "sortOrder": int64(1)},
+	}}
+	if got := decorateBeanStatus(bean, nil, []Entity{bean}); got["looseG"] != 250.0 || got["frozenG"] != 234.0 {
+		t.Fatalf("looseG = %v, frozenG = %v, want 250 and 234", got["looseG"], got["frozenG"])
 	}
 }

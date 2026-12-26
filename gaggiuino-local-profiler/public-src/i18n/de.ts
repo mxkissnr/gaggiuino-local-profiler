@@ -553,6 +553,7 @@ const de: Partial<Translations> = {
     lib_bean_decaf_short:'ENTKOFF.',
     lib_save_bean_no_bag:'Speichern ohne Packung', lib_save_bean_add_bag:'Speichern und Packung hinzufügen',
     lib_bag_reorder_handle:'Reihenfolge ändern (ziehen)',
+    lib_inv_loose:(l,f)=>`${l} g lose · ${f} g eingefroren`,
     lib_inv_consumed:(n)=>`${n} g verbraucht`, lib_inv_remaining:(n)=>`${n} g übrig`, lib_inv_reorder:'Nachbestellen',
     lib_inv_bags:(n)=>`${n} Packung${n!==1?'en':''}`,
     lib_new_bag_title:'Neue Packung',

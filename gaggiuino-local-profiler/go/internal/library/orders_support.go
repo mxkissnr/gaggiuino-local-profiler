@@ -432,7 +432,29 @@ func decorateBeanStatus(bean Entity, doseRows []shots.AnnotatedDose, allBeans []
 		newBags[i] = nb
 	}
 	out["bags"] = newBags
+	if loose, ok := looseGrams(ReadBean(bean), statusByID); ok {
+		out["looseG"] = loose
+	}
 	return out
+}
+
+// looseGrams is what is left of the tracked bags outside the freezer (#2610),
+// rounded to 0.1 g; false when none of their stock is frozen. Freezing does not
+// take a portion out of the bag's stock, only the shot does. Counted per bag, so
+// portions of an empty bag do not shrink another one.
+func looseGrams(bean Bean, statusByID map[int64]BagStatus) (float64, bool) {
+	var total float64
+	var anyFrozen bool
+	for _, bag := range bean.Bags {
+		status, tracked := statusByID[bag.ID]
+		if !tracked {
+			continue
+		}
+		grams, _ := bag.Frozen()
+		anyFrozen = anyFrozen || grams > 0
+		total += max(0, float64(status.RemainingG)-grams)
+	}
+	return math.Round(total*10) / 10, anyFrozen
 }
 
 // frozenGrams is the bean's stock still in the freezer (#2293) over all bags,

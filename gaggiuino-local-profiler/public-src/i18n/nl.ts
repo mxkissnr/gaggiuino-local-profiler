@@ -553,6 +553,7 @@ const nl: Partial<Translations> = {
     lib_bean_decaf_short:'DECAF',
     lib_save_bean_no_bag:'Opslaan zonder verpakking', lib_save_bean_add_bag:'Opslaan en verpakking toevoegen',
     lib_bag_reorder_handle:'Herschikken (slepen)',
+    lib_inv_loose:(l,f)=>`${l} g los · ${f} g ingevroren`,
     lib_inv_consumed:(n)=>`${n} g verbruikt`, lib_inv_remaining:(n)=>`${n} g over`, lib_inv_reorder:'Nabestellen',
     lib_inv_bags:(n)=>`${n} zak${n!==1?'ken':''}`,
     lib_new_bag_title:'Nieuwe zak',

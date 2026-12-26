@@ -553,6 +553,7 @@ const en: Translations = {
     lib_bean_decaf_short:'DECAF',
     lib_save_bean_no_bag:'Save without bag', lib_save_bean_add_bag:'Save and add bag',
     lib_bag_reorder_handle:'Reorder (drag)',
+    lib_inv_loose:(l,f)=>`${l} g loose · ${f} g frozen`,
     lib_inv_consumed:(n)=>`${n} g used`, lib_inv_remaining:(n)=>`${n} g remaining`, lib_inv_reorder:'Reorder',
     lib_inv_bags:(n)=>`${n} bag${n!==1?'s':''}`,
     lib_new_bag_title:'New bag',
