@@ -81,6 +81,8 @@ let _machineSystemSettingsMachineId: number | null = null;
 // Bumped on every loadReleaseChannel() call so an in-flight response for a
 // machine the form no longer shows is dropped instead of filling its fields.
 let _releaseChannelReqSeq = 0;
+// #2598: the release channel the edited GaggiMate reported when the form opened.
+let _otaChannel: { machineId: number; channel: string } | null = null;
 
 (function restoreActiveMachine() {
   // #1375: the selection now lives in the shared ui_prefs store (key
@@ -583,6 +585,31 @@ function syncGaggiuinoOnlyRowsVisibility(): void {
   const show = type === 'gaggiuino' && !!id;
   const channelRow = document.getElementById('machineReleaseChannelRow');
   if (channelRow) channelRow.style.display = show ? '' : 'none';
+  // #2598: the GaggiMate row only shows once its channel is known.
+  const otaRow = document.getElementById('machineOtaChannelRow');
+  if (otaRow) otaRow.style.display = type === 'gaggimate' && _otaChannel && String(_otaChannel.machineId) === id ? '' : 'none';
+}
+
+// #2598: a GaggiMate reports its release channel with the firmware version.
+// Unlike the Gaggiuino channel it is not part of a settings block.
+async function loadOtaChannel(machineId: number): Promise<void> {
+  const seq = ++_releaseChannelReqSeq;
+  const channel = (await machinesApi.getFirmwareVersion(machineId).catch(() => null))?.channel;
+  const select = document.getElementById('machineFormOtaChannel') as HTMLSelectElement | null;
+  if (seq !== _releaseChannelReqSeq || !channel || !select) return;
+  _otaChannel = { machineId, channel };
+  select.value = channel;
+  syncGaggiuinoOnlyRowsVisibility();
+}
+
+async function saveOtaChannel(machineId: number): Promise<void> {
+  const row = document.getElementById('machineOtaChannelRow');
+  const select = document.getElementById('machineFormOtaChannel') as HTMLSelectElement | null;
+  if (!row || !select || row.style.display === 'none') return;
+  if (_otaChannel?.machineId !== machineId || select.value === _otaChannel.channel) return;
+  const r = await machinesApi.setFirmwareChannel(machineId, select.value).catch(() => null);
+  if (!r?.ok) { showToast(t('settings_machine_save_error', r?.status ?? '')); return; }
+  _firmwareFetches.delete(machineId); // the next list render asks again
 }
 
 // #2280: the label the type select shows for a type ("Gaggiuino",
@@ -1032,6 +1059,7 @@ const FIRMWARE_STAGE_KEYS: Record<string, string> = {
   C_FW: 'settings_machine_firmware_stage_c_fw',
   F_FW: 'settings_machine_firmware_stage_f_fw',
   F_FS: 'settings_machine_firmware_stage_f_fs',
+  D_FW: 'settings_machine_firmware_stage_d_fw', // GaggiMate (#2598)
 };
 
 // #2229: the stage label key of the step that was running when the machine
@@ -1178,12 +1206,16 @@ export function openMachineForm(machine?: MachineView | null, opts: { inline?: b
   _selectedTheme = machine?.theme || null;
   syncThemeFormUI();
   syncWaterSensorRowVisibility();
+  _otaChannel = null;
+  _releaseChannelReqSeq++; // drop an answer still on its way for another machine
   syncGaggiuinoOnlyRowsVisibility();
   _machineSystemSettings = null;
   // #2422: a machine without host (the seeded default of a fresh install)
   // cannot answer its settings; asking would only log a 502.
   if (machine?.id && machine.type === 'gaggiuino' && machine.host) {
     void loadReleaseChannel(machine.id);
+  } else if (machine?.id && machine.type === 'gaggimate' && machine.host) {
+    void loadOtaChannel(machine.id);
   }
   if (!opts.inline) {
     openDetailSheet({
@@ -1338,6 +1370,7 @@ export async function saveMachineForm(): Promise<void> {
     // #1044: a no-op unless the release-channel row is actually shown (see
     // syncGaggiuinoOnlyRowsVisibility()) -- safe to call unconditionally.
     await _saveReleaseChannel(id);
+    await saveOtaChannel(Number(id));
     closeMachineForm();
     void loadMachines();
     // #748: dedicated signal for an *explicit* save, separate from the

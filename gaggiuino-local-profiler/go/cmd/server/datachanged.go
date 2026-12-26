@@ -209,6 +209,7 @@ func buildDataIgnored() map[string]string {
 	add("POST /api/machine/opmode", "machine-side only: sets the controller's operation mode")
 	add("POST /api/machine/tare", "machine-side only: tares the controller's scale")
 	add("POST /api/machine/service-test", "machine-side only: runs a controller service test")
+	add("PUT /api/machine/firmware/channel", "machine-side only: sets the release channel on the controller")
 	add("POST /api/machine/settings/save", "machine-side only: saves settings on the controller")
 	add("POST /api/machine/settings/{category}", "machine-side only: updates a settings category on the controller")
 	add("POST /api/machines/{id}/test", "machine-side only: tests connectivity to the controller")

@@ -203,16 +203,6 @@ func (a *GaggiMateAdapter) SelectProfile(ctx context.Context, m *Machine, id str
 	return err
 }
 
-// InstalledFirmware returns the firmware version from the live connection, or
-// "" while it is unknown (firmwareVersion, handlers_control.go).
-func (a *GaggiMateAdapter) InstalledFirmware(m *Machine) string {
-	baseURL, ok := normalizeBaseURL(m.Host)
-	if !ok {
-		return ""
-	}
-	return a.live.firmwareVersion(baseURL)
-}
-
 func (a *GaggiMateAdapter) Capabilities() Capabilities {
 	return Capabilities{
 		ProfileEdit:    true,
@@ -250,12 +240,6 @@ func (a *GaggiMateAdapter) ServiceTest(ctx context.Context, m *Machine, peripher
 }
 func (a *GaggiMateAdapter) SaveActiveProfile(ctx context.Context, m *Machine) error {
 	return errSettingsProxyUnsupported
-}
-func (a *GaggiMateAdapter) GetFirmwareProgress(ctx context.Context, m *Machine) (json.RawMessage, error) {
-	return nil, errSettingsProxyUnsupported
-}
-func (a *GaggiMateAdapter) TriggerFirmwareUpdate(ctx context.Context, m *Machine) (json.RawMessage, error) {
-	return nil, errSettingsProxyUnsupported
 }
 func (a *GaggiMateAdapter) GetLiveSensorSnapshot(ctx context.Context, m *Machine) (*proto.SensorStateSnapshotDto, error) {
 	return nil, nil

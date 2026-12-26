@@ -465,7 +465,7 @@ const pt: Partial<Translations> = {
     settings_machine_firmware_update_available:(latest)=>`Atualização de firmware disponível: ${latest}`, settings_machine_firmware_update_btn:'Iniciar atualização',
     settings_machine_firmware_progress_label:(pct)=>`Atualizando firmware… ${pct}%`, settings_machine_firmware_trigger_failed:(msg)=>`Não foi possível iniciar a atualização: ${msg}`,
     settings_machine_firmware_progress_stage_label:(stage, pct)=>`${stage}… ${pct}%`, settings_machine_firmware_stage_c_fw:'Firmware do controlador',
-    settings_machine_firmware_stage_f_fw:'Firmware da interface', settings_machine_firmware_stage_f_fs:'Sistema de arquivos da interface',
+    settings_machine_firmware_stage_d_fw:'Firmware do ecrã', settings_machine_firmware_stage_f_fw:'Firmware da interface', settings_machine_firmware_stage_f_fs:'Sistema de arquivos da interface',
     settings_machine_firmware_update_success_toast:'Atualização de firmware concluída', settings_machine_firmware_update_failed_toast:'A atualização de firmware falhou',
     settings_machine_firmware_update_timeout_toast:'A atualização de firmware ainda está em andamento — confira direto na máquina',
     settings_machine_firmware_keep_powered:'Mantenha a máquina ligada até a atualização terminar. Ela reinicia várias vezes e pode ficar inacessível por alguns minutos.', settings_machine_firmware_restarting:'A máquina está reiniciando…',

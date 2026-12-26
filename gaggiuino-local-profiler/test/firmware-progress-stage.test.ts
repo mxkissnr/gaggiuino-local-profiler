@@ -35,6 +35,7 @@ const STAGE_KEYS = [
   'settings_machine_firmware_stage_c_fw',
   'settings_machine_firmware_stage_f_fw',
   'settings_machine_firmware_stage_f_fs',
+  'settings_machine_firmware_stage_d_fw',
 ];
 
 // Dictionary entries are `string | formatter`; these tests only exercise the
