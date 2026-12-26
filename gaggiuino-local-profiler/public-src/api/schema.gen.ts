@@ -4729,7 +4729,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get orders feature settings */
+        /**
+         * Get orders feature settings
+         * @description A request with the kiosk key gets `enabled` only.
+         */
         get: {
             parameters: {
                 query?: never;

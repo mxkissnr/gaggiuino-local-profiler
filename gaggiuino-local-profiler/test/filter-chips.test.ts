@@ -299,7 +299,7 @@ describe('shared buttons (#2095)', () => {
     expect(sticker).toContain("themedButton('btn btn--primary crop-editor-apply sticker-apply',");
     expect(read('components/confirm-dialog.ts')).toContain("accept.className = opts.destructive === true ? 'btn btn--danger' : 'btn btn--primary';");
     expect(read('components/image-crop.ts')).toContain('class="btn btn--primary crop-editor-apply"');
-    expect(read('views/library/bean-form-sheet.ts')).toContain("{ confirmLabel: t('lib_form_discard'), destructive: true }");
+    expect(read('components/confirm-dialog.ts')).toContain("{ confirmLabel: t('lib_form_discard'), destructive: true }");
   });
 
   it('gives the library forms one primary each and the new bean form one of its two saves', () => {
@@ -559,7 +559,7 @@ describe('dialog close (#2120)', () => {
 
   it('routes both closes to the close functions the Cancel buttons used', () => {
     expect(read('boot/delegation.ts')).toContain("case 'guided-maint-cancel': closeGuidedMaint(); break;");
-    expect(read('views/gaggimate-profile-editor.ts')).toContain("case 'gm-editor-close': closeGaggiMateEditor(); break;");
+    expect(read('views/gaggimate-profile-editor.ts')).toContain("case 'gm-editor-close': void requestCloseGaggiMateEditor(); break;");
   });
 
   it('keeps both answers in the brew confirmation', () => {

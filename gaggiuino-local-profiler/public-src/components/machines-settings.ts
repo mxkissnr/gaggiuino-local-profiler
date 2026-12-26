@@ -1298,6 +1298,7 @@ export function openMachineForm(machine?: MachineView | null, opts: { inline?: b
   } else if (machine?.id && machine.type === 'gaggimate' && machine.host) {
     void loadOtaChannel(machine.id);
   }
+  _formSaved = JSON.stringify(_formPayload());
   if (!opts.inline) {
     openDetailSheet({
       title: machine?.name || t('settings_machines_add'),
@@ -1305,6 +1306,7 @@ export function openMachineForm(machine?: MachineView | null, opts: { inline?: b
       body: html``,
       content: card,
       ...(machine?.id ? { actions: machineDialogActionsHtml(machine) } : {}),
+      dirty: () => _formInSheet && _formDirty(),
       onClose: () => {
         _formInSheet = false;
         card.style.display = 'none';
@@ -1358,6 +1360,31 @@ const MACHINE_FIELD_ERRORS: Record<string, { field: string; key: string }> = {
   host_required: { field: 'machineFormHost', key: 'settings_machine_host_required' },
 };
 
+function _formPayload(): MachineSaveInput {
+  const type = (document.getElementById('machineFormType') as HTMLSelectElement).value as NonNullable<MachineSaveInput['type']>;
+  return {
+    name: (document.getElementById('machineFormName') as HTMLInputElement).value.trim(),
+    type,
+    host: (document.getElementById('machineFormHost') as HTMLInputElement).value.trim(),
+    switchEntity: (document.getElementById('machineFormSwitch') as HTMLInputElement).value.trim() || null,
+    theme: themeForSave(_selectedTheme),
+    hasWaterSensor: type === 'gaggimate' ? ((document.getElementById('machineFormWaterSensor') as HTMLInputElement | null)?.checked || false) : false,
+  };
+}
+
+// #2625: what the form would save, to tell whether something was changed. The
+// release channel loads after the form opened, so it counts against the
+// channel the machine reported.
+let _formSaved = '';
+function _formDirty(): boolean {
+  if (JSON.stringify(_formPayload()) !== _formSaved) return true;
+  const id = Number((document.getElementById('machineFormId') as HTMLInputElement).value);
+  const picked = (field: string): string => (document.getElementById(field) as HTMLSelectElement | null)?.value ?? '';
+  if (_otaChannel?.machineId === id) return picked('machineFormOtaChannel') !== _otaChannel.channel;
+  if (!_machineSystemSettings || _machineSystemSettingsMachineId !== id) return false;
+  return Number(picked('machineFormReleaseChannel')) !== (Number(_machineSystemSettings.releaseChannel) || 0);
+}
+
 // #727: shared by saveMachineForm() and testMachineForm() so the
 // payload-building/fetch logic (and the SSRF-guard error surfacing from
 // #336) lives in exactly one place. Returns the saved machine's id on
@@ -1369,15 +1396,8 @@ const MACHINE_FIELD_ERRORS: Record<string, { field: string; key: string }> = {
 // sync picks the machine up -- so both callers save the same way.
 async function _saveMachine(): Promise<string | number | null> {
   const id = (document.getElementById('machineFormId') as HTMLInputElement).value;
-  const type = (document.getElementById('machineFormType') as HTMLSelectElement).value as NonNullable<MachineSaveInput['type']>;
-  const payload: MachineSaveInput = {
-    name: (document.getElementById('machineFormName') as HTMLInputElement).value.trim(),
-    type,
-    host: (document.getElementById('machineFormHost') as HTMLInputElement).value.trim(),
-    switchEntity: (document.getElementById('machineFormSwitch') as HTMLInputElement).value.trim() || null,
-    theme: themeForSave(_selectedTheme),
-    hasWaterSensor: type === 'gaggimate' ? ((document.getElementById('machineFormWaterSensor') as HTMLInputElement | null)?.checked || false) : false,
-  };
+  const payload = _formPayload();
+  const sent = JSON.stringify(payload);
   const resultEl = document.getElementById('machineFormTestResult');
   // #2448: a blank name or host is refused by Go anyway (#2279), so the form
   // marks the field at once instead of sending a request known to fail.
@@ -1389,6 +1409,7 @@ async function _saveMachine(): Promise<string | number | null> {
   }
   const r = await machinesApi.saveMachine(id || null, payload);
   if (r.ok) {
+    _formSaved = sent;
     const data = await r.json().catch(() => ({})) as { error?: string; id?: number; reachable?: boolean };
     return id || data?.id || null;
   }

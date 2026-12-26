@@ -688,6 +688,9 @@ export async function updateView(): Promise<void> {
   // verdict's delta, the Process deltas and the ghost curve all read it.
   // A's detail response usually primed its curve already.
   const compare = shotAdvice?.compare ?? null;
+  // #2615: no answer at all is a failed request; a shot without a verdict
+  // still gets an answer, with verdict null.
+  const verdictFailed = !shotB && !detailError && shotAdvice === null && !shotHasNoExtraction(shotA);
   const previousShot = compare ? { id: compare.shotId, number: compare.shotNumber } : null;
   if (previousShot) {
     await ensureCurves([previousShot.id]);
@@ -931,7 +934,7 @@ export async function updateView(): Promise<void> {
     // #2248: a shot in which nothing was extracted has no score and no grind
     // verdict; the header and the share card say so instead.
     const noExtraction = shotHasNoExtraction(shotA);
-    const fallbackText = noExtraction ? t('verdict_no_extraction') : t('verdict_no_data');
+    const fallbackText = noExtraction ? t('verdict_no_extraction') : t(verdictFailed ? 'verdict_load_failed' : 'verdict_no_data');
     _el('verdictHeadline').innerHTML = html`${advice ? _adviceHtml(advice) : esc(fallbackText)}${scoreHint}`;
     // #838: duration and avg pressure dropped — they're already shown once
     // each, in the Dauer recipe card (incl. phase breakdown) and the
@@ -954,7 +957,7 @@ export async function updateView(): Promise<void> {
 
   // #2474: after the verdict, so a failed detail overwrites its text; a
   // loaded detail shows the chart and the Process rows again.
-  syncShotDetailError(detailError);
+  syncShotDetailError(detailError, verdictFailed);
 
   // #2152: the comparative grind advice is the similar shots fold row: its
   // title counts the shots, its sub line is the advice, and opening it shows

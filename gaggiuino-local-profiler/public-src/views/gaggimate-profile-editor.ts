@@ -16,6 +16,7 @@ import type { GmPhaseRange } from '../constants.js';
 import { bindPillSelects } from '../components/pill-select.js';
 import { markFieldInvalid, markOutOfRange } from '../components/field-error.js';
 import { attachDialogKeyboard } from '../components/dialog-a11y.js';
+import { confirmDiscard } from '../components/confirm-dialog.js';
 import type { DialogKeyboardHandle } from '../components/dialog-a11y.js';
 import { loadMachineProfileList, loadProfileForEditing } from './library-profile-editor.js';
 import { invalidateGmPhaseCache } from './shots/index.js';
@@ -115,6 +116,16 @@ export function openNewGaggiMateProfile(): void {
   });
 }
 
+// #2625: the profile as it was opened; closing asks when it differs.
+let _openedAs = '';
+
+export async function requestCloseGaggiMateEditor(): Promise<void> {
+  // A typed value reaches the profile when its field loses the focus.
+  (document.activeElement as HTMLElement | null)?.blur?.();
+  if (_profile && JSON.stringify(_profile) !== _openedAs && !await confirmDiscard()) return;
+  if (_profile) closeGaggiMateEditor();
+}
+
 export function closeGaggiMateEditor(): void {
   _editorKeyboard?.release();
   _editorKeyboard = null;
@@ -196,8 +207,9 @@ function _openEditor(profile: GmProfile): void {
   (document.getElementById('gmEditorTitle') as HTMLElement).textContent =
     profile.id != null ? t('gm_editor_title_edit') : t('gm_editor_title_new');
   _render();
+  _openedAs = JSON.stringify(_profile);
   _editorKeyboard?.release();
-  _editorKeyboard = attachDialogKeyboard(modal, closeGaggiMateEditor, {
+  _editorKeyboard = attachDialogKeyboard(modal, () => { void requestCloseGaggiMateEditor(); }, {
     initialFocus: typeof modal.querySelector === 'function'
       ? modal.querySelector<HTMLElement>('.lib-sheet-close')
       : null,
@@ -985,7 +997,7 @@ export function handleGmEditorAction(action: string, el: HTMLElement): void {
   };
 
   switch (action) {
-    case 'gm-editor-close': closeGaggiMateEditor(); break;
+    case 'gm-editor-close': void requestCloseGaggiMateEditor(); break;
     case 'gm-editor-save':  void saveGaggiMateProfile(); break;
 
     case 'gm-type': {

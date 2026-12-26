@@ -79,3 +79,8 @@ export function confirmDialog(message: string, opts: ConfirmDialogOptions = {}):
     overlay.addEventListener('click', e => { if (e.target === overlay) finish(dismissed); });
   });
 }
+
+// The one question before a form with unsaved changes closes.
+export function confirmDiscard(): Promise<boolean> {
+  return confirmDialog(t('lib_form_discard_q'), { confirmLabel: t('lib_form_discard'), destructive: true });
+}

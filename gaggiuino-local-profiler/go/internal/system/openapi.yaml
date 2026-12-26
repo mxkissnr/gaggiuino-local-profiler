@@ -4221,6 +4221,7 @@ paths:
     get:
       tags: [Orders]
       summary: Get orders feature settings
+      description: A request with the kiosk key gets `enabled` only.
       responses:
         "200":
           description: Settings

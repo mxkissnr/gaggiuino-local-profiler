@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/auth"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/ha"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
@@ -110,6 +111,11 @@ func (h *Handlers) getSettings(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		internalError(w, err)
 		return
+	}
+	// #2627: the guest tablet only needs to know whether orders are open; the
+	// notification targets can name people's devices.
+	if auth.IsKioskRequest(r) {
+		s = Settings{"enabled": s["enabled"]}
 	}
 	writeJSON(w, http.StatusOK, s)
 }

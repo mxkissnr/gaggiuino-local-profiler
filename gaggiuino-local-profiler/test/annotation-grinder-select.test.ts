@@ -190,10 +190,11 @@ describe('annotation grinder dropdown (#1960)', () => {
     expect(el('annGrinderOther').value).toBe('Rare Grinder');
     expect(el('annGrinderOther').style.display).toBe('');
 
+    el('annNotes').value = 'a note';
     scheduleAutoSave();
     flushAutoSave();
     await drain();
-    expect(savedPayload().grinder).toBe('Rare Grinder');
+    expect(savedPayload()).toEqual({ notes: 'a note' }); // #2614
   });
 
   it('selects a stored library grinder and hides the free-text input', async () => {
@@ -203,10 +204,11 @@ describe('annotation grinder dropdown (#1960)', () => {
     expect(el('annGrinder').value).toBe('DF64');
     expect(el('annGrinderOther').style.display).toBe('none');
 
+    el('annNotes').value = 'a note';
     scheduleAutoSave();
     flushAutoSave();
     await drain();
-    expect(savedPayload().grinder).toBe('DF64');
+    expect(savedPayload()).toEqual({ notes: 'a note' }); // #2614
   });
 
   it('never normalises a stored name that differs only in case', async () => {
@@ -216,10 +218,11 @@ describe('annotation grinder dropdown (#1960)', () => {
     expect(el('annGrinder').value).toBe('__other__');
     expect(el('annGrinderOther').value).toBe('niche zero');
 
+    el('annNotes').value = 'a note';
     scheduleAutoSave();
     flushAutoSave();
     await drain();
-    expect(savedPayload().grinder).toBe('niche zero');
+    expect(savedPayload()).toEqual({ notes: 'a note' }); // #2614
   });
 
   it('leaves a shot without a grinder without one instead of taking the first', async () => {
@@ -228,10 +231,11 @@ describe('annotation grinder dropdown (#1960)', () => {
 
     expect(el('annGrinder').value).toBe('');
 
+    el('annNotes').value = 'a note';
     scheduleAutoSave();
     flushAutoSave();
     await drain();
-    expect(savedPayload().grinder).toBe('');
+    expect(savedPayload()).toEqual({ notes: 'a note' }); // #2614
   });
 
   it('shows a stored name in the free-text input when the library has no grinders', async () => {
@@ -241,10 +245,11 @@ describe('annotation grinder dropdown (#1960)', () => {
     expect(el('annGrinderOther').style.display).toBe('');
     expect(el('annGrinderOther').value).toBe('Rare Grinder');
 
+    el('annNotes').value = 'a note';
     scheduleAutoSave();
     flushAutoSave();
     await drain();
-    expect(savedPayload().grinder).toBe('Rare Grinder');
+    expect(savedPayload()).toEqual({ notes: 'a note' }); // #2614
   });
 
   it('saves a typed name with an empty grinder library', async () => {

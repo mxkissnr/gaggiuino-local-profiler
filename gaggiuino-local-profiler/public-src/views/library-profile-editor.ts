@@ -24,7 +24,7 @@ import type { Html } from '../utils.js';
 import { getProfileDraft } from '../api/library.js';
 import type { ProfileDraft } from '../api/library.js';
 import { TARGET_ICON_SVG, ICON_TRASH } from '../icons.js';
-import { confirmDialog } from '../components/confirm-dialog.js';
+import { confirmDialog, confirmDiscard } from '../components/confirm-dialog.js';
 import { attachDialogKeyboard } from '../components/dialog-a11y.js';
 import type { DialogKeyboardHandle } from '../components/dialog-a11y.js';
 import { markFieldInvalid, markOutOfRange } from '../components/field-error.js';
@@ -238,14 +238,25 @@ export function openProfileForm(profile?: MachineProfile | null, beanId?: string
   (document.getElementById('profileEditorModal') as HTMLElement).classList.add('open');
   (document.getElementById('profileEditorModal') as HTMLElement).style.display = 'flex';
   renderProfilePreviewChart();
+  _openedAs = _formState();
   // #2154: the name row sits at the bottom of the phone sheet now; start
   // at the top, on the sheet's close button.
   _editorKeyboard?.release();
   _editorKeyboard = attachDialogKeyboard(
     document.getElementById('profileEditorModal'),
-    closeProfileForm,
+    () => { void requestCloseProfileForm(); },
     { initialFocus: document.getElementById('closeProfileFormBtn') },
   );
+}
+
+// #2625: the form as it was opened (or as the bean's draft filled it); closing
+// asks when it differs.
+let _openedAs = '';
+const _formState = (): string => JSON.stringify(_collectProfile());
+
+export async function requestCloseProfileForm(): Promise<void> {
+  if (_formState() !== _openedAs && !await confirmDiscard()) return;
+  closeProfileForm();
 }
 
 export function closeProfileForm(): void {
@@ -290,7 +301,9 @@ async function _loadBeanDraft(beanId: number): Promise<void> {
     showToast(t('mbk_err_generic'));
     return;
   }
+  const untouched = _formState() === _openedAs;
   _applySuggestion(draft);
+  if (untouched) _openedAs = _formState();
 }
 
 function _applySuggestion(suggestion: ProfileDraft): void {

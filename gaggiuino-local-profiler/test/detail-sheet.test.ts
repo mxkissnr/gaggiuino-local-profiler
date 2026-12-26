@@ -7,7 +7,10 @@ const g = globalThis as unknown as Record<string, unknown>;
 g.localStorage ??= { getItem: () => null, setItem: () => {} };
 g.navigator ??= { language: 'en-US' };
 
-const { openDetailSheet, closeDetailSheet, clampPopTop } = await import('../public-src/components/detail-sheet.js');
+const confirmDiscard = vi.hoisted(() => vi.fn(() => Promise.resolve(false)));
+vi.mock('../public-src/components/confirm-dialog.js', () => ({ confirmDiscard }));
+
+const { openDetailSheet, closeDetailSheet, requestCloseDetailSheet, clampPopTop } = await import('../public-src/components/detail-sheet.js');
 const { html } = await import('../public-src/utils.js');
 
 type KeyHandler = (e: KeyboardEvent) => void;
@@ -78,6 +81,27 @@ describe('detail sheet (#1467)', () => {
   beforeEach(() => { host = makeHost(); });
   // Reset the module's key-listener bookkeeping between tests.
   afterEach(() => { closeDetailSheet(); });
+
+  it('asks before it closes with unsaved changes (#2625)', async () => {
+    installDom(host, null, true);
+    let dirty = true;
+    openDetailSheet({ title: 'form', body: html``, dirty: () => dirty });
+
+    confirmDiscard.mockResolvedValueOnce(false);
+    expect(requestCloseDetailSheet()).toBe(false);
+    await Promise.resolve(); await Promise.resolve();
+    expect(host.classList.contains('open')).toBe(true);
+
+    confirmDiscard.mockResolvedValueOnce(true);
+    requestCloseDetailSheet();
+    await Promise.resolve(); await Promise.resolve();
+    expect(host.classList.contains('open')).toBe(false);
+
+    dirty = false;
+    openDetailSheet({ title: 'form', body: html``, dirty: () => dirty });
+    expect(requestCloseDetailSheet()).toBe(true);
+    expect(confirmDiscard).toHaveBeenCalledTimes(2);
+  });
 
   it('renders the title, sub and body into #detailSheet as a modal dialog', () => {
     installDom(host, null, false);
