@@ -505,7 +505,7 @@ const pt: Partial<Translations> = {
     mbk_preupdate_confirm:'Atualizar o firmware agora sem backup?', mbk_note_label:'Nota para este backup (opcional)', mbk_note_placeholder:'ex.: antes da descalcificação',
     mbk_restore:'Restaurar', mbk_restore_title:(date)=>`Restaurar o backup de ${date}?`,
     mbk_restore_body:'A máquina recebe as configurações e os perfis deste backup e depois reinicia. As configurações de Wi-Fi e MQTT continuam como estão.',
-    mbk_restore_body_gaggimate:'A máquina recebe as configurações e os perfis deste backup e depois reinicia. As configurações de Wi-Fi e o login MQTT continuam como estão, assim como os perfis que não estão no backup.',
+    mbk_restore_body_gaggimate:'A máquina recebe as configurações e os perfis deste backup e depois reinicia. As configurações de Wi-Fi e a conexão MQTT continuam como estão, assim como os perfis que não estão no backup.',
     mbk_err_incomplete:'A máquina assumiu as configurações, mas não todos os perfis. Restaure o backup de novo.',
     mbk_err_control_disabled:'Ative primeiro o controle da máquina nas configurações. Sem ele, o GLP não grava nada em uma GaggiMate.',
     mbk_restore_before:'Antes de restaurar, o GLP salva o estado atual da máquina como um novo backup.',

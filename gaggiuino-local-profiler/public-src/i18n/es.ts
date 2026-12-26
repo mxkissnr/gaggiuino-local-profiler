@@ -503,7 +503,7 @@ const es: Partial<Translations> = {
     mbk_preupdate_confirm:'¿Actualizar ahora el firmware sin copia?', mbk_note_label:'Nota para esta copia (opcional)', mbk_note_placeholder:'ej. antes de descalcificar',
     mbk_restore:'Restaurar', mbk_restore_title:(date)=>`¿Restaurar la copia del ${date}?`,
     mbk_restore_body:'La máquina recibe los ajustes y perfiles de esta copia y después se reinicia. Sus ajustes de Wi-Fi y MQTT no cambian.',
-    mbk_restore_body_gaggimate:'La máquina recibe los ajustes y perfiles de esta copia y después se reinicia. Sus ajustes de Wi-Fi y su acceso MQTT no cambian, ni tampoco los perfiles que no están en la copia.',
+    mbk_restore_body_gaggimate:'La máquina recibe los ajustes y perfiles de esta copia y después se reinicia. Sus ajustes de Wi-Fi y su conexión MQTT no cambian, ni tampoco los perfiles que no están en la copia.',
     mbk_err_incomplete:'La máquina ha aplicado los ajustes, pero no todos los perfiles. Restaura la copia otra vez.',
     mbk_err_control_disabled:'Activa primero el control de la máquina en los ajustes. Sin él, GLP no escribe en una GaggiMate.',
     mbk_restore_before:'Antes de restaurar, GLP guarda el estado actual de la máquina como una copia nueva.',

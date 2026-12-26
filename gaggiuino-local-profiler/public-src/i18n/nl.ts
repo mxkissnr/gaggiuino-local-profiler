@@ -503,7 +503,7 @@ const nl: Partial<Translations> = {
     mbk_preupdate_confirm:'De firmware nu zonder backup bijwerken?', mbk_note_label:'Notitie bij deze backup (optioneel)', mbk_note_placeholder:'bijv. voor het ontkalken',
     mbk_restore:'Herstellen', mbk_restore_title:(date)=>`De backup van ${date} herstellen?`,
     mbk_restore_body:'De machine krijgt de instellingen en profielen van deze backup en start daarna opnieuw op. De wifi- en MQTT-instellingen blijven zoals ze zijn.',
-    mbk_restore_body_gaggimate:'De machine krijgt de instellingen en profielen van deze backup en start daarna opnieuw op. De wifi-instellingen en de MQTT-login blijven zoals ze zijn, net als profielen die niet in de backup staan.',
+    mbk_restore_body_gaggimate:'De machine krijgt de instellingen en profielen van deze backup en start daarna opnieuw op. De wifi-instellingen en de MQTT-verbinding blijven zoals ze zijn, net als profielen die niet in de backup staan.',
     mbk_err_incomplete:'De machine heeft de instellingen overgenomen, maar niet alle profielen. Zet de backup nog een keer terug.',
     mbk_err_control_disabled:'Zet eerst machinebediening aan in de instellingen. Zonder schrijft GLP niets naar een GaggiMate.',
     mbk_restore_before:'Voor het herstellen slaat GLP de huidige stand van de machine op als nieuwe backup.',

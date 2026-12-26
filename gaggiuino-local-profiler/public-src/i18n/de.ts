@@ -503,7 +503,7 @@ const de: Partial<Translations> = {
     mbk_preupdate_confirm:'Firmware jetzt ohne Backup aktualisieren?', mbk_note_label:'Notiz zu diesem Backup (optional)', mbk_note_placeholder:'z.B. vor dem Entkalken',
     mbk_restore:'Wiederherstellen', mbk_restore_title:(date)=>`Backup vom ${date} wiederherstellen?`,
     mbk_restore_body:'Die Maschine erhält die Einstellungen und Profile dieses Backups und startet danach neu. Ihre WLAN- und MQTT-Einstellungen bleiben, wie sie sind.',
-    mbk_restore_body_gaggimate:'Die Maschine erhält die Einstellungen und Profile dieses Backups und startet danach neu. Ihre WLAN-Einstellungen und ihr MQTT-Login bleiben, wie sie sind, ebenso Profile, die nicht im Backup stehen.',
+    mbk_restore_body_gaggimate:'Die Maschine erhält die Einstellungen und Profile dieses Backups und startet danach neu. Ihre WLAN-Einstellungen und ihre MQTT-Verbindung bleiben, wie sie sind, ebenso Profile, die nicht im Backup stehen.',
     mbk_err_incomplete:'Die Maschine hat die Einstellungen übernommen, aber nicht alle Profile. Stelle das Backup noch einmal wieder her.',
     mbk_err_control_disabled:'Schalte zuerst die Maschinensteuerung in den Einstellungen ein. Ohne sie schreibt GLP nichts auf eine GaggiMate.',
     mbk_restore_before:'Vor dem Wiederherstellen speichert GLP den aktuellen Stand der Maschine als neues Backup.',

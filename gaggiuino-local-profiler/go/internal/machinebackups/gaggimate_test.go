@@ -15,7 +15,8 @@ import (
 func mateDoc(steam, shots string) string {
 	return `{"format":"gaggimate-settings","version":1,"firmware":{"display":"v1.9.0","controller":"v1.9.0"},` +
 		`"settings":{"targetSteamTemp":` + steam + `,"shotsSinceBackflush":` + shots + `,"homekit":false,` +
-		`"wifiSsid":"SECRET-ssid","wifiPassword":"SECRET-wifi","apPassword":"SECRET-ap","haUser":"SECRET-user","haPassword":"SECRET-ha"},` +
+		`"wifiSsid":"SECRET-ssid","wifiPassword":"SECRET-wifi","apPassword":"SECRET-ap","haUser":"SECRET-user","haPassword":"SECRET-ha",` +
+		`"homeAssistant":true,"haIP":"SECRET-broker","haPort":1883,"haTopic":"SECRET-topic","smartGrindIp":"SECRET-plug"},` +
 		`"profiles":[{"id":"a1","label":"Lever","type":"pro","temperature":93,"favorite":true,"phases":[{"name":"Brew","phase":"brew","valve":1,"duration":28,"pump":100}]}]}`
 }
 

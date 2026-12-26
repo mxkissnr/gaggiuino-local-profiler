@@ -503,7 +503,7 @@ const fr: Partial<Translations> = {
     mbk_preupdate_confirm:'Mettre à jour le firmware maintenant sans sauvegarde ?', mbk_note_label:'Note pour cette sauvegarde (facultative)', mbk_note_placeholder:'ex. avant le détartrage',
     mbk_restore:'Restaurer', mbk_restore_title:(date)=>`Restaurer la sauvegarde du ${date} ?`,
     mbk_restore_body:'La machine reçoit les réglages et les profils de cette sauvegarde, puis redémarre. Ses réglages Wi-Fi et MQTT restent inchangés.',
-    mbk_restore_body_gaggimate:'La machine reçoit les réglages et les profils de cette sauvegarde, puis redémarre. Ses réglages Wi-Fi et ses identifiants MQTT restent inchangés, tout comme les profils absents de la sauvegarde.',
+    mbk_restore_body_gaggimate:'La machine reçoit les réglages et les profils de cette sauvegarde, puis redémarre. Ses réglages Wi-Fi et sa connexion MQTT restent inchangés, tout comme les profils absents de la sauvegarde.',
     mbk_err_incomplete:'La machine a repris les réglages, mais pas tous les profils. Restaurez la sauvegarde encore une fois.',
     mbk_err_control_disabled:'Activez d\'abord la commande de la machine dans les réglages. Sans elle, GLP n\'écrit rien sur une GaggiMate.',
     mbk_restore_before:'Avant la restauration, GLP enregistre l\'état actuel de la machine comme nouvelle sauvegarde.',

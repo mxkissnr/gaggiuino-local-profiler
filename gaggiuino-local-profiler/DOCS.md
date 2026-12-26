@@ -756,7 +756,7 @@ Over MCP, `get_shot` and `compare_shots` report the same values.
 **On a GaggiMate** (firmware v1.9.0 or newer) a few things differ:
 
 - A restore needs **Machine control** switched on, and is also refused while the machine flushes, grinds or is in hot water mode.
-- Its files never contain a password, not even when downloaded. The Wi-Fi name, the network name and the MQTT login are left out too, so a restore never changes them. After replacing the display, set these up by hand first.
+- Its files never contain a password, not even when downloaded. The Wi-Fi name, the network name, the whole MQTT connection and the address of a smart plug for the grinder are left out too, so a restore never changes them. After replacing the display, set these up by hand first.
 - Profiles that are not in the backup stay on the machine.
 - The machine's own backflush and descaling counters are kept in the backup but not written back, and a changed counter alone does not make a new automatic backup.
 - If the firmware ever sends an unknown setting that looks like a password, GLP makes no backup until a GLP update knows it.

@@ -127,7 +127,12 @@ func TestGaggiMateBackup_NeedsFirmware190(t *testing.T) {
 func TestGaggiMateRestore_WritesSettingsProfilesAndRestarts(t *testing.T) {
 	f := newMateBackupFixture(t)
 	f.settings["maxPumpPower"], f.settings["shotsSinceBackflush"] = 87.5, 12.0
-	body := f.stripped()
+	// An edited file names what the machine must keep.
+	body := []byte(strings.Replace(string(f.stripped()), `"settings":{`, `"settings":{"haIP":"192.0.2.1","haPort":1883,`+
+		`"homeAssistant":true,"haTopic":"x","smartGrindIp":"192.0.2.2","wifiSsid":"x","restart":true,`, 1))
+	if !strings.Contains(string(body), "192.0.2.1") {
+		t.Fatal("the edited fields are missing")
+	}
 	f.settings["targetSteamTemp"], f.settings["clock24hFormat"], f.settings["maxPumpPower"] = 120.0, false, 100.0
 
 	if err := f.a.RestoreSettingsBackup(context.Background(), f.m, body); err != nil {
@@ -141,7 +146,8 @@ func TestGaggiMateRestore_WritesSettingsProfilesAndRestarts(t *testing.T) {
 		got.Get("maxPumpPower") != "87.5" || got.Get("startupMode") != "standby" {
 		t.Errorf("settings form = %v", got)
 	}
-	for _, key := range []string{"wifiSsid", "wifiPassword", "apPassword", "haUser", "haPassword", "shotsSinceBackflush", "restart"} {
+	for _, key := range []string{"wifiSsid", "wifiPassword", "apPassword", "haUser", "haPassword",
+		"homeAssistant", "haIP", "haPort", "haTopic", "smartGrindIp", "shotsSinceBackflush", "restart"} {
 		if posts[0].Has(key) {
 			t.Errorf("the restore wrote %q", key)
 		}

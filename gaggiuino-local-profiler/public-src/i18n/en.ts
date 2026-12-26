@@ -503,7 +503,7 @@ const en: Translations = {
     mbk_preupdate_confirm:'Update the firmware without a backup now?', mbk_note_label:'Note for this backup (optional)', mbk_note_placeholder:'e.g. before descaling',
     mbk_restore:'Restore', mbk_restore_title:(date)=>`Restore the backup from ${date}?`,
     mbk_restore_body:'The machine gets this backup\'s settings and profiles and then restarts. Its Wi-Fi and MQTT settings stay as they are.',
-    mbk_restore_body_gaggimate:'The machine gets this backup\'s settings and profiles and then restarts. Its Wi-Fi settings and MQTT login stay as they are, and so do profiles that are not in the backup.',
+    mbk_restore_body_gaggimate:'The machine gets this backup\'s settings and profiles and then restarts. Its Wi-Fi settings and MQTT connection stay as they are, and so do profiles that are not in the backup.',
     mbk_err_incomplete:'The machine took over the settings, but not every profile. Restore the backup again.',
     mbk_err_control_disabled:'Turn on machine control in the settings first. Without it GLP does not write to a GaggiMate.',
     mbk_restore_before:'Before restoring, GLP saves the machine\'s current state as a new backup.',

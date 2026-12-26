@@ -33,11 +33,14 @@ var (
 )
 
 // gaggiMateNotBackedUp lists the settings fields that never enter a backup:
-// the credentials, everything that names the network, and values that report a
-// state instead of a setting.
+// the credentials, everything that names the network or an address the machine
+// connects to, and values that report a state instead of a setting. The MQTT
+// broker's address counts as part of its login: the machine keeps its own login,
+// so an edited file could otherwise send it to another broker.
 var gaggiMateNotBackedUp = []string{
 	"wifiPassword", "apPassword", "haUser", "haPassword",
 	"wifiSsid", "mdnsName", "apMode", "deviceIp",
+	"homeAssistant", "haIP", "haPort", "haTopic", "smartGrindIp",
 	"controllerError", "machineHardwareReady", "machineHardwareApplyPending",
 	"machineHardwareError", "machineHardwareConfiguration", "steamControlsAvailable",
 }

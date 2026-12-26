@@ -759,7 +759,7 @@ Der Tab **Live** zeigt die aktuelle Leistung der Maschine in Watt, im Leerlauf, 
 **Bei einer GaggiMate** (Firmware v1.9.0 oder neuer) ist einiges anders:
 
 - Eine Wiederherstellung braucht die eingeschaltete **Maschinensteuerung** und wird auch abgelehnt, während die Maschine spült, mahlt oder im Heißwasser-Modus ist.
-- Ihre Dateien enthalten nie ein Passwort, auch nicht beim Herunterladen. WLAN-Name, Netzwerkname und MQTT-Login fehlen ebenfalls, eine Wiederherstellung ändert sie also nie. Nach einem Tausch des Displays richtest du sie zuerst von Hand ein.
+- Ihre Dateien enthalten nie ein Passwort, auch nicht beim Herunterladen. WLAN-Name, Netzwerkname, die gesamte MQTT-Verbindung und die Adresse einer Steckdose für die Mühle fehlen ebenfalls, eine Wiederherstellung ändert sie also nie. Nach einem Tausch des Displays richtest du sie zuerst von Hand ein.
 - Profile, die nicht im Backup stehen, bleiben auf der Maschine.
 - Die eigenen Zähler der Maschine für Rückspülen und Entkalken stehen im Backup, werden aber nicht zurückgeschrieben, und ein geänderter Zähler allein erzeugt kein neues automatisches Backup.
 - Schickt die Firmware einmal eine unbekannte Einstellung, die nach einem Passwort aussieht, macht GLP kein Backup, bis ein GLP-Update sie kennt.
