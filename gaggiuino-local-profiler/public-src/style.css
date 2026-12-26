@@ -1358,7 +1358,7 @@
 
         /* ── Annotation panel ── */
         .star-rating { display: flex; gap: var(--sp-1); }
-        .star { cursor: pointer; color: var(--gray-700); transition: color .12s; user-select: none; line-height: 0; border:none; background:none; padding:0; }
+        .star { cursor: pointer; color: var(--gray-700); transition: color .12s; user-select: none; line-height: 0; border:none; background:none; padding:0; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; }
         .star:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius: var(--radius-ctl); }
         .star .star-glyph { width: 22px; height: 22px; fill: none; }
         .star.active, .star:hover { color: var(--accent-ink); }
@@ -1368,7 +1368,7 @@
            viewport width, so this is gated on (hover: none) rather than a
            max-width breakpoint (a touch laptop at desktop width needs it too). */
         @media (hover: none) {
-            .star { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+            .star { min-width: 44px; min-height: 44px; }
         }
 
         .annotation-photo-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-4); }
@@ -1928,7 +1928,7 @@
         .lib-shelf-row.muted { filter: saturate(.25); opacity:.6; }
         .lib-shelf-row.muted:hover, .lib-shelf-row.muted:focus-visible { filter: saturate(.6); opacity:.85; }
         .lib-shelf-archive { margin-top: var(--sp-4); }
-        .lib-shelf-archive-summary { cursor:pointer; list-style:none; }
+        .lib-shelf-archive-summary { min-height: var(--ctl-height); align-items: center; cursor:pointer; list-style:none; }
         .lib-shelf-archive-summary::-webkit-details-marker { display:none; }
         .lib-shelf-archive-summary::before { content:'\25B8'; transition: transform .2s ease; }
         .lib-shelf-archive[open] > .lib-shelf-archive-summary::before { transform: rotate(90deg); }
@@ -2687,7 +2687,7 @@
             .annotation-actions { flex-direction: column; align-items: stretch; gap: var(--sp-2); }
             .star              { padding: var(--sp-2) var(--sp-2); font-size: var(--fs-5); }
             /* #1960: every library picker and its free-text fallback is a 44px target on a phone. */
-            .annotation-field select, .lib-form-field select, select.machine-form-input, #annGrinderOther, #lsGrinderOther, #dwGrinderOther { min-height: 44px; }
+            .annotation-field select, .annotation-field input, .lib-form-field select, .lib-form-field input:not([type="checkbox"]), .machine-form-input, #annGrinderOther, #lsGrinderOther, #dwGrinderOther { min-height: 44px; }
         }
         /* ── Maintenance view: Dashboard redesign (#393) ── */
         #maintenance-view {
