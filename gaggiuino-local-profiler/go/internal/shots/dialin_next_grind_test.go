@@ -39,20 +39,38 @@ func TestDialinSingleHoldIsNotConverged(t *testing.T) {
 	}
 }
 
+// #2630: the wizard and the shot page read the same time the same way.
+func TestDialinDirectionMatchesShotAdvice(t *testing.T) {
+	want := map[string]string{"finer": "finer", "coarser": "coarser", "ok": "hold"}
+	for _, win := range []*TimeTarget{nil, {MinS: 40, MaxS: 50}} {
+		var band *DialinBand
+		if win != nil {
+			band = &DialinBand{Low: float64(win.MinS), High: float64(win.MaxS)}
+		}
+		for tenths := 100.0; tenths <= 700; tenths++ {
+			advice := ShotGrindAdvice(adviceShot(tenths, ""), ScoreTargets{Time: win}, "en")
+			got := NextDialinGrind([]DialinRound{dr(20, tenths/10)}, nil, band)
+			if got.Type != want[advice.Type] {
+				t.Fatalf("%.1f s, window %v: page %q, wizard %q", tenths/10, win, advice.Type, got.Type)
+			}
+		}
+	}
+}
+
 func TestDialinHalvesStepOnDirectionFlip(t *testing.T) {
 	r1 := dr(20, 20)
 	s1 := NextDialinGrind([]DialinRound{r1}, nil, nil)
 	if s1.Type != "finer" || nextOf(t, s1) != 18.6 {
 		t.Fatalf("round 1: %+v", s1)
 	}
-	s2 := NextDialinGrind([]DialinRound{r1, dr(18.6, 35)}, nil, nil)
+	s2 := NextDialinGrind([]DialinRound{r1, dr(18.6, 45)}, nil, nil)
 	if s2.Type != "coarser" || !near(s2.Delta, 0.7) || !near(nextOf(t, s2), 19.3) {
 		t.Fatalf("round 2: %+v", s2)
 	}
 }
 
 func TestDialinKeepsStepWhenDirectionRepeats(t *testing.T) {
-	s := NextDialinGrind([]DialinRound{dr(20, 20), dr(18.6, 24)}, nil, nil)
+	s := NextDialinGrind([]DialinRound{dr(20, 20), dr(18.6, 22)}, nil, nil)
 	if s.Type != "finer" || !near(s.Delta, -1.4) || !near(nextOf(t, s), 17.2) {
 		t.Fatalf("got %+v", s)
 	}
@@ -94,7 +112,7 @@ func TestDialinChannelingRoundHoldsAndIsSkipped(t *testing.T) {
 		t.Fatalf("got %+v", s)
 	}
 	mid := DialinRound{Grind: 18.6, Seconds: 99, Channeling: true}
-	s3 := NextDialinGrind([]DialinRound{dr(20, 20), mid, dr(18.6, 24)}, nil, nil)
+	s3 := NextDialinGrind([]DialinRound{dr(20, 20), mid, dr(18.6, 22)}, nil, nil)
 	if s3.Type != "finer" || !near(s3.Delta, -1.4) {
 		t.Fatalf("got %+v", s3)
 	}
@@ -107,7 +125,7 @@ func TestDialinNoExtractionRoundHoldsTheGrind(t *testing.T) {
 		t.Fatalf("got %+v", s)
 	}
 	// It gives no direction and no step update: the round after it keeps the step.
-	s3 := NextDialinGrind([]DialinRound{dr(20, 20), {Grind: 18.6, Seconds: 2, NoExtraction: true}, dr(18.6, 24)}, nil, nil)
+	s3 := NextDialinGrind([]DialinRound{dr(20, 20), {Grind: 18.6, Seconds: 2, NoExtraction: true}, dr(18.6, 22)}, nil, nil)
 	if s3.Type != "finer" || !near(s3.Delta, -1.4) {
 		t.Fatalf("got %+v", s3)
 	}
@@ -168,8 +186,8 @@ func TestDialinSteplessDialMovesTenths(t *testing.T) {
 		}
 		rounds = append(rounds, dr(next, 20))
 	}
-	mild := NextDialinGrind([]DialinRound{dr(8.3, 30)}, stepless09, nil)
-	if mild.Delta != 0.1 || nextOf(t, mild) != 8.4 {
+	mild := NextDialinGrind([]DialinRound{dr(8.3, 22)}, stepless09, nil)
+	if mild.Delta != -0.2 || nextOf(t, mild) != 8.1 {
 		t.Fatalf("mild: %+v", mild)
 	}
 }
@@ -192,7 +210,7 @@ func TestDialinHoldsAtEitherEndOfRange(t *testing.T) {
 	if atMin.Type != "hold" || atMin.Delta != 0 || nextOf(t, atMin) != 0 || atMin.Reason != "dialin_hold_repeat" {
 		t.Fatalf("at min: %+v", atMin)
 	}
-	atMax := NextDialinGrind([]DialinRound{dr(9, 35)}, stepless09, nil)
+	atMax := NextDialinGrind([]DialinRound{dr(9, 45)}, stepless09, nil)
 	if atMax.Type != "hold" || nextOf(t, atMax) != 9 || atMax.Reason != "dialin_hold_repeat" {
 		t.Fatalf("at max: %+v", atMax)
 	}

@@ -36,14 +36,15 @@ type grindEdges struct{ farShort, short, long, farLong float64 }
 // shot has one (#1504), else the defaults.
 func grindEdgesFor(target *TimeTarget) grindEdges {
 	if target != nil && target.MinS < target.MaxS {
-		return grindEdges{
-			farShort: float64(target.MinS - 7),
-			short:    float64(target.MinS - 2),
-			long:     float64(target.MaxS + 7),
-			farLong:  float64(target.MaxS + 15),
-		}
+		return windowGrindEdges(float64(target.MinS), float64(target.MaxS))
 	}
 	return grindEdges{farShort: grindFarShortS, short: grindShortS, long: grindLongS, farLong: grindFarLongS}
+}
+
+// windowGrindEdges are the edges around a time window in seconds; the Dial-In
+// wizard's next grind uses them too (#2630).
+func windowGrindEdges(low, high float64) grindEdges {
+	return grindEdges{farShort: low - 7, short: low - 2, long: high + 7, farLong: high + 15}
 }
 
 // ShotGrindAdvice is the grind verdict for one shot in lang. targets are the
