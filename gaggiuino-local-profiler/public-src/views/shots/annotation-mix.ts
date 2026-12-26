@@ -37,6 +37,9 @@ let _scheduleAutoSave: (() => void) | null = null;
 let _primaryWiredTo: HTMLSelectElement | null = null;
 
 const _gramsId  = (i: number): string => `annMixGrams${i}`;
+
+/** The ids of the gram fields on screen; none for a single-bean shot. */
+export const mixGramsIds = (): string[] => (isMixActive() ? _rows.map((_, i) => _gramsId(i)) : []);
 const _selectId = (i: number): string => `annMixBean${i}`;
 
 function _el<T extends HTMLElement>(id: string): T | null {

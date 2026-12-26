@@ -1,3 +1,4 @@
+import { markOutOfRange } from '../../components/field-error.js';
 import { S }                              from '../../state/index.js';
 import type { LibraryRow, ShotMeta } from '../../state/index.js';
 import { t, tHtml }                       from '../../i18n.js';
@@ -17,7 +18,7 @@ import { failedQuickRating, setQuickRatingError } from '../../components/quick-r
 import { localeFor } from '../../constants.js';
 import type { BeanMixPartInput, BeanMixPartPayload } from '../../shared/bean-mix.js';
 import { getGrindFieldValue, renderGrindField } from './grind-field.js';
-import { initBeanMix, loadBeanMix, mixFields, mixParts, resetBeanMix } from './annotation-mix.js';
+import { initBeanMix, loadBeanMix, mixFields, mixParts, resetBeanMix, mixGramsIds } from './annotation-mix.js';
 import { cropAndUploadPhoto, adjustPhoto, savedPhotoRow } from '../../photo-upload.js';
 import type { PhotoCropShape } from '../../photo-upload.js';
 import { showToast } from '../../components/toast.js';
@@ -395,6 +396,8 @@ async function _performAnnotationSave(): Promise<void> {
       if (S.primaryShotId === id) _setAutoSaveStatus('saved');
     } else {
       _panelSaveFailed(id, prev, false, payload);
+      // #2622: name the allowed range at the field the server refused.
+      if (_panelShotId === id) markOutOfRange(['annDose', 'annTds', ...mixGramsIds()], false);
     }
   } finally { _saveCount--; }
 }

@@ -160,6 +160,16 @@ describe('markOutOfRange', () => {
     for (const value of ['', '0', '100']) expect(check({ value, min: '0', max: '100' }).bad).toBe(false);
   });
 
+  it('leaves the focus alone when asked to (#2622)', () => {
+    const { created } = installNoteDocument();
+    const input = Object.assign(new FakeInput(), { id: 'f', value: '900', min: '0', max: '100', focus: () => { throw new Error('focused'); } });
+    const doc = globalThis.document as unknown as { getElementById: (id: string) => unknown };
+    const notes = doc.getElementById;
+    doc.getElementById = id => (id === 'f' ? input : notes(id));
+    expect(markOutOfRange(['f'], false)).toBe(true);
+    expect(created[0]?.textContent).toBe('Enter a value from 0 to 100.');
+  });
+
   it('refuses a date in the future', () => {
     expect(check({ value: '2999-01-01', type: 'date' }).bad).toBe(true);
     expect(check({ value: '2024-05-01', type: 'date' }).bad).toBe(false);
