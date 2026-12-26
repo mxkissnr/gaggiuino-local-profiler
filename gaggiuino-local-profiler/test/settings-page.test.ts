@@ -25,7 +25,6 @@ const reloads = vi.hoisted(() => ({
     mqtt: vi.fn<() => void>(),
     shotDefaults: vi.fn<() => void>(),
     freshness: vi.fn<() => void | Promise<void>>(),
-    notify: vi.fn<() => Promise<void>>(),
     mcp: vi.fn<() => Promise<void>>(),
 }));
 const sheet = vi.hoisted(() => ({ openDetailSheet: vi.fn<(opts: SettingsDialogOptions) => void>() }));
@@ -33,7 +32,6 @@ const sheet = vi.hoisted(() => ({ openDetailSheet: vi.fn<(opts: SettingsDialogOp
 vi.mock('../public-src/components/mqtt-settings.js', () => ({ loadMqttSettings: reloads.mqtt }));
 vi.mock('../public-src/components/shot-defaults-settings.js', () => ({ renderShotDefaultsSettingsCard: reloads.shotDefaults }));
 vi.mock('../public-src/components/bean-freshness-settings.js', () => ({ renderBeanFreshnessSettings: reloads.freshness }));
-vi.mock('../public-src/components/notify-settings.js', () => ({ loadNotifySettingsCard: reloads.notify }));
 vi.mock('../public-src/components/mcp-settings.js', () => ({ loadMcpSettingsCard: reloads.mcp }));
 vi.mock('../public-src/components/detail-sheet.js', () => ({ openDetailSheet: sheet.openDetailSheet }));
 
@@ -68,7 +66,7 @@ describe('settings markup: every setting sits in exactly one sub-page (#2038)', 
 
     const SETTING_IDS = [
         'themeToggleGroup', 'accentSwatches', 'bottomNavConfigList',
-        'popupSettingsCard', 'notifySettingsList', 'notifySettingsSaveBtn',
+        'popupSettingsCard', 'notifySettingsList',
         'mcpSettingsList', 'mcpSettingsSaveBtn', 'machineControlEnabled',
         'sdDrinkType', 'sdDose', 'shotDefaultsSaveBtn',
         'bfDegasUntil', 'bfLowStock', 'bfSaveBtn', 'bfResetBtn',
@@ -77,6 +75,15 @@ describe('settings markup: every setting sits in exactly one sub-page (#2038)', 
         'apiTokenCard', 'devToolsCard', 'devScoreModel',
         'whatsNewList', 'settingsVersion', 'settingsLang', 'holidayDecorationToggle', 'settingsSearch',
     ];
+
+    // #2589: plain on/off settings are switches on the page, not a dialog.
+    it('shows the notification settings as switches without a save button', () => {
+        const page = chunks.find(c => c.includes('data-settings-page="notifications"')) ?? '';
+        expect(occurrences(page, 'data-notify-key=')).toBe(3);
+        expect(page.match(/<label class="toggle-switch"><input type="checkbox" id="[^"]+" data-notify-key=/g)).toHaveLength(3);
+        expect(page).not.toContain('<button');
+        expect(SETTINGS_DIALOG_ROWS.some(row => row.group === 'notifications')).toBe(false);
+    });
 
     it('keeps every setting id in the document exactly once, inside a section', () => {
         for (const id of SETTING_IDS) {
@@ -291,15 +298,12 @@ describe('SETTINGS_DIALOG_ROWS table (slice 5)', () => {
             bfPeakUntil: { value: '21' },
             mcpEnabled: { checked: false },
         };
-        const boxes = [{ checked: true }, { checked: false }];
         g.document = {
             getElementById: (id: string) => byId[id] ?? null,
             querySelector: () => null,
         };
-        byId['notifySettingsList'] = { querySelectorAll: () => boxes };
 
         expect(rows.get('freshness')?.value()).toBe('7–21 days');
-        expect(rows.get('push')?.value()).toBe('1 of 2 on');
         expect(rows.get('mcp')?.value()).toBe('Off');
         expect(rows.get('live')?.value()).toBe('');
         expect(rows.get('shot-defaults')?.value()).toBe('');
@@ -337,7 +341,6 @@ describe('SETTINGS_DIALOG_ROWS table (slice 5)', () => {
             mqttTransportToggle: { closest: () => card },
             sdDrinkType: { closest: () => card },
             bfDegasUntil: { closest: () => card },
-            notifySettingsList: { closest: () => card, querySelectorAll: () => [] },
             mcpSettingsList: { closest: () => card, querySelectorAll: () => [] },
         };
         g.document = {
@@ -348,10 +351,10 @@ describe('SETTINGS_DIALOG_ROWS table (slice 5)', () => {
 
         wireSettingsPage();
         // One row card per group that holds a form; the coffee page holds two.
-        expect(appended.length).toBe(4);
+        expect(appended.length).toBe(3);
         expect(appended.every(host => host.className.includes('settings-row-group'))).toBe(true);
         const markup = appended.map(host => host.innerHTML).join('');
-        expect(occurrences(markup, 'data-settings-dialog=')).toBe(5);
+        expect(occurrences(markup, 'data-settings-dialog=')).toBe(4);
         expect(markup).toContain('data-settings-value="freshness"');
 
         const target = { closest: (sel: string) => (sel === '[data-settings-dialog]' ? { dataset: { settingsDialog: 'freshness' } } : null) };
@@ -400,7 +403,6 @@ describe('SETTINGS_DIALOG_ROWS table (slice 5)', () => {
             bfPeakUntil: peakUntil,
             mqttTransportToggle: { closest: () => card },
             sdDrinkType: { closest: () => card },
-            notifySettingsList: { closest: () => card, querySelectorAll: () => [] },
             mcpSettingsList: { closest: () => card, querySelectorAll: () => [] },
         };
         const freshnessCell = { textContent: '' };

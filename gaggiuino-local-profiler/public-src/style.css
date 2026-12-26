@@ -935,11 +935,16 @@
         .licenses-text pre { margin:0; padding: 0 var(--sp-4) var(--sp-4); font: inherit; font-size: var(--fs-1); line-height:1.5; color: var(--gray-300); white-space: pre-wrap; overflow-wrap: anywhere; }
         .licenses-state { margin:0; font-size: var(--fs-2); color: var(--gray-400); }
         /* #2052: .settings-card further down would win at equal specificity and
-           put its padding and gap back around the rows. The rows sit flush with
-           the card's text column, like the row-styled buttons in other cards. */
+           put its padding and gap back around the rows. The text sits flush with
+           the card's text column; a row itself reaches both card edges, so its
+           hover and focus do too. */
         .settings-card.settings-row-card { padding: var(--sp-2) var(--sp-5); gap: 0; }
-        .settings-row-card .settings-row, .settings-row-card .machine-row-main { padding-inline: 0; }
-        .settings-row-card .machine-row { padding-right: 0; }
+        .settings-row-card .settings-row { width: auto; margin-inline: calc(-1 * var(--sp-5)); padding-inline: var(--sp-5); }
+        .settings-row-card .machine-row { margin-inline: calc(-1 * var(--sp-5)); padding-inline: var(--sp-5); }
+        .settings-row-card .machine-row-main { padding-inline: 0; }
+        /* The badge or update button beside the main button is part of the row. */
+        .settings-row-card .machine-row-main:hover { background: none; }
+        .settings-row-card .machine-row:has(> .machine-row-main:hover) { background: var(--raised); }
         /* #2038: a form card that became a row stays hidden in the view; it
            only shows while the detail sheet holds it (outside #settings-view). */
         #settings-view .settings-dialog-card { display: none; }

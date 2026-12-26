@@ -66,7 +66,9 @@ describe('settings polish (#2052)', () => {
     expect(decl('.settings-card.settings-row-card', 'gap')).toBe('0');
     expect(decl('.settings-card.settings-row-card', 'padding')).toBe('var(--sp-2) var(--sp-5)');
     expect(rules('.settings-row-card')).toHaveLength(0);
-    expect(decl('.settings-row-card .settings-row', 'padding-inline')).toBe('0');
+    // #2589: the row reaches both card edges, its text stays in the text column.
+    expect(decl('.settings-row-card .settings-row', 'margin-inline')).toBe('calc(-1 * var(--sp-5))');
+    expect(decl('.settings-row-card .settings-row', 'padding-inline')).toBe('var(--sp-5)');
     expect(
       decl('#settings-view .settings-card .orders-broadcast-list:last-child', 'margin-bottom'),
     ).toBe('0');
