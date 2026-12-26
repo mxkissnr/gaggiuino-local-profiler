@@ -1786,9 +1786,25 @@
             <select id="machineFormType" class="machine-form-input" data-pills>
                 <option value="gaggiuino">Gaggiuino</option>
                 <option value="gaggimate" data-i18n="settings_machine_type_gaggimate">GaggiMate</option>
+                <option value="other" data-i18n="settings_machine_type_other">Andere Maschine</option>
             </select>
-            <label for="machineFormHost" class="machine-form-label" data-i18n="settings_machine_host">Host</label>
-            <input type="text" id="machineFormHost" class="machine-form-input" placeholder="gaggiuino.local">
+            <div id="machineHostRow" class="machine-form-row">
+                <label for="machineFormHost" class="machine-form-label" data-i18n="settings_machine_host">Host</label>
+                <input type="text" id="machineFormHost" class="machine-form-input" placeholder="gaggiuino.local">
+            </div>
+            <!-- #2602: only for a machine whose firmware sends its shots to GLP -->
+            <div id="machineIngestRow" class="machine-form-row" style="display:none">
+                <p class="settings-card-desc" data-i18n="settings_machine_ingest_desc">Für Maschinen, deren Firmware fertige Shots selbst an GLP schickt. Erstelle einen Token und trage ihn mit der Adresse von GLP in der Firmware ein.</p>
+                <a class="lib-url-paste-link" href="https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/docs/open-interface/README.md" target="_blank" rel="noopener noreferrer" data-i18n="settings_machine_ingest_docs">Anleitung für Entwickler</a>
+                <button id="machineIngestTokenBtn" type="button" class="btn btn--tonal" data-i18n="settings_machine_ingest_create">Token erstellen</button>
+                <div id="machineIngestTokenResult" class="machine-form-row" style="display:none">
+                    <label for="machineIngestToken" class="machine-form-label" data-i18n="settings_machine_ingest_once">Token (wird nur jetzt angezeigt)</label>
+                    <div class="orders-menu-add-row">
+                        <input type="text" id="machineIngestToken" class="machine-form-input" readonly>
+                        <button id="machineIngestCopyBtn" type="button" class="btn btn--quiet" data-i18n="orders_kiosk_link_copy">Kopieren</button>
+                    </div>
+                </div>
+            </div>
             <label for="machineFormSwitch" class="machine-form-label" data-i18n="settings_machine_switch">HA Switch-Entität (optional)</label>
             <input type="text" id="machineFormSwitch" class="machine-form-input" placeholder="switch.espresso">
             <div id="machineWaterSensorRow" style="display:none">

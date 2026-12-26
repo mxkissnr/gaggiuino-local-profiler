@@ -109,6 +109,15 @@ Include:
 | Translations | UI strings via `t()` + `TRANSLATIONS` object (DE/EN/IT/FR/ES/NL/PT) — add all 7 languages for new keys |
 | URLs | Always relative (no leading `/`) for HA ingress compatibility |
 
+## Connecting another machine
+
+A machine project sends its shots to GLP from its own firmware or a small bridge program, following the [open interface guide](docs/open-interface/README.md). GLP takes no adapter code. What a pull request can add:
+
+- the project's line in the guide's list of compatible projects
+- an example shot of the machine as `gaggiuino-local-profiler/go/internal/ingest/testdata/shots/<project>.json`; the tests in that package pick it up by themselves
+
+If the format cannot carry something your machine measures, open an issue first.
+
 ## Large files
 
 `gaggiuino-local-profiler/public-src/views/analytics.ts`,

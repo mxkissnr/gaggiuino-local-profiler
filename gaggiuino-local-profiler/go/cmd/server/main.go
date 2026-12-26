@@ -54,6 +54,7 @@ import (
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/img"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/importer"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/ingest"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/logbuf"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machinebackups"
@@ -484,6 +485,11 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	profilesRepo := machines.NewProfilesRepository(sqlDB)
 	machinesHandlers := machines.NewHandlers(registry, hub, profilesRepo)
 	machinesHandlers.RegisterRoutes(mux)
+	// #2602: the open interface, through which any firmware sends its shots.
+	ingest.NewHandlers(sqlDB, registry, shotsRepo, func() {
+		changes.Publish("shots", "", "")
+		changes.Publish("library", "", "")
+	}).RegisterRoutes(mux)
 
 	// The debug domain — GET /api/debug/export-db, POST /api/debug/import-db,
 	// GET /api/debug/machine, and GET /api/debug/ingress (+ /sse-probe), a

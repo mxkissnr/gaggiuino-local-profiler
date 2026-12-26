@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	_ "modernc.org/sqlite"
@@ -461,5 +462,50 @@ func TestRepairMillisecondDurations(t *testing.T) {
 		if got != want {
 			t.Errorf("shot %d duration = %d, want %d", id, got, want)
 		}
+	}
+}
+
+// #2602: a database from before type 'other' keeps its machines and the id
+// counter, so a deleted machine's id is never given out again.
+func TestMigrateMachineTypeOther(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "glp.db")
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(strings.Replace(schemaSQL, "'gaggimate','other'", "'gaggimate'", 1) + `
+		INSERT INTO machines (id, name, type, host, theme, is_default, created_at) VALUES (1, 'A', 'gaggiuino', 'h', '{"preset":"x"}', 1, 5), (9, 'B', 'gaggimate', 'i', NULL, 0, 6);
+		DELETE FROM machines WHERE id = 9`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`INSERT INTO machines (name, type, host, created_at) VALUES ('C', 'other', '', 7)`); err == nil {
+		t.Fatal("the old table already takes type other; the test proves nothing")
+	}
+	raw.Close()
+	for range 2 { // the second start finds nothing to do
+		sqlDB, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var name, theme string
+		if err := sqlDB.QueryRow(`SELECT name, theme FROM machines WHERE id = 1 AND is_default = 1 AND created_at = 5`).Scan(&name, &theme); err != nil || name != "A" || theme != `{"preset":"x"}` {
+			t.Errorf("machine 1 = %q %q, %v", name, theme, err)
+		}
+		sqlDB.Close()
+	}
+	sqlDB, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	res, err := sqlDB.Exec(`INSERT INTO machines (name, type, host, created_at) VALUES ('C', 'other', '', 7)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, _ := res.LastInsertId(); id != 10 {
+		t.Errorf("new machine id = %d, want 10", id)
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO machines (name, type, host, created_at) VALUES ('D', 'nonsense', '', 7)`); err == nil {
+		t.Error("the CHECK on type is gone")
 	}
 }

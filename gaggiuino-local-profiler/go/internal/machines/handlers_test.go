@@ -75,7 +75,7 @@ func TestHandlers_CreateMachineValidation(t *testing.T) {
 		body string
 	}{
 		{"missing name", `{"type":"gaggiuino","host":"192.168.1.50"}`},
-		{"invalid type", `{"name":"X","type":"other","host":"192.168.1.50"}`},
+		{"invalid type", `{"name":"X","type":"nonsense","host":"192.168.1.50"}`},
 		{"name too long", `{"name":"` + strings.Repeat("x", 101) + `","type":"gaggiuino","host":"192.168.1.50"}`},
 	}
 	for _, c := range cases {
@@ -515,7 +515,7 @@ func TestHandlers_MachineSaveRequiresNameAndHost(t *testing.T) {
 	}
 
 	// A rejection that no field shows keeps the plain {error} body.
-	rec := doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machines", strings.NewReader(`{"name":"X","type":"other","host":"192.168.1.50"}`)))
+	rec := doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machines", strings.NewReader(`{"name":"X","type":"nonsense","host":"192.168.1.50"}`)))
 	if body := decodeBody(t, rec.Body.Bytes()); rec.Code != http.StatusBadRequest || body["code"] != nil {
 		t.Fatalf("invalid type: status = %d, body = %+v, want 400 without code", rec.Code, body)
 	}

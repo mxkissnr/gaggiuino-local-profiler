@@ -46,6 +46,18 @@ export function startNewShotEpoch(id: string | number): Promise<Response> {
   return apiFetch(`api/machines/${pathSeg(id)}/new-shot-epoch`, { method: 'POST' });
 }
 
+/** GET /api/machines/{id}/ingest-token — when an "other" machine's token was created (#2602); null without one. */
+export async function getIngestTokenCreatedAt(id: string | number): Promise<number | null> {
+  const body = await jsonOrNull<{ createdAt: number | null }>(await apiFetch(`api/machines/${pathSeg(id)}/ingest-token`));
+  return body?.createdAt ?? null;
+}
+
+/** POST /api/machines/{id}/ingest-token — a new token, readable this once; ends the old one. Null on a non-ok response. */
+export async function createIngestToken(id: string | number): Promise<string | null> {
+  const body = await jsonOrNull<{ token: string }>(await apiFetch(`api/machines/${pathSeg(id)}/ingest-token`, { method: 'POST' }));
+  return body?.token ?? null;
+}
+
 /** POST /api/machines/{id}/default — reassign the default machine (#753). */
 export function setDefaultMachine(id: string | number): Promise<Response> {
   return apiFetch(`api/machines/${pathSeg(id)}/default`, { method: 'POST' });

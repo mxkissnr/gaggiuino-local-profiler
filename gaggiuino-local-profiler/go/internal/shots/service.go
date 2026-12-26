@@ -133,7 +133,7 @@ func (s *Service) GetComparativeGrindAdvice(shot Shot, lang string) (*Comparativ
 	if shot == nil {
 		return nil, nil
 	}
-	if dp, ok := shot["datapoints"]; ok && noExtraction(extractScoreSeries(dp)) {
+	if dp, ok := shot["datapoints"]; ok && nothingExtracted(extractScoreSeries(dp)) {
 		// #2248: a shot without extraction gets no grind direction, here as in ShotGrindAdvice.
 		return nil, nil
 	}

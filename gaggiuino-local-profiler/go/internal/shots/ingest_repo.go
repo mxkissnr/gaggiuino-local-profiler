@@ -1,0 +1,83 @@
+package shots
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+)
+
+// ErrIngestIDReused reports a firmware shot id that already names a shot with
+// other content (#2602), as after a reset of the machine's own counter.
+var ErrIngestIDReused = errors.New("shots: shot id already used for another shot")
+
+// StoreIngested stores a shot a machine sent itself (#2602) and returns its
+// GLP id. externalID is the firmware's id for it, contentHash identifies its
+// content. A shot sent again changes nothing and returns the id it got the
+// first time with stored false, also when it was deleted since.
+//
+// GLP numbers these shots itself, after every number the machine's range ever
+// used (stored, sent or blocklisted). All of it is one transaction that starts
+// with a write, so two requests at once can neither get the same number nor
+// store one shot twice.
+func (r *Repository) StoreIngested(machineID int64, externalID, contentHash string, shot Shot) (id int64, stored bool, err error) {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return 0, false, fmt.Errorf("shots: starting ingest: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op once committed
+
+	res, err := tx.Exec(`INSERT INTO ingest_shots (machine_id, external_id, content_hash, shot_id) VALUES (?, ?, ?, 0)
+		ON CONFLICT (machine_id, external_id) DO NOTHING`, machineID, externalID, contentHash)
+	if err != nil {
+		return 0, false, fmt.Errorf("shots: claiming ingest id: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return 0, false, fmt.Errorf("shots: claiming ingest id: %w", err)
+	} else if n == 0 {
+		var known string
+		if err := tx.QueryRow(`SELECT shot_id, content_hash FROM ingest_shots WHERE machine_id = ? AND external_id = ?`,
+			machineID, externalID).Scan(&id, &known); err != nil {
+			return 0, false, fmt.Errorf("shots: reading ingest id: %w", err)
+		}
+		if known != contentHash {
+			return id, false, ErrIngestIDReused
+		}
+		return id, false, nil
+	}
+
+	first := ToGlobalShotID(machineID, 0)
+	var last int64
+	if err := tx.QueryRow(`SELECT MAX(IFNULL((SELECT MAX(id) FROM shots WHERE id > ?1 AND id < ?2), ?1),
+		IFNULL((SELECT MAX(shot_id) FROM ingest_shots WHERE shot_id > ?1 AND shot_id < ?2), ?1),
+		IFNULL((SELECT MAX(CAST(value AS INTEGER)) FROM blocklist WHERE CAST(value AS INTEGER) > ?1 AND CAST(value AS INTEGER) < ?2), ?1))`,
+		first, first+MachineIDOffset).Scan(&last); err != nil {
+		return 0, false, fmt.Errorf("shots: finding the next shot number of machine %d: %w", machineID, err)
+	}
+	id = last + 1
+	if id >= first+MachineIDOffset {
+		return 0, false, fmt.Errorf("shots: machine %d has no shot number left", machineID)
+	}
+	var epoch, offset int64
+	err = tx.QueryRow(`SELECT epoch, id_offset FROM shot_epochs WHERE machine_id = ? ORDER BY epoch DESC LIMIT 1`, machineID).Scan(&epoch, &offset)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, false, fmt.Errorf("shots: reading shot epoch of machine %d: %w", machineID, err)
+	}
+
+	shot["id"], shot["machineId"] = id, machineID
+	shot["machineShotId"], shot["shotEpoch"] = id-first-offset, epoch
+	row, err := shotInsertArgs(shot)
+	if err != nil {
+		return 0, false, err
+	}
+	if _, err := tx.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id, native_id, epoch) VALUES (?,?,?,?,?,?,?,?)`,
+		row.id, row.timestamp, row.duration, row.profileName, row.data, row.machineID, row.nativeID, row.epoch); err != nil {
+		return 0, false, fmt.Errorf("shots: storing ingested shot %d: %w", id, err)
+	}
+	if _, err := tx.Exec(`UPDATE ingest_shots SET shot_id = ? WHERE machine_id = ? AND external_id = ?`, id, machineID, externalID); err != nil {
+		return 0, false, fmt.Errorf("shots: storing ingest id: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, false, fmt.Errorf("shots: committing ingested shot: %w", err)
+	}
+	return id, true, nil
+}

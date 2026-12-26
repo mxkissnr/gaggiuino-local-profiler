@@ -1063,6 +1063,8 @@
            rather than forcing an ugly calc(var(--sp-2) * -1). */
         .machine-form-label { font-size: var(--fs-1); color:var(--gray-500); margin-bottom: -6px; }
         .machine-form-input { background:var(--gray-800); border:1px solid var(--gray-700); border-radius:var(--radius); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-2); color:var(--gray-200); }
+        .machine-form-row { display:flex; flex-direction:column; gap: var(--sp-2); }
+        .machine-form-row .orders-menu-add-row .machine-form-input { flex:1; min-width:0; }
         .machine-form-actions { display:flex; gap: var(--sp-2); flex-wrap:wrap; }
         .machine-form-test-result { font-size: var(--fs-1); color:var(--gray-400); min-height:1em; }
         .bf-error { font-size: var(--fs-1); color:var(--err); margin-top: var(--sp-1); }

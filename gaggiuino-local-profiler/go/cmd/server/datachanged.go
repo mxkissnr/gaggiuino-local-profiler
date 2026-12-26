@@ -189,6 +189,8 @@ func buildDataIgnored() map[string]string {
 	add("POST /api/dialin/profile-next", "computes the Profile Dial-In wizard's next profile change; nothing is stored")
 	add("POST /api/sync", "a manual shot pull: new shots arrive through the status poll's revision")
 	add("POST /api/machines/{id}/new-shot-epoch", "starts a new shot numbering for a stalled sync: new shots arrive through the next sync and the status poll's revision")
+	add("POST /api/ingest/v0/shots", "publishes shots and library itself, only when a new shot was stored")
+	add("POST /api/machines/{id}/ingest-token", "creates a machine's own credential; no client-visible data changes")
 	add("POST /api/preheat/ready-by", "preheat-update already carries the resulting status")
 	add("POST /api/events/ticket", "issues a short-lived stream ticket; no stored data changes")
 	add("POST /api/orders/kiosk-key/rotate", "rotates the kiosk's own credential file; no database row or client-visible data changes")

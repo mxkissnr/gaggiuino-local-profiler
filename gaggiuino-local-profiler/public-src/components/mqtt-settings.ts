@@ -5,6 +5,7 @@
 // service is registered (manual entry fallback). The transport radio choice
 // is only applied on explicit "Speichern" (not live-toggled) so switching to
 // MQTT can't take effect with a still-blank host mid-edit.
+import { isPushMachine } from '../shared/push-machine.js';
 import { markOutOfRange } from './field-error.js';
 import {
   getMqttSettings, getMqttDiscovery,
@@ -75,9 +76,9 @@ export async function loadMqttSettings(): Promise<void> {
 
 export function renderMqttSettingsCard(): void {
   const defaultMachine = (S.machines || []).find(m => m.isDefault) || (S.machines || [])[0];
-  const isGaggiMate = defaultMachine?.type === 'gaggimate';
+  const noMqtt = defaultMachine?.type === 'gaggimate' || isPushMachine(defaultMachine);
   const card = document.getElementById('mqttSettingsCard');
-  if (card) card.style.display = isGaggiMate ? 'none' : '';
+  if (card) card.style.display = noMqtt ? 'none' : '';
 
   document.querySelectorAll<HTMLElement>('#mqttTransportToggle [data-mqtt-transport]').forEach(btn => {
     btn.setAttribute('aria-pressed', String(btn.dataset.mqttTransport === _selectedTransport));

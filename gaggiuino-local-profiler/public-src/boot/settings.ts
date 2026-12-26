@@ -7,7 +7,7 @@ import { t } from '../i18n.js';
 import { openBackupExportModal, openBackupRestoreModal } from '../components/backup-modal.js';
 import { openShotDonation } from '../components/shot-donation.js';
 import { exportDevDb, importDevDb } from '../components/status.js';
-import { openMachineForm, saveMachineForm, testMachineForm, onThemeCustomColorAChange,
+import { openMachineForm, saveMachineForm, testMachineForm, createMachineIngestToken, copyMachineIngestToken, onThemeCustomColorAChange,
          onThemeCustomColorBChange, onThemeGradientToggleChange, onMachineTypeChange } from '../components/machines-settings.js';
 import { openSetupWizard, closeSetupWizard } from '../views/setup-wizard.js';
 import { setMqttTransport, saveMqttSettings, applyMqttToMachine } from '../components/mqtt-settings.js';
@@ -80,6 +80,8 @@ export function wireSettings(): void {
     if ((e.target as HTMLElement).id === 'setupWizardModal') closeSetupWizard();
   });
   document.getElementById('machineFormType')?.addEventListener('change', onMachineTypeChange);
+  document.getElementById('machineIngestTokenBtn')?.addEventListener('click', () => { void createMachineIngestToken(); });
+  document.getElementById('machineIngestCopyBtn')?.addEventListener('click', copyMachineIngestToken);
   document.getElementById('machineThemeCustomA')?.addEventListener('input', onThemeCustomColorAChange);
   document.getElementById('machineThemeCustomB')?.addEventListener('input', onThemeCustomColorBChange);
   document.getElementById('machineThemeGradientToggle')?.addEventListener('change', onThemeGradientToggleChange);

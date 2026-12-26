@@ -1,3 +1,4 @@
+import { activeMachineIsPush } from '../shared/push-machine.js';
 import { S } from '../state/index.js';
 import { t } from '../i18n.js';
 import { localeFor } from '../constants.js';
@@ -359,15 +360,10 @@ const POWER_BTN_CLASS = 'btn btn--quiet btn--icon';
 
 export function updatePowerButton(sw: SwitchPayload): void {
   const btn = document.getElementById('powerBtn') as HTMLButtonElement;
-  const liveBtn = document.getElementById('btnLive') as HTMLButtonElement;
-  const bnLive  = document.getElementById('bnLive');
   if (!sw.configured) {
     btn.style.display = 'none';
     S.machinePowerState = null;
-    liveBtn.style.display = '';
-    liveBtn.disabled = false;
-    liveBtn.title = '';
-    if (bnLive) bnLive.style.display = '';
+    showLiveNav(!activeMachineIsPush());
     return;
   }
   btn.style.display = '';
@@ -378,13 +374,20 @@ export function updatePowerButton(sw: SwitchPayload): void {
             : sw.state === false ? t('power_btn_off_title')
             : t('power_btn_unknown_title');
 
-  const machineOff = sw.state === false;
-  liveBtn.style.display = machineOff ? 'none' : '';
+  showLiveNav(sw.state !== false && !activeMachineIsPush());
+}
+
+// Live is offered only while there can be live data: not for a machine that is
+// switched off, nor for one that only sends finished shots (#2602). Bottom nav
+// (#403, mobile) mirrors the topbar.
+function showLiveNav(on: boolean): void {
+  const liveBtn = document.getElementById('btnLive') as HTMLButtonElement;
+  const bnLive  = document.getElementById('bnLive');
+  liveBtn.style.display = on ? '' : 'none';
   liveBtn.disabled = false;
   liveBtn.title = '';
-  // Bottom nav (#403, mobile) mirrors the same capability gate.
-  if (bnLive) bnLive.style.display = machineOff ? 'none' : '';
-  if (machineOff && S.currentMode === 'live') {
+  if (bnLive) bnLive.style.display = on ? '' : 'none';
+  if (!on && S.currentMode === 'live') {
     if (window.switchMode) window.switchMode('shots');
   }
 }

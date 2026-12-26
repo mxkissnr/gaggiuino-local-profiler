@@ -57,7 +57,7 @@ func ShotGrindAdvice(shot Shot, targets ScoreTargets, lang string) *GrindAdvice 
 	if shot == nil {
 		return nil
 	}
-	if noExtraction(extractScoreSeries(shot["datapoints"])) {
+	if nothingExtracted(extractScoreSeries(shot["datapoints"])) {
 		return &GrindAdvice{Type: "none", Icon: "none", Text: cardText(lang, "no_extraction")}
 	}
 	if isAbortedShot(shot) {

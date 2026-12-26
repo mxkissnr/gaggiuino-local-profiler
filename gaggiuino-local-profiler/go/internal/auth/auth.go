@@ -312,6 +312,12 @@ func RequireToken(token string, tickets *TicketStore, kiosk *KioskKeyStore) func
 				next.ServeHTTP(w, r)
 				return
 			}
+			// #2602: the ingest handler checks the machine's own write-only token
+			// itself; that token is worth nothing on any other route.
+			if r.Method == http.MethodPost && r.URL.Path == IngestShotsPath {
+				next.ServeHTTP(w, r)
+				return
+			}
 			if r.URL.Path == "/api/token" { // endpoint enforces expose_api_port itself
 				next.ServeHTTP(w, r)
 				return

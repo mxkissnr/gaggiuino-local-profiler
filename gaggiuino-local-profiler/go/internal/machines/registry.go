@@ -288,6 +288,15 @@ func (r *Registry) UpdateMachine(id int64, fields MachineInput, onHostChanged fu
 	return r.GetMachine(id)
 }
 
+// hasShots reports whether the machine has shots, trashed ones included.
+func (r *Registry) hasShots(id int64) (bool, error) {
+	var has bool
+	if err := r.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM shots WHERE machine_id = ?)`, id).Scan(&has); err != nil {
+		return false, fmt.Errorf("machines: checking shots of #%d: %w", id, err)
+	}
+	return has, nil
+}
+
 // SetDefaultMachine (#753) reassigns is_default transactionally.
 // Returns (nil, nil) if id doesn't exist;
 // returns the machine unchanged (no-op) if it's already the default.
@@ -416,7 +425,7 @@ func (r *Registry) DeletePreview(id int64) (*MachineDataCounts, error) {
 // is left out on purpose: a deleted machine's backups stay listed under
 // "Backups of deleted machines" (with their kv schedule entry) for download
 // or restore onto another machine.
-var machineDataTables = []string{"maintenance", "maintenance_log", "orders", "machine_profiles", "shot_epochs", "energy_days", "shots"}
+var machineDataTables = []string{"maintenance", "maintenance_log", "orders", "machine_profiles", "shot_epochs", "energy_days", "ingest_tokens", "ingest_shots", "shots"}
 
 // shotChildTables hold rows keyed by a shot id. annotations also cascade
 // through their foreign key; trash and shot_score_cache have none.
