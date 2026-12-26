@@ -105,4 +105,19 @@ describe('#2016 orders refresh failure', () => {
 
     expect(list.innerHTML).toContain('Error loading data');
   });
+
+  it('leaves the accept switch as it is and says that loading failed (#2616)', async () => {
+    const toggle = { ...fakeEl(), checked: false, disabled: true };
+    const sub = { ...fakeEl(), textContent: '', hidden: true };
+    g.document = docWith({ ordersEnabledToggle: toggle, ordersVerdictSub: sub });
+    api.listOrders.mockResolvedValue([]);
+    api.getOrdersSettings.mockRejectedValueOnce(new Error('offline'));
+
+    await loadOrdersView();
+    expect(toggle).toMatchObject({ checked: false, disabled: true });
+    expect(sub).toMatchObject({ textContent: 'Error loading data', hidden: false });
+
+    await loadOrdersView();
+    expect(toggle).toMatchObject({ checked: true, disabled: false });
+  });
 });
