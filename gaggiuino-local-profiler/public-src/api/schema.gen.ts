@@ -5689,7 +5689,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the machine's settings (all categories, or one via ?category=) */
+        /** Read the machine's settings (all categories, or one via ?category=; a GaggiMate has no categories) */
         get: {
             parameters: {
                 query?: {
@@ -5702,7 +5702,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Settings object (shape mirrors the machine's own GET /api/settings/* response). The system category redacts mqttPassword to mqttPasswordSet (#1431). */
+                /** @description Settings object (shape mirrors the machine's own GET /api/settings/* response). The system category redacts mqttPassword to mqttPasswordSet (#1431). A GaggiMate answers all its settings without credentials (#2599). */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -5718,7 +5718,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description machine type does not support the settings proxy */
+                /** @description A category was requested from a GaggiMate */
                 501: {
                     headers: {
                         [name: string]: unknown;
@@ -5735,7 +5735,72 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Change single settings of a GaggiMate; a Gaggiuino is written per category */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        machineId?: number;
+                        /** @description The settings to change, by the machine's own names; only an allowed list is accepted, see DOCS.md */
+                        settings: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description All settings after the change, without credentials */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MachineSystemSettings"];
+                    };
+                };
+                /** @description Unknown or read-only setting, or a value out of range */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Machine control is switched off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The machine is busy, not connected or on firmware older than v1.9.0 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The machine is not a GaggiMate */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Machine unreachable or it did not take the change over */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5879,8 +5944,8 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description OperationModeDto enum name or numeric value — BREW_MANUAL is rejected (live-verified no-op while idle) */
-                        mode: ("BREW_AUTO" | "FLUSH" | "DESCALE" | "STEAM" | "FLUSH_AUTO" | "HOT_WATER" | "HOME") | number;
+                        /** @description OperationModeDto enum name or numeric value — BREW_MANUAL is rejected (live-verified no-op while idle). A GaggiMate accepts the names STANDBY, BREW_AUTO, STEAM, HOT_WATER and GRIND */
+                        mode: ("BREW_AUTO" | "FLUSH" | "DESCALE" | "STEAM" | "FLUSH_AUTO" | "HOT_WATER" | "HOME" | "STANDBY" | "GRIND") | number;
                         machineId?: number;
                     };
                 };
@@ -5902,8 +5967,15 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description machine type does not support the settings proxy */
-                501: {
+                /** @description GaggiMate: machine control is switched off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description GaggiMate: busy, not ready, not connected or on firmware older than v1.9.0 */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5958,8 +6030,15 @@ export interface paths {
                         "application/json": components["schemas"]["Ok"];
                     };
                 };
-                /** @description machine type does not support the settings proxy */
-                501: {
+                /** @description GaggiMate: machine control is switched off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description GaggiMate: busy, not ready, not connected or on firmware older than v1.9.0 */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };

@@ -4490,19 +4490,43 @@ paths:
   /api/machine/settings:
     get:
       tags: [MachineControl]
-      summary: Read the machine's settings (all categories, or one via ?category=)
+      summary: Read the machine's settings (all categories, or one via ?category=; a GaggiMate has no categories)
       parameters:
         - { name: machineId, in: query, schema: { type: integer } }
         - { name: category, in: query, schema: { type: string, enum: [boiler, system, display, scales, led, theme, versions] } }
       responses:
         "200":
-          description: Settings object (shape mirrors the machine's own GET /api/settings/* response). The system category redacts mqttPassword to mqttPasswordSet (#1431).
+          description: Settings object (shape mirrors the machine's own GET /api/settings/* response). The system category redacts mqttPassword to mqttPasswordSet (#1431). A GaggiMate answers all its settings without credentials (#2599).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineSystemSettings' }
         "400": { description: unknown category }
-        "501": { description: machine type does not support the settings proxy }
+        "501": { description: A category was requested from a GaggiMate }
         "502": { description: Machine unreachable or returned an error }
+    post:
+      tags: [MachineControl]
+      summary: Change single settings of a GaggiMate; a Gaggiuino is written per category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [settings]
+              properties:
+                machineId: { type: integer }
+                settings: { type: object, additionalProperties: true, description: "The settings to change, by the machine's own names; only an allowed list is accepted, see DOCS.md" }
+      responses:
+        "200":
+          description: All settings after the change, without credentials
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MachineSystemSettings' }
+        "400": { description: "Unknown or read-only setting, or a value out of range" }
+        "403": { description: Machine control is switched off }
+        "409": { description: "The machine is busy, not connected or on firmware older than v1.9.0" }
+        "501": { description: The machine is not a GaggiMate }
+        "502": { description: Machine unreachable or it did not take the change over }
 
   /api/machine/settings/save:
     post:
@@ -4545,12 +4569,13 @@ paths:
               type: object
               required: [mode]
               properties:
-                mode: { description: "OperationModeDto enum name or numeric value — BREW_MANUAL is rejected (live-verified no-op while idle)", oneOf: [{ type: string, enum: [BREW_AUTO, FLUSH, DESCALE, STEAM, FLUSH_AUTO, HOT_WATER, HOME] }, { type: integer }] }
+                mode: { description: "OperationModeDto enum name or numeric value — BREW_MANUAL is rejected (live-verified no-op while idle). A GaggiMate accepts the names STANDBY, BREW_AUTO, STEAM, HOT_WATER and GRIND", oneOf: [{ type: string, enum: [BREW_AUTO, FLUSH, DESCALE, STEAM, FLUSH_AUTO, HOT_WATER, HOME, STANDBY, GRIND] }, { type: integer }] }
                 machineId: { type: integer }
       responses:
         "200": { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
         "400": { description: invalid or unsupported mode }
-        "501": { description: machine type does not support the settings proxy }
+        "403": { description: "GaggiMate: machine control is switched off" }
+        "409": { description: "GaggiMate: busy, not ready, not connected or on firmware older than v1.9.0" }
         "502": { description: Machine unreachable, timed out, or rejected the command }
 
   /api/machine/tare:
@@ -4563,7 +4588,8 @@ paths:
             schema: { type: object, properties: { machineId: { type: integer } } }
       responses:
         "200": { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
-        "501": { description: machine type does not support the settings proxy }
+        "403": { description: "GaggiMate: machine control is switched off" }
+        "409": { description: "GaggiMate: busy, not ready, not connected or on firmware older than v1.9.0" }
         "502": { description: Machine unreachable, timed out, or rejected the command }
 
   /api/machine/service-test:
@@ -6125,6 +6151,6 @@ tags:
   - name: Import
     description: Bean metadata import from external URLs
   - name: MachineControl
-    description: "Gaggiuino settings/control/firmware proxy (#597) — Gaggiuino-only, 501s for machines without adapter.capabilities().settingsProxy"
+    description: "Settings, control and firmware of the machine (#597). A GaggiMate supports a part of it (#2598, #2599), the rest answers 501"
   - name: Mqtt
     description: "MQTT live-data transport (#598) — Supervisor broker auto-discovery, the WebSocket/MQTT Settings-page toggle, and a one-click apply of the broker connection onto the machine's own MQTT client settings"
