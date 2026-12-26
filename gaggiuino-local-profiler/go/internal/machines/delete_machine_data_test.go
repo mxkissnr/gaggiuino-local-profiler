@@ -32,6 +32,7 @@ func seedMachineData(t *testing.T, sqlDB *sql.DB, machineID, shotID int64) {
 		{`INSERT INTO machine_profiles (machine_id, name, created_at, updated_at) VALUES (?, 'P', 1, 1)`, []any{machineID}},
 		{`INSERT INTO machine_backups (machine_id, created_at, kind, content_hash, data) VALUES (?, 1, 'manual', 'h', '{}')`, []any{machineID}},
 		{`INSERT INTO shot_epochs (machine_id, epoch, id_offset) VALUES (?, 1, 0)`, []any{machineID}},
+		{`INSERT INTO energy_days (machine_id, day, wh) VALUES (?, '2026-01-01', 5)`, []any{machineID}},
 	}
 	for _, s := range stmts {
 		if _, err := sqlDB.Exec(s.q, s.args...); err != nil {
@@ -46,7 +47,7 @@ func seedMachineData(t *testing.T, sqlDB *sql.DB, machineID, shotID int64) {
 func rowsFor(t *testing.T, sqlDB *sql.DB, machineID, shotID int64) map[string]int {
 	t.Helper()
 	out := map[string]int{}
-	for _, table := range []string{"shots", "maintenance", "maintenance_log", "orders", "machine_profiles", "shot_epochs"} {
+	for _, table := range []string{"shots", "maintenance", "maintenance_log", "orders", "machine_profiles", "shot_epochs", "energy_days"} {
 		var n int
 		if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE machine_id = ?`, machineID).Scan(&n); err != nil {
 			t.Fatalf("counting %s: %v", table, err)

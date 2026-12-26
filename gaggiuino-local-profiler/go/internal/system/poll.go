@@ -111,6 +111,9 @@ type LiveData struct {
 	TargetTemperature *float64 `json:"targetTemperature"`
 	Pressure          *float64 `json:"pressure"`
 	WaterLevel        *int     `json:"waterLevel"`
+	// #2511: the machine's current electrical load in W, null when it reports
+	// none.
+	PowerW *float64 `json:"powerW"`
 	// #1409: GaggiMate active warnings and firmware-update flag, carried
 	// from the merged evt:status via MachineStatus. machineWarnings is
 	// always a JSON array (empty for Gaggiuino, which reports neither).
@@ -341,6 +344,7 @@ type machinePollState struct {
 	// #2511: the machine's electricity price (display "energyCostPerKwh"),
 	// read with the same request; nil = unknown or not set.
 	pricePerKwh *float64
+	energyMeter energyMeter // energy_days.go
 	// control is the #1324 opt-in machine-control snapshot for this machine,
 	// refreshed on every successful status poll and cleared on a failed poll
 	// or when live polling stops. nil when the machine has no machine control,

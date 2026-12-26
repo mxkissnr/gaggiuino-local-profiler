@@ -367,6 +367,7 @@ const en: Translations = {
     analytics_fact_row_total_minutes:'Minutes', analytics_fact_row_avg_seconds:'Per shot',
     analytics_fact_row_before:'Before', analytics_fact_row_after:'After', analytics_fact_row_gap:'Gap', analytics_fact_row_brew_time:'Brew time',
     analytics_fact_wd_0:'Sunday', analytics_fact_wd_1:'Monday', analytics_fact_wd_2:'Tuesday', analytics_fact_wd_3:'Wednesday', analytics_fact_wd_4:'Thursday', analytics_fact_wd_5:'Friday', analytics_fact_wd_6:'Saturday',
+    analytics_energy_day:'per day', analytics_energy_week:'per week', analytics_energy_desc:'What the machine used by its own meter, heating up and idling included.',
     analytics_machine_comparison:'Machine Comparison', analytics_machine_stability:'Temp Stability',
     analytics_no_machine_data:'No comparison data yet.',
     analytics_dialin_progression:'Dial-In Progression',

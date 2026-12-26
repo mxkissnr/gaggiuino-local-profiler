@@ -725,7 +725,13 @@ Woher die eingebauten Werte kommen: Gesichert ist nur die Richtung — eine dunk
 
 Meldet die Firmware einer Gaggiuino-Maschine einen Energiezähler, hält GLP fest, wie viel Energie jeder Bezug gebraucht hat. Die Shot-Seite zeigt sie in der Gruppe **Prozess** als **Energie**, mit der Änderung zum vorherigen Shot, und der Vergleich zweier Shots zeigt beide Werte. Der Wert ist die Differenz des maschineneigenen Zählers zwischen Beginn und Ende des Bezugs; Aufheizen und Leerlauf gehören nicht dazu. Shots, die GLP nicht live gesehen hat, und Shots von Maschinen ohne Zähler zeigen keine Energie-Zeile.
 
-Für die Kosten daneben braucht es einen Strompreis. Du stellst ihn unter **Einstellungen → Maschinen → Strompreis (€/kWh)** ein; er gilt dann für alle Shots, auch für alte. Bleibt das Feld leer, nimmt GLP den Preis, der beim Import des Shots in der Maschine eingestellt war. Ohne beide Preise erscheint nur die Energie. Über MCP melden `get_shot` und `compare_shots` dieselben Werte.
+Für die Kosten daneben braucht es einen Strompreis. Du stellst ihn unter **Einstellungen → Maschinen → Strompreis (€/kWh)** ein; er gilt dann für alle Shots, auch für alte. Bleibt das Feld leer, nimmt GLP den Preis, der beim Import des Shots in der Maschine eingestellt war. Ohne beide Preise erscheint nur die Energie.
+
+**Statistiken → Energie** summiert alles, was die Maschine verbraucht hat, mit Aufheizen und Leerlauf: die Summe des gewählten Zeitraums mit Kosten und einen Balken pro Tag (7 und 30 Tage) oder pro Woche (längere Zeiträume). Aufgezeichnet wird ab der ersten Version mit dieser Ansicht und nur, während GLP läuft: Was die Maschine bei gestopptem GLP verbraucht, fehlt. Hat ein Tag keinen Preis, steht die Summe ohne Kosten da. Die Tageswerte sind nicht Teil eines GLP-Backups und werden mit ihrer Maschine gelöscht.
+
+Der Tab **Live** zeigt die aktuelle Leistung der Maschine in Watt, im Leerlauf, beim Aufheizen und während eines Shots.
+
+Über MCP melden `get_shot` und `compare_shots` dieselben Werte.
 
 ### Maschinen-Backups (Gaggiuino)
 

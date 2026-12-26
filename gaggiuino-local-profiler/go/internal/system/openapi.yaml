@@ -292,7 +292,7 @@ components:
     AnalyticsReport:
       type: object
       description: "Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics."
-      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines, doseBins, ratioBins, hours, heatmap, calendar, facts, worldMap]
+      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines, doseBins, ratioBins, hours, heatmap, calendar, facts, worldMap, energy]
       properties:
         summary:
           $ref: '#/components/schemas/AnalyticsSummary'
@@ -366,6 +366,25 @@ components:
             $ref: '#/components/schemas/AnalyticsFact'
         worldMap:
           $ref: '#/components/schemas/AnalyticsWorldMap'
+        energy:
+          type: object
+          nullable: true
+          description: "Energy the machines' own meters counted in the period (#2511), heating up and idling included; ignores the search text. Null when none was recorded"
+          required: [wh, costEur, bucket, bars]
+          properties:
+            wh:      { type: number, description: Energy of the period in Wh }
+            costEur: { type: number, nullable: true, description: "Its cost in EUR; null when a day has no price" }
+            bucket:  { type: string, enum: [day, week], description: "What one bar covers: a day up to 30 days, else a week" }
+            bars:
+              type: array
+              description: "From the first recorded day to today without gaps, oldest first"
+              items:
+                type: object
+                required: [start, wh, costEur]
+                properties:
+                  start:   { type: string, description: "Local day YYYY-MM-DD; of a week its Monday" }
+                  wh:      { type: number }
+                  costEur: { type: number, nullable: true }
 
     AnalyticsDialinPage:
       type: object
@@ -1714,7 +1733,7 @@ components:
       description: >
         GET /api/live/data and the SSE live-snapshot payload (one shared Go
         builder, so every key below is always present — null where noted).
-      required: [isLive, profileName, datapoints, seq, machineReachable, isSteaming, steamSeq, steamDatapoints, isFlushing, flushSeq, flushDatapoints, isDescaling, descaleSeq, descaleDatapoints, temperature, targetTemperature, pressure, waterLevel, machineWarnings, machineUpdateAvailable, machineSystemState, machineSystemErrorCode, machineControl, machineId]
+      required: [isLive, profileName, datapoints, seq, machineReachable, isSteaming, steamSeq, steamDatapoints, isFlushing, flushSeq, flushDatapoints, isDescaling, descaleSeq, descaleDatapoints, temperature, targetTemperature, pressure, waterLevel, powerW, machineWarnings, machineUpdateAvailable, machineSystemState, machineSystemErrorCode, machineControl, machineId]
       properties:
         machineId: { type: integer, description: "#2247: the machine this payload describes; a payload without it is the default machine's" }
         isLive:      { type: boolean }
@@ -1771,6 +1790,7 @@ components:
         targetTemperature: { type: number, nullable: true, description: "#902 idle stats: current target temperature" }
         pressure: { type: number, nullable: true, description: "#902 idle stats: current pressure" }
         waterLevel: { type: integer, nullable: true, description: "#902 idle stats: current water level" }
+        powerW: { type: number, nullable: true, description: "#2511: the machine's current electrical load in W, while idle and in every session; null when it reports none" }
         machineWarnings: { type: array, items: { type: string }, description: "#1409: active GaggiMate machine warning keys (water, flush, switch, scaleConnected, scaleBattery, temperature, backflush, descaling); empty for Gaggiuino" }
         machineUpdateAvailable: { type: boolean, description: "#1409: GaggiMate reports a firmware update; always false for Gaggiuino" }
         machineSystemState: { type: string, enum: ["", starting, waiting, updating, autotuning, mismatch, error, reheating, cooling], description: "#2139: the GaggiMate display's system state (sys.s, firmware v1.9.0+) when it is not ready; empty when ready and without a sys object. #2513: reheating or cooling for a Gaggiuino that reports readinessState, while its warmed-up boiler is below or far above the brew temperature" }

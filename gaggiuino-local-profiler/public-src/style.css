@@ -615,6 +615,9 @@
 
         /* "More insights" fold (#1467): the rarer charts stay folded away, like
            the library's Empty & archive. Only the first open builds their charts. */
+        /* The energy section (#2511) shares the last grid area with the fold, so
+           no empty row is left while it is hidden. */
+        .analytics-tail { display: grid; gap: inherit; min-width: 0; }
         .analytics-more { min-width: 0; }
         .analytics-more-summary { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; margin: 0; cursor: pointer; list-style: none; font-size: var(--fs-1); font-weight: 600; color: var(--accent-ink); }
         .analytics-more-summary::-webkit-details-marker { display: none; }
@@ -645,7 +648,7 @@
             .analytics-shelf-sec { grid-area: shelf; }
             .analytics-facts-sec { grid-area: facts; }
             .analytics-map { grid-area: map; }
-            .analytics-more { grid-area: more; }
+            .analytics-tail { grid-area: more; }
         }
 
         .analytics-filter-row { display: flex; gap: var(--sp-2); }

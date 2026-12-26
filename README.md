@@ -66,7 +66,7 @@ You love your Gaggiuino or GaggiMate machine, but your shot data disappears into
 - **Sticker cut-out** - cut a bean photo out as a sticker right in the app, on your own device (the models download once on first use).
 - **Analytics** - score trends, a shot calendar heatmap, a month calendar with a photo of each day's bean, a coffee world map, bean/grinder/basket rankings, machine comparison and per-bean dial-in progression.
 - **Machine profile editor** - build and edit Gaggiuino and GaggiMate profiles phase by phase with a live preview chart, then send them straight to the machine.
-- **Energy per shot** - Gaggiuino machines with an energy meter show how much energy each brew used and, with your electricity price or the machine's, what it cost.
+- **Energy per shot** - Gaggiuino machines with an energy meter show how much energy each brew used and, with your electricity price or the machine's, what it cost; Analytics adds up the energy per day and week.
 - **Machine settings backups** - Gaggiuino machines keep a history of their settings and profiles, backed up daily, before firmware updates and on demand; download, upload, compare in plain words and restore any version, without GLP ever storing the Wi-Fi or MQTT passwords.
 - **Encrypted MQTT connection** - when live data comes over MQTT, GLP can connect to the broker with TLS and checks its certificate.
 - **Settings like Home Assistant, and an achievements page** - Settings is a grouped, searchable list with sub-pages, a help card that links the documentation, the Discord community and the issue forms, and a list of the open-source libraries the app is built with; the Achievements page shows your stamp card, and the library saves changes to existing entries by itself.
