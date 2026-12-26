@@ -12,13 +12,14 @@ import {
   chartColors, html, joinHtml
 } from '../../utils.js';
 import { renderSidebar, revealShotMonth, updateSidebarHighlighting } from '../../components/sidebar.js';
-import { resolveHeldRoute } from '../../components/route.js';
+import type { HydratedShot } from '../../api/types.js';
+import { bootRoute, resolveHeldRoute } from '../../components/route.js';
 import { apiPortClosedHtml, tokenRateLimitedHtml }            from '../../components/api-port-notice.js';
 import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindLabel, freshnessBeanId } from './utils.js';
 import type { ShotLike } from './utils.js';
 import { formatTimeWindow } from '../library/profile-time-target.js';
 import { mapShotDatapoints } from '../../utils.js';
-import { ensureCurves, getRawCurve, getCachedShotData, getShotMetrics, evictCurve, getCurveError } from '../../shot-curves.js';
+import { ensureCurves, fetchShotWithCurve, getRawCurve, getCachedShotData, getShotMetrics, evictCurve, getCurveError } from '../../shot-curves.js';
 import { shotHasNoExtraction, _miniShotChart } from './grind.js';
 import { renderAnnotationPanel, annotationBusy, _applyShotDefaults, renderHeroPhoto } from './annotation.js';
 import { syncAnalysisRow } from './analysis.js';
@@ -66,6 +67,40 @@ let _loadDataReqToken = 0;
 // shotsLoadInProgress() so it never starts mid-walk and truncates S.allShots
 // back to the first page.
 let _loadDataInFlight = false;
+
+// #2628: at boot the open shot is requested on its own, next to the settings
+// and the library, and drawn before the much larger shot list is asked for.
+let _openShot: Promise<HydratedShot | null> | null = null;
+let _openShotAdvice: { id: number; lang: string; advice: ReturnType<typeof getShotAdvice> } | null = null;
+// S.allShots holds only that shot; the first list load clears this.
+let _onlyOpenShot = false;
+
+// Boot step: asks for the shot this page load opens, when that is known
+// without the list. A comparison needs the list and is left to it.
+export function requestOpenShot(): void {
+  const route = bootRoute();
+  if (route && (route.mode !== 'shots' || route.compareId !== null)) return;
+  if (safeLocalStorage.getItem('glp_compareShotId')) return;
+  const id = route?.shotId ?? (Number(safeLocalStorage.getItem('glp_primaryShotId')) || null);
+  if (id === null) return;
+  _openShot = fetchShotWithCurve(id);
+  _openShotAdvice = { id, lang: S.currentLang, advice: getShotAdvice(id, S.currentLang) };
+}
+
+// Boot step: draws it. The list load then replaces S.allShots.
+export async function showOpenShot(): Promise<void> {
+  const shot = await _openShot;
+  _openShot = null;
+  if (!shot || S.allShots.length > 0 || _loadDataInFlight) return;
+  const { datapoints: _datapoints, previousShot: _previousShot, ...row } = shot;
+  const shown = filterShotsByMachine([row as ShotRow], S.activeMachineId);
+  if (!shown.length) return;
+  _onlyOpenShot = true;
+  S.allShots = shown;
+  S.shots = shown;
+  S.primaryShotId = shot.id;
+  void updateView();
+}
 
 // GaggiMate phase-name lookup cache, keyed by `${machineId}:${profileName}`.
 // Invalidated by invalidateGmPhaseCache() after a profile save.
@@ -213,9 +248,11 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
   // older than this page's oldest id appended for now; the walk below drops the
   // ones the fresh pages no longer contain once it finishes (#1614 slice 4).
   const oldestFetchedId = fetched[0]?.id;
-  const olderEntries = opts?.quiet && oldestFetchedId != null
+  // The open shot drawn at boot may be older than the first page too (#2628).
+  const olderEntries = (opts?.quiet || _onlyOpenShot) && oldestFetchedId != null
     ? (S.allShots as ShotRow[]).filter(s => Number(s.id) < Number(oldestFetchedId))
     : [];
+  _onlyOpenShot = false;
   S.allShots = [...olderEntries, ...fetched];
   S.shots = filterShotsByMachine(S.allShots, S.activeMachineId);
   renderSidebar();
@@ -245,6 +282,7 @@ function _showShotsOrEmpty(): void {
   if (S.shots.length > 0) {
     empty.style.display     = 'none';
     chartArea.style.display = 'flex';
+    const shownId = S.primaryShotId;
     const savedCompare = parseInt(safeLocalStorage.getItem('glp_compareShotId') as string);
     // #431: the mobile Shots tab now opens straight to a shot's detail (no
     // list step in between), so the initial selection needs to actually
@@ -262,7 +300,9 @@ function _showShotsOrEmpty(): void {
     // was chosen): mark its row, and the address names it (syncRoute).
     revealShotMonth(S.primaryShotId);
     updateSidebarHighlighting();
-    void updateView();
+    // #2628: the shot drawn at boot can already be in edit; a redraw would
+    // take the input away.
+    if (S.primaryShotId !== shownId || !annotationBusy()) void updateView();
   } else {
     empty.style.display     = 'flex';
     chartArea.style.display = 'none';
@@ -671,7 +711,9 @@ export async function updateView(): Promise<void> {
   // #2311: the grind verdict and the comparison come from the server in the
   // UI language, fetched on every render; null when the request failed. Both
   // round trips run at once — the advice does not wait for the curves.
-  const advicePromise = !shotB ? getShotAdvice(shotA.id, renderedLang) : Promise.resolve(null);
+  const early = _openShotAdvice?.id === shotA.id && _openShotAdvice.lang === renderedLang ? _openShotAdvice.advice : null;
+  _openShotAdvice = null;
+  const advicePromise = !shotB ? early ?? getShotAdvice(shotA.id, renderedLang) : Promise.resolve(null);
   await ensureCurves([shotA.id, shotB && shotB.id].filter(Boolean));
   if (token !== _updateViewToken) return;
 
@@ -697,6 +739,9 @@ export async function updateView(): Promise<void> {
     await ensureCurves([previousShot.id]);
     if (token !== _updateViewToken) return;
   }
+
+  // #2628: until here the page shows its loading line.
+  document.getElementById('chart-area')?.removeAttribute?.('aria-busy');
 
   const dA    = getCachedShotData(shotA.id) || mapShotDatapoints({});
   const dB    = shotB ? (getCachedShotData(shotB.id) || mapShotDatapoints({})) : null;

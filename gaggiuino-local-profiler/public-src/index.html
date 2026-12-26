@@ -213,7 +213,8 @@
              recipe figures, the chart, Notes, Coffee and Process as grouped rows,
              and the similar shots fold. One column on a phone; from 880 px of width
              the chart on the left and the rows on the right. -->
-        <div id="chart-area">
+        <div id="chart-area" class="await-data" aria-busy="true">
+            <p class="loading-state await-data-note" data-i18n="loading">Lade …</p>
             <div class="shot-bar">
                 <div class="shot-bar-text">
                     <h1 id="topTitle" class="settings-bar-title"></h1>
@@ -1269,8 +1270,8 @@
             </div>
             <p id="analyticsFilterEmpty" class="empty-note analytics-filter-empty" data-i18n="analytics_filter_empty" style="display:none">Keine Shots für diesen Filter.</p>
         </div>
-        <div class="analytics-container" id="analyticsContainer" aria-busy="true">
-            <p class="loading-state analytics-loading" data-i18n="loading">Lade …</p>
+        <div class="analytics-container await-data" id="analyticsContainer" aria-busy="true">
+            <p class="loading-state await-data-note" data-i18n="loading">Lade …</p>
 
             <!-- Verdict header (#1467): the page's one emphasised block. -->
             <section class="analytics-sec analytics-verdict-card" data-analytics-period>

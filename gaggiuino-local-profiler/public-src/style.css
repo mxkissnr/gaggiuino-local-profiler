@@ -354,6 +354,11 @@
         #powerBtn.machine-off { color: var(--gray-600); }
         #syncTime { flex-shrink: 0; white-space: nowrap; }
 
+        /* #2623, #2628: until its first data is drawn a section would only jump as
+           it fills, so it stays invisible behind one loading line. */
+        .await-data[aria-busy="true"] { position: relative; visibility: hidden; }
+        .await-data-note { display: none; }
+        .await-data[aria-busy="true"] > .await-data-note { display: block; visibility: visible; position: absolute; inset: 0 0 auto; margin: 0; }
         .loading-state { padding: var(--sp-5) var(--sp-5); color: var(--gray-600); font-size: var(--fs-2); text-align: center; }
 
         /* ── Main ── */
@@ -593,11 +598,6 @@
            size is the card's width. The card's own two-column switch queries
            this ancestor because an element cannot query its own size. */
         .analytics-container { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); width: 100%; container-type: inline-size; }
-        /* #2623: until the first report is drawn the sections would only jump as
-           they fill or go, so they stay invisible behind one loading line. */
-        .analytics-container[aria-busy="true"] { position: relative; visibility: hidden; }
-        .analytics-loading { display: none; }
-        .analytics-container[aria-busy="true"] > .analytics-loading { display: block; visibility: visible; position: absolute; inset: 0 0 auto; margin: 0; }
         .analytics-sec { min-width: 0; }
         /* The verdict is the page's one emphasised block, so it keeps a surface. */
         .analytics-verdict-card { background: var(--gray-900); border-radius:var(--radius); padding: var(--sp-5); }

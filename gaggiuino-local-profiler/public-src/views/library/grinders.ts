@@ -12,7 +12,7 @@ import { confirmDialog } from '../../components/confirm-dialog.js';
 import { cropAndUploadPhoto, adjustPhoto, savedPhotoRow } from '../../photo-upload.js';
 import type { PhotoCropShape } from '../../photo-upload.js';
 import { openLightbox } from '../../components/lightbox.js';
-import { loadGrinderImageBlobUrl, invalidateGrinderImage } from '../../bean-image.js';
+import { loadGrinderImageBlobUrl, invalidateGrinderImage, whenNearScreen } from '../../bean-image.js';
 import { markFieldInvalid, markOutOfRange } from '../../components/field-error.js';
 import { bindFormAutosave } from '../../components/form-autosave.js';
 import { renderGrinderScaleForm, readGrinderScaleForm } from '../shots/grind-field.js';
@@ -139,10 +139,12 @@ function formatWearGrams(g: number): string {
 function loadGrinderThumbnails(): void {
   document.querySelectorAll<HTMLImageElement>('.lib-grinder-thumb[data-grinder-id]').forEach(img => {
     const id = Number(img.dataset.grinderId);
-    void loadGrinderImageBlobUrl(id).then(url => {
-      if (!url) return;
-      img.src = url;
-      img.onclick = e => { e.stopPropagation(); openLightbox(img.src); };
+    whenNearScreen(img, () => {
+      void loadGrinderImageBlobUrl(id).then(url => {
+        if (!url) return;
+        img.src = url;
+        img.onclick = e => { e.stopPropagation(); openLightbox(img.src); };
+      });
     });
   });
 }

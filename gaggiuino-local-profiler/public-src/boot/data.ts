@@ -12,7 +12,7 @@ import { initLiveSync, handleDataChanged, resyncAll } from '../live-sync.js';
 import { createLiveSyncHandlers } from '../live-sync-handlers.js';
 import { updateStatus } from '../components/status.js';
 import { checkForUpdate } from '../components/update-check.js';
-import { loadData, loadMilkTypes } from '../views/shots.js';
+import { loadData, loadMilkTypes, requestOpenShot, showOpenShot } from '../views/shots.js';
 import { handleLiveSnapshotEvent, handlePreheatUpdateEvent, renderLiveQuickRating } from '../views/live.js';
 import { retryFailedSaves } from '../views/shots/annotation.js';
 import { loadLibrary, resetShelfPrefs } from '../views/library.js';
@@ -92,10 +92,16 @@ function _maintenanceCanRefetch(): boolean {
 // on the Settings page (the handler's canRun) so it never re-renders a form
 // mid-edit; the scheduler's own canRun retry runs it once the page is left.
 async function loadSettingsState(): Promise<void> {
+  void renderBeanFreshnessSettings();
+  await loadSettingsCards();
+}
+
+// The boot runs the freshness card on its own, after the shared preferences
+// that pre-fill it; the rest does not wait for them (#2628).
+async function loadSettingsCards(): Promise<void> {
   void loadMqttSettings();
   void loadMcpSettingsCard();
   void loadMachineControlSetting();
-  void renderBeanFreshnessSettings();
   await loadShotDefaultsSettingsCard();
 }
 
@@ -176,31 +182,23 @@ export function bootData(): Promise<Map<string, BootOutcome>> {
         if (await loadUiPrefsFromServer()) applyServerUiPrefs();
         else applyBlindRating();
         renderPopupSettings();
+        void renderBeanFreshnessSettings();
       },
     },
+    { name: 'open shot request', requires: ['token'], run: requestOpenShot },
     // The Settings-page loaders (#1539 slice 5) are shared with the live-sync
-    // "settings" handler. The library waits for them: loadData() can render
-    // the annotation panel for the initially-selected shot synchronously once
-    // it resolves (updateView() -> renderAnnotationPanel()), which reads
-    // S.shotDefaults directly — on a slow connection, firing the shot-defaults
-    // load unawaited could let that first render see S.shotDefaults still null
-    // with nothing to re-render it once the fetch actually completes. The other
-    // cards stay fire-and-forget as before.
-    //
-    // Ordered after "ui prefs": the bean-freshness card is pre-filled from the
-    // shared preferences, and rendering it before the merge would show a fresh
-    // device the defaults instead of the configured set.
-    { name: 'settings', requires: ['token'], after: ['ui prefs'], run: loadSettingsState },
+    // "settings" handler.
+    { name: 'settings', requires: ['token'], run: loadSettingsCards },
     { name: 'milk types', requires: ['token'], run: loadMilkTypes },
-    // #700: same class of bug as above — renderAnnotationPanel() also reads
-    // S.coffeeLibrary.baskets/puckScreens (via _renderBasketSelect/
-    // _renderPuckScreenSelect). Firing loadLibrary() unawaited let the first
-    // render of the initially-selected shot run against an empty library,
-    // so Basket/Puck Screen showed "No basket"/"No puck screen" until the
-    // user navigated to another shot and back (which re-runs the render
-    // after loadLibrary() had since resolved).
-    { name: 'library', requires: ['settings'], run: loadLibrary },
-    { name: 'shots', requires: ['library'], run: loadData },
+    { name: 'library', requires: ['token'], run: loadLibrary },
+    // The first shot render waits for the settings and the library (#700): it
+    // fills the annotation panel synchronously from S.shotDefaults and
+    // S.coffeeLibrary's baskets/puck screens, and nothing renders it again when
+    // they arrive later. "ui prefs" puts the blind-rating choice on the body.
+    // #2628: the three load side by side, and the open shot is drawn before the
+    // shot list (over 100 KB) is requested.
+    { name: 'open shot', requires: ['settings', 'library'], after: ['ui prefs', 'open shot request'], run: showOpenShot },
+    { name: 'shots', requires: ['settings', 'library'], after: ['ui prefs', 'open shot'], run: loadData },
     // #733: same class of bug as #700 above, one level removed — renderMachinesList()
     // (inside loadMachines()) computes each machine's shot count from S.allShots, but
     // loadMachines() was fired unawaited before loadData() populated S.allShots, so the

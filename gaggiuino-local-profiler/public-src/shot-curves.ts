@@ -60,8 +60,8 @@ function _mergeScaleFlag(shot: HydratedShot): ShotDatapoints {
   return dp;
 }
 
-function _fetchCurve(id: number): Promise<ShotDatapoints> {
-  return fetchShotDetail(id)
+function _fetchCurve(id: number, detail = fetchShotDetail(id)): Promise<ShotDatapoints> {
+  return detail
     .then(({ shot, status }) => {
       if (!shot) { _pending.delete(id); _failed.set(id, status); return {}; } // transient — allow a later retry
       // The detail endpoint already ships the previous same-profile shot in
@@ -88,6 +88,15 @@ export function getShotCurve(id: number | null | undefined): Promise<ShotDatapoi
   if (existing) return existing;
   _failed.delete(id); // a new attempt; a failure is recorded again if it fails
   return _store(id, _fetchCurve(id));
+}
+
+// fetchShotWithCurve(id) -> the shot itself, null when it could not be loaded;
+// the same response fills the curve cache (#2628).
+export async function fetchShotWithCurve(id: number): Promise<HydratedShot | null> {
+  const detail = fetchShotDetail(id);
+  _failed.delete(id);
+  void _store(id, _fetchCurve(id, detail));
+  try { return (await detail).shot; } catch { return null; }
 }
 
 // ensureCurves(ids) -> resolves once every id's curve is cached, at most

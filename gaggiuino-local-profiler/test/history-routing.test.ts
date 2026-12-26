@@ -553,7 +553,7 @@ describe('routing wiring (#2408)', () => {
 
   it('resolves a held shot route once the whole shot list is in', () => {
     const shots = readSource('../public-src/views/shots/index.ts');
-    expect(shots).toContain("import { resolveHeldRoute } from '../../components/route.js';");
+    expect(shots).toContain("import { bootRoute, resolveHeldRoute } from '../../components/route.js';");
     expect(shots).toMatch(/S\.allShotsLoaded = true;[\s\S]*?resolveHeldRoute\(\);/);
   });
 });

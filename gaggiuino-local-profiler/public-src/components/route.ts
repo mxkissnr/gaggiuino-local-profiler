@@ -270,7 +270,9 @@ function _onPopState(): void {
   syncRoute();
 }
 
-function _bootRoute(): Route | null {
+// The view and shot this page load opens, null for the default.
+export function bootRoute(): Route | null {
+  if (!_hasHistory()) return null;
   return parseRoute(location.hash) ?? parseRoute(safeSessionStorage.getItem(ROUTE_STORAGE_KEY) ?? '');
 }
 
@@ -279,7 +281,7 @@ function _bootRoute(): Route | null {
 // (style.css), or the content would jump sideways when the list goes. main.ts
 // calls this before it takes `booting` off the body, which shows the page.
 export function markPendingRoute(): void {
-  const route = _hasHistory() ? _bootRoute() : null;
+  const route = bootRoute();
   if (route && route.mode !== 'shots') document.body.classList.add('route-pending');
 }
 
@@ -297,7 +299,7 @@ export function startRouting(
   _closeTopOverlay = closeTopOverlay;
   _showMachine = showMachine;
   _showCompare = showCompare;
-  const route = _bootRoute();
+  const route = bootRoute();
   if (route) _applyRoute(route);
   if (typeof document !== 'undefined') document.body.classList.remove('route-pending');
   _started = true;
