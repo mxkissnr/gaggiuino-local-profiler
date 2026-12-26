@@ -5,7 +5,7 @@
 import { toggleMonthGroup, clearBeanFilter } from '../components/sidebar.js';
 import { switchMode, goToShot } from '../components/mode.js';
 import { loadData, restoreShot, permanentDeleteShot, selectDrinkType, selectMilkType, selectFrozenPortion, selectTasteTag, updateView } from '../views/shots.js';
-import { openCalendarDayDetail, setBeanShelfSort, expandBeanShelf, openBeanShelfDetail,
+import { openCalendarDayDetail, stepCalendarDay, setBeanShelfSort, expandBeanShelf, openBeanShelfDetail,
          setDialinProgressionBean, openFactDetail, shuffleFacts } from '../views/analytics.js';
 import { markMaintDone, saveMaintThreshold, setMaintMode, setMaintScope, deleteMaintLogEntry,
          openGuidedMaint, closeGuidedMaint, submitGuidedMaint, updateGuidedMaintDoneState,
@@ -199,6 +199,7 @@ export function wireDelegation(): void {
         openBeanSheet(numId());
         break;
       case 'analytics-day':      openCalendarDayDetail(el.dataset.day!, el); break;
+      case 'analytics-day-step': stepCalendarDay(el.dataset.day!, el.dataset.dir!); break;
       case 'open-flavor-wheel':   void openFlavorWheel(numId()); break;
       case 'close-flavor-wheel':  closeFlavorWheel(); break;
       case 'zoom-flavor-wheel':   zoomFlavorWheelTo(strId()); break;

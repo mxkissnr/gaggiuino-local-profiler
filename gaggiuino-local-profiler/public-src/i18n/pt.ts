@@ -318,6 +318,7 @@ const pt: Partial<Translations> = {
     analytics_calendar:'Ano do café', analytics_profiles:'Desempenho dos perfis',
     analytics_cal_less:'menos', analytics_cal_more:'mais', analytics_cal_perfect_dot:'um shot com nota 100',
     analytics_cal_earlier:'Semanas anteriores', analytics_cal_later:'Semanas seguintes',
+    analytics_day_prev:'Dia anterior com shots', analytics_day_next:'Dia seguinte com shots',
     analytics_no_trend:'Shots com nota insuficientes para a tendência.',
     analytics_no_beans:'Nenhum café informado nas anotações ainda.', analytics_no_beans_in:(period)=>`Nenhum shot com café em ${period}.`,
     analytics_no_profiles:'Nenhum dado de perfil disponível.',

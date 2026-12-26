@@ -316,6 +316,7 @@ const it: Partial<Translations> = {
     analytics_calendar:'Anno del caffè', analytics_profiles:'Performance Profili',
     analytics_cal_less:'meno', analytics_cal_more:'più', analytics_cal_perfect_dot:'uno shot da 100',
     analytics_cal_earlier:'Settimane precedenti', analytics_cal_later:'Settimane successive',
+    analytics_day_prev:'Giorno precedente con shot', analytics_day_next:'Giorno successivo con shot',
     analytics_no_trend:'Non abbastanza shot con score per il trend.',
     analytics_no_beans:'Nessun grano inserito nelle note.', analytics_no_beans_in:(period)=>`Nessuno shot con un caffè durante ${period}.`,
     analytics_no_profiles:'Nessun dato di profilo disponibile.',
