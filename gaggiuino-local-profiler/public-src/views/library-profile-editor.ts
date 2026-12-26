@@ -90,6 +90,8 @@ interface SeriesPoint {
 // a monotonic token is captured before the fetch and only the call that is
 // still the latest one when its response lands is allowed to write state.
 let _profileListReqToken = 0;
+// The machine's active profile as of the last list load, for the delete question.
+let _activeProfile: Pick<MachineProfileList, 'current' | 'currentId'> = { current: null, currentId: null };
 
 // The machine the profile form was opened for, captured at open so a topbar
 // machine switch mid-edit cannot retarget the save (#1605). null = no explicit
@@ -135,6 +137,7 @@ export async function loadMachineProfileList(): Promise<void> {
   if (token !== _profileListReqToken) return;
   S.machineProfiles = Array.isArray(data.optionsRaw) ? data.optionsRaw : [];
   S.machineProfilesStale = !!data.stale;
+  _activeProfile = { current: data.current, currentId: data.currentId };
   renderProfileList();
   updateProfileDatalist();
 }
@@ -214,7 +217,10 @@ export async function duplicateProfile(id: string): Promise<void> {
 }
 
 export async function deleteMachineProfile(id: string): Promise<void> {
-  if (!await confirmDialog(t('profile_confirm_delete'), { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
+  const name = String(S.machineProfiles.find(p => String(p.id) === id)?.name ?? '');
+  const { current, currentId } = _activeProfile;
+  const active = currentId != null ? String(currentId) === id : !!name && name === current;
+  if (!await confirmDialog(t('profile_confirm_delete', name, active), { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
   const r = await machinesApi.deleteMachineProfile(id, S.activeMachineId ?? '');
   if (!r.ok) { showToast(t('profile_send_error')); return; }
   await loadMachineProfileList();

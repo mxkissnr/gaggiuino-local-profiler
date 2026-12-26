@@ -24,7 +24,7 @@ vi.mock('../public-src/components/confirm-dialog.js', () => ({ confirmDialog: di
 const { S } = await import('../public-src/state/index.js');
 const apiModule = await import('../public-src/api/transport.js');
 const fetchSpy = vi.spyOn(apiModule, 'apiFetch');
-const { _synthesizeSeries, _collectPhases, loadMachineProfileList, duplicateProfile, selectProfilePhase, editProfile, sendProfileToMachine, loadProfileForEditing, renderProfileList, createProfileFromBean, applyBeanSuggestion, closeProfileForm } = await import('../public-src/views/library-profile-editor.js');
+const { _synthesizeSeries, _collectPhases, loadMachineProfileList, deleteMachineProfile, duplicateProfile, selectProfilePhase, editProfile, sendProfileToMachine, loadProfileForEditing, renderProfileList, createProfileFromBean, applyBeanSuggestion, closeProfileForm } = await import('../public-src/views/library-profile-editor.js');
 const { t } = await import('../public-src/i18n.js');
 const { renderRecipeList } = await import('../public-src/views/library/recipes.js');
 const { renderBasketList } = await import('../public-src/views/library/baskets.js');
@@ -1006,5 +1006,26 @@ describe('profile draft from a bean (#2494)', () => {
 
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('deleteMachineProfile question (#2629)', () => {
+  const question = async (id: string, list: Record<string, unknown>): Promise<unknown> => {
+    g.document = { getElementById: () => undefined, querySelectorAll: () => [] };
+    fetchSpy.mockReset().mockImplementation((url: string) => Promise.resolve({
+      ok: true, json: () => Promise.resolve(url.startsWith('api/machine/profiles') ? list : []),
+    } as unknown as Response));
+    await loadMachineProfileList();
+    dialogs.confirmDialog.mockClear().mockResolvedValueOnce(false);
+    await deleteMachineProfile(id);
+    return (dialogs.confirmDialog.mock.calls as unknown[][])[0]?.[0];
+  };
+  const optionsRaw = [{ id: '1', name: 'Adaptive' }, { id: '2', name: 'Bloom' }];
+
+  it('names the profile and warns only for the active one', async () => {
+    expect(await question('2', { optionsRaw, current: 'Adaptive', currentId: 1 })).toBe(t('profile_confirm_delete', 'Bloom', false));
+    expect(await question('1', { optionsRaw, current: 'Adaptive', currentId: 1 })).toBe(t('profile_confirm_delete', 'Adaptive', true));
+    expect(await question('2', { optionsRaw, current: 'Bloom', currentId: null })).toBe(t('profile_confirm_delete', 'Bloom', true));
+    expect(t('profile_confirm_delete', 'Bloom', true)).toContain('active');
   });
 });

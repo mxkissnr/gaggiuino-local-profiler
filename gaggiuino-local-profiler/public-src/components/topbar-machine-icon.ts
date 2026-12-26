@@ -100,7 +100,7 @@ export function renderTopbarMachineIcon(): void {
     _iconFor = id;
     if (S.sseActive && iconShowsDefaultMachine()) _applyState(_lastSnapshot);
   }
-  _renderSettingsVerdict();
+  renderSettingsVerdict();
 }
 
 let _lastPreheat: unknown = null;
@@ -132,7 +132,7 @@ function _applyState(msg: unknown): void {
   const { mode, heatFraction } = resolveMachineIconState(msg, _lastPreheat);
   _lastMode = mode;
   for (const { el } of iconHosts()) setMachineIconMode(el, mode, heatFraction);
-  _renderSettingsVerdict();
+  renderSettingsVerdict();
 }
 
 // Fallback when SSE isn't active — components/status.ts's updateStatus()
@@ -153,7 +153,7 @@ export function syncTopbarMachineIconFallback(reachable: unknown): void {
   if (!hosts.length) return;
   _lastMode = reachable === true ? 'hot' : 'off';
   for (const { el } of hosts) setMachineIconMode(el, _lastMode, 1);
-  _renderSettingsVerdict();
+  renderSettingsVerdict();
 }
 
 /**
@@ -175,7 +175,7 @@ export function settingsVerdictTitle(
   return t('settings_verdict_on', name);
 }
 
-function _renderSettingsVerdict(): void {
+export function renderSettingsVerdict(): void {
   const title = document.getElementById('settingsVerdictTitle');
   if (!title) return;
   // #2410: a rate-limited token fetch left the machine list unloaded, so

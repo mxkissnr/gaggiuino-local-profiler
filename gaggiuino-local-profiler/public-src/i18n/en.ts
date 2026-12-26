@@ -891,7 +891,7 @@ const en: Translations = {
     lib_profiles:'Profiles', lib_add_profile:'+ New profile', lib_empty_profiles:'No profiles yet',
     lib_profiles_offline:'Profiles can only be shown while the machine is connected',
     profile_create_from_bean:'Create profile from this bean',
-    profile_confirm_delete:'Really delete this profile?',
+    profile_confirm_delete:(name, active)=>`Really delete the profile "${name}"?${active ? ' It is the active profile on the machine.' : ''}`,
     profile_confirm_send:'Send this profile to the machine? Existing values on the machine will be overwritten.',
     profile_send_error:'Failed to send to the machine',
     profile_not_synced:'Not yet synced to the machine — will happen automatically once it\'s reachable',

@@ -11,7 +11,7 @@ import {
   scoreClass,
   chartColors, html, joinHtml
 } from '../../utils.js';
-import { renderSidebar, updateSidebarHighlighting } from '../../components/sidebar.js';
+import { renderSidebar, revealShotMonth, updateSidebarHighlighting } from '../../components/sidebar.js';
 import { resolveHeldRoute } from '../../components/route.js';
 import { apiPortClosedHtml, tokenRateLimitedHtml }            from '../../components/api-port-notice.js';
 import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindLabel, freshnessBeanId } from './utils.js';
@@ -260,6 +260,7 @@ function _showShotsOrEmpty(): void {
     }
     // #2275: the open shot is only known now (renderSidebar above ran before it
     // was chosen): mark its row, and the address names it (syncRoute).
+    revealShotMonth(S.primaryShotId);
     updateSidebarHighlighting();
     void updateView();
   } else {

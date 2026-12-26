@@ -307,6 +307,13 @@ export function toggleMonthGroup(key: string): void {
   if (willExpand) S._expandedMonths.add(key); else S._expandedMonths.delete(key);
 }
 
+// #2621: opens the month the shot is in, so its row exists and can be seen.
+export function revealShotMonth(id: number | null): void {
+  for (const [key, shots] of _pendingMonthShots) {
+    if (shots.some(s => s.id === id)) { toggleMonthGroup(key); return; }
+  }
+}
+
 // Opens a comparison with shot B (null, or the open shot itself, ends it):
 // state, stored choice, list marks and the page. The router calls it for a
 // comparison address (#2487), toggleCompare for a click.
@@ -666,6 +673,7 @@ export function selectShot(id: number): void {
   S.compareShotId = null;
   safeLocalStorage.setItem('glp_primaryShotId', String(id));
   safeLocalStorage.removeItem('glp_compareShotId');
+  revealShotMonth(id);
   updateSidebarHighlighting();
   if (window.updateView) window.updateView();
 }

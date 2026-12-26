@@ -15,7 +15,7 @@ const els: Record<string, { style: { display: string } }> = {
 };
 g.document = stub({ getElementById: (id: string) => els[id] ?? stub(), querySelectorAll: () => [] });
 
-vi.mock('../public-src/components/sidebar.js', () => ({ renderSidebar: vi.fn(), updateSidebarHighlighting: vi.fn() }));
+vi.mock('../public-src/components/sidebar.js', () => ({ renderSidebar: vi.fn(), revealShotMonth: vi.fn(), updateSidebarHighlighting: vi.fn() }));
 
 const { S } = await import('../public-src/state/index.js');
 const transport = await import('../public-src/api/transport.js');

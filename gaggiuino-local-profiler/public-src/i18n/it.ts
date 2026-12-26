@@ -891,7 +891,7 @@ const it: Partial<Translations> = {
     lib_profiles:'Profili', lib_add_profile:'+ Nuovo profilo', lib_empty_profiles:'Ancora nessun profilo',
     lib_profiles_offline:'I profili sono visibili solo con la macchina connessa',
     profile_create_from_bean:'Crea profilo da questo caffè',
-    profile_confirm_delete:'Eliminare davvero questo profilo?',
+    profile_confirm_delete:(name, active)=>`Eliminare davvero il profilo "${name}"?${active ? ' È il profilo attivo sulla macchina.' : ''}`,
     profile_confirm_send:'Inviare questo profilo alla macchina? I valori esistenti sulla macchina verranno sovrascritti.',
     profile_send_error:'Invio alla macchina non riuscito',
     profile_not_synced:'Non ancora sincronizzato con la macchina — avverrà automaticamente non appena sarà raggiungibile',
