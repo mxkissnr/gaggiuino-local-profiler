@@ -33,7 +33,7 @@ export function wireAppearance(): void {
   onThemeChange(() => {
     for (const key of ['chart', 'pqChart', 'fsChart', 'liveChart', 'trendChart',
                        'profileBarChart', 'profilePreviewChart', 'doseDistChart',
-                       'ratioDistChart', 'timeOfDayChart', 'dialinProgressionChart'] as const) {
+                       'ratioDistChart', 'timeOfDayChart', 'energyChart', 'dialinProgressionChart'] as const) {
       applyChartTheme(S[key] as Parameters<typeof applyChartTheme>[0]);
     }
   });

@@ -367,6 +367,7 @@ const fr: Partial<Translations> = {
     analytics_fact_row_total_minutes:'Minutes', analytics_fact_row_avg_seconds:'Par shot',
     analytics_fact_row_before:'Avant', analytics_fact_row_after:'Après', analytics_fact_row_gap:'Écart', analytics_fact_row_brew_time:'Temps',
     analytics_fact_wd_0:'dimanche', analytics_fact_wd_1:'lundi', analytics_fact_wd_2:'mardi', analytics_fact_wd_3:'mercredi', analytics_fact_wd_4:'jeudi', analytics_fact_wd_5:'vendredi', analytics_fact_wd_6:'samedi',
+    analytics_energy_day:'par jour', analytics_energy_week:'par semaine', analytics_energy_desc:'Ce que la machine a consommé selon son propre compteur, chauffe et veille comprises.',
     analytics_machine_comparison:'Comparaison des machines', analytics_machine_stability:'Stabilité therm.',
     analytics_no_machine_data:'Pas encore de données de comparaison.',
     analytics_dialin_progression:'Progression du réglage',

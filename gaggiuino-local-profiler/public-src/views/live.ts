@@ -75,6 +75,7 @@ interface LiveMessage {
   targetTemperature?: number | null;
   pressure?: number | null;
   waterLevel?: number | null;
+  powerW?: number | null;
 }
 
 // GET /api/preheat — the fields updatePreheatWidget() reads. `ready`/`remaining`
@@ -738,6 +739,19 @@ function _setDisplay(ids: readonly string[], value: string): void {
   }
 }
 
+// #2511: the machine's current load, in the idle line and under the running
+// title; a machine that reports none shows nothing.
+function _syncPower(powerW: number | null | undefined): void {
+  const text = powerW != null ? `${Math.round(powerW)} W` : '';
+  const idle = document.getElementById('liveIdlePower');
+  if (idle) idle.textContent = text && ` · ${text}`;
+  const running = document.getElementById('livePower');
+  if (running) {
+    running.textContent = text;
+    running.hidden = text === '';
+  }
+}
+
 // #2153: the running state (a brew, steam, flush or descale, or a finished
 // shot) shows its verdict and toolbar (#live-content), the phase bar and
 // chart (#liveChartArea) and the four figures (#liveFigures, the right
@@ -1176,6 +1190,7 @@ export function handleLiveData(msg: LiveMessage): void {
   // syncMachineIcon replaces it, to notice when it changes.
   const prevSystemState = _lastLiveMsg?.machineSystemState ?? '';
   syncMachineIcon(msg);   // #811
+  _syncPower(msg.machineReachable === false ? null : msg.powerW);
 
   if (msg.machineReachable === false) {
     setLiveBadge('unreachable');

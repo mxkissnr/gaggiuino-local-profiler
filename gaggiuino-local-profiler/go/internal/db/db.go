@@ -490,6 +490,19 @@ func MigrateMachineColumns(sqlDB *sql.DB, dbPath string) error {
 		return fmt.Errorf("db: creating idx_machine_backups_machine: %w", err)
 	}
 
+	// energy_days (#2511): energy a machine's own meter counted per local day,
+	// fed by the live poll. price_kwh is the machine's own price that day,
+	// NULL without one. Go-only and additive like machine_backups above.
+	if _, err := sqlDB.Exec(`CREATE TABLE IF NOT EXISTS energy_days (
+		machine_id INTEGER NOT NULL,
+		day        TEXT NOT NULL,
+		wh         REAL NOT NULL,
+		price_kwh  REAL,
+		PRIMARY KEY (machine_id, day)
+	)`); err != nil {
+		return fmt.Errorf("db: creating energy_days: %w", err)
+	}
+
 	ok, err := hasColumn(sqlDB, "maintenance", "machine_id")
 	if err != nil {
 		return err

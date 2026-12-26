@@ -367,6 +367,7 @@ const nl: Partial<Translations> = {
     analytics_fact_row_total_minutes:'Minuten', analytics_fact_row_avg_seconds:'Per shot',
     analytics_fact_row_before:'Ervoor', analytics_fact_row_after:'Erna', analytics_fact_row_gap:'Tussenpoos', analytics_fact_row_brew_time:'Zettijd',
     analytics_fact_wd_0:'zondag', analytics_fact_wd_1:'maandag', analytics_fact_wd_2:'dinsdag', analytics_fact_wd_3:'woensdag', analytics_fact_wd_4:'donderdag', analytics_fact_wd_5:'vrijdag', analytics_fact_wd_6:'zaterdag',
+    analytics_energy_day:'per dag', analytics_energy_week:'per week', analytics_energy_desc:'Wat de machine volgens haar eigen meter verbruikte, inclusief opwarmen en stilstand.',
     analytics_machine_comparison:'Machinevergelijking', analytics_machine_stability:'Temp.-Stabiliteit',
     analytics_no_machine_data:'Nog geen vergelijkingsdata.',
     analytics_dialin_progression:'Dial-In Verloop',

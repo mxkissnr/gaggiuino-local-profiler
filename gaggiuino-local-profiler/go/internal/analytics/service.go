@@ -31,6 +31,7 @@ type LibrarySource interface {
 type Service struct {
 	shots   ShotSource
 	library LibrarySource
+	energy  EnergySource // nil: no energy section, see WithEnergy
 }
 
 // NewService returns a Service reading shotSource and lib (lib may be nil).

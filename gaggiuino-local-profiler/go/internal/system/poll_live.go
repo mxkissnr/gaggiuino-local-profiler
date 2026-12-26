@@ -38,6 +38,7 @@ func (p *Poller) buildLiveDataResponseFor(t liveTarget) LiveData {
 	rt := p.runtimeFor(t).Get()
 	var temp, targetTemp, pressure *float64
 	var waterLevel *int
+	var powerW *float64
 	// #1409: never nil, so machineWarnings is always a JSON array.
 	warnings := []string{}
 	var updateAvailable bool
@@ -57,6 +58,7 @@ func (p *Poller) buildLiveDataResponseFor(t liveTarget) LiveData {
 		}
 		pressure = &pr
 		waterLevel = rt.MachineStatus.WaterLevel // already *int, nil when HasWaterSensor=false (wl field not parsed)
+		powerW = rt.MachineStatus.LivePowerW
 		updateAvailable = rt.MachineStatus.UpdateAvailable
 		systemState = rt.MachineStatus.SystemState
 		systemErrorCode = rt.MachineStatus.SystemErrorCode
@@ -119,6 +121,7 @@ func (p *Poller) buildLiveDataResponseFor(t liveTarget) LiveData {
 		TargetTemperature: targetTemp,
 		Pressure:          pressure,
 		WaterLevel:        waterLevel,
+		PowerW:            powerW,
 
 		MachineWarnings:        warnings,
 		MachineUpdateAvailable: updateAvailable,

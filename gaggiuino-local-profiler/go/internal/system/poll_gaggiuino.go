@@ -182,6 +182,7 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 		SysState:   sysState,
 	})
 	derived := result.MachineStatus
+	derived.LivePowerW = rawStatus.LivePowerW
 	// #2513: only a machine that reports readinessState can get a state here.
 	if state := warmSystemState(&derived, rt.Get().MachineStatus); state != "" {
 		derived.SystemState = state
@@ -203,6 +204,7 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 	if derived.WarmupRemainingSeconds != nil {
 		p.maybeFetchWarmupMinutes(ctx, machine, adapter)
 	}
+	p.recordEnergy(t.id, now, rawStatus.EnergyWh)
 	if derived.Temperature > 0 && !result.IsBrewing {
 		// #1498: standby readings are cold/idle — never let them into the temp
 		// history or the open run's samples.
