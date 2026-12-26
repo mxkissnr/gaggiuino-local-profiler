@@ -721,6 +721,12 @@ Woher die eingebauten Werte kommen: Gesichert ist nur die Richtung — eine dunk
 
 **Gruppierung und wiederholte Spenden.** Jedes Profil bekommt einen Profilschlüssel, einen Hash seines Aufbaus, damit Shots auf demselben Profil zusammenbleiben, ohne seinen Namen zu nennen; ein umbenanntes Profil behält den Schlüssel, eine geänderte Phase ändert ihn. Jeder Shot bekommt einen zufällig wirkenden Schlüssel und die Datei eine Spenden-ID, beide abgeleitet aus einem zufälligen Geheimnis, das bei deiner ersten Spende erzeugt und nur in der Datenbank dieser Installation aufbewahrt wird (nie in einem Backup), sodass sich wiederholte Spenden zuordnen lassen, ohne zu verraten, von welchem Shot oder welcher Installation sie stammen. Eine neue Installation oder eine Wiederherstellung auf einer neuen Installation beginnt mit einem neuen Geheimnis.
 
+### Energie und Kosten pro Shot (Gaggiuino)
+
+Meldet die Firmware einer Gaggiuino-Maschine einen Energiezähler, hält GLP fest, wie viel Energie jeder Bezug gebraucht hat. Die Shot-Seite zeigt sie in der Gruppe **Prozess** als **Energie**, mit der Änderung zum vorherigen Shot, und der Vergleich zweier Shots zeigt beide Werte. Der Wert ist die Differenz des maschineneigenen Zählers zwischen Beginn und Ende des Bezugs; Aufheizen und Leerlauf gehören nicht dazu. Shots, die GLP nicht live gesehen hat, und Shots von Maschinen ohne Zähler zeigen keine Energie-Zeile.
+
+Für die Kosten daneben braucht es einen Strompreis. Du stellst ihn unter **Einstellungen → Maschinen → Strompreis (€/kWh)** ein; er gilt dann für alle Shots, auch für alte. Bleibt das Feld leer, nimmt GLP den Preis, der beim Import des Shots in der Maschine eingestellt war. Ohne beide Preise erscheint nur die Energie. Über MCP melden `get_shot` und `compare_shots` dieselben Werte.
+
 ### Maschinen-Backups (Gaggiuino)
 
 **Backups** im ⋯-Menü einer Gaggiuino-Maschine unter Einstellungen → Maschinen öffnet ihren Backup-Verlauf: ihre Einstellungen und Profile im eigenen Backup-Format der Maschine.

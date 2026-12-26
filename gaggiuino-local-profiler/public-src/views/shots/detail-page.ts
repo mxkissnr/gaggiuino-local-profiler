@@ -92,6 +92,16 @@ export function tempText(m: ShotMetrics | null | undefined): string {
   return `${fmt(m?.avgTempC, ' °C')}${sd != null && sd < 5 ? ` ±${sd.toFixed(1)}` : ''}`;
 }
 
+// #2511: the brew's energy and, with a price, its cost. A shot costs a
+// fraction of a cent, so the cost keeps two significant digits.
+export function energyText(m: ShotMetrics | null | undefined): string {
+  if (m?.energyWh == null) return NONE;
+  const wh = fmt(m.energyWh, ' Wh');
+  if (m.energyCostEur == null) return wh;
+  const cost = new Intl.NumberFormat(localeFor(S.currentLang), { style: 'currency', currency: 'EUR', maximumSignificantDigits: 2 });
+  return `${wh} · ${cost.format(m.energyCostEur)}`;
+}
+
 // The score colour of a score change (#402): up great, down bad, none ok.
 export function scoreDeltaTone(delta: number): 'score-great' | 'score-bad' | 'score-ok' {
   return delta > 0 ? 'score-great' : delta < 0 ? 'score-bad' : 'score-ok';
@@ -177,6 +187,7 @@ export function compareGroups(a: CompareSide, b: CompareSide): CompareGroup[] {
       row('process_pressure', fmt(ma?.avgPressureBar, ' bar'), fmt(mb?.avgPressureBar, ' bar'), change(ma?.avgPressureBar, mb?.avgPressureBar, 1, ' bar')),
       row('process_flow', fmt(ma?.avgFlowMlS, ' ml/s'), fmt(mb?.avgFlowMlS, ' ml/s'), change(ma?.avgFlowMlS, mb?.avgFlowMlS, 1, ' ml/s')),
       row('process_temp', tempText(ma), tempText(mb), change(ma?.avgTempC, mb?.avgTempC, 1, ' °C')),
+      row('process_energy', energyText(ma), energyText(mb), change(ma?.energyWh, mb?.energyWh, 1, ' Wh')),
     ] },
     { titleKey: 'shot_section_result', rows: [
       row('sort_score', a.score != null ? String(a.score) : NONE, b.score != null ? String(b.score) : NONE,

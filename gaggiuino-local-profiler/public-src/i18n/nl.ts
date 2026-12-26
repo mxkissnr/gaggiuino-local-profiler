@@ -17,6 +17,7 @@ const nl: Partial<Translations> = {
     meta_duration:'Duur',
     recipe_dose_yield:'Dosis → Opbrengst', recipe_ratio:'Ratio', recipe_bean:'Bonen', recipe_grinder:'Molen', recipe_grinder_grind:(g,s)=>g?`${g} · maalgraad ${s}`:`Maalgraad ${s}`, recipe_grind_with_baseline:(g,s,p)=>g?`${g} · maalgraad ${s} (laatst ${p})`:`Maalgraad ${s} (laatst ${p})`,
     process_pressure:'Druk (gem)', process_flow:'Pompstroom (gem)', process_temp:'Temperatuur (gem ±σ)',
+    process_energy:'Energie',
     process_pressure_target:'Druk (gem / doel)', process_flow_target:'Pompstroom (gem / doel)', process_temp_target:'Temperatuur (gem ±σ / doel)', shot_add_bean:'Boon toevoegen', shot_add_grinder:'Molen toevoegen', shot_add_dose:'Dosis toevoegen',
     conn_error:'Geen verbinding met de app. Controleer het netwerk en laad daarna opnieuw.',
     // #812 achievements: 56 open badges. The 7 secret ones are NOT here on
@@ -415,6 +416,7 @@ const nl: Partial<Translations> = {
     please_wait:'Wachten …',
     profile_unknown:'Onbekend profiel',
     nav_settings:'Instellingen', settings_theme:'Thema', settings_accent:'Kleurenschema', settings_accent_machine_theme_note:'De actieve machine heeft een eigen kleurthema — dit bepaalt momenteel het app-accent in plaats van de kiezer hieronder.', theme_dark:'Donker', theme_light:'Licht', theme_auto:'Auto', settings_language:'Taal',
+    settings_energy_price:'Stroomprijs (€/kWh)', settings_energy_price_desc:'Voor de energiekosten per shot, bij Gaggiuino-machines met energiemeter. Leeg = prijs uit de machine.',
     settings_home_country:'Waar je kopje staat', settings_home_country_desc:'Vanaf hier tekent de koffiewereldkaart de routes van je bonen en de afstanden.', settings_home_country_auto:'Automatisch (op basis van browsertaal)', settings_home_country_none:'Niet op de kaart tonen',
     settings_holiday_title:'Kerstversiering', settings_holiday_desc:'Sneeuw, een boom, een sneeuwpop en een slee vol koffiezakken, elk jaar van 1 december tot en met 6 januari. De sneeuw pauzeert tijdens een shot. Geldt alleen voor dit apparaat.', settings_holiday_show:'Kerstversiering tonen',
     settings_whats_new:'Wat is er nieuw', settings_whats_new_desc:'Recente GLP-releases en hun hoogtepunten.',

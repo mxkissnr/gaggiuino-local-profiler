@@ -64,7 +64,8 @@ interface ShelfModule {
 }
 
 const library = (await import('../public-src/views/library.js')) as unknown as LibraryModule;
-const { adjustBeanImage } = (await import('../public-src/views/library/bean-sticker.js')) as unknown as {
+const { adjustBeanImage, uploadBeanImage } = (await import('../public-src/views/library/bean-sticker.js')) as unknown as {
+  uploadBeanImage: (id: number, input: HTMLInputElement) => Promise<void>;
   adjustBeanImage: () => Promise<void>;
 };
 // The photo client itself, for the two bean photo paths this slice adds. The
@@ -401,7 +402,7 @@ describe('adjustBeanImage (#1845)', () => {
     expect(stored?.url).toBe(`${route(5)}?original=1&crop=${NEW_CROP_QUERY}`);
     expect(S.coffeeLibrary.beans[0]?.imageSticker).toBe(false);
     expect(S.coffeeLibrary.beans[0]?.imageCrop).toEqual(NEW_CROP);
-    expect(mocks.showToast).not.toHaveBeenCalled();
+    expect(mocks.showToast).toHaveBeenCalledTimes(1);
   });
 
   it('crops a sticker first, cuts it out, and re-saves the original with the new crop', async () => {
@@ -464,6 +465,34 @@ describe('adjustBeanImage (#1845)', () => {
 
     expect(calls()).toHaveLength(1);
     expect(S.coffeeLibrary.beans[0]).toBe(bean);
+  });
+});
+
+describe('uploadBeanImage feedback', () => {
+  beforeEach(() => {
+    resetAll();
+    installDom();
+    S.beanEditId = 5;
+    S.coffeeLibrary.beans = [{ id: 5, name: 'B', bags: [] }];
+    mocks.openCropEditor.mockResolvedValue({ blob: jpeg('cropped'), crop: NEW_CROP, original: null });
+  });
+  const picked = (): HTMLInputElement => ({ files: [jpeg('picked')], value: 'x' }) as unknown as HTMLInputElement;
+
+  it('confirms a stored photo, as the edit form has no save button', async () => {
+    mocks.apiFetch.mockResolvedValueOnce(json({ id: 5, name: 'B', image: 'jpg', bags: [] }));
+    const input = picked();
+    await uploadBeanImage(5, input);
+    expect(mocks.showToast).toHaveBeenCalledTimes(1);
+    expect(S.coffeeLibrary.beans[0]?.image).toBe('jpg');
+    expect(input.value).toBe('');
+  });
+
+  it('shows a failed request and allows picking the same file again', async () => {
+    mocks.apiFetch.mockRejectedValueOnce(new Error('offline'));
+    const input = picked();
+    await uploadBeanImage(5, input);
+    expect(String(mocks.showToast.mock.calls[0]?.[0])).toContain('offline');
+    expect(input.value).toBe('');
   });
 });
 

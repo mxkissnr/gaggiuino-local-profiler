@@ -11,6 +11,7 @@ import { updateStatus } from '../components/status.js';
 import { renderShotDefaultsSettingsCard } from '../components/shot-defaults-settings.js';
 import { safeLocalStorage } from '../storage.js';
 import { renderHomeCountrySelect, wireHomeCountrySetting } from './home-country.js';
+import { wireEnergyPriceSetting } from './energy-price.js';
 import { renderBottomNavSettings } from '../components/bottom-nav.js';
 
 // Theme picker — called by the #themeToggleGroup wiring below.
@@ -82,4 +83,5 @@ export function wireAppearance(): void {
     });
   }
   wireHomeCountrySetting();
+  wireEnergyPriceSetting();
 }
