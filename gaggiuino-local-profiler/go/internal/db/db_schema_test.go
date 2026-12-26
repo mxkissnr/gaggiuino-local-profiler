@@ -86,6 +86,7 @@ func TestSchemaMatchesNodeFixture(t *testing.T) {
 		"shot_score_cache": true, // #957 read-through score cache
 		"machine_profiles": true, // offline profile editor local cache/outbox
 		"machine_backups":  true, // #1878 machine settings backups
+		"energy_days":      true, // #2511 metered energy per machine and day
 		"shot_epochs":      true, // #2315 machine shot counter epochs
 	}
 	goOnlyIndexes := map[string]bool{

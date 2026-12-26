@@ -17,6 +17,7 @@ import { buildWorldMap } from './analytics/world-map.js';
 import { buildBeanShelf } from './analytics/bean-shelf.js';
 import { buildFacts } from './analytics/facts.js';
 import { buildMachineComparison } from './analytics/machine-comparison.js';
+import { buildEnergy } from './analytics/energy.js';
 import { buildDialinProgression } from './analytics/dialin-progression.js';
 
 export { getAnalyticsFilter } from './analytics/shared.js';
@@ -162,6 +163,8 @@ export async function rebuildAnalyticsPage(): Promise<void> {
   // Runs before the empty-state return: the fold's machine comparison is not
   // filter-bound, and the filter-bound charts inside the fold skip themselves.
   _rebuildMore();
+  // #2511: energy also flows on days without a shot.
+  buildEnergy();
   if (empty) return;
 
   buildSummaryKpis();

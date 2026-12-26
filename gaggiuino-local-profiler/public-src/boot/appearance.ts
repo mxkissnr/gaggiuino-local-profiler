@@ -11,6 +11,7 @@ import { updateStatus } from '../components/status.js';
 import { renderShotDefaultsSettingsCard } from '../components/shot-defaults-settings.js';
 import { safeLocalStorage } from '../storage.js';
 import { renderHomeCountrySelect, wireHomeCountrySetting } from './home-country.js';
+import { wireEnergyPriceSetting } from './energy-price.js';
 import { renderBottomNavSettings } from '../components/bottom-nav.js';
 
 // Theme picker — called by the #themeToggleGroup wiring below.
@@ -32,7 +33,7 @@ export function wireAppearance(): void {
   onThemeChange(() => {
     for (const key of ['chart', 'pqChart', 'fsChart', 'liveChart', 'trendChart',
                        'profileBarChart', 'profilePreviewChart', 'doseDistChart',
-                       'ratioDistChart', 'timeOfDayChart', 'dialinProgressionChart'] as const) {
+                       'ratioDistChart', 'timeOfDayChart', 'energyChart', 'dialinProgressionChart'] as const) {
       applyChartTheme(S[key] as Parameters<typeof applyChartTheme>[0]);
     }
   });
@@ -82,4 +83,5 @@ export function wireAppearance(): void {
     });
   }
   wireHomeCountrySetting();
+  wireEnergyPriceSetting();
 }

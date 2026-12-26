@@ -27,6 +27,7 @@ vi.mock('../public-src/api/analytics.js', () => ({
     },
     facts: [],
     worldMap: { countries: [], points: [] },
+    energy: null,
   } satisfies AnalyticsReport)),
 }));
 

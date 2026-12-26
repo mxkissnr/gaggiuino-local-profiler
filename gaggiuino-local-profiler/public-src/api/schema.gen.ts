@@ -9732,6 +9732,10 @@ export interface components {
             targetFlowMlS: number | null;
             /** @description Mean target temperature */
             targetTempC: number | null;
+            /** @description Energy in Wh the machine's own meter counted during the brew; null when the machine reports none or GLP did not watch the brew live */
+            energyWh: number | null;
+            /** @description Cost of energyWh in EUR at the user's electricity price, else at the machine's price when the shot was imported; null without a price */
+            energyCostEur: number | null;
         };
         /** @description Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics. */
         AnalyticsReport: {
@@ -9764,6 +9768,25 @@ export interface components {
             /** @description The selected "Did you know?" facts (#1467, #2320), in a fixed order; empty with fewer than three. Go only picks a fact and returns its raw values, the browser formats them */
             facts: components["schemas"]["AnalyticsFact"][];
             worldMap: components["schemas"]["AnalyticsWorldMap"];
+            /** @description Energy the machines' own meters counted in the period (#2511), heating up and idling included; ignores the search text. Null when none was recorded */
+            energy: {
+                /** @description Energy of the period in Wh */
+                wh: number;
+                /** @description Its cost in EUR; null when a day has no price */
+                costEur: number | null;
+                /**
+                 * @description What one bar covers: a day up to 30 days, else a week
+                 * @enum {string}
+                 */
+                bucket: "day" | "week";
+                /** @description From the first recorded day to today without gaps, oldest first */
+                bars: {
+                    /** @description Local day YYYY-MM-DD; of a week its Monday */
+                    start: string;
+                    wh: number;
+                    costEur: number | null;
+                }[];
+            } | null;
         };
         /** @description The Dial-In page (#1465, #2382): the bean options, the shown bean, its newest rows, the verdict and the values every shown shot shares. GET /api/analytics/dialin. */
         AnalyticsDialinPage: {
@@ -11153,6 +11176,8 @@ export interface components {
             pressure: number | null;
             /** @description #902 idle stats: current water level */
             waterLevel: number | null;
+            /** @description #2511: the machine's current electrical load in W, while idle and in every session; null when it reports none */
+            powerW: number | null;
             /** @description #1409: active GaggiMate machine warning keys (water, flush, switch, scaleConnected, scaleBattery, temperature, backflush, descaling); empty for Gaggiuino */
             machineWarnings: string[];
             /** @description #1409: GaggiMate reports a firmware update; always false for Gaggiuino */

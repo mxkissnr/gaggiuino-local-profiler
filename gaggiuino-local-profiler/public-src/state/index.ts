@@ -134,6 +134,7 @@ export interface UiSlice {
   profileBarChart: Chart | null;
   doseDistChart: Chart | null;
   ratioDistChart: Chart | null;
+  energyChart: Chart | null;
   timeOfDayChart: Chart | null;
   dialinProgressionChart: Chart | null;
   _calendarResizeObserver: ResizeObserver | null;
@@ -238,6 +239,7 @@ export const S: AppState = {
   profileBarChart: null,
   doseDistChart: null,
   ratioDistChart: null,
+  energyChart: null,
   timeOfDayChart: null,
   dialinProgressionChart: null,
   _calendarResizeObserver: null,

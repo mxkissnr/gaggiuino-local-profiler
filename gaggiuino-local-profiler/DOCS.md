@@ -718,6 +718,18 @@ Where the built-in values come from: only the direction is well established — 
 
 **Grouping and repeated donations.** Each profile gets a profile key, a hash of its structure, so shots on the same profile group together without its name; renaming a profile keeps the key, changing a phase changes it. Each shot gets a random-looking key and the file a donation id, both derived from a random secret created on your first donation and kept only in this install's database (never in a backup), so repeated donations can be matched without telling anyone which shot or install they come from. A new install, or a restore onto a new install, starts a new secret.
 
+### Energy and cost per shot (Gaggiuino)
+
+A Gaggiuino machine whose firmware reports an energy meter lets GLP record how much energy each brew used. The shot page shows it in the **Process** group as **Energy**, with the change against the previous shot, and the comparison of two shots shows both values. The figure is the difference of the machine's own meter between the start and the end of the brew; heating up and idling are not part of it. Shots GLP did not watch live, and shots from machines without a meter, show no energy row.
+
+The cost next to it needs an electricity price. Set it under **Settings → Machines → Electricity price (€/kWh)**; it then counts for every shot, old ones included. With the field empty, GLP uses the price set on the machine at the time the shot was imported. Without either price, only the energy is shown.
+
+**Analytics → Energy** adds up everything the machine used, heating up and idling included: the total of the selected period with its cost, and one bar per day (7 and 30 days) or per week (longer periods). Recording starts with the first version that has this view and only while GLP is running: what the machine uses while GLP is stopped is missing. A day without a price leaves the total without a cost. The daily totals are not part of a GLP backup, and they are deleted with their machine.
+
+The **Live** tab shows the machine's current power draw in watts, while idle or heating up and during a shot.
+
+Over MCP, `get_shot` and `compare_shots` report the same values.
+
 ### Machine settings backups (Gaggiuino)
 
 **Backups** in a Gaggiuino machine's ⋯ menu under Settings → Machines opens that machine's backup history: its settings and profiles in the machine's own backup format.

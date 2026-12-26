@@ -263,6 +263,15 @@ func TestLiveData_IdleStatsAlwaysPresent(t *testing.T) {
 	if ld.WaterLevel == nil || *ld.WaterLevel != 72 {
 		t.Errorf("WaterLevel = %v, want 72", ld.WaterLevel)
 	}
+	// #2511: no power on a machine that reports none, else its load.
+	if ld.PowerW != nil {
+		t.Errorf("PowerW = %v, want nil", *ld.PowerW)
+	}
+	fake.setStatus(okStatus(t, `{"livePowerWatts":1304.4}`, 93.5, 94, 6.2, 0, false, "Espresso", 1), nil)
+	p.pollViaGaggiuinoStatus(context.Background())
+	if ld = p.LiveData(); ld.PowerW == nil || *ld.PowerW != 1304.4 {
+		t.Errorf("PowerW = %v, want 1304.4", ld.PowerW)
+	}
 }
 
 // TestSteamFlushLiveSessions is the #908 regression test for

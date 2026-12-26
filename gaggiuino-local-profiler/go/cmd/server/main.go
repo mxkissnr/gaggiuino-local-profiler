@@ -379,7 +379,7 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	libraryHandlers.RegisterRoutes(mux)
 
 	// Statistics page figures, computed in Go (#2320).
-	analytics.NewHandlers(analytics.NewService(shots.NewService(shotsRepo), libRepo)).
+	analytics.NewHandlers(analytics.NewService(shots.NewService(shotsRepo), libRepo).WithEnergy(shotsRepo)).
 		WithGrindCombos(func(lib library.Library, beanID int64, beanName string) ([]library.GrindCombo, error) {
 			return library.BestGrindCombos(lib, shotsRepo, beanID, beanName)
 		}).
@@ -506,6 +506,16 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// applies the dev-build gate and the classic fallback. Read per call, so a
 	// changed value applies without a restart.
 	shots.SetScoreModelSource(func() string { return scoreModelPref(uiprefsRepo) })
+	// #2511: the user's electricity price; the shots package checks its range.
+	shots.SetEnergyPriceSource(func() (float64, bool) {
+		prefs, err := uiprefsRepo.Get()
+		if err != nil {
+			log.Printf("main: energy price: reading ui prefs: %v", err)
+			return 0, false
+		}
+		price, ok := prefs["energy_price_kwh"].(float64)
+		return price, ok
+	})
 	// #1411: annotating a shot books milk stock and frozen-portion counts on
 	// the server inside the same locked save; injected here because
 	// internal/shots cannot import internal/library or internal/orders, like

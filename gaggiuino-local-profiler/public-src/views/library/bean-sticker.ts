@@ -57,11 +57,16 @@ async function _storeBeanPhoto(id: number, r: Response): Promise<boolean> {
 export async function uploadBeanImage(id: number, input: HTMLInputElement): Promise<void> {
   const file = input.files?.[0];
   if (!file) return;
-  const r = await cropAndUploadPhoto(libraryApi.libraryImageUrl('bean', id), file, BEAN_PHOTO);
-  // eslint-disable-next-line require-atomic-updates -- `input` is a per-call function parameter (the DOM element passed in), not shared state
-  input.value = '';
-  if (!r) return;
-  await _storeBeanPhoto(id, r);
+  try {
+    const r = await cropAndUploadPhoto(libraryApi.libraryImageUrl('bean', id), file, BEAN_PHOTO);
+    // The edit form has no save button, so say that the photo is stored.
+    if (r && await _storeBeanPhoto(id, r)) showToast(t('autosave_saved'));
+  } catch (e) {
+    showToast(t('error_generic', (e as Error).message));
+  } finally {
+    // eslint-disable-next-line require-atomic-updates -- `input` is a per-call function parameter (the DOM element passed in), not shared state
+    input.value = '';
+  }
 }
 
 // The cut-out editor and its onnxruntime runtime are heavy, so the bean form
@@ -152,7 +157,7 @@ export async function adjustBeanImage(): Promise<void> {
     : undefined);
   if (!r) return;
   const stored = await _storeBeanPhoto(id, r);
-  if (stored && sticker) showToast(t('sticker_done'));
+  if (stored) showToast(t(sticker ? 'sticker_done' : 'autosave_saved'));
 }
 
 /**

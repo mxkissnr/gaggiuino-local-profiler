@@ -19,6 +19,7 @@ const pt: Partial<Translations> = {
     meta_duration:'Duração',
     recipe_dose_yield:'Dose → Bebida', recipe_ratio:'Proporção', recipe_bean:'Café', recipe_grinder:'Moedor', recipe_grinder_grind:(g,s)=>g?`${g} · moagem ${s}`:`Moagem ${s}`, recipe_grind_with_baseline:(g,s,p)=>g?`${g} · moagem ${s} (última ${p})`:`Moagem ${s} (última ${p})`,
     process_pressure:'Pressão (média)', process_flow:'Vazão da bomba (média)', process_temp:'Temperatura (média ±σ)',
+    process_energy:'Energia',
     process_pressure_target:'Pressão (média / alvo)', process_flow_target:'Vazão da bomba (média / alvo)', process_temp_target:'Temperatura (média ±σ / alvo)', shot_add_bean:'Adicionar café', shot_add_grinder:'Adicionar moedor', shot_add_dose:'Adicionar dose',
     conn_error:'Sem conexão com o app. Verifique a rede e recarregue.',
     // #812 achievements: 56 open badges. The 7 secret ones are NOT here on
@@ -368,6 +369,7 @@ const pt: Partial<Translations> = {
     analytics_fact_row_total_minutes:'Minutos', analytics_fact_row_avg_seconds:'Por shot',
     analytics_fact_row_before:'Antes', analytics_fact_row_after:'Depois', analytics_fact_row_gap:'Intervalo', analytics_fact_row_brew_time:'Tempo de extração',
     analytics_fact_wd_0:'Domingo', analytics_fact_wd_1:'Segunda-feira', analytics_fact_wd_2:'Terça-feira', analytics_fact_wd_3:'Quarta-feira', analytics_fact_wd_4:'Quinta-feira', analytics_fact_wd_5:'Sexta-feira', analytics_fact_wd_6:'Sábado',
+    analytics_energy_day:'por dia', analytics_energy_week:'por semana', analytics_energy_desc:'O que a máquina consumiu segundo o próprio medidor, incluindo aquecimento e ociosidade.',
     analytics_machine_comparison:'Comparação de máquinas', analytics_machine_stability:'Estabilidade de temp.',
     analytics_no_machine_data:'Ainda não há dados para comparar.',
     analytics_dialin_progression:'Evolução da regulagem',
@@ -417,6 +419,7 @@ const pt: Partial<Translations> = {
     please_wait:'Aguardando …',
     profile_unknown:'Perfil desconhecido',
     nav_settings:'Configurações', settings_theme:'Tema', settings_accent:'Esquema de cores', settings_accent_machine_theme_note:'A máquina ativa tem um tema de cores próprio — no momento ele define a cor de destaque do app no lugar do seletor abaixo.', theme_dark:'Escuro', theme_light:'Claro', theme_auto:'Automático', settings_language:'Idioma',
+    settings_energy_price:'Preço da eletricidade (€/kWh)', settings_energy_price_desc:'Para o custo de energia por shot, em máquinas Gaggiuino com medidor de energia. Vazio = preço definido na máquina.',
     settings_home_country:'Onde está sua xícara', settings_home_country_desc:'As rotas e distâncias dos seus cafés no mapa-múndi do café começam aqui.', settings_home_country_auto:'Automático (pelo idioma do navegador)', settings_home_country_none:'Não mostrar no mapa',
     settings_holiday_title:'Decoração de Natal', settings_holiday_desc:'Neve, uma árvore, um boneco de neve e um trenó cheio de sacas de café, todo ano de 1º de dezembro a 6 de janeiro. A neve para durante um shot. Vale só para este dispositivo.', settings_holiday_show:'Mostrar decoração de Natal',
     settings_whats_new:'Novidades', settings_whats_new_desc:'Versões recentes do GLP e seus destaques.',

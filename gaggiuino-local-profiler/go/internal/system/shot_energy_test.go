@@ -2,11 +2,13 @@ package system
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"net/http"
 	"testing"
 	"time"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
@@ -302,5 +304,36 @@ func TestBackfillShotsStampsEnergy(t *testing.T) {
 	}
 	if _, ok := s4["glpEnergy"]; ok {
 		t.Fatalf("shot 20000004 got glpEnergy: %v", s4)
+	}
+}
+
+// TestStampShotEnergyMachinePrice (#2511): the machine's own electricity
+// price, read with its warm-up setting, is stamped next to the energy; a
+// missing or zero price stamps none.
+func TestStampShotEnergyMachinePrice(t *testing.T) {
+	for _, tc := range []struct {
+		settings string
+		want     any
+	}{
+		{`{"warmupMinutes":15,"energyCostPerKwh":0.29}`, 0.29},
+		{`{"warmupMinutes":15,"energyCostPerKwh":0}`, nil},
+		{`{"warmupMinutes":15}`, nil},
+	} {
+		fake := &fakeAdapter{getSettingsFn: func(context.Context, *machines.Machine, string) (json.RawMessage, error) {
+			return json.RawMessage(tc.settings), nil
+		}}
+		p, _ := newTestPoller(t, fake)
+		useTempPreheatStateFile(t)
+		p.maybeFetchWarmupMinutes(context.Background(), &machines.Machine{ID: 1}, fake)
+		now := time.Now().UnixMilli()
+		p.state.mu.Lock()
+		p.state.machine(1).brewEnergy = []brewEnergyWindow{{startAt: now, endAt: now + 30_000, startWh: 100, endWh: 107}}
+		p.state.mu.Unlock()
+		shot := map[string]any{"timestamp": float64(now / 1000)}
+		p.stampShotEnergy(1, shot)
+		e, ok := shot["glpEnergy"].(map[string]any)
+		if !ok || e["pricePerKwh"] != tc.want {
+			t.Errorf("%s: glpEnergy = %v, want pricePerKwh %v", tc.settings, shot["glpEnergy"], tc.want)
+		}
 	}
 }

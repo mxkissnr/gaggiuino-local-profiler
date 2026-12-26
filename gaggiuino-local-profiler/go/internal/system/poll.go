@@ -111,6 +111,9 @@ type LiveData struct {
 	TargetTemperature *float64 `json:"targetTemperature"`
 	Pressure          *float64 `json:"pressure"`
 	WaterLevel        *int     `json:"waterLevel"`
+	// #2511: the machine's current electrical load in W, null when it reports
+	// none.
+	PowerW *float64 `json:"powerW"`
 	// #1409: GaggiMate active warnings and firmware-update flag, carried
 	// from the merged evt:status via MachineStatus. machineWarnings is
 	// always a JSON array (empty for Gaggiuino, which reports neither).
@@ -338,6 +341,10 @@ type machinePollState struct {
 	warmupMinutes        int
 	warmupMinutesFetched bool
 	warmupMinutesAttempt int64
+	// #2511: the machine's electricity price (display "energyCostPerKwh"),
+	// read with the same request; nil = unknown or not set.
+	pricePerKwh *float64
+	energyMeter energyMeter // energy_days.go
 	// control is the #1324 opt-in machine-control snapshot for this machine,
 	// refreshed on every successful status poll and cleared on a failed poll
 	// or when live polling stops. nil when the machine has no machine control,
@@ -498,12 +505,17 @@ func (p *Poller) maybeFetchWarmupMinutes(ctx context.Context, machine *machines.
 	if v, ok := jsNumberToInt64(parsed["warmupMinutes"]); ok && validWarmupMinutes(v) {
 		minutes = int(v)
 	}
+	price := looseFloatPtr(parsed["energyCostPerKwh"])
+	if price != nil && !shots.ValidPricePerKwh(*price) {
+		price = nil
+	}
 
 	p.state.mu.Lock()
 	ms = p.state.machine(machine.ID)
 	ms.warmupMinutesFetched = true
 	changed := ms.warmupMinutes != minutes
 	ms.warmupMinutes = minutes
+	ms.pricePerKwh = price
 	p.state.mu.Unlock()
 	if changed {
 		p.savePreheatState()

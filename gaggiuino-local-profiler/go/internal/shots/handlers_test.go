@@ -1610,7 +1610,7 @@ func TestGetShot_ServesMetrics(t *testing.T) {
 	}
 }
 
-// TestWithMetrics_PinsEveryFigure pins the metrics object's 15 figures and
+// TestWithMetrics_PinsEveryFigure pins the metrics object's figures and
 // their null rules; naming ShotMetrics fields here also makes a field rename
 // a compile error rather than a silently missing key (#2312).
 func TestWithMetrics_PinsEveryFigure(t *testing.T) {
@@ -1618,6 +1618,7 @@ func TestWithMetrics_PinsEveryFigure(t *testing.T) {
 		"doseG", "yieldG", "ratio", "eyPct", "eyBand", "preinfusionS", "extractionS",
 		"avgPressureBar", "avgFlowMlS", "avgTempC", "sdTempC",
 		"targetPressureBar", "targetFlowMlS", "targetTempC",
+		"energyWh", "energyCostEur",
 	}
 	m, ok := withMetrics(Shot{}, ShotMetrics{})["metrics"].(map[string]any)
 	if !ok {

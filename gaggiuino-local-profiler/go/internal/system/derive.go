@@ -42,6 +42,10 @@ type MachineStatus struct {
 	OpMode      *string `json:"opMode"`
 	UpdatedAt   int64   `json:"updatedAt"`
 
+	// #2511: the current electrical load, nil when not reported. Served as
+	// LiveData.powerW only, so /api/machine/status keeps its shape.
+	LivePowerW *float64 `json:"-"`
+
 	PumpFlow              *float64 `json:"pumpFlow,omitempty"`
 	WeightFlow            *float64 `json:"weightFlow,omitempty"`
 	WaterTemperature      *float64 `json:"waterTemperature,omitempty"`

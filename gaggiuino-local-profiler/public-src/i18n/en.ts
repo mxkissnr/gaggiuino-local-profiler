@@ -17,6 +17,7 @@ const en: Translations = {
     meta_duration:'Duration',
     recipe_dose_yield:'Dose → Yield', recipe_ratio:'Ratio', recipe_bean:'Bean', recipe_grinder:'Grinder', recipe_grinder_grind:(g,s)=>g?`${g} · grind ${s}`:`Grind ${s}`, recipe_grind_with_baseline:(g,s,p)=>g?`${g} · grind ${s} (last ${p})`:`Grind ${s} (last ${p})`,
     process_pressure:'Pressure (avg)', process_flow:'Pump flow (avg)', process_temp:'Temperature (avg ±σ)',
+    process_energy:'Energy',
     process_pressure_target:'Pressure (avg / target)', process_flow_target:'Pump flow (avg / target)', process_temp_target:'Temperature (avg ±σ / target)', shot_add_bean:'Add bean', shot_add_grinder:'Add grinder', shot_add_dose:'Add dose',
     conn_error:'No connection to the app. Check the network, then reload.',
     // #812 achievements: 56 open badges. The 7 secret ones are NOT here on
@@ -366,6 +367,7 @@ const en: Translations = {
     analytics_fact_row_total_minutes:'Minutes', analytics_fact_row_avg_seconds:'Per shot',
     analytics_fact_row_before:'Before', analytics_fact_row_after:'After', analytics_fact_row_gap:'Gap', analytics_fact_row_brew_time:'Brew time',
     analytics_fact_wd_0:'Sunday', analytics_fact_wd_1:'Monday', analytics_fact_wd_2:'Tuesday', analytics_fact_wd_3:'Wednesday', analytics_fact_wd_4:'Thursday', analytics_fact_wd_5:'Friday', analytics_fact_wd_6:'Saturday',
+    analytics_energy_day:'per day', analytics_energy_week:'per week', analytics_energy_desc:'What the machine used by its own meter, heating up and idling included.',
     analytics_machine_comparison:'Machine Comparison', analytics_machine_stability:'Temp Stability',
     analytics_no_machine_data:'No comparison data yet.',
     analytics_dialin_progression:'Dial-In Progression',
@@ -415,6 +417,7 @@ const en: Translations = {
     please_wait:'Waiting …',
     profile_unknown:'Unknown Profile',
     nav_settings:'Settings', settings_theme:'Theme', settings_accent:'Color scheme', settings_accent_machine_theme_note:'The active machine has its own colour theme — it currently drives the app accent instead of the picker below.', theme_dark:'Dark', theme_light:'Light', theme_auto:'Auto', settings_language:'Language',
+    settings_energy_price:'Electricity price (€/kWh)', settings_energy_price_desc:'For the energy cost per shot, on Gaggiuino machines with an energy meter. Empty = the price set on the machine.',
     settings_home_country:'Where your cup is', settings_home_country_desc:'Your bean routes and distances on the coffee world map start here.', settings_home_country_auto:'Automatic (from browser language)', settings_home_country_none:"Don't show on the map",
     settings_holiday_title:'Holiday decoration', settings_holiday_desc:'Snow, a tree, a snowman and a sleigh full of coffee sacks, every year from December 1 to January 6. The snow pauses during a shot. Applies to this device only.', settings_holiday_show:'Show holiday decoration',
     settings_whats_new:"What's New", settings_whats_new_desc:'Recent GLP releases and their highlights.',

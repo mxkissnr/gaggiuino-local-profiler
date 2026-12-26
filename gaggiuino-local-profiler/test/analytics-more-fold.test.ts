@@ -32,6 +32,7 @@ function report(shots: number): AnalyticsReport {
     },
     facts: [],
     worldMap: { countries: [], points: [] },
+    energy: null,
   };
 }
 

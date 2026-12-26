@@ -125,7 +125,8 @@ func (p *Poller) stampShotEnergy(machineID int64, shot map[string]any) {
 		return
 	}
 	p.state.mu.Lock()
-	ring := p.state.machine(machineID).brewEnergy
+	ms := p.state.machine(machineID)
+	ring, price := ms.brewEnergy, ms.pricePerKwh
 	p.state.mu.Unlock()
 	w, found := matchBrewEnergy(ring, ts*1000)
 	if !found {
@@ -139,6 +140,10 @@ func (p *Poller) stampShotEnergy(machineID int64, shot map[string]any) {
 	}
 	if w.powerWh != nil {
 		e["powerWh"] = *w.powerWh
+	}
+	if price != nil {
+		// The price of the day: a later change does not rewrite old shots.
+		e["pricePerKwh"] = *price
 	}
 	shot["glpEnergy"] = e
 }
