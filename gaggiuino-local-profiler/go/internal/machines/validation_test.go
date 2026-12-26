@@ -115,6 +115,51 @@ func TestToWireProfile_EnumFromJSONStringOrNumber(t *testing.T) {
 	}
 }
 
+// Firmware 12fe499 sends the correctly spelled switchToManualFlowCtrl over
+// REST; older firmware and stored profiles carry the switchToManuaFlowCtrl
+// typo (#2594).
+func TestToWireProfile_FlowSwitchSpellings(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body     string
+		wantFlow bool
+	}{
+		"correct key true": {
+			`{"name":"X","phases":[{}],"globalStopConditions":{"time":45000,"weight":36,"waterPumped":60,"switchToManualFlowCtrl":true}}`,
+			true,
+		},
+		"misspelled key true": {
+			`{"name":"X","phases":[{}],"globalStopConditions":{"switchToManuaFlowCtrl":true}}`,
+			true,
+		},
+		"both keys, correct false wins": {
+			`{"name":"X","phases":[{}],"globalStopConditions":{"switchToManualFlowCtrl":false,"switchToManuaFlowCtrl":true}}`,
+			false,
+		},
+		"neither key": {
+			`{"name":"X","phases":[{}],"globalStopConditions":{"weight":36}}`,
+			false,
+		},
+	} {
+		var in ProfileInput
+		if err := json.Unmarshal([]byte(tc.body), &in); err != nil {
+			t.Fatalf("%s: unmarshal: %v", name, err)
+		}
+		wire := in.ToWireProfile()
+		if wire.GlobalStopConditions == nil {
+			t.Fatalf("%s: GlobalStopConditions is nil", name)
+		}
+		if got := wire.GlobalStopConditions.SwitchToManuaFlowCtrl; got != tc.wantFlow {
+			t.Errorf("%s: flow switch = %v, want %v", name, got, tc.wantFlow)
+		}
+		if name == "correct key true" {
+			g := wire.GlobalStopConditions
+			if g.Time != 45000 || g.Weight != 36 || g.WaterPumped != 60 {
+				t.Errorf("correct key true: time/weight/waterPumped = %d/%g/%g, want 45000/36/60", g.Time, g.Weight, g.WaterPumped)
+			}
+		}
+	}
+}
+
 func TestValidateOperationMode(t *testing.T) {
 	if err := ValidateOperationMode(proto.ModeBrewManual); err == nil {
 		t.Fatal("expected BREW_MANUAL to be rejected")

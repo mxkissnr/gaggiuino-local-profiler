@@ -73,7 +73,7 @@ interface ProfileForm {
   name: string;
   waterTemperature: number;
   recipe: { coffeeIn: number; coffeeOut: number; ratio: number };
-  globalStopConditions: { weight: number };
+  globalStopConditions: { weight: number; [key: string]: unknown };
   phases: Phase[];
 }
 
@@ -95,6 +95,9 @@ let _profileListReqToken = 0;
 // machine ('all'/none selected), so the save sends no machineId and the
 // backend uses the default machine.
 let _formMachineId: number | null = null;
+// The global stop conditions of the opened profile (#2594): the form has an
+// input for the weight only, the rest is sent back as it came.
+let _formGlobalStops: Record<string, unknown> = {};
 // Bumped by every open, close and draft request: a draft answer applies only
 // while its token is still the newest (#2494).
 let _draftToken = 0;
@@ -211,6 +214,7 @@ export async function deleteMachineProfile(id: string): Promise<void> {
 export function openProfileForm(profile?: MachineProfile | null, beanId?: string | number | null): void {
   _draftToken++;
   _formMachineId      = concreteActiveMachineId();
+  _formGlobalStops    = { ...(profile?.globalStopConditions ?? {}) };
   S.profileEditId     = (profile?.id ?? null) as number | null;
   S.profileEditBeanId = (beanId ?? null) as number | null;
   (document.getElementById('profileFormName') as HTMLInputElement).value       = profile?.name ?? '';
@@ -239,6 +243,7 @@ export function closeProfileForm(): void {
   _editorKeyboard?.release();
   _editorKeyboard = null;
   _formMachineId      = null;
+  _formGlobalStops    = {};
   _selectedPhase      = 0;
   S.profileEditId     = null;
   S.profileEditBeanId = null;
@@ -497,6 +502,7 @@ function _collectProfile(): ProfileForm {
       ratio:     parseFloat((document.getElementById('profileFormRatio') as HTMLInputElement).value) || 0,
     },
     globalStopConditions: {
+      ..._formGlobalStops,
       weight: parseFloat((document.getElementById('profileFormWeight') as HTMLInputElement).value) || 0,
     },
     phases: _collectPhases(),
