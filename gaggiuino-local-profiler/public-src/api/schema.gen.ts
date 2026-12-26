@@ -6252,13 +6252,6 @@ export interface paths {
                         "application/json": components["schemas"]["FirmwareVersion"];
                     };
                 };
-                /** @description machine type does not support the settings proxy */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
                 /** @description Machine unreachable */
                 502: {
                     headers: {
@@ -11408,7 +11401,7 @@ export interface components {
         };
         /** @description GET /api/machine/firmware/version — installed vs latest release; latest/releaseUrl are null when no matching release was found. */
         FirmwareVersion: {
-            /** @description Controller firmware hash (the machine's coreVersion). */
+            /** @description Controller firmware hash (the machine's coreVersion); on a GaggiMate the version it reports over the live connection, null without a connection. */
             installed: string | null;
             /** @description Frontend firmware hash (the machine's frontVersion); null when the firmware does not report it. */
             installedFrontend?: string | null;

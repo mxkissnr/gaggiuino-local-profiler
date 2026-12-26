@@ -203,6 +203,16 @@ func (a *GaggiMateAdapter) SelectProfile(ctx context.Context, m *Machine, id str
 	return err
 }
 
+// InstalledFirmware returns the firmware version from the live connection, or
+// "" while it is unknown (firmwareVersion, handlers_control.go).
+func (a *GaggiMateAdapter) InstalledFirmware(m *Machine) string {
+	baseURL, ok := normalizeBaseURL(m.Host)
+	if !ok {
+		return ""
+	}
+	return a.live.firmwareVersion(baseURL)
+}
+
 func (a *GaggiMateAdapter) Capabilities() Capabilities {
 	return Capabilities{
 		ProfileEdit:    true,

@@ -2182,7 +2182,7 @@ components:
       required: [installed, latest, updateAvailable, releaseUrl]
       description: GET /api/machine/firmware/version — installed vs latest release; latest/releaseUrl are null when no matching release was found.
       properties:
-        installed: { type: string, nullable: true, description: "Controller firmware hash (the machine's coreVersion)." }
+        installed: { type: string, nullable: true, description: "Controller firmware hash (the machine's coreVersion); on a GaggiMate the version it reports over the live connection, null without a connection." }
         installedFrontend: { type: string, nullable: true, description: "Frontend firmware hash (the machine's frontVersion); null when the firmware does not report it." }
         latest: { type: string, nullable: true }
         updateAvailable: { type: boolean, description: "True when the controller or the frontend hash differs from the latest release." }
@@ -4634,7 +4634,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FirmwareVersion' }
-        "501": { description: machine type does not support the settings proxy }
         "502": { description: Machine unreachable, or the GitHub releases lookup failed }
 
   /api/machine/live:

@@ -339,6 +339,7 @@ describe('the machine dialog (#2038)', () => {
     expect(first.innerHTML).not.toContain('machine-row-badge');
     expect(first.innerHTML).toContain('<span class="badge machine-row-firmware-status">');
     expect(first.innerHTML).toContain('<button type="button" class="btn btn--tonal machine-row-firmware-update" aria-expanded="false" style="display:none">');
-    expect(second.innerHTML).not.toContain('machine-row-firmware');
+    // #2595: a GaggiMate row carries the badge as well.
+    expect(second.innerHTML).toContain('<span class="badge machine-row-firmware-status">');
   });
 });

@@ -467,6 +467,19 @@ func (h *Handlers) firmwareVersion(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// A GaggiMate reports its version over the live connection. GLP does not
+	// look up GaggiMate releases, so latest stays null.
+	if fw, ok := adapter.(interface{ InstalledFirmware(*Machine) string }); ok {
+		var installed any
+		if v := fw.InstalledFirmware(machine); v != "" {
+			installed = v
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"installed": installed, "installedFrontend": nil, "latest": nil,
+			"updateAvailable": false, "partial": false, "releaseUrl": nil,
+		})
+		return
+	}
 	if !requireSettingsProxySupport(w, adapter, machine) {
 		return
 	}

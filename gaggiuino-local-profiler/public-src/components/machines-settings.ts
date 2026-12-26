@@ -444,7 +444,6 @@ export function renderMachinesList(): void {
     // change needed. A shot with no machineId at all belongs to the default
     // machine, matching the backend's own convention.
     const shotCount = (S.allShots || []).filter(s => (s.machineId ?? 1) === m.id).length;
-    const isGaggiuino = m.type === 'gaggiuino';
     const row = document.createElement('div');
     row.className = 'machine-row';
     row.dataset.machineId = String(m.id);
@@ -456,12 +455,10 @@ export function renderMachinesList(): void {
           <span class="machine-row-sub">${m.type === 'gaggimate' ? html`GaggiMate` : html`Gaggiuino`}${m.isDefault ? html` · ${tHtml('settings_machine_default')}` : html``} · ${tHtml('settings_machine_shot_count', shotCount)}</span>
         </span>
       </button>
-      ${isGaggiuino ? html`<span class="badge machine-row-firmware-status">${escapeHtml(t('settings_machine_firmware_checking'))}</span><button type="button" class="btn btn--tonal machine-row-firmware-update" aria-expanded="false" style="display:none"></button>` : html``}`;
+      <span class="badge machine-row-firmware-status">${escapeHtml(t('settings_machine_firmware_checking'))}</span><button type="button" class="btn btn--tonal machine-row-firmware-update" aria-expanded="false" style="display:none"></button>`;
     row.querySelector('.machine-row-main')?.addEventListener('click', () => openMachineForm(m));
-    if (isGaggiuino) {
-      row.querySelector<HTMLElement>('.machine-row-firmware-update')?.addEventListener('click', () => toggleMachineFirmwarePanel(row));
-      void loadFirmwareStatus(m.id, row, m.host ?? '');
-    }
+    row.querySelector<HTMLElement>('.machine-row-firmware-update')?.addEventListener('click', () => toggleMachineFirmwarePanel(row));
+    void loadFirmwareStatus(m.id, row, m.host ?? '');
     // #2351: a re-render keeps the stalled-sync notice the last status poll asked for.
     applySyncStallNotice(row, m.id);
     list.appendChild(row);
@@ -860,7 +857,7 @@ export function renderFirmwareRow(machineId: number, row: HTMLElement, data: Fir
     update.style.display = 'none';
     panel?.remove();
   } else {
-    showFirmwareStatus(status, update, t('settings_machine_firmware_badge_current', data.installed), true);
+    showFirmwareStatus(status, update, t('settings_machine_firmware_badge_current', data.installed), !!data.latest);
     status.title = t('settings_machine_firmware_installed', data.installed);
     panel?.remove();
   }

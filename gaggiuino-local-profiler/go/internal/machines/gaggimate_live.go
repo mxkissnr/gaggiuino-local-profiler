@@ -531,6 +531,21 @@ func (c *gaggiMateLiveClient) controlSnapshot(baseURL string) (status map[string
 	return s.status, s.version, confirm, true
 }
 
+// firmwareVersion returns the displayVersion the connected controller reported,
+// or "" without a connection. Like controlSnapshot it never opens a session.
+func (c *gaggiMateLiveClient) firmwareVersion(baseURL string) string {
+	s := c.peek(baseURL)
+	if s == nil {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.connected {
+		return ""
+	}
+	return s.version
+}
+
 // clearBrewConfirmLocked drops any pending brew confirmation. Must be called
 // with s.mu held.
 func (s *gaggiMateLiveSession) clearBrewConfirmLocked() {
