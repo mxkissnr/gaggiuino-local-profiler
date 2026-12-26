@@ -436,12 +436,11 @@ func (h *Handlers) postDefaults(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, defaults)
 }
 
-// getShot serves GET /api/shots/{id}. Note this returns 200 null for both an
-// invalid id AND a valid-but-nonexistent one — never a 400/404.
+// getShot serves GET /api/shots/{id}; an id that names no shot is a 404 (#2632).
 func (h *Handlers) getShot(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseID(r.PathValue("id"))
 	if !ok {
-		writeJSON(w, http.StatusOK, nil)
+		writeError(w, http.StatusNotFound, "Shot not found")
 		return
 	}
 	shot, err := h.service.GetByID(id)
@@ -450,7 +449,7 @@ func (h *Handlers) getShot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if shot == nil {
-		writeJSON(w, http.StatusOK, nil)
+		writeError(w, http.StatusNotFound, "Shot not found")
 		return
 	}
 

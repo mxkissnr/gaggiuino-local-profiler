@@ -328,6 +328,12 @@ export function cleanNote(raw: string): string | undefined {
   return s === '' ? undefined : Array.from(s).slice(0, 200).join('');
 }
 
+// #2632: the server stores this note itself, in English, before a restore.
+function noteText(note: string): string {
+  const id = /^Before restoring backup (\d+)$/.exec(note)?.[1];
+  return id === undefined ? note : t('mbk_restore_note', id);
+}
+
 function renderRow(b: MachineBackup, locale: string, owner: Html | null, restoreDisabled: boolean, picked = false): Html {
   const date = formatBackupDate(b.createdAt, locale);
   const meta: string[] = [];
@@ -338,7 +344,7 @@ function renderRow(b: MachineBackup, locale: string, owner: Html | null, restore
     ${owner === null ? esc('') : html`<div class="mbk-owner">${owner}</div>`}
     <div class="mbk-row-head"><label class="mbk-pick-wrap"><input type="checkbox" class="mbk-pick" data-id="${esc(b.id)}" aria-label="${esc(t('mbk_pick', date))}"${picked ? html` checked` : esc('')}></label><span class="mbk-date">${esc(date)}</span><span class="${esc(KIND_BADGE[b.kind] ?? 'badge')}">${esc(t(KIND_KEYS[b.kind]))}</span></div>
     <div class="mbk-meta">${esc(meta.join(' · '))}</div>
-    ${b.note === '' ? esc('') : html`<div class="mbk-note">${esc(b.note)}</div>`}
+    ${b.note === '' ? esc('') : html`<div class="mbk-note">${esc(noteText(b.note))}</div>`}
     <div class="mbk-row-actions">
       <button type="button" class="btn btn--quiet" data-mbk-action="download" data-id="${esc(b.id)}">${tHtml('mbk_download')}</button>
       <button type="button" class="btn btn--quiet" data-mbk-action="restore" data-id="${esc(b.id)}"${noRestore}>${tHtml('mbk_restore')}</button>

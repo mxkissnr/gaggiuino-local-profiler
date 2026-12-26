@@ -508,7 +508,7 @@ const fr: Partial<Translations> = {
     mbk_restore_body_gaggimate:'La machine reçoit les réglages et les profils de cette sauvegarde, puis redémarre. Ses réglages Wi-Fi et sa connexion MQTT restent inchangés, tout comme les profils absents de la sauvegarde.',
     mbk_err_incomplete:'La machine a repris les réglages, mais pas tous les profils. Restaurez la sauvegarde encore une fois.',
     mbk_err_control_disabled:'Activez d\'abord la commande de la machine dans les réglages. Sans elle, GLP n\'écrit rien sur une GaggiMate.',
-    mbk_restore_before:'Avant la restauration, GLP enregistre l\'état actuel de la machine comme nouvelle sauvegarde.',
+    mbk_restore_note:n=>`Avant la restauration de la sauvegarde ${n}`, mbk_restore_before:'Avant la restauration, GLP enregistre l\'état actuel de la machine comme nouvelle sauvegarde.',
     mbk_restore_fw_mismatch:(backupFw, machineFw)=>`Cette sauvegarde provient du firmware ${backupFw}, la machine utilise ${machineFw}. Certains réglages pourraient ne pas être repris.`,
     mbk_restore_target:'Restaurer sur', mbk_restore_confirm:'Restaurer et redémarrer',
     mbk_restore_done:(name)=>`${name} est de retour avec les réglages restaurés.`, mbk_restore_still_restarting:(name)=>`${name} redémarre encore. Vérifie de nouveau dans une minute.`,

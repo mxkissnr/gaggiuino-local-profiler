@@ -2565,13 +2565,11 @@ paths:
           schema: { type: string }
       responses:
         "200":
-          description: Shot object or null
+          description: The shot
           content:
             application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/HydratedShot'
-                  - type: "null"
+              schema: { $ref: '#/components/schemas/HydratedShot' }
+        "404": { description: Shot not found }
 
   /api/shots/{id}/card:
     get:
@@ -4498,6 +4496,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineProfile' }
+        "404": { description: "The machine answers and has no profile with this id (#2632)" }
         "502": { description: Machine unreachable or returned an error }
         "503": { description: "The machine is offline or did not answer, and GLP has no full local copy of this profile yet (#2162)" }
     put:

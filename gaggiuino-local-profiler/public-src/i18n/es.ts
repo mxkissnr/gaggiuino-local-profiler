@@ -508,7 +508,7 @@ const es: Partial<Translations> = {
     mbk_restore_body_gaggimate:'La máquina recibe los ajustes y perfiles de esta copia y después se reinicia. Sus ajustes de Wi-Fi y su conexión MQTT no cambian, ni tampoco los perfiles que no están en la copia.',
     mbk_err_incomplete:'La máquina ha aplicado los ajustes, pero no todos los perfiles. Restaura la copia otra vez.',
     mbk_err_control_disabled:'Activa primero el control de la máquina en los ajustes. Sin él, GLP no escribe en una GaggiMate.',
-    mbk_restore_before:'Antes de restaurar, GLP guarda el estado actual de la máquina como una copia nueva.',
+    mbk_restore_note:n=>`Antes de restaurar la copia ${n}`, mbk_restore_before:'Antes de restaurar, GLP guarda el estado actual de la máquina como una copia nueva.',
     mbk_restore_fw_mismatch:(backupFw, machineFw)=>`Esta copia procede del firmware ${backupFw} y la máquina usa ${machineFw}. Puede que algunos ajustes no se apliquen.`,
     mbk_restore_target:'Restaurar en', mbk_restore_confirm:'Restaurar y reiniciar',
     mbk_restore_done:(name)=>`${name} vuelve a estar lista con los ajustes restaurados.`, mbk_restore_still_restarting:(name)=>`${name} todavía se está reiniciando. Vuelve a comprobarlo en un minuto.`,

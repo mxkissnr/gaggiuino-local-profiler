@@ -508,7 +508,7 @@ const nl: Partial<Translations> = {
     mbk_restore_body_gaggimate:'De machine krijgt de instellingen en profielen van deze backup en start daarna opnieuw op. De wifi-instellingen en de MQTT-verbinding blijven zoals ze zijn, net als profielen die niet in de backup staan.',
     mbk_err_incomplete:'De machine heeft de instellingen overgenomen, maar niet alle profielen. Zet de backup nog een keer terug.',
     mbk_err_control_disabled:'Zet eerst machinebediening aan in de instellingen. Zonder schrijft GLP niets naar een GaggiMate.',
-    mbk_restore_before:'Voor het herstellen slaat GLP de huidige stand van de machine op als nieuwe backup.',
+    mbk_restore_note:n=>`Voor het herstellen van backup ${n}`, mbk_restore_before:'Voor het herstellen slaat GLP de huidige stand van de machine op als nieuwe backup.',
     mbk_restore_fw_mismatch:(backupFw, machineFw)=>`Deze backup komt van firmware ${backupFw}, de machine draait ${machineFw}. Sommige instellingen worden mogelijk niet overgenomen.`,
     mbk_restore_target:'Herstellen op', mbk_restore_confirm:'Herstellen en opnieuw starten',
     mbk_restore_done:(name)=>`${name} is terug met de herstelde instellingen.`, mbk_restore_still_restarting:(name)=>`${name} start nog opnieuw op. Kijk over een minuut nog eens.`,

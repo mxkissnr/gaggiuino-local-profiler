@@ -508,7 +508,7 @@ const de: Partial<Translations> = {
     mbk_restore_body_gaggimate:'Die Maschine erhält die Einstellungen und Profile dieses Backups und startet danach neu. Ihre WLAN-Einstellungen und ihre MQTT-Verbindung bleiben, wie sie sind, ebenso Profile, die nicht im Backup stehen.',
     mbk_err_incomplete:'Die Maschine hat die Einstellungen übernommen, aber nicht alle Profile. Stelle das Backup noch einmal wieder her.',
     mbk_err_control_disabled:'Schalte zuerst die Maschinensteuerung in den Einstellungen ein. Ohne sie schreibt GLP nichts auf eine GaggiMate.',
-    mbk_restore_before:'Vor dem Wiederherstellen speichert GLP den aktuellen Stand der Maschine als neues Backup.',
+    mbk_restore_note:n=>`Vor dem Wiederherstellen von Backup ${n}`, mbk_restore_before:'Vor dem Wiederherstellen speichert GLP den aktuellen Stand der Maschine als neues Backup.',
     mbk_restore_fw_mismatch:(backupFw, machineFw)=>`Dieses Backup stammt von Firmware ${backupFw}, auf der Maschine läuft ${machineFw}. Manche Einstellungen werden eventuell nicht übernommen.`,
     mbk_restore_target:'Wiederherstellen auf', mbk_restore_confirm:'Wiederherstellen und neu starten',
     mbk_restore_done:(name)=>`${name} ist mit den wiederhergestellten Einstellungen zurück.`, mbk_restore_still_restarting:(name)=>`${name} startet noch neu. Schau in einer Minute noch einmal nach.`,
