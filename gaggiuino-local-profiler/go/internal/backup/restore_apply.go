@@ -219,10 +219,10 @@ func (h *Handlers) applyKVSettings(kv map[string]any) error {
 		}
 	}
 	// #1878: per-machine backup schedule; machines are applied before kv, so
-	// only entries of Gaggiuino machines in the restored registry are kept.
+	// only entries of supported machines in the restored registry are kept.
 	keep := func(id int64) bool {
 		m, err := d.Registry.GetMachine(id)
-		return err == nil && m != nil && m.Type == "gaggiuino"
+		return err == nil && m != nil && machinebackups.Supported(m.Type)
 	}
 	if err := machinebackups.RestoreSettings(d.DB, kv["machine_backup_settings"], keep); err != nil {
 		return err

@@ -188,6 +188,9 @@ func (c *gaggiMateLiveClient) connectOnce(ctx context.Context, baseURL string, s
 		return
 	}
 	defer conn.CloseNow()
+	// The profile list comes in one frame and is larger than the library's
+	// 32 KiB default on a machine with many profiles.
+	conn.SetReadLimit(maxMachineResponseBytes)
 
 	host := hostFromBaseURL(baseURL)
 

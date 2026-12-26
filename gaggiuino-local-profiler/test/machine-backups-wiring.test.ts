@@ -217,13 +217,14 @@ describe('the Backups action in the machine dialog (#1878, #2038)', () => {
     S.machines = [
       { id: 1, name: 'Gaggia', type: 'gaggiuino', isDefault: true },
       { id: 2, name: 'Mate', type: 'gaggimate' },
+      { id: 3, name: 'DIY', type: 'other' },
     ];
     S.allShots = [];
   });
 
-  it('offers Backups in the dialog menu of Gaggiuino machines only', () => {
-    const [gaggiuino, gaggimate] = S.machines as unknown as MachineFormArg[];
-    if (!gaggiuino || !gaggimate) throw new Error('expected two machines');
+  it('offers Backups in the dialog menu of Gaggiuino and GaggiMate machines', () => {
+    const [gaggiuino, gaggimate, other] = S.machines as unknown as MachineFormArg[];
+    if (!gaggiuino || !gaggimate || !other) throw new Error('expected three machines');
 
     const gMarkup = machineDialogActionsHtml(gaggiuino);
     const backups = gMarkup.indexOf('class="lib-sheet-menu-item machine-backups-btn"><svg class="rail-icon sm"');
@@ -233,7 +234,8 @@ describe('the Backups action in the machine dialog (#1878, #2038)', () => {
     expect(gMarkup).not.toContain('machine-set-default-btn');
 
     const mMarkup = machineDialogActionsHtml(gaggimate);
-    expect(mMarkup).not.toContain('machine-backups-btn');
+    expect(mMarkup).toContain('machine-backups-btn');
+    expect(machineDialogActionsHtml(other)).not.toContain('machine-backups-btn');
     expect(mMarkup.indexOf('machine-set-default-btn')).toBeGreaterThanOrEqual(0);
     expect(mMarkup.indexOf('machine-delete-btn')).toBeGreaterThan(mMarkup.indexOf('machine-set-default-btn'));
 
@@ -269,7 +271,7 @@ describe('the Backups action in the machine dialog (#1878, #2038)', () => {
   it('renders machine rows without action buttons', () => {
     renderMachinesList();
     const rows = list.children;
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     for (const row of rows) {
       expect(row.innerHTML).toContain('machine-row-main');
       for (const cls of ['machine-edit-btn', 'machine-backups-btn', 'machine-set-default-btn', 'machine-delete-btn', 'lib-sheet-more']) {
@@ -285,10 +287,10 @@ describe('the shipped docs, styles and changelog (#1878)', () => {
   it('documents the feature in both languages, before the HA theme section', () => {
     const docs = read('../DOCS.md');
     const docsDe = read('../DOCS.de.md');
-    expect(docs).toContain('### Machine settings backups (Gaggiuino)');
-    expect(docs.indexOf('### Machine settings backups (Gaggiuino)')).toBeLessThan(docs.indexOf('### HA theme'));
-    expect(docsDe).toContain('### Maschinen-Backups (Gaggiuino)');
-    expect(docsDe.indexOf('### Maschinen-Backups (Gaggiuino)')).toBeLessThan(docsDe.indexOf('### HA-Theme'));
+    expect(docs).toContain('### Machine settings backups');
+    expect(docs.indexOf('### Machine settings backups')).toBeLessThan(docs.indexOf('### HA theme'));
+    expect(docsDe).toContain('### Maschinen-Backups');
+    expect(docsDe.indexOf('### Maschinen-Backups')).toBeLessThan(docsDe.indexOf('### HA-Theme'));
     expect(read('../../README.md')).toContain('- **Machine settings backups** - ');
   });
 

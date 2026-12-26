@@ -1709,15 +1709,16 @@ components:
 
     MachineBackup:
       type: object
-      description: "A stored Gaggiuino settings backup (#1878), metadata only; GLP never stores the machine's Wi-Fi block or its MQTT/visualizer credentials"
-      required: [id, machineId, createdAt, kind, firmwareCore, firmwareFrontend, profileCount, sizeBytes, contentHash, note]
+      description: "A stored settings backup of a Gaggiuino (#1878) or a GaggiMate (#2600), metadata only; GLP never stores the machine's Wi-Fi settings or its MQTT/visualizer credentials"
+      required: [id, machineId, machineType, createdAt, kind, firmwareCore, firmwareFrontend, profileCount, sizeBytes, contentHash, note]
       properties:
         id:               { type: integer }
         machineId:        { type: integer, description: "may name a deleted machine; its backups are kept" }
+        machineType:      { type: string, enum: [gaggiuino, gaggimate], description: "The machine type the document is for; it can only be restored onto that type" }
         createdAt:        { type: integer, description: Unix ms }
         kind:             { type: string, enum: [manual, scheduled, pre_update, uploaded] }
-        firmwareCore:     { type: string }
-        firmwareFrontend: { type: string }
+        firmwareCore:     { type: string, description: "The display firmware on a GaggiMate" }
+        firmwareFrontend: { type: string, description: "The controller firmware on a GaggiMate" }
         profileCount:     { type: integer }
         sizeBytes:        { type: integer }
         contentHash:      { type: string }
@@ -1733,18 +1734,18 @@ components:
             document:
               type: object
               additionalProperties: true
-              description: "The stored gaggiuino-settings document, without secrets"
+              description: "The stored document (format gaggiuino-settings or gaggimate-settings), without secrets"
 
     MachineBackupError:
       type: object
       required: [error, code]
       properties:
         error: { type: string }
-        code:  { type: string, enum: [unsupported_machine, unsupported_firmware, machine_unreachable, invalid_backup, machine_busy, operation_running, pre_update_backup_failed, pre_restore_backup_failed, pending_profile_changes, restore_rejected, no_confirmation] }
+        code:  { type: string, enum: [unsupported_machine, unsupported_firmware, machine_unreachable, invalid_backup, machine_busy, operation_running, pre_update_backup_failed, pre_restore_backup_failed, pending_profile_changes, restore_rejected, no_confirmation, restore_incomplete, machine_control_disabled] }
         reason:
           type: string
           enum: [brew, steam, descale, firmware_update]
-          description: "Only with code machine_busy from the restore route: what the machine is doing"
+          description: "Only with code machine_busy from the restore route, when GLP can name what the machine is doing"
         machineError:
           type: string
           maxLength: 200
@@ -1752,7 +1753,7 @@ components:
 
     MachineBackupSettings:
       type: object
-      description: "Automatic backup schedule and retention of one Gaggiuino machine (#1878); defaults daily and 10. keepAutomatic limits only scheduled backups: manual, pre-update and uploaded backups are never removed automatically"
+      description: "Automatic backup schedule and retention of one Gaggiuino or GaggiMate machine (#1878, #2600); defaults daily and 10. keepAutomatic limits only scheduled backups: manual, pre-update and uploaded backups are never removed automatically"
       required: [machineId, schedule, keepAutomatic]
       properties:
         machineId:     { type: integer, minimum: 1 }
@@ -4701,7 +4702,7 @@ paths:
       tags: [MachineControl]
       summary: Trigger a firmware OTA update from GitHub releases (ESP32 + STM32) — only starts the process, poll firmware/progress for status
       description: >
-        On a Gaggiuino machine GLP first stores a settings backup (#1878,
+        GLP first stores a settings backup (#1878,
         kind pre_update). If that backup fails the update is not started;
         the client may resend with skipBackup after the user confirmed
         updating without a backup. Firmware without the settings backup
@@ -4963,7 +4964,7 @@ paths:
         "413": { description: Request body over 4 KiB }
         "429": { description: "Rate limit exceeded — per-IP back-up-now limit, 10/min" }
         "501":
-          description: "unsupported_machine when it is not a Gaggiuino machine; unsupported_firmware when its firmware has no settings backup"
+          description: "unsupported_machine when its type has no settings backups; unsupported_firmware when its firmware has no settings backup"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
@@ -4988,7 +4989,7 @@ paths:
         "400": { description: Invalid machineId, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         "404": { description: Unknown machine, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         "501":
-          description: "unsupported_machine when it is not a Gaggiuino machine"
+          description: "unsupported_machine when its type has no settings backups"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
@@ -5010,7 +5011,7 @@ paths:
         "404": { description: Unknown machine, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         "413": { description: Request body over 4 KiB }
         "501":
-          description: "unsupported_machine when it is not a Gaggiuino machine"
+          description: "unsupported_machine when its type has no settings backups"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
@@ -5032,7 +5033,7 @@ paths:
                 document:
                   type: object
                   additionalProperties: true
-                  description: "The file's JSON object (format gaggiuino-settings, a known version, at most 256 KiB), not a string"
+                  description: "The file's JSON object (format gaggiuino-settings or gaggimate-settings, matching the machine type, a known version, at most 256 KiB), not a string"
       responses:
         "201":
           description: The stored backup
@@ -5051,7 +5052,7 @@ paths:
         "413": { description: Request body over 260 KiB }
         "429": { description: "Rate limit exceeded — per-IP upload limit, 10/min" }
         "501":
-          description: "unsupported_machine when it is not a Gaggiuino machine"
+          description: "unsupported_machine when its type has no settings backups"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
@@ -5093,7 +5094,8 @@ paths:
         instead. A client must warn the user according to
         X-GLP-Secrets: merged means the file holds the Wi-Fi password, MQTT credentials
         and tokens in plain text; missing means it holds none and a restore from it does
-        not carry them.
+        not carry them. never means the file is a GaggiMate backup, which holds
+        no secrets in any case; GLP does not contact the machine for it.
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
       responses:
@@ -5101,10 +5103,10 @@ paths:
           description: The settings backup file
           headers:
             X-GLP-Secrets:
-              description: "merged or missing, see above"
-              schema: { type: string, enum: [merged, missing] }
+              description: "merged, missing or never, see above"
+              schema: { type: string, enum: [merged, missing, never] }
             Content-Disposition:
-              description: "attachment; filename=gaggiuino-backup-m<machineId>-<YYYY-MM-DD_HHMM>.json"
+              description: "attachment; filename=<machineType>-backup-m<machineId>-<YYYY-MM-DD_HHMM>.json"
               schema: { type: string }
             Cache-Control:
               description: "no-store"
@@ -5131,7 +5133,7 @@ paths:
         posting, GLP stores the machine's current state as a manual backup (note
         'Before restoring backup <id>'); if that fails, nothing is restored. Manual
         backups are never removed automatically. A backup of a deleted machine can
-        be restored onto another registered Gaggiuino machine the user chose; the
+        be restored onto another registered machine of the same type the user chose; the
         secrets then come from that machine. A backup of a machine that still exists
         only goes to that machine. Refused while the machine brews, steams, descales
         or updates its firmware, while GLP has profile changes for it that were not
@@ -5141,6 +5143,11 @@ paths:
         GLP drops its cached copy of the machine's profiles; the next profile list
         rebuilds it. The machine restarts, so a client should expect it to be
         unreachable for a while.
+        A GaggiMate (#2600) needs machine control switched on. GLP writes the
+        settings, then each profile, then restarts the machine. Profiles that are
+        not in the backup stay, the Wi-Fi settings, the MQTT login and the
+        maintenance counters are not written, and it is also refused while the
+        machine flushes, grinds or is in hot water mode.
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
       requestBody:
@@ -5151,7 +5158,7 @@ paths:
               type: object
               required: [machineId]
               properties:
-                machineId: { type: integer, minimum: 1, description: "The backup's own machine; for a backup of a deleted machine, a registered Gaggiuino machine the user chose" }
+                machineId: { type: integer, minimum: 1, description: "The backup's own machine; for a backup of a deleted machine, a registered machine of the same type the user chose" }
       responses:
         "200":
           description: The machine accepted the backup and restarts
@@ -5164,9 +5171,14 @@ paths:
                   ok:         { type: boolean }
                   restarting: { type: boolean }
         "400": { description: "Invalid JSON body, or machineId missing or below 1", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        "403":
+          description: "machine_control_disabled: a GaggiMate restore needs machine control switched on; nothing was sent"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MachineBackupError' }
         "404": { description: "Backup not found (also when it belongs to another registered machine), or unknown machine", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         "409":
-          description: "Nothing was sent to the machine. operation_running: another backup or restore of this machine, or a profile push to it, is running; machine_busy (with reason): brewing, steaming, descaling or a firmware update; pending_profile_changes: GLP has profile changes for this machine that were not sent yet; invalid_backup: this backup with the machine's current secrets is larger than the machine accepts"
+          description: "Nothing was sent to the machine. operation_running: another backup or restore of this machine, or a profile push to it, is running; machine_busy (with reason): brewing, steaming, descaling or a firmware update; pending_profile_changes: GLP has profile changes for this machine that were not sent yet; invalid_backup: this backup is for the other machine type, cannot be written, or is larger than the machine accepts with its current secrets"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
@@ -5174,12 +5186,12 @@ paths:
         "429": { description: "Rate limit exceeded — per-IP restore limit, 3/min" }
         "500": { description: "pre_restore_backup_failed: the machine's current state could not be stored first; nothing was sent", content: { application/json: { schema: { $ref: '#/components/schemas/MachineBackupError' } } } }
         "501":
-          description: "unsupported_machine when it is not a Gaggiuino machine; unsupported_firmware when its firmware has no settings backup"
+          description: "unsupported_machine when its type has no settings backups; unsupported_firmware when its firmware has no settings backup"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
         "502":
-          description: "machine_unreachable: the machine's state or current backup could not be read, nothing was sent; invalid_backup: the machine's current backup cannot be read, so its secrets cannot be kept, nothing was sent, also when the machine's current backup cannot be stored as the pre-restore backup; restore_rejected: the machine refused the backup (machineError holds its text), nothing changed; no_confirmation: the machine did not answer after the backup was sent, it may already be restarting"
+          description: "machine_unreachable: the machine's state or current backup could not be read, nothing was sent; invalid_backup: the machine's current backup cannot be read, so its secrets cannot be kept, nothing was sent, also when the machine's current backup cannot be stored as the pre-restore backup; restore_rejected: the machine refused the backup (machineError holds its text), nothing changed; no_confirmation: the machine did not answer after the backup was sent, it may already be restarting; restore_incomplete: a GaggiMate took the settings but not every profile, it was not restarted"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }

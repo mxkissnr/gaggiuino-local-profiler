@@ -379,6 +379,7 @@ GLP can manage more than one espresso machine from a single app instance — no 
 | Brew confirmation | ❌ | ✅ v1.9.0+, opt-in |
 | Mode and scale tare via API | ✅ | ✅ v1.9.0+, opt-in |
 | Machine settings via API | ✅ | ✅ v1.9.0+, selected settings, opt-in |
+| Settings backup and restore | ✅ | ✅ v1.9.0+, restore opt-in |
 
 On upgrade from a pre-2.0.0 install, the existing `machine_host`/`switch_entity` app options were automatically migrated into machine #1 (named "Gaggiuino", marked as the **default machine**) — no manual steps, and every existing URL, shot id, image and annotation keeps working exactly as before. (Those two app options have since been removed from the Configuration page entirely — see [Configuration options](#configuration-options) above.) Add further machines from the app's **Settings** view (name, type, host, optional HA switch entity); the form's "Test connection" button saves the machine first (if it hasn't been already) and then tests it, showing the result inline while the form stays open — this implicit save never starts a shot import on its own (see below), only an explicit "Save" click does (and only "Save" closes the form). The default machine keeps its original REST API surface untouched.
 
@@ -740,19 +741,27 @@ The **Live** tab shows the machine's current power draw in watts, while idle or 
 
 Over MCP, `get_shot` and `compare_shots` report the same values.
 
-### Machine settings backups (Gaggiuino)
+### Machine settings backups
 
-**Backups** in a Gaggiuino machine's ⋯ menu under Settings → Machines opens that machine's backup history: its settings and profiles in the machine's own backup format.
+**Backups** in the ⋯ menu of a Gaggiuino or GaggiMate machine under Settings → Machines opens that machine's backup history: its settings and profiles. A Gaggiuino delivers them in its own backup format, for a GaggiMate GLP builds the file itself.
 
-- **Automatic.** GLP backs each Gaggiuino machine up daily (or weekly, or never; set it per machine under "Automatic backups") the first time it is reachable and idle, and stores a new backup only when something changed. It keeps the last 10 automatic backups by default (1–100). After you lower the number, older automatic backups are removed with the next automatic backup.
+- **Automatic.** GLP backs each machine up daily (or weekly, or never; set it per machine under "Automatic backups") the first time it is reachable and idle, and stores a new backup only when something changed. It keeps the last 10 automatic backups by default (1–100). After you lower the number, older automatic backups are removed with the next automatic backup.
 - **Before every firmware update** GLP stores a backup. If that fails, the update does not start; you can still confirm updating without a backup.
-- **Back up now, download and upload.** A downloaded file contains the machine's Wi-Fi password and MQTT login in plain text, so GLP asks before saving it; if you did not open GLP through Home Assistant, or the machine is not reachable, the file has no passwords. Uploaded files are checked, and their passwords are not stored.
+- **Back up now, download and upload.** A downloaded Gaggiuino file contains the machine's Wi-Fi password and MQTT login in plain text, so GLP asks before saving it; if you did not open GLP through Home Assistant, or the machine is not reachable, the file has no passwords. Uploaded files are checked, and their passwords are not stored.
 - **Compare** two backups to see in plain words what changed: settings, profiles and their phases, the default profile and the firmware.
 - **Restore** sends a backup back to its machine, which then restarts. GLP first saves the machine's current state as a new backup and keeps the machine's current Wi-Fi and MQTT settings. It refuses while the machine is brewing, steaming, descaling or updating, or while GLP still has profile changes for it that have not been sent.
 - **Passwords are never stored.** Wi-Fi, MQTT and visualizer/profiler credentials, also those of every Cafe Mode user, are removed before a backup is saved and are taken fresh from the machine only for a download or a restore.
-- **Manual, uploaded and pre-update backups stay until you delete them.** Deleting a machine keeps its backups: they appear under "Backups of deleted machines" in the Backups sheet of every Gaggiuino machine, where you can download, delete or restore them onto a Gaggiuino machine you choose.
+- **Manual, uploaded and pre-update backups stay until you delete them.** Deleting a machine keeps its backups: they appear under "Backups of deleted machines" in the Backups sheet of every machine of the same type, where you can download, delete or restore them onto the one you choose. A backup never goes onto the other machine type.
 
-Machine backups are part of GLP's own backup (Machines section). GaggiMate machines have no settings backup API, so they don't get this feature. Gaggiuino firmware main-8aaf6f0 or newer is required, and the newest firmware (main-7cb0a86) is supported.
+**On a GaggiMate** (firmware v1.9.0 or newer) a few things differ:
+
+- A restore needs **Machine control** switched on, and is also refused while the machine flushes, grinds or is in hot water mode.
+- Its files never contain a password, not even when downloaded. The Wi-Fi name, the network name and the MQTT login are left out too, so a restore never changes them. After replacing the display, set these up by hand first.
+- Profiles that are not in the backup stay on the machine.
+- The machine's own backflush and descaling counters are kept in the backup but not written back, and a changed counter alone does not make a new automatic backup.
+- If the firmware ever sends an unknown setting that looks like a password, GLP makes no backup until a GLP update knows it.
+
+Machine backups are part of GLP's own backup (Machines section). Gaggiuino firmware main-8aaf6f0 or newer is required, and the newest firmware (main-7cb0a86) is supported.
 
 ### HA theme
 

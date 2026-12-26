@@ -61,10 +61,10 @@ const MACHINES = [
 const GOOD = '{"format":"gaggiuino-settings","version":1}';
 const GOOD_DOC = { format: 'gaggiuino-settings', version: 1 };
 const NO_SECRETS = 'This file has no Wi-Fi or MQTT passwords. They are only included when you open GLP in Home Assistant and the machine answers.';
-const NOT_SETTINGS = 'This file is not a Gaggiuino settings backup.';
+const NOT_SETTINGS = 'This file is not a settings backup of this machine type.';
 
 const entry = (over: Partial<MachineBackup> = {}): MachineBackup => ({
-  id: 5, machineId: 1, createdAt: Date.parse('2026-11-06T09:00:00Z'), kind: 'scheduled', firmwareCore: '8aaf6f0',
+  id: 5, machineId: 1, machineType: 'gaggiuino', createdAt: Date.parse('2026-11-06T09:00:00Z'), kind: 'scheduled', firmwareCore: '8aaf6f0',
   firmwareFrontend: '8aaf6f0', profileCount: 10, sizeBytes: 36 * 1024, contentHash: 'h5', note: '', ...over,
 });
 const failure = (over: Partial<MachineBackupFailure> = {}): MachineBackupFailure =>
@@ -149,10 +149,12 @@ describe('machine backups sheet (#1878)', () => {
   });
   it('splitBackups keeps own, deleted and other machines apart', () => {
     const all = [entry(), entry({ id: 6 }), entry({ id: 20, machineId: 2 }), entry({ id: 30, machineId: 7 })];
-    const split = splitBackups(all, 1, new Set([1, 2, 3]));
+    const split = splitBackups(all, 1, new Set([1, 2, 3]), 'gaggiuino');
     expect([split.own.map(b => b.id), split.orphans.map(b => b.id)]).toEqual([[5, 6], [30]]);
-    expect(splitBackups(all, 1, null).orphans).toEqual([]);
-    expect(splitBackups(all, 1, new Set([1])).orphans.map(b => b.id)).toEqual([20, 30]);
+    expect(splitBackups(all, 1, null, 'gaggiuino').orphans).toEqual([]);
+    expect(splitBackups(all, 1, new Set([1]), 'gaggiuino').orphans.map(b => b.id)).toEqual([20, 30]);
+    // A deleted machine's backup only shows where it can be restored (#2600).
+    expect(splitBackups(all, 1, new Set([1]), 'gaggimate').orphans).toEqual([]);
   });
   it('Back up now stores a backup for this machine and reloads', async () => {
     await open();
@@ -186,7 +188,7 @@ describe('machine backups sheet (#1878)', () => {
   it('maps errors to translated texts', () => {
     const generic = 'That did not work. Try again.';
     const cases: [Partial<MachineBackupFailure>, BackupContext, string][] = [
-      [{ code: 'unsupported_machine', status: 409 }, 'backup', 'Only Gaggiuino machines have settings backups.'],
+      [{ code: 'unsupported_machine', status: 409 }, 'backup', 'Only Gaggiuino and GaggiMate machines have settings backups.'],
       [{ code: 'unsupported_firmware', status: 409 }, 'backup', 'This machine\'s firmware cannot back up its settings yet. Update the firmware first.'],
       [{ code: 'machine_unreachable', status: 409 }, 'backup', 'The machine did not answer. Is it switched on?'],
       [{ code: 'invalid_backup', status: 409 }, 'backup', 'GLP could not process this backup. Nothing was changed.'],
@@ -244,10 +246,22 @@ describe('machine backups sheet (#1878)', () => {
     notice('The machine did not answer. Is it switched on?');
     expect(share.fn).toHaveBeenCalledTimes(2);
   });
+  it('saves a GaggiMate file without any password notice (#2600)', async () => {
+    await open();
+    toast.show.mockClear();
+    api.download.mockResolvedValue({ ok: true, value: { blob: new Blob([GOOD]), filename: 'f.json', secrets: 'never' } });
+    click('download', 5);
+    await flush();
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(toast.show).not.toHaveBeenCalled();
+    expect(share.fn).toHaveBeenCalledTimes(1);
+  });
   it('parses an uploaded file before sending it', () => {
-    expect(parseBackupFile(GOOD)).toEqual(GOOD_DOC);
+    expect(parseBackupFile(GOOD, 'gaggiuino')).toEqual(GOOD_DOC);
+    expect(parseBackupFile('{"format":"gaggimate-settings"}', 'gaggimate')).toEqual({ format: 'gaggimate-settings' });
+    expect(parseBackupFile(GOOD, 'gaggimate')).toBeNull();
     for (const bad of ['not json', '[]', 'null', '"x"', '{"format":"other"}', '{"version":1}']) {
-      expect(parseBackupFile(bad)).toBeNull();
+      expect(parseBackupFile(bad, 'gaggiuino')).toBeNull();
     }
   });
   it('uploads a valid file for this machine only', async () => {

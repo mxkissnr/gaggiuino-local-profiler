@@ -652,7 +652,7 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	poller.Start(ctx)
 
 	// #1878: daily machine settings backups (secrets stripped before storing),
-	// taken the first time each Gaggiuino machine is reachable that day.
+	// taken the first time each machine is reachable that day.
 	machineBackupsRepo := machinebackups.NewRepository(sqlDB)
 	machinebackups.NewScheduler(machinebackups.SchedulerDeps{
 		Repo:         machineBackupsRepo,
@@ -687,6 +687,8 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 		Machines: registry,
 		Client:   machinebackups.ClientFor(machinesHandlers),
 		Profiles: profilesRepo,
+		// #2599: writing a GaggiMate's settings needs the opt-in.
+		ControlEnabled: registry.MachineControlEnabled,
 	}).RegisterRoutes(mux)
 
 	// #1152: purge expired trash once at startup and then every 24h —

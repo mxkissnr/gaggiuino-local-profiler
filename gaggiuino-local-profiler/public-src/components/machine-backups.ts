@@ -1,4 +1,4 @@
-// The settings-backup sheet of one Gaggiuino machine (#1878, U1). It is opened
+// The settings-backup sheet of one Gaggiuino (#1878, U1) or GaggiMate machine (#2600). It is opened
 // from the "Backups" row action of Settings → Machines (wired in slice W) and
 // shows the list, Back up now with an optional note, Upload, Download and
 // Delete, plus a fold with the backups of deleted machines (Max decision 4:
@@ -87,6 +87,7 @@ const ERROR_KEYS: Record<MachineBackupErrorCode, string> = {
   pre_update_backup_failed: 'mbk_preupdate_failed', pending_profile_changes: 'mbk_err_pending_profiles',
   restore_rejected: 'mbk_err_rejected', no_confirmation: 'mbk_restore_unknown',
   pre_restore_backup_failed: 'mbk_err_pre_restore',
+  restore_incomplete: 'mbk_err_incomplete', machine_control_disabled: 'mbk_err_control_disabled',
 };
 const BUSY_KEYS: Record<MachineBusyReason, string> = {
   brew: 'mbk_err_busy_brew', steam: 'mbk_err_busy_steam', descale: 'mbk_err_busy_descale', firmware_update: 'mbk_err_busy_firmware_update',
@@ -109,9 +110,10 @@ const SETTING_LABELS: Readonly<Record<string, Label>> = {
   'system.minShotDurationSeconds': ['mbk_lbl_min_shot', 's'], 'display.warmupMinutes': ['mbk_lbl_warmup', 'min'],
   'webUi.brewHeaterWatts': ['mbk_lbl_brew_heater', 'W'], 'webUi.steamHeaterWatts': ['mbk_lbl_steam_heater', 'W'],
   'webUi.pumpWatts': ['mbk_lbl_pump_power', 'W'], 'webUi.idleWatts': ['mbk_lbl_idle_power', 'W'],
+  targetSteamTemp: ['mbk_lbl_steam_temp', '°C'], targetWaterTemp: ['mbk_lbl_water_temp', '°C'],
 };
 const PROFILE_LABELS: Readonly<Record<string, Label>> = {
-  waterTemperature: ['mbk_lbl_water_temp', '°C'], 'recipe.coffeeIn': ['mbk_lbl_dose', 'g'],
+  waterTemperature: ['mbk_lbl_water_temp', '°C'], temperature: ['mbk_lbl_water_temp', '°C'], 'recipe.coffeeIn': ['mbk_lbl_dose', 'g'],
   'recipe.coffeeOut': ['mbk_lbl_yield', 'g'], 'globalStopConditions.weight': ['mbk_lbl_stop_weight', 'g'],
 };
 const CATEGORY_KEYS: Readonly<Record<string, string>> = {
@@ -120,6 +122,7 @@ const CATEGORY_KEYS: Readonly<Record<string, string>> = {
 };
 const FIRMWARE_KEYS: Readonly<Record<string, string>> = {
   core: 'settings_machine_firmware_stage_c_fw', frontend: 'settings_machine_firmware_stage_f_fw',
+  display: 'settings_machine_firmware_stage_d_fw', controller: 'settings_machine_firmware_stage_c_fw',
 };
 const PHASE_KEYS: Record<LeafChange, string> = {
   changed: 'mbk_cmp_phase_changed', added: 'mbk_cmp_phase_added', removed: 'mbk_cmp_phase_removed',
@@ -184,6 +187,7 @@ function settingLabel(path: KeyPath): Label {
   const known = ownEntry(CATEGORY_KEYS, head);
   const category = known === undefined ? humanizeKey(head) : t(known);
   const curated = ownEntry(SETTING_LABELS, path.join('.'));
+  if (curated !== undefined && rest.length === 0) return [t(curated[0]), curated[1]]; // a GaggiMate has no categories
   if (curated !== undefined) return [`${category} · ${t(curated[0])}`, curated[1]];
   return [rest.length === 0 ? category : `${category} · ${rest.map(humanizeKey).join(' · ')}`, ''];
 }
@@ -233,13 +237,19 @@ function registeredIds(): ReadonlySet<number> | null {
   return new Set(S.machines.map(m => m.id));
 }
 
-/** Own backups of `machineId`, and the ones of machines that no longer exist. `registered`
- *  null means S.machines has not loaded yet: then nothing is called deleted. */
+function machineType(id: number): string | undefined {
+  const type = S.machines.find(m => m.id === id)?.type;
+  return typeof type === 'string' ? type : undefined;
+}
+
+/** Own backups of `machineId`, and the ones of deleted machines of the same `type`, the only
+ *  ones it can take. `registered` null means S.machines has not loaded yet: then nothing is
+ *  called deleted. */
 export function splitBackups(
-  all: readonly MachineBackup[], machineId: number, registered: ReadonlySet<number> | null,
+  all: readonly MachineBackup[], machineId: number, registered: ReadonlySet<number> | null, type: string | undefined,
 ): { own: MachineBackup[]; orphans: MachineBackup[] } {
   const own = all.filter(b => b.machineId === machineId);
-  const orphans = registered === null ? [] : all.filter(b => !registered.has(b.machineId));
+  const orphans = registered === null ? [] : all.filter(b => !registered.has(b.machineId) && b.machineType === type);
   return { own, orphans };
 }
 
@@ -275,9 +285,9 @@ export function firmwareDiffers(backupFw: string, installed: string | null): boo
   return !a.startsWith(b) && !b.startsWith(a);
 }
 
-/** The Gaggiuino machines a deleted machine's backup may be restored onto. */
-function gaggiuinoMachines(): { id: number; name: string }[] {
-  return S.machines.filter(m => m.type === 'gaggiuino').map(m => ({ id: m.id, name: machineName(m.id) }));
+/** The machines a deleted machine's backup may be restored onto. */
+function targetMachines(type: string): { id: number; name: string }[] {
+  return S.machines.filter(m => m.type === type).map(m => ({ id: m.id, name: machineName(m.id) }));
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -285,7 +295,7 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 }
 
 /** Quick local check of a picked file; the server validates format, version and size again. */
-export function parseBackupFile(text: string): MachineBackupDocument | null {
+export function parseBackupFile(text: string, type: string | undefined): MachineBackupDocument | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text) as unknown;
@@ -293,14 +303,14 @@ export function parseBackupFile(text: string): MachineBackupDocument | null {
     return null;
   }
   if (!isPlainObject(parsed) || !Object.hasOwn(parsed, 'format')) return null;
-  return parsed.format === 'gaggiuino-settings' ? parsed : null;
+  return parsed.format === `${type}-settings` ? parsed : null;
 }
 
 // #2172: the Backups entry's icon, an archive box with a down arrow (single-use, stays local).
 
 const ICON_BACKUPS: Html = html`<svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v4H4zM5 8v12h14V8M12 11v6M9 14l3 3 3-3"/></svg>`;
 
-/** The Backups entry of a Gaggiuino machine's dialog ⋯ menu. */
+/** The Backups entry of a machine's dialog ⋯ menu. */
 export function machineBackupsButtonHtml(): Html {
   return html`<button type="button" class="lib-sheet-menu-item machine-backups-btn">${ICON_BACKUPS} ${tHtml('mbk_row_action')}</button>`;
 }
@@ -347,13 +357,13 @@ function renderRestore(sheet: SheetState, draft: RestoreDraft, entry: MachineBac
   const noConfirm = blocked ? html` disabled` : esc('');
   const parts: Html[] = [html`<section class="mbk-restore">
     <h3 class="card-title">${esc(t('mbk_restore_title', formatBackupDate(entry.createdAt, locale)))}</h3>
-    <p>${tHtml('mbk_restore_body')}</p>
+    <p>${tHtml(entry.machineType === 'gaggimate' ? 'mbk_restore_body_gaggimate' : 'mbk_restore_body')}</p>
     <p class="mbk-hint">${tHtml('mbk_restore_before')}</p>`];
   if (firmwareDiffers(entry.firmwareCore, draft.installed)) {
     parts.push(html`<p class="mbk-warn" role="note">${esc(t('mbk_restore_fw_mismatch', entry.firmwareCore, draft.installed ?? ''))}</p>`);
   }
   if (orphan) {
-    const options = gaggiuinoMachines().map(m => optionHtml(String(m.id), esc(m.name), m.id === draft.targetId));
+    const options = targetMachines(entry.machineType).map(m => optionHtml(String(m.id), esc(m.name), m.id === draft.targetId));
     parts.push(html`<label class="mbk-field"><span>${tHtml('mbk_restore_target')}</span><select class="mbk-select mbk-target">${joinHtml(options)}</select></label>`);
   }
   parts.push(html`<div class="mbk-actions">
@@ -470,7 +480,7 @@ export async function openMachineBackups(machineId: number, anchor: HTMLElement 
   await Promise.all([reload(machineId), loadSettings(machineId)]);
 }
 
-/** This machine's schedule and retention; a failure (e.g. 501 for GaggiMate) hides the fold. */
+/** This machine's schedule and retention; a failure hides the fold. */
 async function loadSettings(machineId: number): Promise<void> {
   const r = await getMachineBackupSettings(machineId);
   if (r.ok) _settings.set(machineId, r.value);
@@ -484,7 +494,7 @@ async function reload(machineId: number): Promise<void> {
   const sheet = _sheet;
   if (!sheet || sheet.machineId !== machineId) return;
   if (r.ok) {
-    const split = splitBackups(r.value, machineId, registeredIds());
+    const split = splitBackups(r.value, machineId, registeredIds(), machineType(machineId));
     sheet.entries = split.own;
     sheet.orphans = split.orphans;
     sheet.failed = false;
@@ -527,7 +537,7 @@ function openRestore(id: number): void {
   const entry = sheet.entries.find(b => b.id === id) ?? sheet.orphans.find(b => b.id === id) ?? null;
   if (entry === null) return;
   const orphan = sheet.orphans.some(b => b.id === id);
-  const targets = gaggiuinoMachines();
+  const targets = targetMachines(entry.machineType);
   const targetId = orphan
     ? (targets.some(m => m.id === sheet.machineId) ? sheet.machineId : targets[0]?.id ?? null)
     : entry.machineId;
@@ -667,9 +677,10 @@ async function compareSelected(): Promise<void> {
 
 function onTargetChange(sheet: SheetState, value: string): void {
   const draft = sheet.restore;
-  if (!draft || !sheet.orphans.some(b => b.id === draft.entryId)) return;
+  const entry = sheet.orphans.find(b => b.id === draft?.entryId);
+  if (!draft || !entry) return;
   const id = Number(value);
-  if (!gaggiuinoMachines().some(m => m.id === id)) return;
+  if (!targetMachines(entry.machineType).some(m => m.id === id)) return;
   draft.targetId = id;
   draft.installed = null;
   rerender();
@@ -757,7 +768,7 @@ async function uploadBackupFile(machineId: number, file: Blob): Promise<void> {
   _busy.add(machineId);
   rerender();
   try {
-    const doc = parseBackupFile(await file.text());
+    const doc = parseBackupFile(await file.text(), machineType(machineId));
     if (doc === null) { showToast(t('mbk_upload_invalid'), 6000); return; }
     const r = await uploadMachineBackup(machineId, doc);
     if (r.ok) {

@@ -34,6 +34,8 @@ const (
 	secretsHeader  = "X-GLP-Secrets"
 	secretsMerged  = "merged"
 	secretsMissing = "missing"
+	// secretsNever: files of this machine type never hold a secret.
+	secretsNever = "never"
 
 	codeUnsupportedMachine  = "unsupported_machine"
 	codeUnsupportedFirmware = "unsupported_firmware"
@@ -153,7 +155,7 @@ func (h *Handlers) backUpNow(w http.ResponseWriter, r *http.Request) {
 	c, ok := h.deps.Client(m)
 	if !ok || c == nil {
 		writeCodeError(w, http.StatusNotImplemented, codeUnsupportedMachine,
-			"Settings backups are only available for Gaggiuino machines")
+			"This machine type has no settings backups")
 		return
 	}
 	mu := h.deps.Repo.machineLock(m.ID)
@@ -171,7 +173,7 @@ func (h *Handlers) backUpNow(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, machines.ErrSettingsBackupUnsupported):
 		writeCodeError(w, http.StatusNotImplemented, codeUnsupportedFirmware,
-			"The machine's firmware has no settings backup (needs Gaggiuino main-8aaf6f0 or later)")
+			"The machine's firmware has no settings backup (needs "+minFirmware(m.Type)+")")
 		return
 	case errors.Is(err, ErrInvalidDocument), errors.Is(err, machines.ErrSettingsBackupTooLarge):
 		log.Printf("machinebackups: machine %d sent a settings backup GLP cannot store: %s", m.ID, redact.Redact(err.Error()))
@@ -284,7 +286,7 @@ func (h *Handlers) download(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set(secretsHeader, secrets)
 	w.Header().Set("Content-Disposition", fmt.Sprintf(
-		`attachment; filename="gaggiuino-backup-m%d-%s.json"`, entry.MachineID, created))
+		`attachment; filename="%s-backup-m%d-%s.json"`, entry.MachineType, entry.MachineID, created))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
 }
@@ -292,6 +294,9 @@ func (h *Handlers) download(w http.ResponseWriter, r *http.Request) {
 // downloadBody merges the machine's current secrets into the stored document.
 // ok is false after an answer has already been written.
 func (h *Handlers) downloadBody(w http.ResponseWriter, r *http.Request, entry Entry, data []byte) (body []byte, secrets string, ok bool) {
+	if entry.MachineType == "gaggimate" {
+		return data, secretsNever, true
+	}
 	withoutSecrets := func(reason string) ([]byte, string, bool) {
 		log.Printf("machinebackups: backup %d of machine %d downloaded without secrets: %s",
 			entry.ID, entry.MachineID, redact.Redact(reason))
@@ -364,15 +369,19 @@ func (h *Handlers) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := *body.MachineID
-	if !h.requireGaggiuino(w, id) {
+	machineType, ok := h.requireSupported(w, id)
+	if !ok {
 		return
 	}
 	p, err := prepare(body.Document)
+	if err == nil && p.MachineType != machineType {
+		err = fmt.Errorf("%w: it belongs to the other machine type", ErrInvalidDocument)
+	}
 	if err != nil {
 		log.Printf("machinebackups: rejected an uploaded settings backup for machine %d: %s",
 			id, redact.Redact(err.Error()))
 		writeCodeError(w, http.StatusBadRequest, codeInvalidBackup,
-			"The file is not a Gaggiuino settings backup GLP can store")
+			"The file is not a settings backup of this machine type that GLP can store")
 		return
 	}
 	entry, err := h.deps.Repo.insert(id, KindUploaded, cleanNote(body.Note), p, h.now())
@@ -385,25 +394,25 @@ func (h *Handlers) upload(w http.ResponseWriter, r *http.Request) {
 	httputil.WriteJSON(w, http.StatusCreated, entry)
 }
 
-// requireGaggiuino answers 404/501/500 and returns false when the machine cannot
-// have settings backups. It checks the type, not the Client lookup: a Gaggiuino
-// machine without a host may still be configured.
-func (h *Handlers) requireGaggiuino(w http.ResponseWriter, id int64) bool {
+// requireSupported answers 404/501/500 and returns false when the machine cannot
+// have settings backups, else its type. It checks the type, not the Client
+// lookup: a machine without a host may still be configured.
+func (h *Handlers) requireSupported(w http.ResponseWriter, id int64) (string, bool) {
 	m, err := h.deps.Machines.GetMachine(id)
 	if err != nil {
 		httputil.InternalError(w, "machinebackups", err)
-		return false
+		return "", false
 	}
 	if m == nil {
 		httputil.WriteError(w, http.StatusNotFound, "Unknown machine")
-		return false
+		return "", false
 	}
-	if m.Type != "gaggiuino" {
+	if !Supported(m.Type) {
 		writeCodeError(w, http.StatusNotImplemented, codeUnsupportedMachine,
-			"Settings backups are only available for Gaggiuino machines")
-		return false
+			"This machine type has no settings backups")
+		return "", false
 	}
-	return true
+	return m.Type, true
 }
 
 func (h *Handlers) getSettings(w http.ResponseWriter, r *http.Request) {
@@ -412,7 +421,7 @@ func (h *Handlers) getSettings(w http.ResponseWriter, r *http.Request) {
 		httputil.WriteError(w, http.StatusBadRequest, "Invalid machineId")
 		return
 	}
-	if !h.requireGaggiuino(w, machineID) {
+	if _, ok := h.requireSupported(w, machineID); !ok {
 		return
 	}
 	s, err := h.deps.Repo.settingsFor(machineID)
@@ -445,7 +454,7 @@ func (h *Handlers) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := *body.MachineID
-	if !h.requireGaggiuino(w, id) {
+	if _, ok := h.requireSupported(w, id); !ok {
 		return
 	}
 	s := Settings{Schedule: *body.Schedule, KeepAutomatic: *body.KeepAutomatic}

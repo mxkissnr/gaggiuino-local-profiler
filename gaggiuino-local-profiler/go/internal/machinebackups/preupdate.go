@@ -33,8 +33,7 @@ type PreUpdate struct {
 // the machine did not answer the status request, and any other error when the
 // backup failed; every error stops the update. skipBackup is the user's
 // explicit "update without a backup" confirmation: it skips the machine call
-// but never the lock. A machine without a backup client (not a Gaggiuino
-// machine) and firmware without the backup endpoint (404) update without a
+// but never the lock. A machine without a backup client and firmware without the backup endpoint (404) update without a
 // backup.
 func (p PreUpdate) Backup(ctx context.Context, m *machines.Machine, skipBackup bool) error {
 	if m == nil || p.Client == nil {

@@ -202,9 +202,6 @@ func TestBackUpNow_StoresManualEntryWithoutSecrets(t *testing.T) {
 }
 
 func TestBackUpNow_Errors(t *testing.T) {
-	gaggimate := gaggiuinoMachine(1)
-	gaggimate.Type = "gaggimate"
-
 	cases := []struct {
 		name        string
 		machine     machines.Machine
@@ -226,7 +223,7 @@ func TestBackUpNow_Errors(t *testing.T) {
 			body: `{"machineId":0}`, wantStatus: http.StatusBadRequest},
 		{name: "unknown machine", machine: gaggiuinoMachine(1), client: true, docs: func(*testing.T) []string { return []string{fixtureDoc} },
 			body: `{"machineId":99}`, wantStatus: http.StatusNotFound},
-		{name: "not a gaggiuino machine", machine: gaggimate, client: false,
+		{name: "machine type without backups", machine: otherMachine(1), client: false,
 			body: `{"machineId":1}`, wantStatus: http.StatusNotImplemented, wantCode: codeUnsupportedMachine},
 		{name: "status error", machine: gaggiuinoMachine(1), client: true, statusErr: errTestOffline,
 			body: `{"machineId":1}`, wantStatus: http.StatusBadGateway, wantCode: codeMachineUnreachable},
@@ -681,6 +678,13 @@ func gaggimateMachine(id int64) machines.Machine {
 	return m
 }
 
+// otherMachine is a machine of the open interface (#2602), without backups.
+func otherMachine(id int64) machines.Machine {
+	m := gaggiuinoMachine(id)
+	m.Type = machines.TypeOther
+	return m
+}
+
 func TestDownload_FallsBackToTheSecretFreeFile(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -910,7 +914,7 @@ func TestUpload_RejectsBadRequests(t *testing.T) {
 		{name: "machine id as string", machine: gaggiuinoMachine(1), body: `{"machineId":"1","document":{}}`, wantStatus: http.StatusBadRequest},
 		{name: "unknown machine", machine: gaggiuinoMachine(1),
 			body: `{"machineId":99,"document":` + fixtureDoc + `}`, wantStatus: http.StatusNotFound},
-		{name: "not a gaggiuino machine", machine: gaggimateMachine(1),
+		{name: "machine type without backups", machine: otherMachine(1),
 			body: `{"machineId":1,"document":` + fixtureDoc + `}`, wantStatus: http.StatusNotImplemented, wantCode: codeUnsupportedMachine},
 		{name: "no document", machine: gaggiuinoMachine(1),
 			body: `{"machineId":1}`, wantStatus: http.StatusBadRequest, wantCode: codeInvalidBackup},
