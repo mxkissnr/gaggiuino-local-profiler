@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -25,6 +26,30 @@ import (
 // names are the Gaggiuino ones where both machines have the mode.
 var gaggiMateModes = map[string]float64{
 	"STANDBY": 0, "BREW_AUTO": 1, "STEAM": 2, "HOT_WATER": 3, "GRIND": 4,
+}
+
+// LiveState is the GET /api/machine/live answer for a GaggiMate: its mode by
+// name, null while the machine is not connected, and the modes it accepts.
+func (a *GaggiMateAdapter) LiveState(ctx context.Context, m *Machine) (map[string]any, error) {
+	baseURL, err := BaseURLFor(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	live := map[string]any{
+		"sensorSnap": nil, "sysState": nil,
+		"operationModes": slices.Sorted(maps.Keys(gaggiMateModes)),
+	}
+	a.live.session(baseURL)
+	if status, _, _, ok := a.live.controlSnapshot(baseURL); ok {
+		if number, has := status["m"]; has {
+			for name, n := range gaggiMateModes {
+				if n == looseFloat(number) {
+					live["sysState"] = map[string]any{"operationMode": name}
+				}
+			}
+		}
+	}
+	return live, nil
 }
 
 var (

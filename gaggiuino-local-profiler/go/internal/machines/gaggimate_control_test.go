@@ -278,3 +278,21 @@ func TestChangeSettings_GaggiuinoUsesCategories(t *testing.T) {
 		t.Fatalf("status = %d, want 501", rec.Code)
 	}
 }
+
+func TestGaggiMateLive_ReportsMode(t *testing.T) {
+	f := newMateFixture(t)
+	f.fake.setStatus(gmStatus(2, "ready", nil))
+	live := func() map[string]any {
+		rec := doRequest(f.mux, httptest.NewRequest(http.MethodGet, "/api/machine/live?machineId="+f.id, nil))
+		f.want(rec, http.StatusOK, `"operationModes":["BREW_AUTO","GRIND","HOT_WATER","STANDBY","STEAM"]`)
+		return decodeBody(t, rec.Body.Bytes())
+	}
+	// Not connected yet: null, not a guessed mode.
+	if state := live()["sysState"]; state != nil {
+		t.Fatalf("sysState = %v before the first status, want null", state)
+	}
+	waitUntil(t, 2*time.Second, func() bool {
+		state, _ := live()["sysState"].(map[string]any)
+		return state["operationMode"] == "STEAM"
+	})
+}

@@ -407,7 +407,8 @@ Phase 1 auf dem Weg, `glp-integration` zum vollwertigen Ersatz für die Communit
   - `POST /api/machine/tare` tariert die Waage.
   - `GET /api/machine/settings` liefert alle Einstellungen in einem Objekt. Kategorien gibt es nicht; eine Anfrage mit `category` antwortet mit `501`. Die Zugangsdaten für WLAN, Access Point und MQTT werden entfernt.
   - `POST /api/machine/settings` mit `{"settings": {"targetSteamTemp": 140}}` ändert die genannten Einstellungen und lässt die übrigen unverändert. Schreibbar sind `startupMode`, `targetSteamTemp`, `targetWaterTemp`, `flushDuration`, `standbyTimeout`, `autowakeupEnabled`, `mainBrightness`, `standbyBrightness`, `standbyBrightnessTimeout`, `themeMode`, `clock24hFormat`, die `warn…`-Stufen (0 aus, 1 Warnung, 2 Fehler) und die Intervalle für Backflush und Entkalken. Netzwerk-, Hardware- und Kalibrierwerte sind nicht schreibbar.
-  - Servicetests, das Sichern des aktiven Profils und `GET /api/machine/live` antworten mit `501`, die Firmware hat nichts Vergleichbares.
+  - `GET /api/machine/live` meldet die Betriebsart in `sysState.operationMode` (`sysState` ist `null`, solange die Maschine nicht verbunden ist) und die möglichen Betriebsarten in `operationModes`.
+  - Servicetests und das Sichern des aktiven Profils antworten mit `501`, die Firmware hat nichts Vergleichbares.
 
 All das ist in [`openapi.yaml`](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/go/internal/system/openapi.yaml)/`GET /api/openapi.json` dokumentiert (siehe [API-Spec](#api-spec)) und wie der Rest der `/api/machine/*`-Fläche jeweils per `machineId` skopiert.
 

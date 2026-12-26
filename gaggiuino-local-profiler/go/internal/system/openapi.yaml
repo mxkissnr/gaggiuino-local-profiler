@@ -4710,8 +4710,7 @@ paths:
       parameters:
         - { name: machineId, in: query, schema: { type: integer } }
       responses:
-        "200": { description: "{ sensorSnap: SensorStateSnapshotDto|null, sysState: SystemStateDto|null } — null until the machine's first push arrives" }
-        "501": { description: machine type does not support the settings proxy }
+        "200": { description: "{ sensorSnap: SensorStateSnapshotDto|null, sysState: SystemStateDto|null } — null until the machine's first push arrives. A GaggiMate reports only sysState.operationMode, by name, and operationModes, the modes it accepts" }
         "502": { description: Machine unreachable or returned an error }
 
   # A response description that contains a comma must be quoted inside a flow

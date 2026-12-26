@@ -404,7 +404,8 @@ Phase 1 of making `glp-integration` a full replacement for the community [ALERTu
   - `POST /api/machine/tare` tares the scale.
   - `GET /api/machine/settings` returns all settings in one object. There are no categories; a request with `category` answers `501`. The Wi-Fi, access point and MQTT credentials are removed.
   - `POST /api/machine/settings` with `{"settings": {"targetSteamTemp": 140}}` changes the named settings and leaves the others alone. Writable are `startupMode`, `targetSteamTemp`, `targetWaterTemp`, `flushDuration`, `standbyTimeout`, `autowakeupEnabled`, `mainBrightness`, `standbyBrightness`, `standbyBrightnessTimeout`, `themeMode`, `clock24hFormat`, the `warn…` levels (0 off, 1 warning, 2 error) and the backflush and descaling intervals. Network, hardware and calibration values are not writable.
-  - Service tests, saving the active profile and `GET /api/machine/live` answer `501`, the firmware has nothing comparable.
+  - `GET /api/machine/live` reports the mode in `sysState.operationMode` (`sysState` is `null` while the machine is not connected) and the accepted modes in `operationModes`.
+  - Service tests and saving the active profile answer `501`, the firmware has nothing comparable.
 
 All of the above are documented in [`openapi.yaml`](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/go/internal/system/openapi.yaml)/`GET /api/openapi.json` (see [API spec](#api-spec)) and every `machineId`-scoped like the rest of the `/api/machine/*` surface.
 

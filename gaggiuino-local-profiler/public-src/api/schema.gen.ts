@@ -6416,15 +6416,8 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description { sensorSnap: SensorStateSnapshotDto|null, sysState: SystemStateDto|null } — null until the machine's first push arrives */
+                /** @description { sensorSnap: SensorStateSnapshotDto|null, sysState: SystemStateDto|null } — null until the machine's first push arrives. A GaggiMate reports only sysState.operationMode, by name, and operationModes, the modes it accepts */
                 200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description machine type does not support the settings proxy */
-                501: {
                     headers: {
                         [name: string]: unknown;
                     };

@@ -136,11 +136,6 @@ func TestHandlers_SettingsProxy_CapabilityGating(t *testing.T) {
 	if rec.Code != http.StatusNotImplemented {
 		t.Fatalf("GaggiMate service test status = %d, want 501, body = %s", rec.Code, rec.Body)
 	}
-
-	rec = doRequest(mux, httptest.NewRequest(http.MethodGet, "/api/machine/live?machineId="+strconv.FormatInt(id, 10), nil))
-	if rec.Code != http.StatusNotImplemented {
-		t.Fatalf("GaggiMate live status = %d, want 501, body = %s", rec.Code, rec.Body)
-	}
 }
 
 func TestHandlers_SettingsQuirkPassthrough_EndToEnd(t *testing.T) {

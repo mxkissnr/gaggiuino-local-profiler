@@ -622,6 +622,15 @@ func (h *Handlers) machineLive(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if mate, ok := adapter.(*GaggiMateAdapter); ok {
+		live, err := mate.LiveState(r.Context(), machine)
+		if err != nil {
+			writeError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, live)
+		return
+	}
 	if !requireSettingsProxySupport(w, adapter, machine) {
 		return
 	}
