@@ -497,13 +497,25 @@ describe('Process targets (#2298)', () => {
   });
 });
 
+describe('Energy of a brew (#2511)', () => {
+  it('shows the energy, its cost only with a price, and nothing without a reading', () => {
+    const text = page.energyText;
+    expect(text(metrics({}))).toBe('-');
+    expect(text(null)).toBe('-');
+    expect(text(metrics({ energyWh: 7.25 }))).toMatch(/^7\.[23] Wh$/);
+    const priced = text(metrics({ energyWh: 7.25, energyCostEur: 0.0021025 }));
+    expect(priced).toMatch(/Wh · .*0[.,]0021/);
+    expect(priced).toContain('€');
+  });
+});
+
 // #2312: the Recipe zone reads the figures the server serves, so the page
 // keeps no rule of its own. Every field starts null/off unless overridden.
 const metrics = (over: Partial<ShotMetrics>): ShotMetrics => ({
   doseG: null, yieldG: null, ratio: null, eyPct: null, eyBand: null,
   preinfusionS: null, extractionS: null, channeling: false,
   avgPressureBar: null, avgFlowMlS: null, avgTempC: null, sdTempC: null,
-  targetPressureBar: null, targetFlowMlS: null, targetTempC: null, ...over,
+  targetPressureBar: null, targetFlowMlS: null, targetTempC: null, energyWh: null, energyCostEur: null, ...over,
 });
 
 describe('Recipe figures from the served metrics (#2312)', () => {
@@ -897,11 +909,11 @@ describe('A/B comparison (#2276)', () => {
   it('shows both shots with the change from B to A in Recipe, Process and Result', (): void => {
     const a = sideOf({
       number: 12, score: 82, rating: 4, tasteTag: 'balanced', bean: 'Guji', grinder: 'Niche · grind 14', durationS: 28.4,
-      metrics: metrics({ doseG: 18, yieldG: 36, ratio: 2, eyPct: 20.4, avgPressureBar: 8.7, avgFlowMlS: 2.1, avgTempC: 93, sdTempC: 0.4 }),
+      metrics: metrics({ doseG: 18, yieldG: 36, ratio: 2, eyPct: 20.4, avgPressureBar: 8.7, avgFlowMlS: 2.1, avgTempC: 93, sdTempC: 0.4, energyWh: 7.25, energyCostEur: 0.0021 }),
     });
     const b = sideOf({
       number: 15, score: 76, rating: 3, tasteTag: 'sour', bean: 'Guji', grinder: 'Niche · grind 16', durationS: 24.1,
-      metrics: metrics({ doseG: 18, yieldG: 40, ratio: 40 / 18, eyPct: 19.6, avgPressureBar: 8.1, avgFlowMlS: 2.6, avgTempC: 92.5, sdTempC: 0.6 }),
+      metrics: metrics({ doseG: 18, yieldG: 40, ratio: 40 / 18, eyPct: 19.6, avgPressureBar: 8.1, avgFlowMlS: 2.6, avgTempC: 92.5, sdTempC: 0.6, energyWh: 6.9 }),
     });
     const groups = page.compareGroups(a, b);
     expect(groups.map(g => g.titleKey)).toEqual(['shot_section_recipe', 'shot_section_process', 'shot_section_result']);
@@ -915,6 +927,7 @@ describe('A/B comparison (#2276)', () => {
     expect(rows.process_pressure).toMatchObject({ a: '8.7 bar', b: '8.1 bar', delta: '+0.6 bar' });
     expect(rows.process_flow).toMatchObject({ a: '2.1 ml/s', b: '2.6 ml/s', delta: `${MINUS}0.5 ml/s` });
     expect(rows.process_temp).toMatchObject({ a: '93.0 °C ±0.4', b: '92.5 °C ±0.6', delta: '+0.5 °C' });
+    expect(rows.process_energy).toMatchObject({ a: page.energyText(a.metrics), b: '6.9 Wh' });
     expect(rows.sort_score).toEqual({ titleKey: 'sort_score', a: '82', b: '76', delta: '+6', deltaCls: 'badge--score-great' });
     expect(rows.sort_rating).toMatchObject({ a: '4/5', b: '3/5', delta: '+1', deltaCls: '' });
     expect(rows.compare_row_taste).toMatchObject({ a: t('profile_dialin_symptom_balanced'), b: t('profile_dialin_symptom_sour'), delta: null });

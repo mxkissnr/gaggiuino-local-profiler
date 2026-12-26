@@ -58,6 +58,13 @@ type ShotMetrics struct {
 
 	HasTargetTemp bool
 	TargetTempC   float64
+
+	// #2511: energy the machine's own meter counted during the brew. Its cost
+	// is ShotEnergyCost, not a figure here: it reads the price from the
+	// database, and these metrics are also computed while a shot cursor is
+	// open, where waiting for a second connection can block for good.
+	HasEnergy bool
+	EnergyWh  float64
 }
 
 // avgActive returns the mean of every value above threshold, falling back to
@@ -333,6 +340,10 @@ func ComputeShotMetrics(shot Shot) ShotMetrics {
 		m.HasPhases = true
 	}
 	m.Channeling = detectChanneling(times, pressures)
+
+	if e, ok := ShotEnergyOf(shot); ok {
+		m.EnergyWh, m.HasEnergy = e.Wh, true
+	}
 
 	ann := shot.Annotation()
 	if ann.Dose > 0 {

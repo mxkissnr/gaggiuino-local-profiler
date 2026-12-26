@@ -1810,6 +1810,12 @@
             </div>
             <div id="machineFormTestResult" class="machine-form-test-result"></div>
         </div>
+        <!-- #2511: read by Go for the energy cost of a shot (boot/energy-price.ts) -->
+        <div class="settings-card">
+            <label for="settingsEnergyPrice" class="card-title" data-i18n="settings_energy_price">Strompreis (€/kWh)</label>
+            <p class="settings-card-desc" data-i18n="settings_energy_price_desc">Für die Energiekosten pro Shot, bei Gaggiuino-Maschinen mit Energiemessung. Leer = Preis aus der Maschine.</p>
+            <input type="number" id="settingsEnergyPrice" class="machine-form-input" step="0.001" min="0.01" max="5" inputmode="decimal">
+        </div>
         <!-- GaggiMate machine control (#1324) — opt-in, off by default, and
              deliberately not part of backup/restore. GaggiMate firmware v1.9.0+
              only; the Live view's flush button and the brew-confirmation dialog

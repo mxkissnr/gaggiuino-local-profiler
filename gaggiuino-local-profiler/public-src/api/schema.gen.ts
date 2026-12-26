@@ -9690,6 +9690,10 @@ export interface components {
             targetFlowMlS: number | null;
             /** @description Mean target temperature */
             targetTempC: number | null;
+            /** @description Energy in Wh the machine's own meter counted during the brew; null when the machine reports none or GLP did not watch the brew live */
+            energyWh: number | null;
+            /** @description Cost of energyWh in EUR at the user's electricity price, else at the machine's price when the shot was imported; null without a price */
+            energyCostEur: number | null;
         };
         /** @description Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics. */
         AnalyticsReport: {
