@@ -569,6 +569,7 @@ const pt: Partial<Translations> = {
     bag_frozen_portion_title:(n,g)=>`${n}× ${g} g congelados`,
     bag_frozen_portion_age:(d)=>`idade efetiva ${d}d`,
     bag_thaw_btn:'descongelar', bag_freeze_date:'Data do congelamento', bag_frozen_edit_btn:'Editar porção',
+    bag_frozen_bag:'Pacote', bag_frozen_from_bag:(d)=>`torra ${d}`,
     lib_recipes:'Receitas', lib_milk:'Leite',
     lib_add_milk:'+ Adicionar leite', lib_milk_name:'Nome *', lib_milk_name_ph:'ex.: Leite integral',
     lib_milk_stock:'Estoque (ml)', lib_milk_emoji:'Emoji', lib_milk_restock:'Repor',

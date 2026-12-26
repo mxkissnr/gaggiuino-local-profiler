@@ -123,7 +123,7 @@ export const _expandedPastSections = new Set<number>();
 
 // #2426: the bag's roast date in the UI language; an unreadable legacy
 // value is shown as stored.
-function _bagDateText(roastDate: string): string {
+export function bagDateText(roastDate: string): string {
   const d = parseRoastDate(roastDate);
   return d ? formatDate(d.getTime(), localeFor(S.currentLang)) : roastDate;
 }
@@ -207,7 +207,7 @@ export function renderBagCard(b: BeanRow, entry: BagEntry, state: BagState, bean
   return html`<div class="lib-bag-card${esc(state === 'current' ? ' active' : '')}${esc(expanded ? ' expanded' : '')}" data-bag-card data-bag-id="${esc(bg.id)}">
     <div class="lib-bag-card-header" role="button" tabindex="0" aria-expanded="${esc(expanded ? 'true' : 'false')}" data-action="toggle-bag-card" data-bag-id="${esc(bg.id)}">
       ${dragHandle}
-      <span class="lib-bag-date">${bg.roastDate ? esc(_bagDateText(bg.roastDate)) : tHtml('lib_bag_no_roast_date')}</span>
+      <span class="lib-bag-date">${bg.roastDate ? esc(bagDateText(bg.roastDate)) : tHtml('lib_bag_no_roast_date')}</span>
       ${stateBadge}
       ${pct != null ? html`<span class="lib-bag-pct">${esc(pct)}%</span>` : esc('')}
       <span class="lib-bag-chevron">${esc(expanded ? '▾' : '▸')}</span>

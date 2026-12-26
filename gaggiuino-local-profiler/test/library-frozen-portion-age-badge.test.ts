@@ -158,4 +158,22 @@ describe('renderBeanList (#856 frozen-portion age badge)', () => {
     expect(html).toMatch(/<span class="badge badge--ok" title="[^"]*">9d<\/span>/);
     expect(html).not.toMatch(/>5d<\/span>/);
   });
+
+  // #2607: a portion keeps its bag's date and stays reachable once the next bag is current.
+  it('shows the portions left in another bag, with a bag selection', () => {
+    const portion = (id: number, remainingCount: number) =>
+      ({ id, frozenAt: NOW_MS - 5 * DAY, portionCount: 2, remainingCount, portionWeight_g: 18 });
+    const old = { id: 1, roastDate: '2026-01-10', stock_g: 250, remainingG: 36, frozenPortions: [portion(71, 2), portion(72, 0)] };
+    const next = { id: 2, roastDate: '2026-05-20', stock_g: 250, remainingG: 200, current: true };
+    const card = (bags: unknown[]) => { const bean = { id: 9, name: 'Test Bean', bags }; return String(renderBeanCard(bean, [bean])); };
+
+    const both = card([old, next]);
+    expect(both).toContain('data-portion-id="71"');
+    expect(both).not.toContain('data-portion-id="72"');
+    const options = (id: string) => new RegExp(`id="${id}">(.*?)</select>`).exec(both)?.[1] ?? '';
+    expect(options('editFrozenBag71')).toContain('<option value="1" selected>');
+    expect(options('freezeBag9')).toContain('<option value="2" selected>');
+
+    expect(card([{ ...old, current: true }])).not.toContain('<select');
+  });
 });

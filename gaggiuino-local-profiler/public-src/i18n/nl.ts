@@ -567,6 +567,7 @@ const nl: Partial<Translations> = {
     bag_frozen_portion_title:(n,g)=>`${n}× ${g} g ingevroren`,
     bag_frozen_portion_age:(d)=>`effectieve leeftijd ${d}d`,
     bag_thaw_btn:'ontdooien', bag_freeze_date:'Invriesdatum', bag_frozen_edit_btn:'Portie bewerken',
+    bag_frozen_bag:'Zak', bag_frozen_from_bag:(d)=>`gebrand ${d}`,
     lib_recipes:'Recepten', lib_milk:'Melk',
     lib_add_milk:'+ Melk toevoegen', lib_milk_name:'Naam *', lib_milk_name_ph:'bijv. Volle melk',
     lib_milk_stock:'Voorraad (ml)', lib_milk_emoji:'Emoji', lib_milk_restock:'Aanvullen',
