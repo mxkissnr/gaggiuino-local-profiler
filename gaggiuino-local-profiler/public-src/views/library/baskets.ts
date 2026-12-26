@@ -12,7 +12,7 @@ import { showToast } from '../../components/toast.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
 import { markFieldInvalid } from '../../components/field-error.js';
 import { bindFormAutosave } from '../../components/form-autosave.js';
-import { loadBasketImageBlobUrl, invalidateBasketImage } from '../../bean-image.js';
+import { loadBasketImageBlobUrl, invalidateBasketImage, whenNearScreen } from '../../bean-image.js';
 import type { Basket } from '../../api/types.js';
 
 // Same 1:1 crop the basket photo always had.
@@ -70,10 +70,12 @@ export function renderBasketList(): void {
 function loadBasketThumbnails(): void {
   document.querySelectorAll<HTMLImageElement>('.lib-basket-thumb[data-basket-id]').forEach(img => {
     const id = Number(img.dataset.basketId);
-    void loadBasketImageBlobUrl(id).then(url => {
-      if (!url) return;
-      img.src = url;
-      img.onclick = e => { e.stopPropagation(); openLightbox(img.src); };
+    whenNearScreen(img, () => {
+      void loadBasketImageBlobUrl(id).then(url => {
+        if (!url) return;
+        img.src = url;
+        img.onclick = e => { e.stopPropagation(); openLightbox(img.src); };
+      });
     });
   });
 }

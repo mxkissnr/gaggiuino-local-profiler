@@ -27,6 +27,19 @@ function _load(key: string, url: string): Promise<string | null> {
   return p;
 }
 
+// #2628: the library lists render at boot on every page. Their photos (hundreds
+// of KB) wait until the <img> comes near the screen, so on a slow connection
+// they do not compete with the open shot.
+export function whenNearScreen(img: HTMLImageElement, load: () => void): void {
+  if (typeof IntersectionObserver === 'undefined') { load(); return; }
+  const observer = new IntersectionObserver(entries => {
+    if (!entries.some(e => e.isIntersecting)) return;
+    observer.disconnect();
+    load();
+  }, { rootMargin: '300px' });
+  observer.observe(img);
+}
+
 export function loadBeanImageBlobUrl(beanId: unknown): Promise<string | null> {
   return _load(`bean:${beanId as string}`, `api/library/bean/${pathSeg(beanId as string)}/image`);
 }
