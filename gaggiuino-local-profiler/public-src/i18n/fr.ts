@@ -553,6 +553,7 @@ const fr: Partial<Translations> = {
     lib_bean_decaf_short:'DÉCAF.',
     lib_save_bean_no_bag:'Enregistrer sans sachet', lib_save_bean_add_bag:'Enregistrer et ajouter un sachet',
     lib_bag_reorder_handle:'Réorganiser (glisser)',
+    lib_inv_loose:(l,f)=>`${l} g en vrac · ${f} g congelés`,
     lib_inv_consumed:(n)=>`${n} g utilisés`, lib_inv_remaining:(n)=>`${n} g restants`, lib_inv_reorder:'Réapprovisionner',
     lib_inv_bags:(n)=>`${n} sachet${n!==1?'s':''}`,
     lib_new_bag_title:'Nouveau sachet',

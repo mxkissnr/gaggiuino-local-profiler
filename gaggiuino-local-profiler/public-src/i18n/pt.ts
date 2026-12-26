@@ -555,6 +555,7 @@ const pt: Partial<Translations> = {
     lib_bean_decaf_short:'DESCAF',
     lib_save_bean_no_bag:'Salvar sem pacote', lib_save_bean_add_bag:'Salvar e adicionar pacote',
     lib_bag_reorder_handle:'Reordenar (arrastar)',
+    lib_inv_loose:(l,f)=>`${l} g soltos · ${f} g congelados`,
     lib_inv_consumed:(n)=>`${n} g usados`, lib_inv_remaining:(n)=>`${n} g restantes`, lib_inv_reorder:'Comprar de novo',
     lib_inv_bags:(n)=>`${n} pacote${n!==1?'s':''}`,
     lib_new_bag_title:'Novo pacote',

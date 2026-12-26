@@ -155,6 +155,9 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
   const activeBag = current?.bg || null;
   const sourceHref = safeHttpUrl(b.sourceUrl);
 
+  // #2610: the remaining grams still include what is frozen.
+  const grams = (n: number): Html => esc(n.toLocaleString(localeFor(S.currentLang)));
+
   // Stock %/bar is scoped to the CURRENT bag only (how far through the
   // bag actually being drawn from) — the headline g-numbers above stay
   // bean-wide totals (sum across all bags).
@@ -182,6 +185,7 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
           ? html`<a class="btn btn--danger" href="${esc(reorderUrl)}" target="_blank" rel="noopener noreferrer">${tHtml('lib_inv_reorder')}</a>`
           : html`<span class="badge badge--err">${tHtml('lib_inv_reorder')}</span>`) : esc('')}
       </div>
+      ${b.looseG != null ? html`<div class="lib-inv-nums"><span class="lib-inv-consumed">${tHtml('lib_inv_loose', grams(b.looseG), grams(b.frozenG ?? 0))}</span></div>` : esc('')}
     </div>`;
   }
 
