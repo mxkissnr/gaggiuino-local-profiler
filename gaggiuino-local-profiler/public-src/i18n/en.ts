@@ -567,6 +567,7 @@ const en: Translations = {
     bag_frozen_portion_title:(n,g)=>`${n}× ${g} g frozen`,
     bag_frozen_portion_age:(d)=>`effective age ${d}d`,
     bag_thaw_btn:'thaw', bag_freeze_date:'Freeze date', bag_frozen_edit_btn:'Edit portion',
+    bag_frozen_bag:'Bag', bag_frozen_from_bag:(d)=>`roasted ${d}`,
     lib_recipes:'Recipes', lib_milk:'Milk',
     lib_add_milk:'+ Add milk', lib_milk_name:'Name *', lib_milk_name_ph:'e.g. Whole milk',
     lib_milk_stock:'Stock (ml)', lib_milk_emoji:'Emoji', lib_milk_restock:'Restock',

@@ -3,6 +3,7 @@ package library
 import (
 	"errors"
 	"log"
+	"maps"
 	"math"
 	"net/http"
 	"strconv"
@@ -15,7 +16,7 @@ import (
 
 // #2388: the bean freshness rule (#1835, #1977), defined once, on the server.
 // GET /api/library serves every bean's roast age and freshness band, and on
-// its current bag every frozen portion's own age and band; the bean
+// every frozen portion its own age and band; the bean
 // comparison reads the same decorated beans. The browser only renders them.
 //
 // Resolution order: a valid per-bean "best for use" override (bestFromDays,
@@ -101,7 +102,7 @@ func decorateBean(bean Entity, doseRows []shots.AnnotatedDose, allBeans []Entity
 
 // withFreshness adds `freshness` to a bean decorateBeanStatus just copied
 // (it changes that copy), and `ageDays` plus `freshness` (the band) to every
-// frozen portion of its current bag, read at now.
+// frozen portion of every bag, read at now.
 func withFreshness(bean Entity, prefs map[string]any, now time.Time) Entity {
 	bag := flaggedCurrentBag(bean)
 	roastDate := bagRoastDate(bean, bag)
@@ -109,13 +110,34 @@ func withFreshness(bean Entity, prefs map[string]any, now time.Time) Entity {
 		f := resolveFreshness(days, bean, prefs)
 		bean["freshness"] = &f
 	}
-	if bag == nil {
-		return bean
+	bags := bagsOf(bean)
+	outBags := make([]any, len(bags))
+	for i, raw := range bags {
+		outBags[i] = raw
+		b, _ := raw.(Entity)
+		portions, _ := b["frozenPortions"].([]any)
+		if len(portions) == 0 {
+			continue
+		}
+		// Only the current bag may borrow the bean's own roast date.
+		rd, _ := b["roastDate"].(string)
+		if b["current"] == true {
+			rd = roastDate
+		}
+		// A copy: decorateBeanStatus leaves an untracked bag as the stored one.
+		nb := maps.Clone(b)
+		nb["frozenPortions"] = decoratePortions(portions, rd, bean, prefs, now)
+		outBags[i] = nb
 	}
-	portions, _ := bag["frozenPortions"].([]any)
-	if len(portions) == 0 {
-		return bean
+	if len(bags) > 0 {
+		bean["bags"] = outBags
 	}
+	return bean
+}
+
+// decoratePortions returns copies of a bag's portions with their own age and
+// band at now.
+func decoratePortions(portions []any, roastDate string, bean Entity, prefs map[string]any, now time.Time) []any {
 	out := make([]any, len(portions))
 	for i, raw := range portions {
 		portion, _ := raw.(Entity)
@@ -123,18 +145,14 @@ func withFreshness(bean Entity, prefs map[string]any, now time.Time) Entity {
 			out[i] = raw
 			continue
 		}
-		np := make(Entity, len(portion)+2)
-		for k, v := range portion {
-			np[k] = v
-		}
+		np := maps.Clone(portion)
 		if days, ok := frozenPortionAgeDays(roastDate, readPortion(portion), now.UnixMilli()); ok {
 			np["ageDays"] = days
 			np["freshness"] = resolveFreshness(days, bean, prefs).State
 		}
 		out[i] = np
 	}
-	bag["frozenPortions"] = out
-	return bean
+	return out
 }
 
 // flaggedCurrentBag is the decorated bean's bag flagged current, else nil

@@ -1212,7 +1212,7 @@ components:
                     portionWeight_g: { type: number }
                     remainingCount:  { type: integer }
                     thawedAt:        { type: integer, nullable: true, description: Unix ms, set once remainingCount reaches 0 }
-                    ageDays:         { type: integer, description: "The portion's own age in days (frozen time counts at a twentieth), computed on read for the current bag's portions (#2388); absent without a roast date" }
+                    ageDays:         { type: integer, description: "The portion's own age in days (frozen time counts at a twentieth), computed on read (#2388); absent without a roast date" }
                     freshness:       { type: string, enum: [degassing, almost, peak, fading, old], description: "The portion age's freshness band under the bean's windows, computed on read with ageDays (#2388)" }
               consumedG:  { type: integer, description: "Grams drawn from this bag, computed on read (#1122); absent for an untracked bag" }
               remainingG: { type: integer, description: "Grams left in this bag, computed on read (#1122); absent for an untracked bag" }
@@ -2006,6 +2006,7 @@ components:
         frozenAt:        { type: integer, description: "Epoch ms, default now" }
         portionCount:    { type: integer }
         portionWeight_g: { type: number }
+        bagId:           { type: integer, description: "The bag the portions come from (#2607), default the current one; 404 when the bean has no such bag" }
 
     ThawPortionInput:
       type: object
@@ -2022,6 +2023,7 @@ components:
         portionWeight_g: { type: number, minimum: 0.1, maximum: 2000 }
         frozenAt:        { type: integer, description: Epoch ms }
         remainingCount:  { type: integer, minimum: 0, description: "Set absolutely, re-clamped to [0, portionCount]" }
+        bagId:           { type: integer, description: "Moves the portion to this bag of the same bean (#2607); 404 when there is none" }
 
 
     # ── Shots (defaults) ───────────────────────────────────────────────────
@@ -2919,7 +2921,7 @@ paths:
   /api/library/bean/{id}/freeze-portions:
     post:
       tags: [Library]
-      summary: Freeze a portion of the active bag (#472) — pauses that portion's freshness clock
+      summary: Freeze a portion of a bag (#472) — pauses that portion's freshness clock
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
       requestBody:
@@ -2931,7 +2933,7 @@ paths:
       responses:
         "200": { description: Updated bean, content: { application/json: { schema: { $ref: '#/components/schemas/Bean' } } } }
         "400": { description: No active bag, or portionCount/portionWeight_g missing/invalid }
-        "404": { description: Not found }
+        "404": { description: Bean or bag not found }
 
   /api/library/bean/{id}/thaw-portion:
     post:
@@ -2952,7 +2954,7 @@ paths:
   /api/library/bean/{id}/adjust-frozen-portion:
     post:
       tags: [Library]
-      summary: Correct a frozen-portion entry's weight/date/remaining count after the fact (#472)
+      summary: Correct a frozen-portion entry's weight/date/remaining count/bag after the fact (#472)
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
       requestBody:
@@ -2964,7 +2966,7 @@ paths:
       responses:
         "200": { description: Updated bean, content: { application/json: { schema: { $ref: '#/components/schemas/Bean' } } } }
         "400": { description: Invalid portionWeight_g/frozenAt/remainingCount }
-        "404": { description: Bean or frozen portion not found }
+        "404": { description: "Bean, frozen portion or bag not found" }
 
   /api/library/bean/{id}/bag/{bagId}:
     put:

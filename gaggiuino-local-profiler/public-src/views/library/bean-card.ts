@@ -15,7 +15,7 @@ import { miniWheelSvg, flavorChipsHtml } from '../../components/flavor-mini-whee
 import { isBeanMix } from '../../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../../shared/bean-mix.js';
 import { COFFEE_ICON_SVG, SNOWFLAKE_ICON_SVG, STAR_ICON_SVG, EDIT_ICON_SVG } from '../../icons.js';
-import { classifyBeanBags, renderBagCard, _expandedPastSections } from './bags.js';
+import { bagDateText, classifyBeanBags, renderBagCard, _expandedPastSections } from './bags.js';
 import { _beanList, _field, _el } from './bean-shared.js';
 import { renderBeanProfiles } from './bean-profiles.js';
 import type { BeanListRow, OriginBean } from './bean-shared.js';
@@ -43,7 +43,7 @@ interface QrCodeModule {
 // The generated Bean.bags item lags the backend: frozenPortion fields are all
 // optional in the schema but always present at runtime — name what is read.
 // ageDays/freshness are the portion's own age and band, served by the library
-// (#2388) for the current bag's portions.
+// (#2388).
 interface FrozenPortion {
   id: number;
   frozenAt: number;
@@ -126,6 +126,23 @@ export function beanFreshBadge(b: BeanListRow): Html {
 // stays re-exported here for library.ts's existing export list.
 export { safeHttpUrl };
 
+type BagRow = NonNullable<BeanListRow['bags']>[number];
+
+const _portionsOf = (bg: BagRow): FrozenPortion[] =>
+  (Array.isArray(bg.frozenPortions) ? bg.frozenPortions : []) as FrozenPortion[];
+
+const _portionsLeft = (fp: FrozenPortion): number =>
+  Number.isFinite(fp.remainingCount) ? fp.remainingCount as number : fp.portionCount;
+
+const _bagLabel = (bg: BagRow): string => bg.roastDate ? bagDateText(bg.roastDate) : t('lib_bag_no_roast_date');
+
+// #2607: which bag a frozen portion belongs to; nothing to choose with one bag.
+function _bagSelect(id: string, bags: readonly BagRow[], selected: number | undefined): Html {
+  if (bags.length < 2) return html``;
+  return html`<select class="lib-new-bag-input" aria-label="${tHtml('bag_frozen_bag')}" title="${tHtml('bag_frozen_bag')}" id="${esc(id)}">${joinHtml(bags.map(bg =>
+    html`<option value="${esc(bg.id)}"${bg.id === selected ? html` selected` : html``}>${esc(bg.remainingG == null ? _bagLabel(bg) : `${_bagLabel(bg)} · ${bg.remainingG} g`)}</option>`))}</select>`;
+}
+
 export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
   const bags = Array.isArray(b.bags) ? b.bags : [];
   // consumedG/remainingG (bean-level totals) and every bag's own
@@ -204,20 +221,26 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
   })() : html`<div class="lib-bag-empty-note">${tHtml('lib_bag_empty')}</div>`;
 
   const locale = localeFor(S.currentLang);
-  const frozenPortions = (activeBag && Array.isArray(activeBag.frozenPortions) ? activeBag.frozenPortions : []) as FrozenPortion[];
+  // #2607: another bag's portions stay reachable while something is left of them.
+  const frozenPortions = [
+    ...(activeBag ? [activeBag] : []),
+    ...bags.filter(bg => bg !== activeBag),
+  ].flatMap(bg => _portionsOf(bg).filter(fp => bg === activeBag || _portionsLeft(fp) > 0).map(fp => ({ fp, bg })));
   // #472: date badges include the year (a portion can stay frozen well
   // past 12 months) and, while still frozen, show remaining/total so a
   // single "auftauen" click reads as "pull one portion out", not "close
   // out the whole batch" — matches decrementing thaw-portion server-side.
-  const frozenHtml: Html = frozenPortions.length ? html`<div class="lib-frozen-row">${joinHtml(frozenPortions.map(fp => {
+  const frozenHtml: Html = frozenPortions.length ? html`<div class="lib-frozen-row">${joinHtml(frozenPortions.map(({ fp, bg }) => {
     const frozenStr = formatDate(fp.frozenAt, locale);
-    const remaining = Number.isFinite(fp.remainingCount) ? fp.remainingCount : fp.portionCount;
+    const remaining = _portionsLeft(fp);
+    const bagNote: Html = bags.length > 1 ? html` · ${tHtml('bag_frozen_from_bag', esc(_bagLabel(bg)))}` : html``;
     const editForm: Html = html`
       <div id="editFrozenForm${esc(fp.id)}" class="lib-new-bag-form" style="display:none">
         <div class="lib-new-bag-fields">
           <input type="number" class="lib-new-bag-input" aria-label="${tHtml('bag_freeze_count')}" id="editFrozenRemaining${esc(fp.id)}" placeholder="${tHtml('bag_freeze_count')}" min="0" max="${esc(fp.portionCount)}" step="1" value="${esc(remaining)}">
           <input type="number" class="lib-new-bag-input" aria-label="${tHtml('bag_freeze_weight')}" id="editFrozenWeight${esc(fp.id)}" placeholder="${tHtml('bag_freeze_weight')}" min="0.1" max="1000" step="0.1" value="${esc(fp.portionWeight_g)}">
           <input type="date" class="lib-new-bag-input" aria-label="${tHtml('bag_freeze_date')}" id="editFrozenDate${esc(fp.id)}" value="${esc(localIsoDate(fp.frozenAt))}" max="${esc(todayIsoDate())}">
+          ${_bagSelect(`editFrozenBag${fp.id}`, bags, bg.id)}
         </div>
         <div class="lib-form-actions">
           <button type="button" class="btn btn--quiet" data-action="close-edit-frozen-form" data-portion-id="${esc(fp.id)}">${tHtml('lib_cancel')}</button>
@@ -242,10 +265,10 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
       : esc('');
     if (fp.thawedAt) {
       const thawedStr = formatDate(fp.thawedAt, locale);
-      return html`<span class="badge lib-frozen" title="${esc(fpTitle)}">${tHtml('bag_frozen_thawed_badge', esc(thawedStr))}${fpAgeBadge}</span>
+      return html`<span class="badge lib-frozen" title="${esc(fpTitle)}">${tHtml('bag_frozen_thawed_badge', esc(thawedStr))}${bagNote}${fpAgeBadge}</span>
         <button type="button" class="btn btn--quiet btn--icon" data-action="open-edit-frozen-form" data-portion-id="${esc(fp.id)}" title="${tHtml('bag_frozen_edit_btn')}">${EDIT_ICON_SVG}</button>${editForm}`;
     }
-    return html`<span class="badge badge--info lib-frozen" title="${esc(fpTitle)}">${SNOWFLAKE_ICON_SVG} ${esc(remaining)}/${esc(fp.portionCount)} ${tHtml('bag_frozen_badge', esc(frozenStr))}${fpAgeBadge}</span>
+    return html`<span class="badge badge--info lib-frozen" title="${esc(fpTitle)}">${SNOWFLAKE_ICON_SVG} ${esc(remaining)}/${esc(fp.portionCount)} ${tHtml('bag_frozen_badge', esc(frozenStr))}${bagNote}${fpAgeBadge}</span>
       <button type="button" class="btn btn--tonal" data-action="thaw-portion" data-bean-id="${esc(b.id)}" data-portion-id="${esc(fp.id)}" title="${tHtml('bag_thaw_btn')}">${tHtml('bag_thaw_btn')}</button>
       <button type="button" class="btn btn--quiet btn--icon" data-action="open-edit-frozen-form" data-portion-id="${esc(fp.id)}" title="${tHtml('bag_frozen_edit_btn')}">${EDIT_ICON_SVG}</button>${editForm}`;
   }))}</div>` : esc('');
@@ -346,6 +369,7 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
         <input type="number" class="lib-new-bag-input" aria-label="${tHtml('bag_freeze_count')}" id="freezePortionCount${esc(b.id)}" placeholder="${tHtml('bag_freeze_count')}" min="1" max="100" step="1">
         <input type="number" class="lib-new-bag-input" aria-label="${tHtml('bag_freeze_weight')}" id="freezePortionWeight${esc(b.id)}" placeholder="${tHtml('bag_freeze_weight')}" min="0.1" max="1000" step="0.1">
         <input type="date" class="lib-new-bag-input" aria-label="${tHtml('bag_freeze_date')}" id="freezeDate${esc(b.id)}" title="${tHtml('bag_freeze_date')}" value="${esc(todayIsoDate())}" max="${esc(todayIsoDate())}">
+        ${_bagSelect(`freezeBag${b.id}`, bags, activeBag?.id)}
       </div>
       <div class="lib-form-actions">
         <button type="button" class="btn btn--quiet" data-action="close-freeze-form" data-id="${esc(b.id)}">${tHtml('lib_cancel')}</button>
@@ -457,6 +481,12 @@ export async function saveNewBag(id: number): Promise<void> {
   library.renderBeanList();
 }
 
+// The form's chosen bag as a request field; empty without a bag selection.
+function _chosenBag(selectId: string): { bagId?: number } {
+  const bagId = Number(_field(selectId)?.value);
+  return bagId ? { bagId } : {};
+}
+
 export function openFreezeForm(id: number): void {
   _el(`freezeForm${id}`).style.display = '';
 }
@@ -466,7 +496,7 @@ export function closeFreezeForm(id: number): void {
   if (form) form.style.display = 'none';
 }
 
-// Freezes a portion of the active bag: grams move into a dated frozen pool
+// Freezes a portion of the chosen bag (default the current one): grams move into a dated frozen pool
 // (see bag.frozenPortions in the schema) but stay counted in stock_g — the
 // freeze doesn't consume anything, it just slows that portion's own ageing to
 // a twentieth of the normal rate (computed in Go, #477/#1953
@@ -479,7 +509,7 @@ export async function saveFreezePortions(id: number): Promise<void> {
   const portionWeight_g = parseFloat(_field(`freezePortionWeight${id}`)?.value);
   const frozenAt = isoDateInputToMs(_field(`freezeDate${id}`)?.value) ?? Date.now();
   if (!(portionCount > 0) || !(portionWeight_g > 0)) return;
-  const saved = await libraryApi.freezeBeanPortions(id, { portionCount, portionWeight_g, frozenAt });
+  const saved = await libraryApi.freezeBeanPortions(id, { portionCount, portionWeight_g, frozenAt, ..._chosenBag(`freezeBag${id}`) });
   if (!saved) { showToast(t('gm_toast_save_error')); return; }
   closeFreezeForm(id);
   const idx = _beanList().findIndex(b => b.id === id);
@@ -525,7 +555,7 @@ export async function saveEditFrozenForm(beanId: number, portionId: number): Pro
   if (Number.isFinite(remainingCount)) body.remainingCount = remainingCount;
   if (portionWeight_g > 0) body.portionWeight_g = portionWeight_g;
   if (frozenAt != null) body.frozenAt = frozenAt;
-  const saved = await libraryApi.adjustFrozenPortion(beanId, { portionId, ...body });
+  const saved = await libraryApi.adjustFrozenPortion(beanId, { portionId, ...body, ..._chosenBag(`editFrozenBag${portionId}`) });
   if (!saved) { showToast(t('gm_toast_save_error')); return; }
   closeEditFrozenForm(portionId);
   const idx = _beanList().findIndex(b => b.id === beanId);

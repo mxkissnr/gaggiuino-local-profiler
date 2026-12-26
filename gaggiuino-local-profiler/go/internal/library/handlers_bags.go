@@ -178,7 +178,7 @@ func (h *Handlers) updateBag(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if bagIdx == -1 {
-			return &apiError{http.StatusNotFound, "bag not found"}
+			return errBagNotFound
 		}
 		roastDate := trimMax(body["roastDate"], 10)
 		if !validPastDate(roastDate) {

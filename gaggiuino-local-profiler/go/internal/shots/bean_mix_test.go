@@ -217,7 +217,7 @@ func TestGetAnnotatedDoses_SplitsBeanMix(t *testing.T) {
 
 func TestGetAnnotatedDoses_SingleBeanUnchanged(t *testing.T) {
 	_, _, sqlDB := newTestHandlers(t)
-	insertShot(t, sqlDB, 1, 1700000000, nil, "V60", nil, map[string]any{"coffee": "Single Bean", "beanId": float64(3), "dose": float64(20)})
+	insertShot(t, sqlDB, 1, 1700000000, nil, "V60", nil, map[string]any{"coffee": "Single Bean", "beanId": float64(3), "dose": float64(20), "frozenPortionId": float64(1773500000000)})
 	insertShot(t, sqlDB, 2, 1700000100, nil, "V60", nil, map[string]any{"coffee": "No Bean ID"})
 
 	rows, err := NewRepository(sqlDB).GetAnnotatedDoses()
@@ -229,6 +229,9 @@ func TestGetAnnotatedDoses_SingleBeanUnchanged(t *testing.T) {
 	}
 	if rows[0].Coffee != "Single Bean" || rows[0].BeanID == nil || *rows[0].BeanID != 3 || rows[0].Dose == nil || *rows[0].Dose != 20 {
 		t.Errorf("first row = %+v, want the unchanged single-bean tuple", rows[0])
+	}
+	if rows[0].FrozenPortionID != 1773500000000 || rows[1].FrozenPortionID != 0 {
+		t.Errorf("frozen portions = %d, %d, want the annotated one and none", rows[0].FrozenPortionID, rows[1].FrozenPortionID)
 	}
 	if rows[1].Coffee != "No Bean ID" || rows[1].BeanID != nil || rows[1].Dose != nil {
 		t.Errorf("second row = %+v, want coffee only with nil BeanID/Dose", rows[1])

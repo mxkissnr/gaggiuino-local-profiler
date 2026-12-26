@@ -274,6 +274,10 @@ type BagStatus struct {
 // capacity, so we can't say anything about their consumption or make them
 // current.
 //
+// A dose from a frozen portion is drawn from the portion's own bag, wherever
+// that is in the queue (#2607). Those doses go first, so the queue cannot use up
+// a bag its portions still need; only what the bag cannot cover joins the queue.
+//
 // frozenPortions is deliberately NOT subtracted from a bag's available
 // stock here: freezing only pauses a portion's freshness clock, so stock_g
 // stays the bag's total gram count regardless of how much of it is frozen.
@@ -285,7 +289,11 @@ func SimulateBagQueue(bean Entity, doseRows []shots.AnnotatedDose, allBeans []En
 		stockG float64
 	}
 	var queue []qEntry
+	portionBag := map[int64]int64{}
 	for _, bag := range b.Bags {
+		for _, p := range bag.Portions {
+			portionBag[p.ID] = bag.ID
+		}
 		if bag.StockG != nil && *bag.StockG >= 0 {
 			queue = append(queue, qEntry{bag.ID, bag.SortOrder, *bag.StockG})
 		}
@@ -300,8 +308,23 @@ func SimulateBagQueue(bean Entity, doseRows []shots.AnnotatedDose, allBeans []En
 
 	consumed := make([]float64, len(queue))
 	head := 0
-	for _, row := range rows {
-		remainingDose := *row.Dose
+	left := make([]float64, len(rows))
+	for r, row := range rows {
+		left[r] = *row.Dose
+		bagID, ok := portionBag[row.FrozenPortionID]
+		if !ok || row.FrozenPortionID == 0 {
+			continue
+		}
+		for i := range queue {
+			if queue[i].id == bagID {
+				take := math.Min(left[r], queue[i].stockG-consumed[i])
+				consumed[i] += take
+				left[r] -= take
+				break
+			}
+		}
+	}
+	for _, remainingDose := range left {
 		for remainingDose > 0 && head < len(queue) {
 			avail := queue[head].stockG - consumed[head]
 			if avail < 0 {
