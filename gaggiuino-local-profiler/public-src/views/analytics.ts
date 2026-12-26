@@ -21,7 +21,7 @@ import { buildEnergy } from './analytics/energy.js';
 import { buildDialinProgression } from './analytics/dialin-progression.js';
 
 export { getAnalyticsFilter } from './analytics/shared.js';
-export { _MONTH_LABEL_MIN_COLUMNS, _monthLabelsToDraw, _renderCalendar, _renderStreaks, buildCalendar, openCalendarDayDetail } from './analytics/calendar.js';
+export { _MONTH_LABEL_MIN_COLUMNS, _monthLabelsToDraw, _renderCalendar, _renderStreaks, buildCalendar, openCalendarDayDetail, stepCalendarDay } from './analytics/calendar.js';
 export type { MonthLabelStart } from './analytics/calendar.js';
 export { buildWorldMap, computeMapBoundingCoords, featureBounds, featureLabelPoint, greatCircleKm, homeCountryFromLocale, originFrameCoords, resolveWorldMapColors, splitAntimeridianRing, worldMapTooltipFormatter } from './analytics/world-map.js';
 export { _sortBeanShelfRows, buildBeanShelf, expandBeanShelf, openBeanShelfDetail, setBeanShelfSort } from './analytics/bean-shelf.js';

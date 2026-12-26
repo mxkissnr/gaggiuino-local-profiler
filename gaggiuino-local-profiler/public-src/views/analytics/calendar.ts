@@ -85,14 +85,31 @@ export function _calendarDaySub(day: CalendarReport['days'][number] | undefined)
   return `${count} ${t('analytics_unit_shots', count)}${avg !== null ? ` · Ø ${avg}` : ''}`;
 }
 
-export function openCalendarDayDetail(day: string, anchor: HTMLElement | DetailAnchorPoint | null): void {
+// #2619: the days with shots before and after `day` (the report lists them
+// oldest first). The day sheet steps through them with full-size buttons,
+// because a year of day cells is too small to hit one reliably.
+export function _calendarNeighbours(days: readonly { date: string }[], day: string): { prev: string | null; next: string | null } {
+  return {
+    prev: days.filter(d => d.date < day).pop()?.date ?? null,
+    next: days.find(d => d.date > day)?.date ?? null,
+  };
+}
+
+function _calendarStepButton(day: string | null, dir: 'prev' | 'next', locale: string): Html {
+  if (!day) return html`<span></span>`;
+  const date = formatDate(_dateFromKey(day), locale);
+  const label = `${t(dir === 'prev' ? 'analytics_day_prev' : 'analytics_day_next')}: ${_fmtCalendarDay(day, locale)}`;
+  return html`<button type="button" class="btn btn--quiet" data-action="analytics-day-step" data-day="${esc(day)}" data-dir="${esc(dir)}" aria-label="${esc(label)}" title="${esc(label)}">${dir === 'prev' ? CAL_CHEVRON_EARLIER : esc('')}${esc(date)}${dir === 'next' ? CAL_CHEVRON_LATER : esc('')}</button>`;
+}
+
+function _calendarDayContent(day: string): { title: string; body: Html } {
   // The day's figures and shot ids come from the Go report; the rows below
   // are display data read off the loaded shot list.
-  const entry = _analyticsReport()?.calendar.days.find(d => d.date === day);
+  const days = _analyticsReport()?.calendar.days ?? [];
+  const entry = days.find(d => d.date === day);
   const ids = new Set(entry?.shotIds ?? []);
   const shots = (S.allShots as ShotRow[]).filter(s => ids.has(s.id));
   const locale = localeFor(S.currentLang);
-  const sub = _calendarDaySub(entry);
   const rows = shots.map(s => {
     const time = new Date(s.timestamp * 1000).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
     const name = s.annotation?.coffee || s.profile?.name || s.profileName || '';
@@ -100,12 +117,30 @@ export function openCalendarDayDetail(day: string, anchor: HTMLElement | DetailA
     const scHtml = sc !== null ? html`<span class="${esc(scoreClass(sc))}">${esc(sc)}</span>` : esc('—');
     return html`<div class="bests-row"><span class="bests-lbl">${esc(time)} · ${esc(name)}</span><span class="bests-val">${scHtml} <button type="button" class="bests-link" data-action="goto-shot" data-id="${esc(s.id)}">→</button></span></div>`;
   });
-  openDetailSheet({
+  const { prev, next } = _calendarNeighbours(days, day);
+  return {
     title: formatDate(_dateFromKey(day), locale, 'long'),
-    sub,
-    body: html`<div class="detail-rows">${joinHtml(rows)}</div>`,
-    anchor,
-  });
+    body: html`<p class="detail-sheet-sub">${esc(_calendarDaySub(entry))}</p><div class="detail-rows">${joinHtml(rows)}</div><div class="cal-day-nav">${_calendarStepButton(prev, 'prev', locale)}${_calendarStepButton(next, 'next', locale)}</div>`,
+  };
+}
+
+export function openCalendarDayDetail(day: string, anchor: HTMLElement | DetailAnchorPoint | null): void {
+  openDetailSheet({ ..._calendarDayContent(day), anchor });
+}
+
+// Swaps the day inside the open sheet, so it neither slides in again nor jumps
+// to another place. The focus stays on the pressed direction, or goes to the
+// other one at the end of the history.
+export function stepCalendarDay(day: string, dir: string): void {
+  const host = document.getElementById('detailSheet');
+  const title = host?.querySelector<HTMLElement>('#detailSheetTitle');
+  const body = host?.querySelector<HTMLElement>('.detail-sheet-body');
+  if (!title || !body) return;
+  const content = _calendarDayContent(day);
+  title.textContent = content.title;
+  body.innerHTML = content.body;
+  const buttons = Array.from(body.querySelectorAll<HTMLElement>('.cal-day-nav button'));
+  (buttons.find(b => b.dataset.dir === dir) ?? buttons[0])?.focus();
 }
 
 // #1490, #2214: below 900 px the coffee year draws 22 weeks at a time, sized to

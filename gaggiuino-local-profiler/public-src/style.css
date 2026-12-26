@@ -728,6 +728,9 @@
            later weeks. The buttons are the shared .btn--quiet.btn--icon
            (44 px on touch). */
         .cal-pager { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+        /* #2619: the day sheet's steps to the previous and next day with shots. */
+        .cal-day-nav { display: flex; justify-content: space-between; gap: var(--sp-2); margin-top: var(--sp-3); }
+        .detail-rows .bests-link { min-width: var(--ctl-height); min-height: var(--ctl-height); }
         .cal-pager-range { flex: 1; min-width: 0; text-align: center; font-size: var(--fs-1); color: var(--gray-500); font-variant-numeric: tabular-nums; }
         /* #1741: the coffee-year card is a query container, so the calendar
            grid and the streak figures are laid out by the card's width, not the
