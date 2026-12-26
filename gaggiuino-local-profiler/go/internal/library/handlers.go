@@ -199,6 +199,7 @@ func (e *apiError) Error() string { return e.message }
 
 var (
 	errNotFound              = &apiError{http.StatusNotFound, "not found"}
+	errBagNotFound           = &apiError{http.StatusNotFound, "bag not found"}
 	errNoActiveBag           = &apiError{http.StatusBadRequest, "no active bag"}
 	errPortionFieldsRequired = &apiError{http.StatusBadRequest, "portionCount and portionWeight_g required"}
 	errCannotDeleteLastBag   = &apiError{http.StatusBadRequest, "cannot delete last bag"}

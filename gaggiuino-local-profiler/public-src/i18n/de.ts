@@ -570,6 +570,7 @@ const de: Partial<Translations> = {
     bag_frozen_portion_title:(n,g)=>`${n}× ${g} g eingefroren`,
     bag_frozen_portion_age:(d)=>`effektives Alter ${d} ${d===1?'Tag':'Tage'}`,
     bag_thaw_btn:'auftauen', bag_freeze_date:'Einfrierdatum', bag_frozen_edit_btn:'Portion bearbeiten',
+    bag_frozen_bag:'Packung', bag_frozen_from_bag:(d)=>`Röstung ${d}`,
     lib_recipes:'Rezepte', lib_milk:'Milch',
     lib_add_milk:'+ Milch hinzufügen', lib_milk_name:'Name *', lib_milk_name_ph:'z.B. Vollmilch',
     lib_milk_stock:'Vorrat (ml)', lib_milk_emoji:'Emoji', lib_milk_restock:'Auffüllen',

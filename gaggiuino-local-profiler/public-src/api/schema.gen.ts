@@ -1240,7 +1240,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Freeze a portion of the active bag (#472) — pauses that portion's freshness clock */
+        /** Freeze a portion of a bag (#472) — pauses that portion's freshness clock */
         post: {
             parameters: {
                 query?: never;
@@ -1272,7 +1272,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Bean or bag not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1345,7 +1345,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Correct a frozen-portion entry's weight/date/remaining count after the fact (#472) */
+        /** Correct a frozen-portion entry's weight/date/remaining count/bag after the fact (#472) */
         post: {
             parameters: {
                 query?: never;
@@ -1377,7 +1377,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Bean or frozen portion not found */
+                /** @description Bean, frozen portion or bag not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -10851,7 +10851,7 @@ export interface components {
                     remainingCount?: number;
                     /** @description Unix ms */
                     thawedAt?: number | null;
-                    /** @description The portion's own age in days (frozen time counts at a twentieth), computed on read for the current bag's portions (#2388); absent without a roast date */
+                    /** @description The portion's own age in days (frozen time counts at a twentieth), computed on read (#2388); absent without a roast date */
                     ageDays?: number;
                     /**
                      * @description The portion age's freshness band under the bean's windows, computed on read with ageDays (#2388)
@@ -11643,6 +11643,8 @@ export interface components {
             frozenAt?: number;
             portionCount: number;
             portionWeight_g: number;
+            /** @description The bag the portions come from (#2607), default the current one; 404 when the bean has no such bag */
+            bagId?: number;
         };
         ThawPortionInput: {
             portionId: number;
@@ -11656,6 +11658,8 @@ export interface components {
             frozenAt?: number;
             /** @description Set absolutely, re-clamped to [0, portionCount] */
             remainingCount?: number;
+            /** @description Moves the portion to this bag of the same bean (#2607); 404 when there is none */
+            bagId?: number;
         };
         /** @description GET/POST /api/shots/defaults (#654) — per-install values pre-filled into a new shot's annotation panel. Mirrors go/internal/shots/defaults.go's DEFAULTS-merged blob: all seven keys are always present, nil values stay null and grinder stays a string. */
         ShotDefaults: {

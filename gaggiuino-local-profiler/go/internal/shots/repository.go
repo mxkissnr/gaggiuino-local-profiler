@@ -148,6 +148,9 @@ type AnnotatedDose struct {
 	BeanID    *int64
 	Dose      *float64
 	Timestamp int64
+	// FrozenPortionID is the frozen portion the dose came from, 0 for none; a
+	// mixed shot has none.
+	FrozenPortionID int64
 }
 
 // GetAnnotatedDoses returns the annotated-dose tuples used by the
@@ -164,6 +167,7 @@ func (r *Repository) GetAnnotatedDoses() ([]AnnotatedDose, error) {
 		       json_extract(a.data, '$.beanId')   AS beanId,
 		       json_extract(a.data, '$.dose')     AS dose,
 		       json_extract(a.data, '$.beanMix')  AS beanMix,
+		       json_extract(a.data, '$.frozenPortionId') AS frozenPortionId,
 		       s.timestamp                        AS timestamp
 		FROM annotations a JOIN shots s ON s.id = a.shot_id
 		WHERE (json_extract(a.data, '$.coffee') IS NOT NULL
@@ -182,9 +186,10 @@ func (r *Repository) GetAnnotatedDoses() ([]AnnotatedDose, error) {
 			beanID    sql.NullInt64
 			dose      any
 			beanMix   sql.NullString
+			portion   any
 			timestamp int64
 		)
-		if err := rows.Scan(&coffee, &beanID, &dose, &beanMix, &timestamp); err != nil {
+		if err := rows.Scan(&coffee, &beanID, &dose, &beanMix, &portion, &timestamp); err != nil {
 			return nil, fmt.Errorf("shots: scanning annotated dose: %w", err)
 		}
 		if beanMix.Valid {
@@ -197,6 +202,10 @@ func (r *Repository) GetAnnotatedDoses() ([]AnnotatedDose, error) {
 			}
 		}
 		d := AnnotatedDose{Coffee: coffee.String, Timestamp: timestamp}
+		if n, ok := portion.(int64); ok {
+			portion = float64(n)
+		}
+		d.FrozenPortionID = annotationID(portion)
 		if beanID.Valid {
 			v := beanID.Int64
 			d.BeanID = &v
