@@ -214,7 +214,7 @@ export async function deleteMachineProfile(id: string): Promise<void> {
 export function openProfileForm(profile?: MachineProfile | null, beanId?: string | number | null): void {
   _draftToken++;
   _formMachineId      = concreteActiveMachineId();
-  _formGlobalStops    = { ...(profile?.globalStopConditions ?? {}) } as Record<string, unknown>;
+  _formGlobalStops    = { ...(profile?.globalStopConditions ?? {}) };
   S.profileEditId     = (profile?.id ?? null) as number | null;
   S.profileEditBeanId = (beanId ?? null) as number | null;
   (document.getElementById('profileFormName') as HTMLInputElement).value       = profile?.name ?? '';
