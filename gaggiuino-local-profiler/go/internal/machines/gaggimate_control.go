@@ -247,23 +247,29 @@ func gaggiMateSettingsForm(settings map[string]any) (url.Values, error) {
 }
 
 // redactGaggiMateSettings removes the credentials, which the firmware sends in
-// plain text. It goes by the name, so one added later is covered too.
+// plain text.
 func redactGaggiMateSettings(settings map[string]any) {
 	for key := range settings {
-		name := strings.ToLower(key)
-		for _, part := range []string{"password", "token", "secret", "hauser"} {
-			if strings.Contains(name, part) {
-				delete(settings, key)
-				break
-			}
+		if secretFieldName(key) {
+			delete(settings, key)
 		}
 	}
 }
 
 // settingsRequest reads the settings, or writes form when it is not nil, and
-// returns the machine's settings without credentials. No error carries a part
-// of the answer.
+// returns the machine's settings without credentials.
 func (a *GaggiMateAdapter) settingsRequest(ctx context.Context, m *Machine, form url.Values) (map[string]any, error) {
+	settings, err := a.readSettings(ctx, m, form)
+	if err != nil {
+		return nil, err
+	}
+	redactGaggiMateSettings(settings)
+	return settings, nil
+}
+
+// readSettings is settingsRequest with the credentials still in the answer. No
+// error text carries a part of it.
+func (a *GaggiMateAdapter) readSettings(ctx context.Context, m *Machine, form url.Values) (map[string]any, error) {
 	baseURL, err := BaseURLFor(ctx, m)
 	if err != nil {
 		return nil, err
@@ -287,13 +293,13 @@ func (a *GaggiMateAdapter) settingsRequest(ctx context.Context, m *Machine, form
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return nil, &machineHTTPError{Status: resp.StatusCode}
+		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return nil, &machineHTTPError{Status: resp.StatusCode, Body: string(snippet)}
 	}
 	var settings map[string]any
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxMachineResponseBytes)).Decode(&settings); err != nil || settings == nil {
 		return nil, errGaggiMateSettings
 	}
-	redactGaggiMateSettings(settings)
 	return settings, nil
 }
 

@@ -382,6 +382,7 @@ GLP kann mehr als eine Espressomaschine aus einer einzigen App-Instanz heraus ve
 | Bezugsbestätigung | ❌ | ✅ v1.9.0+, opt-in |
 | Betriebsart und Tarieren per API | ✅ | ✅ ab v1.9.0, Opt-in |
 | Maschinen-Einstellungen per API | ✅ | ✅ ab v1.9.0, ausgewählte Einstellungen, Opt-in |
+| Einstellungen sichern und wiederherstellen | ✅ | ✅ ab v1.9.0, Wiederherstellung Opt-in |
 
 Beim Upgrade von einer Installation vor v2.0.0 wurden die bestehenden App-Optionen `machine_host`/`switch_entity` automatisch in Maschine #1 übernommen (benannt „Gaggiuino", als **Standardmaschine** markiert) — keine manuellen Schritte nötig, jede bestehende URL, Shot-ID, jedes Bild und jede Annotation funktioniert unverändert weiter. (Diese beiden App-Optionen sind inzwischen komplett aus der Configuration-Seite entfernt — siehe [Konfigurationsoptionen](#konfigurationsoptionen) oben.) Weitere Maschinen werden über die **Settings**-Ansicht der App angelegt (Name, Typ, Host, optionale HA-Switch-Entität); der „Verbindung testen"-Button im Formular speichert die Maschine zuerst (falls noch nicht geschehen) und testet sie danach, zeigt das Ergebnis inline an, während das Formular geöffnet bleibt — dieses implizite Speichern löst nie von selbst einen Shot-Import aus (siehe unten), das tut nur ein expliziter Klick auf „Speichern" (und nur „Speichern" schließt das Formular). Die Standardmaschine behält ihre ursprüngliche REST-API-Oberfläche unverändert.
 
@@ -743,19 +744,27 @@ Der Tab **Live** zeigt die aktuelle Leistung der Maschine in Watt, im Leerlauf, 
 
 Über MCP melden `get_shot` und `compare_shots` dieselben Werte.
 
-### Maschinen-Backups (Gaggiuino)
+### Maschinen-Backups
 
-**Backups** im ⋯-Menü einer Gaggiuino-Maschine unter Einstellungen → Maschinen öffnet ihren Backup-Verlauf: ihre Einstellungen und Profile im eigenen Backup-Format der Maschine.
+**Backups** im ⋯-Menü einer Gaggiuino- oder GaggiMate-Maschine unter Einstellungen → Maschinen öffnet ihren Backup-Verlauf: ihre Einstellungen und Profile. Eine Gaggiuino liefert sie im eigenen Backup-Format, für eine GaggiMate baut GLP die Datei selbst.
 
-- **Automatisch.** GLP sichert jede Gaggiuino-Maschine täglich (oder wöchentlich oder nie; pro Maschine unter „Automatische Backups“ einstellbar), sobald sie zum ersten Mal erreichbar und bereit ist, und speichert nur dann ein neues Backup, wenn sich etwas geändert hat. Standardmäßig behält GLP die letzten 10 automatischen Backups (1–100). Wenn du die Zahl senkst, werden ältere automatische Backups erst mit dem nächsten automatischen Backup entfernt.
+- **Automatisch.** GLP sichert jede Maschine täglich (oder wöchentlich oder nie; pro Maschine unter „Automatische Backups“ einstellbar), sobald sie zum ersten Mal erreichbar und bereit ist, und speichert nur dann ein neues Backup, wenn sich etwas geändert hat. Standardmäßig behält GLP die letzten 10 automatischen Backups (1–100). Wenn du die Zahl senkst, werden ältere automatische Backups erst mit dem nächsten automatischen Backup entfernt.
 - **Vor jedem Firmware-Update** speichert GLP ein Backup. Schlägt das fehl, startet das Update nicht; du kannst aber bewusst bestätigen, ohne Backup zu aktualisieren.
-- **Jetzt sichern, herunterladen und hochladen.** Eine heruntergeladene Datei enthält das WLAN-Passwort und den MQTT-Login der Maschine im Klartext, deshalb fragt GLP vor dem Speichern nach; hast du GLP nicht über Home Assistant geöffnet oder ist die Maschine nicht erreichbar, enthält die Datei keine Passwörter. Hochgeladene Dateien werden geprüft, ihre Passwörter werden nicht gespeichert.
+- **Jetzt sichern, herunterladen und hochladen.** Eine heruntergeladene Gaggiuino-Datei enthält das WLAN-Passwort und den MQTT-Login der Maschine im Klartext, deshalb fragt GLP vor dem Speichern nach; hast du GLP nicht über Home Assistant geöffnet oder ist die Maschine nicht erreichbar, enthält die Datei keine Passwörter. Hochgeladene Dateien werden geprüft, ihre Passwörter werden nicht gespeichert.
 - **Vergleichen** zeigt für zwei Backups in einfachen Worten, was sich geändert hat: Einstellungen, Profile und ihre Phasen, das Standardprofil und die Firmware.
 - **Wiederherstellen** schickt ein Backup zurück an seine Maschine, die danach neu startet. GLP sichert vorher den aktuellen Stand der Maschine als neues Backup und behält ihre aktuellen WLAN- und MQTT-Einstellungen. Solange die Maschine brüht, dampft, entkalkt oder ihre Firmware aktualisiert oder GLP noch nicht gesendete Profiländerungen für sie hat, lehnt GLP ab.
 - **Passwörter werden nie gespeichert.** WLAN-, MQTT- und Visualizer-/Profiler-Zugangsdaten, auch die jedes Cafe-Modus-Nutzers, werden vor dem Speichern entfernt und nur für einen Download oder eine Wiederherstellung frisch von der Maschine geholt.
-- **Manuelle, hochgeladene und Backups vor Updates bleiben, bis du sie löschst.** Löschst du eine Maschine, bleiben ihre Backups erhalten: Sie erscheinen unter „Backups gelöschter Maschinen“ im Backups-Fenster jeder Gaggiuino-Maschine, wo du sie herunterladen, löschen oder auf eine Gaggiuino-Maschine deiner Wahl wiederherstellen kannst.
+- **Manuelle, hochgeladene und Backups vor Updates bleiben, bis du sie löschst.** Löschst du eine Maschine, bleiben ihre Backups erhalten: Sie erscheinen unter „Backups gelöschter Maschinen“ im Backups-Fenster jeder Maschine desselben Typs, wo du sie herunterladen, löschen oder auf eine davon wiederherstellen kannst. Auf den anderen Maschinentyp kommt ein Backup nie.
 
-Maschinen-Backups sind Teil des GLP-Backups (Bereich Maschinen). GaggiMate-Maschinen haben keine Backup-Schnittstelle für Einstellungen und bekommen diese Funktion deshalb nicht. Vorausgesetzt wird Gaggiuino-Firmware main-8aaf6f0 oder neuer; die neueste Firmware (main-7cb0a86) wird unterstützt.
+**Bei einer GaggiMate** (Firmware v1.9.0 oder neuer) ist einiges anders:
+
+- Eine Wiederherstellung braucht die eingeschaltete **Maschinensteuerung** und wird auch abgelehnt, während die Maschine spült, mahlt oder im Heißwasser-Modus ist.
+- Ihre Dateien enthalten nie ein Passwort, auch nicht beim Herunterladen. WLAN-Name, Netzwerkname, die gesamte MQTT-Verbindung und die Adresse einer Steckdose für die Mühle fehlen ebenfalls, eine Wiederherstellung ändert sie also nie. Nach einem Tausch des Displays richtest du sie zuerst von Hand ein.
+- Profile, die nicht im Backup stehen, bleiben auf der Maschine.
+- Die eigenen Zähler der Maschine für Rückspülen und Entkalken stehen im Backup, werden aber nicht zurückgeschrieben, und ein geänderter Zähler allein erzeugt kein neues automatisches Backup.
+- Schickt die Firmware einmal eine unbekannte Einstellung, die nach einem Passwort aussieht, macht GLP kein Backup, bis ein GLP-Update sie kennt.
+
+Maschinen-Backups sind Teil des GLP-Backups (Bereich Maschinen). Eine Gaggiuino braucht Firmware main-8aaf6f0 oder neuer; die neueste Firmware (main-7cb0a86) wird unterstützt.
 
 ### HA-Theme
 

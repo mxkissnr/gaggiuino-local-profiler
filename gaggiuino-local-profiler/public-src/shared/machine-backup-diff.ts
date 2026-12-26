@@ -1,4 +1,4 @@
-// Compare engine for two stored Gaggiuino settings backups (#1878). Pure and
+// Compare engine for two stored settings backups of one machine type (#1878, #2600). Pure and
 // deterministic: it takes JSON-shaped documents, never throws, never mutates
 // its inputs and never touches Object.prototype. It only lists differences
 // with their raw key paths; the compare view (U3) turns them into translated
@@ -13,7 +13,7 @@ export const MAX_DIFF_DEPTH = 32;
  *  Every field is optional and unchecked; the engine validates while it walks. */
 export interface BackupDocument {
   readonly [key: string]: unknown;
-  readonly format?: unknown; // "gaggiuino-settings"
+  readonly format?: unknown; // "gaggiuino-settings" or "gaggimate-settings" (flat settings, profiles with a label)
   readonly version?: unknown; // 1, or 2 since firmware main-7cb0a86
   readonly firmware?: unknown; // { core: string, frontend: string }
   readonly defaultProfileId?: unknown; // a profile id
@@ -155,10 +155,14 @@ function presenceChange(before: Bag, after: Bag, key: string): LeafChange {
 // secret too, so `other` never reports it.
 const SECRET_SETTING_KEYS = new Set(['mqttUsername', 'mqttPassword', 'visualizerToken', 'sprofilerToken']);
 const HANDLED_TOP_LEVEL = new Set(['firmware', 'defaultProfileId', 'settings', 'profiles', 'pumpCalibration', 'wifi']);
-const PROFILE_META_KEYS = new Set(['id', 'name', 'phases']);
+const PROFILE_META_KEYS = new Set(['id', 'name', 'label', 'phases']);
+
+// The GaggiMate's credentials and network names, see gaggiMateNotBackedUp in go/internal/machines.
+const SECRET_FLAT_KEYS = new Set(['wifiSsid', 'wifiPassword', 'apPassword', 'haUser', 'haPassword']);
 
 const isSecretSetting = (p: readonly string[]): boolean =>
-  p[0] === 'system' && p[1] !== undefined && SECRET_SETTING_KEYS.has(p[1]);
+  (p[0] === 'system' && p[1] !== undefined && SECRET_SETTING_KEYS.has(p[1]))
+  || (p.length === 1 && p[0] !== undefined && SECRET_FLAT_KEYS.has(p[0]));
 
 // Keep in step with tokenKeys in go/internal/machines/redact.go: since firmware main-7cb0a86 each
 // Cafe Mode user's preferences carry their own tokens (#2231). display.homeUsers is a list, which
@@ -204,7 +208,7 @@ function indexProfiles(doc: Bag): Map<string, ProfileEntry> {
 }
 
 function profileName(profile: Bag | undefined): string | null {
-  const name = profile === undefined ? undefined : own(profile, 'name');
+  const name = profile === undefined ? undefined : own(profile, 'name') ?? own(profile, 'label');
   return typeof name === 'string' ? name : null;
 }
 

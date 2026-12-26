@@ -800,13 +800,12 @@ func TestScheduler_SkipsOfflineBusyUnsupportedAndOtherMachines(t *testing.T) {
 	})
 
 	t.Run("other machines are never contacted", func(t *testing.T) {
-		gaggimate := gaggiuinoMachine(1)
-		gaggimate.Type = "gaggimate"
+		other := otherMachine(1)
 		disabled := gaggiuinoMachine(2)
 		disabled.Enabled = false
 		noHost := gaggiuinoMachine(3)
 		noHost.Host = "  "
-		e := newTestEnv(t, gaggimate, disabled, noHost)
+		e := newTestEnv(t, other, disabled, noHost)
 		e.clients[1] = &fakeClient{docs: []string{fixtureDoc}}
 		e.clients[2] = &fakeClient{docs: []string{fixtureDoc}}
 		e.clients[3] = &fakeClient{docs: []string{fixtureDoc}}
@@ -817,7 +816,7 @@ func TestScheduler_SkipsOfflineBusyUnsupportedAndOtherMachines(t *testing.T) {
 			}
 		}
 		if len(e.rows()) != 0 {
-			t.Fatal("a non-Gaggiuino, disabled or unconfigured machine stored a backup")
+			t.Fatal("an unsupported, disabled or unconfigured machine stored a backup")
 		}
 	})
 }
@@ -832,10 +831,13 @@ func (f fakeProvider) GetAdapter(*machines.Machine) (machines.Adapter, error) {
 }
 
 func TestClientFor(t *testing.T) {
-	gaggimate := gaggiuinoMachine(1)
-	gaggimate.Type = "gaggimate"
-	if _, ok := ClientFor(fakeProvider{adapter: machines.NewGaggiuinoAdapter(nil)})(&gaggimate); ok {
-		t.Error("a GaggiMate machine got a settings backup client")
+	other := otherMachine(1)
+	if _, ok := ClientFor(fakeProvider{adapter: machines.NewGaggiuinoAdapter(nil)})(&other); ok {
+		t.Error("a machine of the open interface got a settings backup client")
+	}
+	gaggimate := gaggimateMachine(1)
+	if _, ok := ClientFor(fakeProvider{adapter: machines.NewGaggiMateAdapter(nil)})(&gaggimate); !ok {
+		t.Error("a GaggiMate machine did not get a settings backup client")
 	}
 
 	gaggiuino := gaggiuinoMachine(1)

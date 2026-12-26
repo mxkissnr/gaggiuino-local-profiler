@@ -6236,7 +6236,7 @@ export interface paths {
         put?: never;
         /**
          * Trigger a firmware OTA update from GitHub releases (ESP32 + STM32) — only starts the process, poll firmware/progress for status
-         * @description On a Gaggiuino machine GLP first stores a settings backup (#1878, kind pre_update). If that backup fails the update is not started; the client may resend with skipBackup after the user confirmed updating without a backup. Firmware without the settings backup endpoint updates without a backup.
+         * @description GLP first stores a settings backup (#1878, kind pre_update). If that backup fails the update is not started; the client may resend with skipBackup after the user confirmed updating without a backup. Firmware without the settings backup endpoint updates without a backup.
          */
         post: {
             parameters: {
@@ -7125,7 +7125,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description unsupported_machine when it is not a Gaggiuino machine; unsupported_firmware when its firmware has no settings backup */
+                /** @description unsupported_machine when its type has no settings backups; unsupported_firmware when its firmware has no settings backup */
                 501: {
                     headers: {
                         [name: string]: unknown;
@@ -7197,7 +7197,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description unsupported_machine when it is not a Gaggiuino machine */
+                /** @description unsupported_machine when its type has no settings backups */
                 501: {
                     headers: {
                         [name: string]: unknown;
@@ -7256,7 +7256,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description unsupported_machine when it is not a Gaggiuino machine */
+                /** @description unsupported_machine when its type has no settings backups */
                 501: {
                     headers: {
                         [name: string]: unknown;
@@ -7296,7 +7296,7 @@ export interface paths {
                     "application/json": {
                         machineId: number;
                         note?: string;
-                        /** @description The file's JSON object (format gaggiuino-settings, a known version, at most 256 KiB), not a string */
+                        /** @description The file's JSON object (format gaggiuino-settings or gaggimate-settings, matching the machine type, a known version, at most 256 KiB), not a string */
                         document: {
                             [key: string]: unknown;
                         };
@@ -7345,7 +7345,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description unsupported_machine when it is not a Gaggiuino machine */
+                /** @description unsupported_machine when its type has no settings backups */
                 501: {
                     headers: {
                         [name: string]: unknown;
@@ -7449,7 +7449,7 @@ export interface paths {
         };
         /**
          * Download a stored backup in the machine's native format, with the machine's current secrets merged in
-         * @description GLP reads the secrets from the backup's own machine right before answering and never stores them. If the request did not come through Home Assistant Ingress, or that machine cannot be read, the stored document without secrets is returned instead. A client must warn the user according to X-GLP-Secrets: merged means the file holds the Wi-Fi password, MQTT credentials and tokens in plain text; missing means it holds none and a restore from it does not carry them.
+         * @description GLP reads the secrets from the backup's own machine right before answering and never stores them. If the request did not come through Home Assistant Ingress, or that machine cannot be read, the stored document without secrets is returned instead. A client must warn the user according to X-GLP-Secrets: merged means the file holds the Wi-Fi password, MQTT credentials and tokens in plain text; missing means it holds none and a restore from it does not carry them. never means the file is a GaggiMate backup, which holds no secrets in any case; GLP does not contact the machine for it.
          */
         get: {
             parameters: {
@@ -7465,9 +7465,9 @@ export interface paths {
                 /** @description The settings backup file */
                 200: {
                     headers: {
-                        /** @description merged or missing, see above */
-                        "X-GLP-Secrets"?: "merged" | "missing";
-                        /** @description attachment; filename=gaggiuino-backup-m<machineId>-<YYYY-MM-DD_HHMM>.json */
+                        /** @description merged, missing or never, see above */
+                        "X-GLP-Secrets"?: "merged" | "missing" | "never";
+                        /** @description attachment; filename=<machineType>-backup-m<machineId>-<YYYY-MM-DD_HHMM>.json */
                         "Content-Disposition"?: string;
                         /** @description no-store */
                         "Cache-Control"?: string;
@@ -7525,7 +7525,7 @@ export interface paths {
         put?: never;
         /**
          * Restore a stored backup onto its machine; the machine applies it and restarts
-         * @description Right before posting, GLP reads the machine's current backup and copies its Wi-Fi block, MQTT credentials and tokens into the stored document, so a restore never changes the machine's network or broker access. Right before posting, GLP stores the machine's current state as a manual backup (note 'Before restoring backup <id>'); if that fails, nothing is restored. Manual backups are never removed automatically. A backup of a deleted machine can be restored onto another registered Gaggiuino machine the user chose; the secrets then come from that machine. A backup of a machine that still exists only goes to that machine. Refused while the machine brews, steams, descales or updates its firmware, while GLP has profile changes for it that were not sent, and while another backup or restore of it runs. GLP waits up to 3 s for the machine's first live system state, because the first read opens its live session. After the machine accepted the document (and after no_confirmation) GLP drops its cached copy of the machine's profiles; the next profile list rebuilds it. The machine restarts, so a client should expect it to be unreachable for a while.
+         * @description Right before posting, GLP reads the machine's current backup and copies its Wi-Fi block, MQTT credentials and tokens into the stored document, so a restore never changes the machine's network or broker access. Right before posting, GLP stores the machine's current state as a manual backup (note 'Before restoring backup <id>'); if that fails, nothing is restored. Manual backups are never removed automatically. A backup of a deleted machine can be restored onto another registered machine of the same type the user chose; the secrets then come from that machine. A backup of a machine that still exists only goes to that machine. Refused while the machine brews, steams, descales or updates its firmware, while GLP has profile changes for it that were not sent, and while another backup or restore of it runs. GLP waits up to 3 s for the machine's first live system state, because the first read opens its live session. After the machine accepted the document (and after no_confirmation) GLP drops its cached copy of the machine's profiles; the next profile list rebuilds it. The machine restarts, so a client should expect it to be unreachable for a while. A GaggiMate (#2600) needs machine control switched on. GLP writes the settings, then each profile, then restarts the machine. Profiles that are not in the backup stay, the Wi-Fi settings, the MQTT login and the maintenance counters are not written, and it is also refused while the machine flushes, grinds or is in hot water mode.
          */
         post: {
             parameters: {
@@ -7539,7 +7539,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description The backup's own machine; for a backup of a deleted machine, a registered Gaggiuino machine the user chose */
+                        /** @description The backup's own machine; for a backup of a deleted machine, a registered machine of the same type the user chose */
                         machineId: number;
                     };
                 };
@@ -7566,6 +7566,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description machine_control_disabled: a GaggiMate restore needs machine control switched on; nothing was sent */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MachineBackupError"];
+                    };
+                };
                 /** @description Backup not found (also when it belongs to another registered machine), or unknown machine */
                 404: {
                     headers: {
@@ -7575,7 +7584,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nothing was sent to the machine. operation_running: another backup or restore of this machine, or a profile push to it, is running; machine_busy (with reason): brewing, steaming, descaling or a firmware update; pending_profile_changes: GLP has profile changes for this machine that were not sent yet; invalid_backup: this backup with the machine's current secrets is larger than the machine accepts */
+                /** @description Nothing was sent to the machine. operation_running: another backup or restore of this machine, or a profile push to it, is running; machine_busy (with reason): brewing, steaming, descaling or a firmware update; pending_profile_changes: GLP has profile changes for this machine that were not sent yet; invalid_backup: this backup is for the other machine type, cannot be written, or is larger than the machine accepts with its current secrets */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7607,7 +7616,7 @@ export interface paths {
                         "application/json": components["schemas"]["MachineBackupError"];
                     };
                 };
-                /** @description unsupported_machine when it is not a Gaggiuino machine; unsupported_firmware when its firmware has no settings backup */
+                /** @description unsupported_machine when its type has no settings backups; unsupported_firmware when its firmware has no settings backup */
                 501: {
                     headers: {
                         [name: string]: unknown;
@@ -7616,7 +7625,7 @@ export interface paths {
                         "application/json": components["schemas"]["MachineBackupError"];
                     };
                 };
-                /** @description machine_unreachable: the machine's state or current backup could not be read, nothing was sent; invalid_backup: the machine's current backup cannot be read, so its secrets cannot be kept, nothing was sent, also when the machine's current backup cannot be stored as the pre-restore backup; restore_rejected: the machine refused the backup (machineError holds its text), nothing changed; no_confirmation: the machine did not answer after the backup was sent, it may already be restarting */
+                /** @description machine_unreachable: the machine's state or current backup could not be read, nothing was sent; invalid_backup: the machine's current backup cannot be read, so its secrets cannot be kept, nothing was sent, also when the machine's current backup cannot be stored as the pre-restore backup; restore_rejected: the machine refused the backup (machineError holds its text), nothing changed; no_confirmation: the machine did not answer after the backup was sent, it may already be restarting; restore_incomplete: a GaggiMate took the settings but not every profile, it was not restarted */
                 502: {
                     headers: {
                         [name: string]: unknown;
@@ -11351,16 +11360,23 @@ export interface components {
             /** @description Unix ms */
             createdAt: number;
         };
-        /** @description A stored Gaggiuino settings backup (#1878), metadata only; GLP never stores the machine's Wi-Fi block or its MQTT/visualizer credentials */
+        /** @description A stored settings backup of a Gaggiuino (#1878) or a GaggiMate (#2600), metadata only; GLP never stores the machine's Wi-Fi settings or its MQTT/visualizer credentials */
         MachineBackup: {
             id: number;
             /** @description may name a deleted machine; its backups are kept */
             machineId: number;
+            /**
+             * @description The machine type the document is for; it can only be restored onto that type
+             * @enum {string}
+             */
+            machineType: "gaggiuino" | "gaggimate";
             /** @description Unix ms */
             createdAt: number;
             /** @enum {string} */
             kind: "manual" | "scheduled" | "pre_update" | "uploaded";
+            /** @description The display firmware on a GaggiMate */
             firmwareCore: string;
+            /** @description The controller firmware on a GaggiMate */
             firmwareFrontend: string;
             profileCount: number;
             sizeBytes: number;
@@ -11369,7 +11385,7 @@ export interface components {
         };
         /** @description One stored backup with its document (#1878). The document never holds the machine's Wi-Fi block or its MQTT/visualizer credentials */
         MachineBackupDetail: components["schemas"]["MachineBackup"] & {
-            /** @description The stored gaggiuino-settings document, without secrets */
+            /** @description The stored document (format gaggiuino-settings or gaggimate-settings), without secrets */
             document: {
                 [key: string]: unknown;
             };
@@ -11377,16 +11393,16 @@ export interface components {
         MachineBackupError: {
             error: string;
             /** @enum {string} */
-            code: "unsupported_machine" | "unsupported_firmware" | "machine_unreachable" | "invalid_backup" | "machine_busy" | "operation_running" | "pre_update_backup_failed" | "pre_restore_backup_failed" | "pending_profile_changes" | "restore_rejected" | "no_confirmation";
+            code: "unsupported_machine" | "unsupported_firmware" | "machine_unreachable" | "invalid_backup" | "machine_busy" | "operation_running" | "pre_update_backup_failed" | "pre_restore_backup_failed" | "pending_profile_changes" | "restore_rejected" | "no_confirmation" | "restore_incomplete" | "machine_control_disabled";
             /**
-             * @description Only with code machine_busy from the restore route: what the machine is doing
+             * @description Only with code machine_busy from the restore route, when GLP can name what the machine is doing
              * @enum {string}
              */
             reason?: "brew" | "steam" | "descale" | "firmware_update";
             /** @description Only with code restore_rejected: the machine's own error text, untranslated; render escaped */
             machineError?: string;
         };
-        /** @description Automatic backup schedule and retention of one Gaggiuino machine (#1878); defaults daily and 10. keepAutomatic limits only scheduled backups: manual, pre-update and uploaded backups are never removed automatically */
+        /** @description Automatic backup schedule and retention of one Gaggiuino or GaggiMate machine (#1878, #2600); defaults daily and 10. keepAutomatic limits only scheduled backups: manual, pre-update and uploaded backups are never removed automatically */
         MachineBackupSettings: {
             machineId: number;
             /** @enum {string} */

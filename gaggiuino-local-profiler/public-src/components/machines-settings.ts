@@ -1222,7 +1222,7 @@ export function machineDialogActionsHtml(m: MachineView): Html {
   return html`<details class="lib-sheet-more machine-dialog-more">
   <summary aria-label="${tHtml('lib_sheet_more')}">⋯</summary>
   <div class="lib-sheet-menu-list">
-    ${m.type === 'gaggiuino' ? machineBackupsButtonHtml() : html``}
+    ${m.type === 'gaggiuino' || m.type === 'gaggimate' ? machineBackupsButtonHtml() : html``}
     ${!m.isDefault ? html`<button type="button" class="lib-sheet-menu-item machine-set-default-btn">${STAR_ICON_SVG} ${tHtml('settings_machine_set_default')}</button>` : html``}
     ${entriesAbove ? html`<span class="lib-sheet-menu-sep"></span>` : html``}
     <button type="button" class="lib-sheet-menu-item del machine-delete-btn">${ICON_TRASH} ${tHtml('settings_machine_delete')}</button>
