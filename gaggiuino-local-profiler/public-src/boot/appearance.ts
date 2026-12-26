@@ -8,6 +8,7 @@ import { onThemeChange, applyChartTheme } from '../utils.js';
 import { THEME_STORAGE_KEY, applyTheme, migrateLegacyAccent } from '../theme.js';
 import { applyActiveMachineAccentTheme, renderAccentSwatches, renderMachineSwitcher } from '../components/machines-settings.js';
 import { updateStatus } from '../components/status.js';
+import { renderSettingsVerdict } from '../components/topbar-machine-icon.js';
 import { renderShotDefaultsSettingsCard } from '../components/shot-defaults-settings.js';
 import { safeLocalStorage } from '../storage.js';
 import { renderHomeCountrySelect, wireHomeCountrySetting } from './home-country.js';
@@ -78,6 +79,7 @@ export function wireAppearance(): void {
         renderMachineSwitcher();
         renderShotDefaultsSettingsCard();
         renderAccentSwatches();
+        renderSettingsVerdict();
         void updateStatus();
       });
     });

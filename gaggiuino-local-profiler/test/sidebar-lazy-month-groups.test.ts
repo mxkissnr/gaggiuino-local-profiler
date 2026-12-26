@@ -20,7 +20,7 @@ g.navigator    ??= { language: 'en-US' };
 g.window       ??= {};
 
 const { S } = await import('../public-src/state/index.js');
-const { renderSidebar, toggleMonthGroup, filterShots } =
+const { renderSidebar, toggleMonthGroup, revealShotMonth, filterShots } =
   await import('../public-src/components/sidebar.js');
 
 // #969: renderSidebar()/_buildShotWrapper() build real DOM nodes, so this
@@ -206,6 +206,18 @@ describe('sidebar lazy month groups (#969)', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('opens only the month of the open shot (#2621)', () => {
+    seedShots();
+    renderSidebar();
+    revealShotMonth(5);
+    expect(collect(shotsEl, n => n.id === 'wrapper-5')).toHaveLength(1);
+    expect([...S._expandedMonths]).toEqual([KEY_B]);
+    revealShotMonth(5);
+    revealShotMonth(12);
+    revealShotMonth(null);
+    expect([...S._expandedMonths]).toEqual([KEY_B]);
   });
 
   it('builds wrappers only for recent day-groups, not for collapsed months', () => {

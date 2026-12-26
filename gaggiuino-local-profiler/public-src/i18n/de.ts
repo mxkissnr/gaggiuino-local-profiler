@@ -866,7 +866,7 @@ const de: Partial<Translations> = {
     lib_profiles:'Profile', lib_add_profile:'+ Neues Profil', lib_empty_profiles:'Noch keine Profile vorhanden',
     lib_profiles_offline:'Profile können nur bei verbundener Maschine angezeigt werden',
     profile_create_from_bean:'Profil aus dieser Bohne erstellen',
-    profile_confirm_delete:'Dieses Profil wirklich löschen?',
+    profile_confirm_delete:(name, active)=>`Profil "${name}" wirklich löschen?${active ? ' Es ist gerade auf der Maschine aktiv.' : ''}`,
     profile_confirm_send:'Profil an die Maschine senden? Bestehende Werte auf der Maschine werden überschrieben.',
     profile_send_error:'Senden an die Maschine fehlgeschlagen',
     profile_not_synced:'Noch nicht mit der Maschine synchronisiert — wird automatisch nachgeholt, sobald sie erreichbar ist',

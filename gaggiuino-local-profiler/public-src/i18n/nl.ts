@@ -891,7 +891,7 @@ const nl: Partial<Translations> = {
     lib_profiles:'Profielen', lib_add_profile:'+ Nieuw profiel', lib_empty_profiles:'Nog geen profielen',
     lib_profiles_offline:'Profielen zijn alleen zichtbaar als de machine verbonden is',
     profile_create_from_bean:'Profiel maken van deze boon',
-    profile_confirm_delete:'Dit profiel echt verwijderen?',
+    profile_confirm_delete:(name, active)=>`Profiel "${name}" echt verwijderen?${active ? ' Het is het actieve profiel op de machine.' : ''}`,
     profile_confirm_send:'Dit profiel naar de machine sturen? Bestaande waarden op de machine worden overschreven.',
     profile_send_error:'Versturen naar de machine mislukt',
     profile_not_synced:'Nog niet gesynchroniseerd met de machine — gebeurt automatisch zodra deze bereikbaar is',

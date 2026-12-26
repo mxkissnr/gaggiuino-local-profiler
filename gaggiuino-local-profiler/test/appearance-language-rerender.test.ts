@@ -22,6 +22,7 @@ vi.mock('../public-src/components/machines-settings.js', () => ({
 }));
 vi.mock('../public-src/components/shot-defaults-settings.js', () => ({ renderShotDefaultsSettingsCard: vi.fn() }));
 vi.mock('../public-src/components/status.js', () => ({ updateStatus: vi.fn() }));
+vi.mock('../public-src/components/topbar-machine-icon.js', () => ({ renderSettingsVerdict: vi.fn() }));
 vi.mock('../public-src/storage.js', () => ({
   safeLocalStorage: { getItem: () => null, setItem: () => {} },
 }));
@@ -49,6 +50,7 @@ const { setLang } = await import('../public-src/i18n.js');
 const { renderHomeCountrySelect } = await import('../public-src/boot/home-country.js');
 const { renderBottomNavSettings } = await import('../public-src/components/bottom-nav.js');
 const { updateStatus } = await import('../public-src/components/status.js');
+const { renderSettingsVerdict } = await import('../public-src/components/topbar-machine-icon.js');
 const { renderMachineSwitcher, renderAccentSwatches } = await import('../public-src/components/machines-settings.js');
 const { renderShotDefaultsSettingsCard } = await import('../public-src/components/shot-defaults-settings.js');
 
@@ -117,5 +119,7 @@ describe('language switch on the Appearance page (#2286)', () => {
 
     expect(renderAccentSwatches).toHaveBeenCalledTimes(1);
     expect(updateStatus).toHaveBeenCalledTimes(1);
+    // #2618: the status poll skips the settings heading while the live stream runs.
+    expect(renderSettingsVerdict).toHaveBeenCalledTimes(1);
   });
 });
