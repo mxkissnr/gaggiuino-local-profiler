@@ -182,6 +182,7 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 		SysState:   sysState,
 	})
 	derived := result.MachineStatus
+	derived.LivePowerW = rawStatus.LivePowerW
 	// #2513: only a machine that reports readinessState can get a state here.
 	if state := warmSystemState(&derived, rt.Get().MachineStatus); state != "" {
 		derived.SystemState = state

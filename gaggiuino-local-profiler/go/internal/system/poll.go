@@ -111,6 +111,9 @@ type LiveData struct {
 	TargetTemperature *float64 `json:"targetTemperature"`
 	Pressure          *float64 `json:"pressure"`
 	WaterLevel        *int     `json:"waterLevel"`
+	// #2511: the machine's current electrical load in W, null when it reports
+	// none.
+	PowerW *float64 `json:"powerW"`
 	// #1409: GaggiMate active warnings and firmware-update flag, carried
 	// from the merged evt:status via MachineStatus. machineWarnings is
 	// always a JSON array (empty for Gaggiuino, which reports neither).

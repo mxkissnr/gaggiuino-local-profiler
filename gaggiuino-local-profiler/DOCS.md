@@ -726,6 +726,8 @@ The cost next to it needs an electricity price. Set it under **Settings → Mach
 
 **Analytics → Energy** adds up everything the machine used, heating up and idling included: the total of the selected period with its cost, and one bar per day (7 and 30 days) or per week (longer periods). Recording starts with the first version that has this view and only while GLP is running: what the machine uses while GLP is stopped is missing. A day without a price leaves the total without a cost. The daily totals are not part of a GLP backup, and they are deleted with their machine.
 
+The **Live** tab shows the machine's current power draw in watts, while idle or heating up and during a shot.
+
 Over MCP, `get_shot` and `compare_shots` report the same values.
 
 ### Machine settings backups (Gaggiuino)

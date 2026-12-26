@@ -729,6 +729,8 @@ Für die Kosten daneben braucht es einen Strompreis. Du stellst ihn unter **Eins
 
 **Statistiken → Energie** summiert alles, was die Maschine verbraucht hat, mit Aufheizen und Leerlauf: die Summe des gewählten Zeitraums mit Kosten und einen Balken pro Tag (7 und 30 Tage) oder pro Woche (längere Zeiträume). Aufgezeichnet wird ab der ersten Version mit dieser Ansicht und nur, während GLP läuft: Was die Maschine bei gestopptem GLP verbraucht, fehlt. Hat ein Tag keinen Preis, steht die Summe ohne Kosten da. Die Tageswerte sind nicht Teil eines GLP-Backups und werden mit ihrer Maschine gelöscht.
 
+Der Tab **Live** zeigt die aktuelle Leistung der Maschine in Watt, im Leerlauf, beim Aufheizen und während eines Shots.
+
 Über MCP melden `get_shot` und `compare_shots` dieselben Werte.
 
 ### Maschinen-Backups (Gaggiuino)
