@@ -292,7 +292,7 @@ components:
     AnalyticsReport:
       type: object
       description: "Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics."
-      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines, doseBins, ratioBins, hours, heatmap, calendar, facts, worldMap]
+      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines, doseBins, ratioBins, hours, heatmap, calendar, facts, worldMap, energy]
       properties:
         summary:
           $ref: '#/components/schemas/AnalyticsSummary'
@@ -366,6 +366,25 @@ components:
             $ref: '#/components/schemas/AnalyticsFact'
         worldMap:
           $ref: '#/components/schemas/AnalyticsWorldMap'
+        energy:
+          type: object
+          nullable: true
+          description: "Energy the machines' own meters counted in the period (#2511), heating up and idling included; ignores the search text. Null when none was recorded"
+          required: [wh, costEur, bucket, bars]
+          properties:
+            wh:      { type: number, description: Energy of the period in Wh }
+            costEur: { type: number, nullable: true, description: "Its cost in EUR; null when a day has no price" }
+            bucket:  { type: string, enum: [day, week], description: "What one bar covers: a day up to 30 days, else a week" }
+            bars:
+              type: array
+              description: "From the first recorded day to today without gaps, oldest first"
+              items:
+                type: object
+                required: [start, wh, costEur]
+                properties:
+                  start:   { type: string, description: "Local day YYYY-MM-DD; of a week its Monday" }
+                  wh:      { type: number }
+                  costEur: { type: number, nullable: true }
 
     AnalyticsDialinPage:
       type: object

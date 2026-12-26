@@ -341,6 +341,7 @@ type machinePollState struct {
 	// #2511: the machine's electricity price (display "energyCostPerKwh"),
 	// read with the same request; nil = unknown or not set.
 	pricePerKwh *float64
+	energyMeter energyMeter // energy_days.go
 	// control is the #1324 opt-in machine-control snapshot for this machine,
 	// refreshed on every successful status poll and cleared on a failed poll
 	// or when live polling stops. nil when the machine has no machine control,

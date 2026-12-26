@@ -46,6 +46,7 @@ type Report struct {
 	Calendar    Calendar       `json:"calendar"`
 	Facts       []Fact         `json:"facts"`
 	WorldMap    WorldMap       `json:"worldMap"`
+	Energy      *Energy        `json:"energy"`
 }
 
 type Summary struct {
@@ -79,6 +80,10 @@ func (s *Service) Report(q Query, now time.Time) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
+	energy, err := s.energyOf(q, now)
+	if err != nil {
+		return Report{}, err
+	}
 	return Report{
 		Summary:     summarize(page, q.Days, now.Unix()),
 		Trend:       trendOf(page, q.Days),
@@ -97,6 +102,7 @@ func (s *Service) Report(q Query, now time.Time) (Report, error) {
 		Calendar:    calendarOf(scoped, now),
 		Facts:       factsOf(scoped),
 		WorldMap:    worldMapOf(page, lib.Beans),
+		Energy:      energy,
 	}, nil
 }
 

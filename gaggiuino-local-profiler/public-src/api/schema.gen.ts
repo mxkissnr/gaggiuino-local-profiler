@@ -9726,6 +9726,25 @@ export interface components {
             /** @description The selected "Did you know?" facts (#1467, #2320), in a fixed order; empty with fewer than three. Go only picks a fact and returns its raw values, the browser formats them */
             facts: components["schemas"]["AnalyticsFact"][];
             worldMap: components["schemas"]["AnalyticsWorldMap"];
+            /** @description Energy the machines' own meters counted in the period (#2511), heating up and idling included; ignores the search text. Null when none was recorded */
+            energy: {
+                /** @description Energy of the period in Wh */
+                wh: number;
+                /** @description Its cost in EUR; null when a day has no price */
+                costEur: number | null;
+                /**
+                 * @description What one bar covers: a day up to 30 days, else a week
+                 * @enum {string}
+                 */
+                bucket: "day" | "week";
+                /** @description From the first recorded day to today without gaps, oldest first */
+                bars: {
+                    /** @description Local day YYYY-MM-DD; of a week its Monday */
+                    start: string;
+                    wh: number;
+                    costEur: number | null;
+                }[];
+            } | null;
         };
         /** @description The Dial-In page (#1465, #2382): the bean options, the shown bean, its newest rows, the verdict and the values every shown shot shares. GET /api/analytics/dialin. */
         AnalyticsDialinPage: {
