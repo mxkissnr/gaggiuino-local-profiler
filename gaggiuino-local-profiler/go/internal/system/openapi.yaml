@@ -2204,24 +2204,26 @@ components:
       required: [installed, latest, updateAvailable, releaseUrl]
       description: GET /api/machine/firmware/version — installed vs latest release; latest/releaseUrl are null when no matching release was found.
       properties:
-        installed: { type: string, nullable: true, description: "Controller firmware hash (the machine's coreVersion)." }
+        installed: { type: string, nullable: true, description: "Controller firmware hash (the machine's coreVersion); on a GaggiMate the version it reports over the live connection, null without a connection." }
         installedFrontend: { type: string, nullable: true, description: "Frontend firmware hash (the machine's frontVersion); null when the firmware does not report it." }
         latest: { type: string, nullable: true }
         updateAvailable: { type: boolean, description: "True when the controller or the frontend hash differs from the latest release." }
         partial: { type: boolean, description: "True when the controller and the frontend report different hashes: the last update did not finish." }
         releaseUrl: { type: string, nullable: true }
+        channel: { type: string, nullable: true, description: "GaggiMate only: the release channel set on the machine, latest or nightly." }
 
     FirmwareProgress:
       type: object
       description: >
         GET /api/machine/firmware/progress — the machine's own OTA progress
-        payload, passed through verbatim. Firmware main-8aaf6f0 and later add
+        payload, passed through verbatim; for a GaggiMate translated into the
+        same format. Firmware main-8aaf6f0 and later add
         an optional migration object for the partition migration that runs
         after an update; older firmware omits it.
       properties:
         status: { type: string, description: "IDLE | IN_PROGRESS | SUCCESS | ERROR" }
         progress: { type: number }
-        type: { type: string, description: "C_FW | F_FW | F_FS" }
+        type: { type: string, description: "C_FW | F_FW | F_FS, on a GaggiMate C_FW | D_FW (display firmware)" }
         migration: { $ref: '#/components/schemas/FirmwareMigration' }
       additionalProperties: true
 
@@ -4609,7 +4611,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FirmwareProgress' }
-        "501": { description: machine type does not support the settings proxy }
         "502": { description: Machine unreachable or returned an error }
 
   /api/machine/firmware/update:
@@ -4636,11 +4637,10 @@ paths:
       responses:
         "200": { description: "{ message, success }" }
         "409":
-          description: "operation_running: another settings backup or restore of this machine is running; the update was not started"
+          description: "operation_running: another settings backup or restore of this machine is running; the update was not started. On a GaggiMate without a code: it is busy, already updating, has no available update or runs firmware older than v1.9.0"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
-        "501": { description: machine type does not support the settings proxy }
         "502":
           description: "The update was not started or failed. code pre_update_backup_failed: the settings backup before the update failed (resend with skipBackup to update anyway); code machine_unreachable: the machine did not answer; no code: the machine returned an error"
 
@@ -4656,8 +4656,26 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FirmwareVersion' }
-        "501": { description: machine type does not support the settings proxy }
         "502": { description: Machine unreachable, or the GitHub releases lookup failed }
+
+  /api/machine/firmware/channel:
+    put:
+      tags: [MachineControl]
+      summary: Set the release channel of a GaggiMate; a Gaggiuino keeps it in its system settings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel]
+              properties:
+                machineId: { type: integer }
+                channel: { type: string, enum: [latest, nightly] }
+      responses:
+        "200": { description: "{ ok: true }" }
+        "400": { description: Unknown channel }
+        "501": { description: The machine is not a GaggiMate }
+        "502": { description: The machine is not connected }
 
   /api/machine/live:
     get:

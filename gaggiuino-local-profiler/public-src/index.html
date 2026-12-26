@@ -1805,6 +1805,13 @@
                     <option value="2" data-i18n="settings_machine_release_channel_debug">Debug</option>
                 </select>
             </div>
+            <div id="machineOtaChannelRow" style="display:none">
+                <label for="machineFormOtaChannel" class="machine-form-label" data-i18n="settings_machine_release_channel">Release-Kanal</label>
+                <select id="machineFormOtaChannel" class="machine-form-input" data-pills>
+                    <option value="latest" data-i18n="settings_machine_release_channel_stable">Stable</option>
+                    <option value="nightly">Nightly</option>
+                </select>
+            </div>
             <label id="machineThemeLabel" class="machine-form-label" data-i18n="settings_machine_theme">Farbe</label>
             <div class="machine-theme-picker-row" role="group" aria-labelledby="machineThemeLabel">
                 <div class="machine-theme-swatches" id="machineThemeSwatches"></div>

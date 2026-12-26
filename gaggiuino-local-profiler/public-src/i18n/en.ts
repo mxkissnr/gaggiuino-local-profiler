@@ -466,7 +466,7 @@ const en: Translations = {
     settings_machine_firmware_update_available:(latest)=>`Firmware update available: ${latest}`, settings_machine_firmware_update_btn:'Start update',
     settings_machine_firmware_progress_label:(pct)=>`Updating firmware… ${pct}%`, settings_machine_firmware_trigger_failed:(msg)=>`Could not start the update: ${msg}`,
     settings_machine_firmware_progress_stage_label:(stage, pct)=>`${stage}… ${pct}%`, settings_machine_firmware_stage_c_fw:'Controller firmware',
-    settings_machine_firmware_stage_f_fw:'Frontend firmware', settings_machine_firmware_stage_f_fs:'Frontend filesystem',
+    settings_machine_firmware_stage_d_fw:'Display firmware', settings_machine_firmware_stage_f_fw:'Frontend firmware', settings_machine_firmware_stage_f_fs:'Frontend filesystem',
     settings_machine_firmware_update_success_toast:'Firmware update complete', settings_machine_firmware_update_failed_toast:'Firmware update failed',
     settings_machine_firmware_update_timeout_toast:'Firmware update still running — check the machine directly',
     settings_machine_firmware_keep_powered:'Keep the machine powered on until the update has finished. It restarts several times and can be unreachable for a few minutes.', settings_machine_firmware_restarting:'Machine is restarting…',

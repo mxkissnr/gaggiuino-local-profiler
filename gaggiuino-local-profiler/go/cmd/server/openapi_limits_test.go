@@ -71,6 +71,7 @@ var limitsNotProbed = map[string]string{
 	"POST /api/dialin/profile-next":                     "needs a stored shot and a machine profile; covered in internal/shots",
 	"POST /api/library/bean/{id}/adjust-frozen-portion": "needs a frozen portion; covered in internal/library",
 	"POST /api/machine/opmode":                          "needs a reachable machine",
+	"PUT /api/machine/firmware/channel":                 "needs a reachable GaggiMate; covered in internal/machines",
 	"POST /api/machine/service-test":                    "needs a reachable machine",
 	"POST /api/mqtt/settings":                           "needs a reachable machine",
 	"POST /api/machine/backups":                         "needs a reachable machine",

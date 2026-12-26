@@ -41,6 +41,7 @@ func (h *Handlers) registerControlRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/machine/firmware/progress", h.firmwareProgress)
 	mux.HandleFunc("POST /api/machine/firmware/update", h.triggerFirmwareUpdate)
 	mux.HandleFunc("GET /api/machine/firmware/version", h.firmwareVersion)
+	mux.HandleFunc("PUT /api/machine/firmware/channel", h.setFirmwareChannel)
 
 	mux.HandleFunc("GET /api/machine/live", h.machineLive)
 }
@@ -295,9 +296,6 @@ func (h *Handlers) firmwareProgress(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !requireSettingsProxySupport(w, adapter, machine) {
-		return
-	}
 	progress, err := adapter.GetFirmwareProgress(r.Context(), machine)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
@@ -318,9 +316,6 @@ func (h *Handlers) triggerFirmwareUpdate(w http.ResponseWriter, r *http.Request)
 	}
 	machine, adapter, ok := h.resolveWithAdapter(w, r, body.MachineID, true)
 	if !ok {
-		return
-	}
-	if !requireSettingsProxySupport(w, adapter, machine) {
 		return
 	}
 	// #1878: settings backup before the update. Fail closed: an error or a
@@ -353,7 +348,7 @@ func (h *Handlers) triggerFirmwareUpdate(w http.ResponseWriter, r *http.Request)
 	}
 	result, err := adapter.TriggerFirmwareUpdate(r.Context(), machine)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeFirmwareError(w, err)
 		return
 	}
 	// #1136: record the update in the machine's maintenance log. Only on
@@ -424,6 +419,12 @@ func installedVersions(raw json.RawMessage) (core, front *string) {
 // unreachable machine simply yields an empty side rather than affecting the
 // update; to stays empty when the release lookup fails or reports nothing.
 func (h *Handlers) firmwareFromTo(ctx context.Context, machine *Machine, adapter Adapter) (from, to string) {
+	if mate, ok := adapter.(*GaggiMateAdapter); ok {
+		info := mate.FirmwareInfo(ctx, machine, false)
+		from, _ = info["installed"].(string)
+		to, _ = info["latest"].(string)
+		return from, to
+	}
 	var versionsRaw json.RawMessage
 	httputil.SafeCall("machines: firmware update from-version fetch", func() {
 		versionsRaw, _ = adapter.GetSettings(ctx, machine, "versions")
@@ -465,6 +466,10 @@ func (h *Handlers) firmwareVersion(w http.ResponseWriter, r *http.Request) {
 	machineID, valid := queryMachineID(r)
 	machine, adapter, ok := h.resolveWithAdapter(w, r, machineID, valid)
 	if !ok {
+		return
+	}
+	if mate, ok := adapter.(*GaggiMateAdapter); ok {
+		writeJSON(w, http.StatusOK, mate.FirmwareInfo(r.Context(), machine, h.machineKnownOffline(machine.ID)))
 		return
 	}
 	if !requireSettingsProxySupport(w, adapter, machine) {

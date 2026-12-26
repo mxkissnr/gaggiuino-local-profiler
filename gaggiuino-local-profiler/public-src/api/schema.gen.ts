@@ -6129,13 +6129,6 @@ export interface paths {
                         "application/json": components["schemas"]["FirmwareProgress"];
                     };
                 };
-                /** @description machine type does not support the settings proxy */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
                 /** @description Machine unreachable or returned an error */
                 502: {
                     headers: {
@@ -6193,7 +6186,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description operation_running: another settings backup or restore of this machine is running; the update was not started */
+                /** @description operation_running: another settings backup or restore of this machine is running; the update was not started. On a GaggiMate without a code: it is busy, already updating, has no available update or runs firmware older than v1.9.0 */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6201,13 +6194,6 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["MachineBackupError"];
                     };
-                };
-                /** @description machine type does not support the settings proxy */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
                 };
                 /** @description The update was not started or failed. code pre_update_backup_failed: the settings backup before the update failed (resend with skipBackup to update anyway); code machine_unreachable: the machine did not answer; no code: the machine returned an error */
                 502: {
@@ -6252,13 +6238,6 @@ export interface paths {
                         "application/json": components["schemas"]["FirmwareVersion"];
                     };
                 };
-                /** @description machine type does not support the settings proxy */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
                 /** @description Machine unreachable */
                 502: {
                     headers: {
@@ -6269,6 +6248,69 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/machine/firmware/channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the release channel of a GaggiMate; a Gaggiuino keeps it in its system settings */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        machineId?: number;
+                        /** @enum {string} */
+                        channel: "latest" | "nightly";
+                    };
+                };
+            };
+            responses: {
+                /** @description { ok: true } */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unknown channel */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The machine is not a GaggiMate */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The machine is not connected */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -11433,7 +11475,7 @@ export interface components {
         };
         /** @description GET /api/machine/firmware/version — installed vs latest release; latest/releaseUrl are null when no matching release was found. */
         FirmwareVersion: {
-            /** @description Controller firmware hash (the machine's coreVersion). */
+            /** @description Controller firmware hash (the machine's coreVersion); on a GaggiMate the version it reports over the live connection, null without a connection. */
             installed: string | null;
             /** @description Frontend firmware hash (the machine's frontVersion); null when the firmware does not report it. */
             installedFrontend?: string | null;
@@ -11443,13 +11485,15 @@ export interface components {
             /** @description True when the controller and the frontend report different hashes: the last update did not finish. */
             partial?: boolean;
             releaseUrl: string | null;
+            /** @description GaggiMate only: the release channel set on the machine, latest or nightly. */
+            channel?: string | null;
         };
-        /** @description GET /api/machine/firmware/progress — the machine's own OTA progress payload, passed through verbatim. Firmware main-8aaf6f0 and later add an optional migration object for the partition migration that runs after an update; older firmware omits it. */
+        /** @description GET /api/machine/firmware/progress — the machine's own OTA progress payload, passed through verbatim; for a GaggiMate translated into the same format. Firmware main-8aaf6f0 and later add an optional migration object for the partition migration that runs after an update; older firmware omits it. */
         FirmwareProgress: {
             /** @description IDLE | IN_PROGRESS | SUCCESS | ERROR */
             status?: string;
             progress?: number;
-            /** @description C_FW | F_FW | F_FS */
+            /** @description C_FW | F_FW | F_FS, on a GaggiMate C_FW | D_FW (display firmware) */
             type?: string;
             migration?: components["schemas"]["FirmwareMigration"];
         } & {

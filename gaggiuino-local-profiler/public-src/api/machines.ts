@@ -103,6 +103,11 @@ export function triggerFirmwareUpdate(machineId: string | number, skipBackup = f
   return apiFetch('api/machine/firmware/update', jsonBody(body));
 }
 
+/** PUT /api/machine/firmware/channel — release channel of a GaggiMate (#2598), `latest` or `nightly`. */
+export function setFirmwareChannel(machineId: number, channel: string): Promise<Response> {
+  return apiFetch('api/machine/firmware/channel', jsonBody({ machineId, channel }, 'PUT'));
+}
+
 /** GET /api/machine/firmware/progress?machineId=... — poll update progress. Null on a non-ok or an unparseable body (treated as a transient failure by the poller). */
 export async function getFirmwareProgress(machineId: string | number): Promise<FirmwareProgress | null> {
   const r = await apiFetch(`api/machine/firmware/progress?machineId=${pathSeg(machineId)}`);

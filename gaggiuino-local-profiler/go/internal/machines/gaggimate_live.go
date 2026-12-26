@@ -62,6 +62,9 @@ type gaggiMateLiveSession struct {
 	// res:ota-settings reply arrives). Both guarded by mu (#1324).
 	connected bool
 	version   string
+	// ota is the controller's firmware update state (gaggimate_firmware.go),
+	// guarded by mu and reset with every connection.
+	ota gaggiMateOTA
 
 	// brew-confirmation state (#1324): a brew start blocked by error-level
 	// warnings is announced with evt:brew:confirm, whose warn[].k keys are
@@ -197,6 +200,7 @@ func (c *gaggiMateLiveClient) connectOnce(ctx context.Context, baseURL string, s
 	s.status = nil
 	s.connected = true
 	s.version = ""
+	s.ota = gaggiMateOTA{}
 	// A new connection also drops any outstanding brew confirmation: it
 	// belonged to the previous connection's session.
 	s.clearBrewConfirmLocked()
@@ -302,11 +306,16 @@ func (c *gaggiMateLiveClient) connectOnce(ctx context.Context, baseURL string, s
 				// The controller's reply to the version request sent on connect
 				// (and its unsolicited pushes). Handled before the generic res:
 				// branch because this frame has no rid and no inflight waiter.
+				s.mu.Lock()
 				if v, ok := msg["displayVersion"].(string); ok && v != "" {
-					s.mu.Lock()
 					s.version = v
-					s.mu.Unlock()
 				}
+				s.ota.applySettings(msg)
+				s.mu.Unlock()
+			} else if tp == "evt:ota-progress" {
+				s.mu.Lock()
+				s.ota.applyProgress(msg)
+				s.mu.Unlock()
 			} else if strings.HasPrefix(tp, "res:") {
 				s.dispatchResponse(msg)
 			}

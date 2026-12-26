@@ -596,6 +596,14 @@ describe('half-finished update (#2229)', () => {
     expect(els['.machine-row-firmware-update']?.style.display).toBe('none');
   });
 
+  it('shows a neutral badge without a button when no latest release is known, as on a GaggiMate (#2595)', () => {
+    const { row, els } = fakeRow();
+    renderFirmwareRow(1, row, { installed: 'v1.10.0', latest: null, updateAvailable: false, releaseUrl: null });
+    expect(els['.machine-row-firmware-status']?.className).toBe('badge machine-row-firmware-status');
+    expect(els['.machine-row-firmware-status']?.textContent).toBe('FW v1.10.0');
+    expect(els['.machine-row-firmware-update']?.style.display).toBe('none');
+  });
+
   it('shows the split warning without a button when the latest release is unknown', () => {
     const { row, els } = fakeRow();
     const panel = els['.machine-row-firmware-panel'] ??= new FakeEl();

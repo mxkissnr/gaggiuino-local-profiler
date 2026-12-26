@@ -241,12 +241,6 @@ func (a *GaggiMateAdapter) ServiceTest(ctx context.Context, m *Machine, peripher
 func (a *GaggiMateAdapter) SaveActiveProfile(ctx context.Context, m *Machine) error {
 	return errSettingsProxyUnsupported
 }
-func (a *GaggiMateAdapter) GetFirmwareProgress(ctx context.Context, m *Machine) (json.RawMessage, error) {
-	return nil, errSettingsProxyUnsupported
-}
-func (a *GaggiMateAdapter) TriggerFirmwareUpdate(ctx context.Context, m *Machine) (json.RawMessage, error) {
-	return nil, errSettingsProxyUnsupported
-}
 func (a *GaggiMateAdapter) GetLiveSensorSnapshot(ctx context.Context, m *Machine) (*proto.SensorStateSnapshotDto, error) {
 	return nil, nil
 }
