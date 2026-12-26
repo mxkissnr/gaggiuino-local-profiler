@@ -16,6 +16,7 @@ class FakeHistory {
   index = 0;
   left = false;
   popListeners: Array<() => void> = [];
+  navListeners: Array<(e: { navigationType: string }) => void> = [];
   constructor(first: Entry) { this.entries = [first]; }
   get state(): unknown { return this.entries[this.index]?.state ?? null; }
   get hash(): string { return this.entries[this.index]?.hash ?? ''; }
@@ -30,6 +31,13 @@ class FakeHistory {
   back(): void {
     if (this.index === 0) { this.left = true; return; }
     this.index -= 1;
+    for (const listener of this.navListeners) listener({ navigationType: 'traverse' });
+    for (const listener of this.popListeners) listener();
+  }
+  // A followed link or a typed address.
+  follow(hash: string): void {
+    this.pushState(null, '', hash);
+    for (const listener of this.navListeners) listener({ navigationType: 'push' });
     for (const listener of this.popListeners) listener();
   }
 }
@@ -73,6 +81,7 @@ async function boot(hash = '', state: unknown = null) {
     addEventListener: (type: string, fn: () => void) => { if (type === 'popstate') h.popListeners.push(fn); },
     switchMode,
     selectShot,
+    navigation: { addEventListener: (_type: string, fn: (e: { navigationType: string }) => void) => { h.navListeners.push(fn); } },
   };
   const showCompare = vi.fn((id: number | null) => { S.compareShotId = id; route.syncRoute(); });
   return { h, S, route, switchMode, selectShot, showCompare, showToast };
@@ -468,6 +477,46 @@ describe('routed shot outside the machine filter (#2408)', () => {
     expect(S.compareShotId).toBe(8);
     expect(h.entries).toEqual([{ state: null, hash: '#/shots/7/compare/8' }]);
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('a link over an open sheet (#2617)', () => {
+  it('closes the sheet and opens the page; Back still only closes', async () => {
+    vi.useFakeTimers();
+    try {
+      const { h, S, route } = await boot('#/library');
+      let open = 0;
+      S.currentMode = 'library';
+      route.startRouting(() => (open > 0 ? (open -= 1, true) : false));
+
+      open = 2;
+      h.follow('#/analytics');
+      await vi.runAllTimersAsync();
+      expect(open).toBe(0);
+      expect(S.currentMode).toBe('analytics');
+      expect(h.hash).toBe('#/analytics');
+
+      open = 1;
+      h.back();
+      expect(S.currentMode).toBe('analytics');
+      expect(h.hash).toBe('#/analytics');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stays on the page while a form asks about unsaved changes', async () => {
+    vi.doMock('../public-src/components/confirm-dialog.js', () => ({ confirmDialogOpen: () => true }));
+    try {
+      const { h, S, route } = await boot('#/library');
+      S.currentMode = 'library';
+      route.startRouting(() => true);
+      h.follow('#/analytics');
+      expect(S.currentMode).toBe('library');
+      expect(h.hash).toBe('#/library');
+    } finally {
+      vi.doUnmock('../public-src/components/confirm-dialog.js');
+    }
   });
 });
 

@@ -1,3 +1,4 @@
+import { inQueueOrder } from '../kiosk-helpers.js';
 import { S } from '../state/index.js';
 import * as timerRegistry from '../state/timers.js';
 import { t, tHtml } from '../i18n.js';
@@ -174,7 +175,7 @@ export async function setOrdersEnabled(enabled: boolean): Promise<void> {
 
 export function _updateOrdersToggleUI(enabled: boolean): void {
   const toggle = document.getElementById('ordersEnabledToggle') as HTMLInputElement | null;
-  if (toggle) toggle.checked = enabled;
+  if (toggle) { toggle.checked = enabled; toggle.disabled = false; }
 }
 
 export async function loadOrdersView(): Promise<void> {
@@ -188,9 +189,11 @@ export async function loadOrdersView(): Promise<void> {
   }
   const [sw, settings] = await Promise.all([
     _getSwitchState(),
-    _getSettingsOr({ enabled: true }),
+    getOrdersSettings().catch(() => null),
   ]);
-  _updateOrdersToggleUI(!!settings.enabled);
+  // #2616: without an answer the switch keeps its last known state, and stays
+  // locked while none is known.
+  if (settings) _updateOrdersToggleUI(!!settings.enabled);
 
   let ordersFailed = false;
   const [orders, menu, queueEta, milkStock] = await Promise.all([
@@ -211,6 +214,10 @@ export async function loadOrdersView(): Promise<void> {
   } else {
     renderOrdersList(orders);
     renderOrdersVerdict(ordersVerdictText(orders, queueEta, sw, milkStock));
+  }
+  if (ordersFailed || !settings) {
+    const sub = document.getElementById('ordersVerdictSub');
+    if (sub) { sub.textContent = t('error_load'); sub.hidden = false; }
   }
   renderOrdersMenuAdmin(menu);
   renderMilkStock(milkStock);
@@ -289,8 +296,9 @@ function _emptyRow(key: string): Html {
 
 export function renderOrdersList(orders: Order[]): void {
   _lastOrders = orders;
-  const pending  = orders.filter(o => o.status === 'pending');
-  const accepted = orders.filter(o => o.status === 'accepted');
+  const queue    = inQueueOrder(orders);
+  const pending  = queue.filter(o => o.status === 'pending');
+  const accepted = queue.filter(o => o.status === 'accepted');
   const allHistory = orders.filter(o => ['done', 'declined'].includes(o.status));
   const history  = allHistory.slice(0, 20);
 
