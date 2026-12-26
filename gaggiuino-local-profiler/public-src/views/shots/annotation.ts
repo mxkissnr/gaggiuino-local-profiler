@@ -1,3 +1,4 @@
+import { markOutOfRange } from '../../components/field-error.js';
 import { S }                              from '../../state/index.js';
 import type { LibraryRow, ShotMeta } from '../../state/index.js';
 import { t, tHtml }                       from '../../i18n.js';
@@ -395,6 +396,8 @@ async function _performAnnotationSave(): Promise<void> {
       if (S.primaryShotId === id) _setAutoSaveStatus('saved');
     } else {
       _panelSaveFailed(id, prev, false, payload);
+      // #2622: name the allowed range at the field the server refused.
+      if (_panelShotId === id) markOutOfRange(['annDose', 'annTds', 'annMixGrams0', 'annMixGrams1', 'annMixGrams2', 'annMixGrams3'], false);
     }
   } finally { _saveCount--; }
 }

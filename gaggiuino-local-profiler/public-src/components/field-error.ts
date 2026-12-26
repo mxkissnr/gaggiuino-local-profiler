@@ -32,7 +32,8 @@ function fieldMessage(input: HTMLElement, message: string): HTMLElement {
 }
 
 // `message` needs an input with an id: the message element is `<id>Error`.
-export function markFieldInvalid(input: HTMLElement | null, message?: string): void {
+// An autosave passes focus = false: the user has already moved on.
+export function markFieldInvalid(input: HTMLElement | null, message?: string, focus = true): void {
   if (!input) return;
   clearFieldInvalid(input);
   input.setAttribute('aria-invalid', 'true');
@@ -43,7 +44,7 @@ export function markFieldInvalid(input: HTMLElement | null, message?: string): v
   // optional call keeps the node test fakes, which have no closest(), working.
   const fold = input.closest?.('details');
   if (fold) fold.open = true;
-  input.focus();
+  if (focus) input.focus();
   const clear = (): void => {
     _marked.delete(input);
     input.removeAttribute('aria-invalid');
@@ -61,20 +62,20 @@ export function markFieldInvalid(input: HTMLElement | null, message?: string): v
 // Marks the first of these inputs whose value is outside its own min/max, or
 // a date in the future; false when all are fine. The server checks the same
 // limits and stays the binding check; this only names the field.
-export function markOutOfRange(ids: readonly string[]): boolean {
+export function markOutOfRange(ids: readonly string[], focus = true): boolean {
   for (const id of ids) {
     const input = document.getElementById(id) as HTMLInputElement | null;
     const raw = input?.value?.trim();
     if (!input || !raw) continue;
     if (input.type === 'date') {
       if (localMidnightMs(raw) <= Date.now()) continue;
-      markFieldInvalid(input, t('date_err_future'));
+      markFieldInvalid(input, t('date_err_future'), focus);
       return true;
     }
     const { min = '', max = '' } = input;
     const value = parseFloat(raw);
     if ((min === '' || value >= Number(min)) && (max === '' || value <= Number(max))) continue;
-    markFieldInvalid(input, t('bean_err_range', min, max));
+    markFieldInvalid(input, t('bean_err_range', min, max), focus);
     return true;
   }
   return false;
