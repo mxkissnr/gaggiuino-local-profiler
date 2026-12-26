@@ -17,7 +17,7 @@ vi.mock('../public-src/components/confirm-dialog.js', () => ({ confirmDialog: di
 const { S } = await import('../public-src/state/index.js');
 const apiModule = await import('../public-src/api/transport.js');
 const fetchSpy = vi.spyOn(apiModule, 'apiFetch');
-const { openProfileForm, sendProfileToMachine } = await import('../public-src/views/library-profile-editor.js');
+const { openProfileForm, duplicateProfile, sendProfileToMachine } = await import('../public-src/views/library-profile-editor.js');
 const { openGaggiMateProfileEditor, saveGaggiMateProfile, handleGmEditorAction } = await import('../public-src/views/gaggimate-profile-editor.js');
 
 // ── Fixtures ────────────────────────────────────────────────────────────
@@ -195,6 +195,48 @@ describe('an unchanged profile is sent exactly as before (#2154)', () => {
 
     expect(dialogs.confirmDialog).toHaveBeenCalledTimes(1);
     expect(sentBody()).toBe(JSON.stringify(GAGGIUINO_SENT));
+  });
+
+  // #2594: the form has an input for the weight only; the other global stop
+  // conditions must come back exactly as they were opened.
+  const ALL_STOPS = { time: 45000, weight: 36, waterPumped: 60, switchToManualPressureCtrl: true, switchToManualFlowCtrl: true };
+
+  it('Gaggiuino: all global stop conditions survive an unchanged save', async () => {
+    installDocument();
+    openProfileForm({ ...structuredClone(GAGGIUINO_PROFILE), globalStopConditions: { ...ALL_STOPS } });
+    fetchSpy.mockResolvedValueOnce(response({ syncStatus: 'synced' }));
+    fetchSpy.mockResolvedValueOnce(response({ optionsRaw: [] }));
+    await sendProfileToMachine();
+
+    const body = JSON.parse(sentBody()) as { globalStopConditions: Record<string, unknown> };
+    expect(body.globalStopConditions).toEqual(ALL_STOPS);
+  });
+
+  it('Gaggiuino: stop conditions of one profile do not reach the next', async () => {
+    installDocument();
+    openProfileForm({ ...structuredClone(GAGGIUINO_PROFILE), globalStopConditions: { ...ALL_STOPS } });
+    openProfileForm(structuredClone(GAGGIUINO_PROFILE));
+    fetchSpy.mockResolvedValueOnce(response({ syncStatus: 'synced' }));
+    fetchSpy.mockResolvedValueOnce(response({ optionsRaw: [] }));
+    await sendProfileToMachine();
+
+    const body = JSON.parse(sentBody()) as { globalStopConditions: Record<string, unknown> };
+    expect(body.globalStopConditions).toEqual({ weight: 36 });
+  });
+
+  it('Gaggiuino: a duplicate keeps the global stop conditions', async () => {
+    installDocument();
+    fetchSpy.mockResolvedValueOnce(response({ ...structuredClone(GAGGIUINO_PROFILE), globalStopConditions: { ...ALL_STOPS } }));
+    await duplicateProfile('7');
+    fetchSpy.mockResolvedValueOnce(response({ syncStatus: 'synced' }));
+    fetchSpy.mockResolvedValueOnce(response({ optionsRaw: [] }));
+    await sendProfileToMachine();
+
+    const writes = (fetchSpy.mock.calls as unknown as [string, RequestInit | undefined][])
+      .filter(c => c[1]?.method === 'POST');
+    expect(writes).toHaveLength(1);
+    const body = JSON.parse(writes[0]?.[1]?.body as string) as { globalStopConditions: Record<string, unknown> };
+    expect(body.globalStopConditions).toEqual(ALL_STOPS);
   });
 
   it.each([['standard', GM_STANDARD], ['pro', GM_PRO], ['standard with a pump target', GM_STANDARD_TARGETS]] as Array<[string, GmFixture]>)(

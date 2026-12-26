@@ -52,11 +52,14 @@ type PhaseInput struct {
 }
 
 // GlobalStopConditionsInput holds a profile's global stop conditions.
+// Firmware 12fe499 spells the flow switch correctly over REST; older firmware
+// and stored profiles carry the switchToManuaFlowCtrl typo (#2594).
 type GlobalStopConditionsInput struct {
 	Time                       *float64 `json:"time"`
 	Weight                     *float64 `json:"weight"`
 	WaterPumped                *float64 `json:"waterPumped"`
 	SwitchToManualPressureCtrl *bool    `json:"switchToManualPressureCtrl"`
+	SwitchToManualFlowCtrl     *bool    `json:"switchToManualFlowCtrl"`
 	SwitchToManuaFlowCtrl      *bool    `json:"switchToManuaFlowCtrl"`
 }
 
@@ -312,12 +315,16 @@ func (p ProfileInput) ToWireProfile() *proto.ProfileDto {
 
 	if p.GlobalStopConditions != nil {
 		g := p.GlobalStopConditions
+		flowCtrl := g.SwitchToManuaFlowCtrl
+		if g.SwitchToManualFlowCtrl != nil {
+			flowCtrl = g.SwitchToManualFlowCtrl
+		}
 		wire.GlobalStopConditions = &proto.GlobalStopConditionsDto{
 			Time:                       uint32(floatOr(g.Time, 0)),
 			Weight:                     floatOr(g.Weight, 0),
 			WaterPumped:                floatOr(g.WaterPumped, 0),
 			SwitchToManualPressureCtrl: boolOr(g.SwitchToManualPressureCtrl, false),
-			SwitchToManuaFlowCtrl:      boolOr(g.SwitchToManuaFlowCtrl, false),
+			SwitchToManuaFlowCtrl:      boolOr(flowCtrl, false),
 		}
 	}
 	if p.Recipe != nil {
