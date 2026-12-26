@@ -57,6 +57,7 @@ describe('empty shot list without a machine (#2283)', () => {
   it('shows the set-up hint and button when no machine has an address', async () => {
     const { S, setState } = await load();
     S.shots = [];
+    S.allShotsLoaded = true;
     S.machineReachable = false;
     setState('machines', [{ id: 1, host: '', isDefault: true }]);
     expect(els.emptyStateDesc.hidden).toBe(true);
@@ -67,6 +68,7 @@ describe('empty shot list without a machine (#2283)', () => {
   it('shows the reachability hint and panel once a machine has an address', async () => {
     const { S, setState } = await load();
     S.shots = [];
+    S.allShotsLoaded = true;
     S.machineReachable = false;
     setState('machines', [{ id: 1, host: '', isDefault: true }]);
     setState('machines', [{ id: 1, host: '192.168.1.50', isDefault: true }]);

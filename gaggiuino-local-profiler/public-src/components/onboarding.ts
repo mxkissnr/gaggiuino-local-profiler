@@ -33,7 +33,9 @@ export function updateMachineBanner(status: StatusLike | null = null): void {
   const existing = document.getElementById('glpOnboardingBanner');
   // #2410: without a token the shots never loaded, so an empty S.shots is no
   // sign of a fresh install; the rate-limit notice explains the state instead.
-  const shouldShow = !isTokenRateLimited() && S.shots.length === 0 && S.machineReachable === false
+  // #2623: S.shots also starts empty, so while the list loads the banner would
+  // flash and push the whole app down whenever the machine is off.
+  const shouldShow = !isTokenRateLimited() && S.allShotsLoaded && S.shots.length === 0 && S.machineReachable === false
     && !safeSessionStorage.getItem(DISMISS_KEY);
 
   if (!shouldShow) {
@@ -118,7 +120,7 @@ export function updateOnboardingPanel(): void {
   if (setup) setup.hidden = !noMachine;
   const panel = document.getElementById('onboarding-panel');
   if (!panel) return;
-  const show = !noToken && !noMachine && S.shots.length === 0 && S.machineReachable === false;
+  const show = !noToken && !noMachine && S.allShotsLoaded && S.shots.length === 0 && S.machineReachable === false;
   panel.style.display = show ? 'flex' : 'none';
 }
 

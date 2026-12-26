@@ -270,6 +270,19 @@ function _onPopState(): void {
   syncRoute();
 }
 
+function _bootRoute(): Route | null {
+  return parseRoute(location.hash) ?? parseRoute(safeSessionStorage.getItem(ROUTE_STORAGE_KEY) ?? '');
+}
+
+// #2623: the first paint shows Shots until startRouting() runs. A page load
+// that goes to another view keeps the desktop shot list out until then
+// (style.css), or the content would jump sideways when the list goes. main.ts
+// calls this before it takes `booting` off the body, which shows the page.
+export function markPendingRoute(): void {
+  const route = _hasHistory() ? _bootRoute() : null;
+  if (route && route.mode !== 'shots') document.body.classList.add('route-pending');
+}
+
 // Boot step, once the shot list and the status (orders feature) are known.
 // `showMachine` selects a machine in the topbar (a routed shot of another
 // machine), `showCompare` opens or ends a comparison (shot B, null ends it)
@@ -284,8 +297,9 @@ export function startRouting(
   _closeTopOverlay = closeTopOverlay;
   _showMachine = showMachine;
   _showCompare = showCompare;
-  const route = parseRoute(location.hash) ?? parseRoute(safeSessionStorage.getItem(ROUTE_STORAGE_KEY) ?? '');
+  const route = _bootRoute();
   if (route) _applyRoute(route);
+  if (typeof document !== 'undefined') document.body.classList.remove('route-pending');
   _started = true;
   window.addEventListener('popstate', _onPopState);
   _watchNavigation();

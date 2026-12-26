@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { ShotMeta } from '../public-src/state/index.js';
@@ -129,6 +129,22 @@ describe('route parsing (#2275)', () => {
     expect(route.routeHash('shots', 42)).toBe('#/shots/42');
     expect(route.routeHash('analytics', 42)).toBe('#/analytics');
     expect(route.routeHash('shots', null)).toBe('#/shots');
+  });
+});
+
+describe('first paint of a routed page (#2623)', () => {
+  afterEach(() => { delete g.document; });
+
+  it('marks a route to another view until routing starts, and leaves Shots alone', async () => {
+    for (const [hash, marked] of [['#/analytics', true], ['#/shots/42', false], ['', false]] as const) {
+      const classes = new Set<string>();
+      g.document = { body: { classList: { add: (c: string) => classes.add(c), remove: (c: string) => classes.delete(c) } } };
+      const { route } = await boot(hash);
+      route.markPendingRoute();
+      expect(classes.has('route-pending')).toBe(marked);
+      route.startRouting(() => false);
+      expect(classes.has('route-pending')).toBe(false);
+    }
   });
 });
 

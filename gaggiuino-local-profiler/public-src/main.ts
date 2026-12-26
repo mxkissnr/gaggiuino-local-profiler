@@ -42,6 +42,7 @@ import { watchSystemTheme } from './theme.js';
 import { renderSidebar, updateMobileShotSidebarVisibility, selectShot } from './components/sidebar.js';
 import { updateStatus } from './components/status.js';
 import { switchMode, goToShot } from './components/mode.js';
+import { markPendingRoute } from './components/route.js';
 import { initTopbarNav } from './components/topbar-nav-overflow.js';
 import { loadData, trashShot, flushAutoSave, updateView } from './views/shots.js';
 import { populateRefSelector, connectLiveStream, disconnectLiveStream } from './views/live.js';
@@ -129,6 +130,9 @@ Object.assign(window, {
   closeFlavorWheel,
 
 });
+
+markPendingRoute();
+document.body.classList.remove('booting');
 
 // Started here so the language is usually there by the time the page is parsed.
 const languageReady = loadLanguage(S.currentLang);
