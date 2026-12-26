@@ -47,7 +47,7 @@ const version = (channel: string | null): FirmwareVersion =>
   ({ installed: 'v1.10.0', latest: 'v1.10.0', updateAvailable: false, releaseUrl: null, channel });
 const response = (status: number): Response => new Response('{}', { status });
 const open = (id: number, type = 'gaggimate'): void =>
-  openMachineForm({ id, name: 'Mate', type, host: 'mate.example' } as Parameters<typeof openMachineForm>[0], { inline: true });
+  openMachineForm({ id, name: 'Mate', type, host: 'mate.example' }, { inline: true });
 const row = 'machineOtaChannelRow';
 const select = 'machineFormOtaChannel';
 
