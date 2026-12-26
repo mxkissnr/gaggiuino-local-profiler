@@ -165,6 +165,31 @@ function _repaintWorldMapTheme() {
   });
 }
 
+// #2620: the routes and the ripples run for three rounds each time the map
+// scrolls into view, then rest; ECharts would redraw it for as long as the page
+// is open. Not at all when the user asked for reduced motion.
+const MAP_ROUTE_PERIOD_S = 6;
+const MAP_MOTION_MS = 3 * MAP_ROUTE_PERIOD_S * 1000;
+let _mapMotionObserver: IntersectionObserver | null = null;
+let _mapMotionTimer: ReturnType<typeof setTimeout> | undefined;
+
+function _setMapMotion(on: boolean): void {
+  _echartsInstance?.setOption({ series: [{}, { showEffectOn: on ? 'render' : 'emphasis' }, { effect: { show: on } }, {}] });
+}
+
+export function watchMapMotion(container: HTMLElement): void {
+  _mapMotionObserver?.disconnect();
+  clearTimeout(_mapMotionTimer);
+  if (!window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+  _mapMotionObserver = new IntersectionObserver(entries => {
+    const visible = entries.at(-1)?.isIntersecting === true;
+    clearTimeout(_mapMotionTimer);
+    _setMapMotion(visible);
+    if (visible) _mapMotionTimer = setTimeout(() => _setMapMotion(false), MAP_MOTION_MS);
+  });
+  _mapMotionObserver.observe(container);
+}
+
 // Pure helper (unit-testable): given a list of [lon, lat] coordinates with
 // data on the map, returns ECharts `geo.boundingCoords` ([[west, north],
 // [east, south]]) that frames them instead of defaulting to the whole globe.
@@ -753,10 +778,7 @@ export async function buildWorldMap() {
   const boundingCoords = computeMapBoundingCoords(mapPoints);
 
   // #1467: routes ("travelling beans") — one line per origin country with
-  // shots, from its centroid to the home point. Animated only when the user
-  // hasn't asked for reduced motion.
-  const animateRoutes = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
+  // shots, from its centroid to the home point; watchMapMotion() animates them.
   const routeData = home
     ? countriesWithShots
         .map(code => COUNTRY_CENTROIDS[code])
@@ -789,14 +811,14 @@ export async function buildWorldMap() {
         itemStyle: { color: c.accentTo, shadowBlur: 8, shadowColor: _hexToRgba(c.accentTo, .6) },
         label: { show: false, color: c.mutedText, textBorderColor: c.textBorderColor, textBorderWidth: 2 },
         labelLayout: { hideOverlap: true },
-        rippleEffect: { scale: 2.5 },
+        rippleEffect: { scale: 2.5 }, showEffectOn: 'emphasis',
       },
       {
         // #1467: routes from each origin country to the user's cup.
         type: 'lines', coordinateSystem: 'geo',
         data: routeData, polyline: false, silent: true,
         lineStyle: { color: _hexToRgba(c.accentTo, .35), width: 1, curveness: 0.25 },
-        ...(animateRoutes ? { effect: { show: true, period: 6, trailLength: 0, symbol: 'circle', symbolSize: 3 } } : {}),
+        effect: { show: false, period: MAP_ROUTE_PERIOD_S, trailLength: 0, symbol: 'circle', symbolSize: 3 },
       },
       {
         // #1467: a small static dot marking the home point.
@@ -809,6 +831,7 @@ export async function buildWorldMap() {
       },
     ],
   }, true);
+  watchMapMotion(container);
 
   // #1467: chips + heading counter live outside the map wrapper.
   _renderMapChips(wrap, map.countries);
