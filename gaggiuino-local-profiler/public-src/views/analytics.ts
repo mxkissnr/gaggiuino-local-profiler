@@ -146,6 +146,7 @@ export function initAnalytics() {
 export async function rebuildAnalyticsPage(): Promise<void> {
   const report = await loadAnalyticsReport();
   if (report === undefined) return; // a newer rebuild draws the page
+  document.getElementById('analyticsContainer')?.removeAttribute('aria-busy');
   const empty = !report || report.summary.shots === 0;
   const emptyEl = document.getElementById('analyticsFilterEmpty');
   if (emptyEl) {

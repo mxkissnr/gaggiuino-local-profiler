@@ -593,6 +593,11 @@
            size is the card's width. The card's own two-column switch queries
            this ancestor because an element cannot query its own size. */
         .analytics-container { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); width: 100%; container-type: inline-size; }
+        /* #2623: until the first report is drawn the sections would only jump as
+           they fill or go, so they stay invisible behind one loading line. */
+        .analytics-container[aria-busy="true"] { position: relative; visibility: hidden; }
+        .analytics-loading { display: none; }
+        .analytics-container[aria-busy="true"] > .analytics-loading { display: block; visibility: visible; position: absolute; inset: 0 0 auto; margin: 0; }
         .analytics-sec { min-width: 0; }
         /* The verdict is the page's one emphasised block, so it keeps a surface. */
         .analytics-verdict-card { background: var(--gray-900); border-radius:var(--radius); padding: var(--sp-5); }
@@ -2497,6 +2502,11 @@
         #expandSidebarBtn.visible { display: flex; }
         #expandSidebarBtn:hover { color: var(--gray-200); }
         #sidebar > * { min-width: 320px; }
+        /* #2623: nothing is laid out for the route yet, so only a mark shows
+           until main.ts runs; then the shot list waits for a route to Shots. */
+        body.booting > * { visibility: hidden; }
+        body.booting::after { content: '\2026'; position: fixed; inset: 0; display: grid; place-content: center; font-size: var(--fs-6); color: var(--gray-500); }
+        @media (min-width: 769px) { body.route-pending #sidebar { display: none; } }
         #sidebar.desktop-collapsed {
             width: 0;
             min-width: 0;

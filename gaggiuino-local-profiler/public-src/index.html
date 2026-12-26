@@ -18,7 +18,7 @@
     <meta name="theme-color" content="#18181b">
 </head>
 
-<body>
+<body class="booting">
 
 <!-- ── Sidebar drawer backdrop (#425, mobile only): dims the rest of the app
      while #sidebar is slid in as an overlay drawer from a non-Shots view;
@@ -1269,7 +1269,8 @@
             </div>
             <p id="analyticsFilterEmpty" class="empty-note analytics-filter-empty" data-i18n="analytics_filter_empty" style="display:none">Keine Shots für diesen Filter.</p>
         </div>
-        <div class="analytics-container">
+        <div class="analytics-container" id="analyticsContainer" aria-busy="true">
+            <p class="loading-state analytics-loading" data-i18n="loading">Lade …</p>
 
             <!-- Verdict header (#1467): the page's one emphasised block. -->
             <section class="analytics-sec analytics-verdict-card" data-analytics-period>
