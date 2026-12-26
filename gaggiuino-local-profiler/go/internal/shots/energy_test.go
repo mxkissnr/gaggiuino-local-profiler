@@ -137,9 +137,24 @@ func TestEnergyCostPrice(t *testing.T) {
 		{"no energy", user(0.4, true), Shot{}, 0, false},
 	} {
 		SetEnergyPriceSource(tc.source)
-		m := ComputeShotMetrics(tc.shot)
-		if m.HasEnergyCost != tc.ok || math.Abs(m.EnergyCostEUR-tc.want) > 1e-9 {
-			t.Errorf("%s: cost = %v (%v), want %v (%v)", tc.name, m.EnergyCostEUR, m.HasEnergyCost, tc.want, tc.ok)
+		cost, ok := ShotEnergyCost(tc.shot)
+		if ok != tc.ok || math.Abs(cost-tc.want) > 1e-9 {
+			t.Errorf("%s: cost = %v (%v), want %v (%v)", tc.name, cost, ok, tc.want, tc.ok)
 		}
+	}
+}
+
+// TestShotMetricsReadNoPrice (#2511): the statistics compute the metrics while
+// a shot cursor is open, so reading the price from the database there could
+// block for good once the connection pool is used up.
+func TestShotMetricsReadNoPrice(t *testing.T) {
+	t.Cleanup(func() { SetEnergyPriceSource(nil) })
+	SetEnergyPriceSource(func() (float64, bool) {
+		t.Error("ComputeShotMetrics read the price")
+		return 0, false
+	})
+	m := ComputeShotMetrics(Shot{"glpEnergy": map[string]any{"startWh": 100.0, "endWh": 110.0, "startAt": 1000.0, "endAt": 31000.0}})
+	if !m.HasEnergy || m.EnergyWh != 10 {
+		t.Errorf("energy = %v (%v), want 10", m.EnergyWh, m.HasEnergy)
 	}
 }

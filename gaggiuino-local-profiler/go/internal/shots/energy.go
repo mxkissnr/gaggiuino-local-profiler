@@ -28,10 +28,16 @@ func SetEnergyPriceSource(fn func() (float64, bool)) {
 	energyPriceSource.Store(&fn)
 }
 
-// shotEnergyCost is a shot's energy cost in EUR: the user's own price when
-// set, else the price the machine had when the shot was imported
-// (glpEnergy.pricePerKwh). false without a price.
-func shotEnergyCost(shot Shot, wh float64) (float64, bool) {
+// ShotEnergyCost is a shot's energy cost in EUR: at the user's own price when
+// set, else at the price the machine had when the shot was imported
+// (glpEnergy.pricePerKwh). false without energy or price. It reads the
+// database, so never call it while rows are open.
+func ShotEnergyCost(shot Shot) (float64, bool) {
+	energy, ok := ShotEnergyOf(shot)
+	if !ok {
+		return 0, false
+	}
+	wh := energy.Wh
 	if src := energyPriceSource.Load(); src != nil {
 		if price, ok := (*src)(); ok && ValidPricePerKwh(price) {
 			return wh / 1000 * price, true

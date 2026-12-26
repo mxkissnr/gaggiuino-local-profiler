@@ -166,6 +166,7 @@ func withMetrics(out Shot, m ShotMetrics) Shot {
 	if m.HasEY {
 		band = eyBand(m.EY)
 	}
+	energyCost, hasEnergyCost := ShotEnergyCost(out)
 	out["metrics"] = map[string]any{
 		"doseG":             opt(m.HasDose, m.DoseG),
 		"yieldG":            opt(m.HasYield, m.YieldG),
@@ -183,7 +184,7 @@ func withMetrics(out Shot, m ShotMetrics) Shot {
 		"targetFlowMlS":     opt(m.HasTargetFlow, m.TargetFlowMlS),
 		"targetTempC":       opt(m.HasTargetTemp, m.TargetTempC),
 		"energyWh":          opt(m.HasEnergy, m.EnergyWh),
-		"energyCostEur":     opt(m.HasEnergyCost, m.EnergyCostEUR),
+		"energyCostEur":     opt(hasEnergyCost, energyCost),
 	}
 	return out
 }

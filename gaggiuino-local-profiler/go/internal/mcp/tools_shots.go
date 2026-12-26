@@ -597,7 +597,8 @@ func buildMetrics(shot shots.Shot) *shotMetrics {
 	}
 	out.AvgPressureBar = optionalFloat(m.HasAvgPressure, m.AvgPressureBar)
 	out.EnergyWh = optionalFloat(m.HasEnergy, m.EnergyWh)
-	out.EnergyCostEUR = optionalFloat(m.HasEnergyCost, m.EnergyCostEUR)
+	cost, hasCost := shots.ShotEnergyCost(shot)
+	out.EnergyCostEUR = optionalFloat(hasCost, cost)
 	return out
 }
 
