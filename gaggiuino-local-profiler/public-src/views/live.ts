@@ -174,7 +174,7 @@ let _quickRateShotId: number | null = null;
 // the verdict). verdict undefined = not loaded yet for this shot; null =
 // the server has none. While a new answer loads, the last one of the same
 // shot stays on screen.
-let _quickRateVerdict: { key: string; shotId: number; verdict: ShotAdvice['verdict'] | undefined } | null = null;
+let _quickRateVerdict: { key: string; shotId: number; verdict: ShotAdvice['verdict'] | undefined; failed?: boolean } | null = null;
 
 type LiveVerdictShot = { id: number; score?: unknown; annotation?: unknown };
 
@@ -189,7 +189,7 @@ function _liveShotVerdictHtml(shot: LiveVerdictShot) {
   const verdict = cached && cached.shotId === shot.id ? cached.verdict : undefined;
   const title = verdict === undefined
     ? html``
-    : html`<h2 class="analytics-verdict-title">${esc(verdict?.text || t('verdict_no_data'))}</h2>`;
+    : html`<h2 class="analytics-verdict-title">${esc(verdict?.text || t(cached?.failed ? 'verdict_load_failed' : 'verdict_no_data'))}</h2>`;
   return html`<div class="analytics-verdict-head live-shot-verdict">
     <div class="analytics-verdict-text">${title}</div>
     <div class="analytics-verdict-score">
@@ -218,7 +218,7 @@ export function renderLiveQuickRating(): void {
     _quickRateVerdict = { key, shotId: shot.id, verdict: keep };
     void getShotAdvice(shot.id, S.currentLang).then(advice => {
       if (_quickRateVerdict?.key !== key) return;
-      _quickRateVerdict = { key, shotId: shot.id, verdict: advice?.verdict ?? null };
+      _quickRateVerdict = { key, shotId: shot.id, verdict: advice?.verdict ?? null, failed: advice === null };
       renderLiveQuickRating();
     });
   }

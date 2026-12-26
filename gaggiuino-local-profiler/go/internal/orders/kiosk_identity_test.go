@@ -73,3 +73,30 @@ func TestListOrders_KioskGetsNoHistory(t *testing.T) {
 		}
 	}
 }
+
+// #2627: the guest tablet learns whether orders are open, not who is notified.
+func TestSettings_KioskGetsOnlyEnabled(t *testing.T) {
+	h, _, _ := newTestHandlers(t)
+	kiosk, err := auth.LoadKioskKeyStore(filepath.Join(t.TempDir(), auth.KioskKeyFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := kiosk.Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.repo.SaveSettings(Settings{"enabled": true, "baristaNotifyService": "mobile_app_phone", "broadcastRecipients": []any{"mobile_app_tablet"}}); err != nil {
+		t.Fatal(err)
+	}
+	srv := auth.RequireToken("full-token", nil, kiosk)(newMux(h))
+	for credential, want := range map[string]int{key: 1, "full-token": 3} {
+		r := httptest.NewRequest(http.MethodGet, "/api/orders/settings", nil)
+		r.Header.Set("X-GLP-Token", credential)
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, r)
+		body := decodeBody(t, rec.Body.Bytes())
+		if rec.Code != http.StatusOK || len(body) != want || body["enabled"] != true {
+			t.Errorf("status %d, body %v; want 200 with %d fields and enabled", rec.Code, body, want)
+		}
+	}
+}

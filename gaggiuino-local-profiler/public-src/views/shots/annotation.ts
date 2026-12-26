@@ -146,6 +146,11 @@ export function panelChoiceEdited(field: 'rating' | 'tasteTag'): void {
 // refresh (reconnect resync, a late updateView), not a newly opened shot.
 let _panelShotId: number | null = null;
 
+// #2614: the stored annotation the notes form was drawn from, plus what this
+// page has saved since. A save sends only the fields that differ from it, so a
+// page showing an old state never overwrites what another device saved.
+let _panelBase: AnnotationData & { roastDate?: string | null } = {};
+
 // True while this page has an annotation change that has not reached the
 // server yet: the 1 s autosave debounce is pending, or a save request is in
 // flight. The live-sync `shot` handler's canRun defers its refresh until this
@@ -222,6 +227,34 @@ function _buildAnnotationPayload(shot: AnnotationShot | undefined): AnnotationPa
     frozenPortionId,
     beanMix:      mix ? mix.beanMix : null,
   };
+}
+
+// Fields that mean something only together: the server drops a bean link when
+// the name comes without its id, and a mix carries its own dose.
+const LINKED_FIELDS: readonly (readonly (keyof AnnotationPayload)[])[] = [
+  ['coffee', 'beanId', 'beanMix'],
+  ['grinder', 'grindSetting'],
+];
+
+function _comparable(v: unknown): string {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'string') return v;
+  // Key order and empty members of a mix part do not make a difference.
+  return JSON.stringify(v, (_k, x: unknown) => x !== null && typeof x === 'object' && !Array.isArray(x)
+    ? Object.fromEntries(Object.entries(x).filter(([, y]) => y !== null && y !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)))
+    : x);
+}
+
+// #2614: the part of the form's values the user changed.
+function _changedFields(payload: AnnotationPayload): Partial<AnnotationPayload> {
+  if (_panelShotId !== S.primaryShotId) return payload;
+  const changed = new Set((Object.keys(payload) as (keyof AnnotationPayload)[])
+    .filter(k => _comparable(payload[k]) !== _comparable(_panelBase[k])));
+  for (const group of LINKED_FIELDS) {
+    if (group.some(k => changed.has(k))) group.forEach(k => changed.add(k));
+  }
+  if (payload.beanMix && changed.has('beanMix')) changed.add('dose');
+  return Object.fromEntries([...changed].map(k => [k, payload[k]]));
 }
 
 // #430: #autoSaveStatus is now the only save feedback (the explicit Save
@@ -306,14 +339,28 @@ async function _performAnnotationSave(): Promise<void> {
     if ('rating' in _unsavedChoice) payload.rating = _unsavedChoice.rating ?? null;
     if ('tasteTag' in _unsavedChoice) payload.tasteTag = _unsavedChoice.tasteTag ?? null;
   }
+  const changed = _changedFields(payload);
+  if (!Object.keys(changed).length) {
+    if (_unsavedShotId === id) _clearSaveError();
+    _setAutoSaveStatus('saved');
+    return;
+  }
   _saveCount++;
   try {
     let r: Response;
-    try { r = await annotateShot(id, payload); }
+    try { r = await annotateShot(id, changed); }
     catch { _panelSaveFailed(id, prev, true, payload); return; }
     if (r.ok) {
       const saved = await r.json().catch(() => null) as AnnotateResult | null;
-      const next = (saved?.annotation ?? payload) as AnnotationData;
+      const next = (saved?.annotation ?? { ...prev, ...changed }) as AnnotationData;
+      // #2614: a field this save did not send came back with another value, so
+      // another device changed it; the form has to show that value.
+      let changedElsewhere = false;
+      if (_panelShotId === id) {
+        changedElsewhere = saved?.annotation != null && (Object.keys(payload) as (keyof AnnotationPayload)[])
+          .some(k => !(k in changed) && _comparable((next as typeof _panelBase)[k]) !== _comparable(_panelBase[k]));
+        _panelBase = { ..._panelBase, ...changed };
+      }
       let scoreChanged = false;
       const idx = S.shots.findIndex(s => s.id === id);
       if (idx !== -1) {
@@ -334,7 +381,7 @@ async function _performAnnotationSave(): Promise<void> {
       // re-renders this panel from the saved values, so never while an edit waits.
       // A new server score or bean-target hint changes the verdict header too (#2310).
       const tagChanged = (prev?.tasteTag ?? null) !== (next.tasteTag ?? null);
-      if ((tagChanged || scoreChanged) && _autoSaveTimer === null) window.updateView?.();
+      if ((tagChanged || scoreChanged || changedElsewhere) && _autoSaveTimer === null) window.updateView?.();
       renderSidebar();
       updateSidebarHighlighting();
       // #2463: the retry saved the kept stars or tag, which the form stopped
@@ -429,6 +476,7 @@ export async function quickRateShot(id: number, field: 'rating' | 'tasteTag', va
     catch { failed(true); return; }
     if (!r.ok) { failed(false); return; }
     const saved = await r.json().catch(() => null) as AnnotateResult | null;
+    if (_panelShotId === id) _panelBase = { ..._panelBase, ...patch };
     let scoreChanged = false;
     const entry = _shots().find(s => s.id === id);
     if (entry) {
@@ -1045,6 +1093,7 @@ export function renderAnnotationPanel(shot: AnnotationShot): void {
     _setAutoSaveStatus('idle'); // #430: clear any leftover status from the previously viewed shot
   }
   _panelShotId = shot.id;
+  _panelBase = { ...shot.annotation };
   // #2152: who ordered the shot shows once, as a row of the page's Coffee
   // group (updateView), no longer as a second badge here.
 }

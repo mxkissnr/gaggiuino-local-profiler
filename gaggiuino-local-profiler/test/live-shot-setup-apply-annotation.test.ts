@@ -537,7 +537,14 @@ describe('quick rating strip after a brew (#2226)', () => {
     expect(markup.indexOf('live-shot-verdict')).toBeLessThan(markup.indexOf('data-shot-id="12"'));
   });
 
+  it('says that the verdict failed to load when there is no answer (#2615)', async () => {
+    await triggerBrewEnd({ newShotsAfterSync: [{ id: 12, machineId: 1, timestamp: 0, annotation: {} }] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host().innerHTML).toContain('The verdict could not be loaded.');
+  });
+
   it("shows a dash and the no-verdict text when the server has neither (#2428)", async () => {
+    getShotAdviceMock.mockImplementation(() => Promise.resolve({ verdict: null, comparative: null, compare: null }));
     await triggerBrewEnd({
       newShotsAfterSync: [
         { id: 10, machineId: 1, timestamp: 0, annotation: {} },

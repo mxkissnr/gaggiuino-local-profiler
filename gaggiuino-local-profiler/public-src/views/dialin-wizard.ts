@@ -29,7 +29,7 @@ import { formatGrind, grindPosition, prefillGrind, scaleForGrinder } from '../gr
 import type { GrindScale } from '../grind-scale.js';
 import { renderSidebar, updateSidebarHighlighting } from '../components/sidebar.js';
 import { renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange, _renderBeanSelect } from './shots/annotation.js';
-import { checkGrindField, forgetGrindField, getGrindFieldValue, grindFieldInvalid, refreshGrindField, renderGrindField } from './shots/grind-field.js';
+import { checkGrindField, forgetGrindField, getGrindFieldValue, grindFieldInvalid, grindSelectId, refreshGrindField, renderGrindField } from './shots/grind-field.js';
 import { bestRound, checkForCandidate, createWizardSession, renderChips, scoreBadgeClass, startAwaitingShot } from './wizard-session.js';
 import { showToast } from '../components/toast.js';
 
@@ -301,6 +301,16 @@ async function _evalShot(shot: DialinShotRow): Promise<{ secs: number; channelin
 
 // ── Actions (data-action wiring, see boot/delegation.ts) ──────────────────────────
 
+// #2624: a grind without a number on the session's grinder cannot be compared
+// between rounds, so it is refused at the field; 0 is a real setting.
+function _refuseGrind(s: DialinSession, inputId: string, value: string): boolean {
+  if (grindFieldInvalid(inputId)) { checkGrindField(inputId); return true; }
+  if (grindPosition(_sessionScale(s), value) !== null) return false;
+  const input = document.getElementById(inputId);
+  markFieldInvalid(input?.hidden ? document.getElementById(grindSelectId(inputId)) : input, t('dialin_wizard_grind_number'));
+  return true;
+}
+
 // Setup step's "Start round 1" reuses the same action as "accept & move
 // to the next round" — both mean "lock in the current grind and start
 // waiting for a shot".
@@ -312,10 +322,10 @@ export function dialinAcceptNext(): void {
     _readSetupChoice(s);
     s.dose        = parseFloat((document.getElementById('dwDose') as HTMLInputElement | null)?.value as string) || null;
     s.targetRatio = parseFloat((document.getElementById('dwRatio') as HTMLInputElement | null)?.value as string) || 2;
-    if (grindFieldInvalid('dwStartGrind')) { checkGrindField('dwStartGrind'); return; }
-    s.pendingGrind = getGrindFieldValue('dwStartGrind');
-    s.startGrind   = s.pendingGrind;
-    if (!s.bean || !s.pendingGrind) return;
+    const grind = getGrindFieldValue('dwStartGrind');
+    if (!s.bean || _refuseGrind(s, 'dwStartGrind', grind)) return;
+    s.pendingGrind = grind;
+    s.startGrind   = grind;
     s.status = 'active';
     startAwaitingShot(s);
     wizard.persist();
@@ -344,10 +354,8 @@ export function dialinAcceptNext(): void {
 export function dialinOverride(): void {
   const s = wizard.session();
   if (!s || !s.reviewRound) return;
-  const input = document.getElementById('dwOverrideInput') as HTMLInputElement | null;
-  if (grindFieldInvalid('dwOverrideInput')) { checkGrindField('dwOverrideInput'); return; }
   const val = getGrindFieldValue('dwOverrideInput');
-  if (!val) { markFieldInvalid(input); return; }
+  if (_refuseGrind(s, 'dwOverrideInput', val)) return;
   s.rounds.push(s.reviewRound);
   s.reviewRound = null;
   s.candidateShotId = null;

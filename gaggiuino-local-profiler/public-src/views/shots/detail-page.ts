@@ -254,9 +254,10 @@ export function loadErrorText(subject: LoadErrorSubject, status: number | null):
 // chart and Process rows, which only the detail fills, are hidden instead of
 // showing an empty chart. `error` null ends that state. Called by updateView()
 // after it wrote the verdict, so the failed state overwrites that text.
-export function syncShotDetailError(error: { status: number | null } | null): void {
+// #2615: a failed verdict request keeps the page but offers the same reload.
+export function syncShotDetailError(error: { status: number | null } | null, verdictFailed = false): void {
   const retry = document.getElementById('shotDetailRetry');
-  if (retry) retry.hidden = error === null;
+  if (retry) retry.hidden = error === null && !verdictFailed;
   for (const id of ['shotChart', 'shotProcess']) {
     const el = document.getElementById(id);
     if (el) el.style.display = error ? 'none' : '';

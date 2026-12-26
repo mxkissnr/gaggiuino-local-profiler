@@ -1008,11 +1008,19 @@ describe('failed shot detail (#2474)', () => {
     expect(n.shotProcess!.style.display).toBe('');
   });
 
+  it('offers Reload for a failed verdict and keeps chart and process (#2615)', () => {
+    const n = errorDoc();
+    page.syncShotDetailError(null, true);
+    expect(n.shotDetailRetry!.hidden).toBe(false);
+    expect(n.shotChart!.style.display).toBe('');
+    expect(read('views/shots/index.ts')).toContain("t(verdictFailed ? 'verdict_load_failed' : 'verdict_no_data')");
+  });
+
   it('wires the failed state into the page and Reload into the click delegation', () => {
     const view = read('views/shots/index.ts');
     expect(view).toContain('const detailError = !shotB ? getCurveError(shotA.id) : null;');
     expect(view).toContain('const shotAdvice = detailError ? null : await advicePromise;');
-    expect(view).toContain('syncShotDetailError(detailError);');
+    expect(view).toContain('syncShotDetailError(detailError, verdictFailed);');
     expect(read('boot/delegation.ts')).toContain("case 'retry-shot-detail':  void updateView(); break;");
     expect(indexHtml).toContain('<div class="shot-chart" id="shotChart">');
     expect(indexHtml).toContain('id="shotDetailRetry" data-action="retry-shot-detail" data-i18n="btn_reload" hidden>');

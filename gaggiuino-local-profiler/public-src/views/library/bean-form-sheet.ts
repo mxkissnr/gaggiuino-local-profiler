@@ -1,6 +1,6 @@
 import { S } from '../../state/index.js';
 import { t } from '../../i18n.js';
-import { confirmDialog } from '../../components/confirm-dialog.js';
+import { confirmDialog, confirmDiscard } from '../../components/confirm-dialog.js';
 import { showToast } from '../../components/toast.js';
 import { html, toIsoDateInput, parseBestForUseDays } from '../../utils.js';
 import type { RoastLevel } from '../../utils.js';
@@ -439,7 +439,7 @@ async function _askDiscardBeanForm(): Promise<void> {
   if (_askingDiscard) return;
   _askingDiscard = true;
   try {
-    const discard = await confirmDialog(t('lib_form_discard_q'), { confirmLabel: t('lib_form_discard'), destructive: true });
+    const discard = await confirmDiscard();
     // Nothing to discard once the sheet has closed meanwhile.
     if (discard && _formSheetVisible()) discardBeanForm();
   } finally {
