@@ -182,6 +182,8 @@ func withMetrics(out Shot, m ShotMetrics) Shot {
 		"targetPressureBar": opt(m.HasTargetPressure, m.TargetPressureBar),
 		"targetFlowMlS":     opt(m.HasTargetFlow, m.TargetFlowMlS),
 		"targetTempC":       opt(m.HasTargetTemp, m.TargetTempC),
+		"energyWh":          opt(m.HasEnergy, m.EnergyWh),
+		"energyCostEur":     opt(m.HasEnergyCost, m.EnergyCostEUR),
 	}
 	return out
 }

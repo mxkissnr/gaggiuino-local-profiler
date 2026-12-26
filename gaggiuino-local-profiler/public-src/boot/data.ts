@@ -28,6 +28,7 @@ import { loadShotDefaultsSettingsCard } from '../components/shot-defaults-settin
 import { renderBeanFreshnessSettings } from '../components/bean-freshness-settings.js';
 import { applyBlindRating } from '../components/dev-score-settings.js';
 import { syncHomeCountrySetting } from './home-country.js';
+import { syncEnergyPriceSetting } from './energy-price.js';
 import { renderApiTokenCard } from './settings.js';
 import { startRouting } from '../components/route.js';
 import { showCompareShot } from '../components/sidebar.js';
@@ -49,6 +50,7 @@ function applyServerUiPrefs(includeMachine = true, keepShelfQuery = false): void
   renderPopupSettings();
   // #2210: the Home country select and, on Statistics, the map's home point.
   syncHomeCountrySetting();
+  syncEnergyPriceSetting();
   if (!includeMachine) return;
   const activeId = getUiPref<number | 'all'>('machine.active');
   if (activeId === undefined) return;

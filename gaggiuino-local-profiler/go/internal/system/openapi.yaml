@@ -269,7 +269,7 @@ components:
     ShotMetrics:
       type: object
       description: "A shot's derived figures (#2312). Each number is null when the shot has no data for it. Yield is the annotated total weight, else the annotated yield, else the highest scale weight; the score still rates the ratio off the highest scale weight."
-      required: [doseG, yieldG, ratio, eyPct, eyBand, preinfusionS, extractionS, channeling, avgPressureBar, avgFlowMlS, avgTempC, sdTempC, targetPressureBar, targetFlowMlS, targetTempC]
+      required: [doseG, yieldG, ratio, eyPct, eyBand, preinfusionS, extractionS, channeling, avgPressureBar, avgFlowMlS, avgTempC, sdTempC, targetPressureBar, targetFlowMlS, targetTempC, energyWh, energyCostEur]
       properties:
         doseG:             { type: number, nullable: true, description: Annotated dose in grams }
         yieldG:            { type: number, nullable: true, description: Yield in grams }
@@ -286,6 +286,8 @@ components:
         targetPressureBar: { type: number, nullable: true, description: Highest target pressure }
         targetFlowMlS:     { type: number, nullable: true, description: Mean target flow of the values above 0.2 ml/s }
         targetTempC:       { type: number, nullable: true, description: Mean target temperature }
+        energyWh:          { type: number, nullable: true, description: "Energy in Wh the machine's own meter counted during the brew; null when the machine reports none or GLP did not watch the brew live" }
+        energyCostEur:     { type: number, nullable: true, description: "Cost of energyWh in EUR at the user's electricity price, else at the machine's price when the shot was imported; null without a price" }
 
     AnalyticsReport:
       type: object

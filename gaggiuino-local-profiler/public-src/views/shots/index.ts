@@ -24,7 +24,7 @@ import { renderAnnotationPanel, annotationBusy, _applyShotDefaults, renderHeroPh
 import { syncAnalysisRow } from './analysis.js';
 import { markDirty }                                          from '../../live-sync.js';
 import { updatePQChart }                                      from './charts.js';
-import { renderFreshnessBadge, renderUnknownBeanAge, hideFreshnessBadge, processGroupHtml, shotSubtitleText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, tempText, loadErrorText, syncShotDetailError } from './detail-page.js';
+import { renderFreshnessBadge, renderUnknownBeanAge, hideFreshnessBadge, processGroupHtml, shotSubtitleText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, energyText, tempText, loadErrorText, syncShotDetailError } from './detail-page.js';
 import { updateMachineBanner, updateOnboardingPanel }          from '../../components/onboarding.js';
 import { GEAR_ICON_SVG, COFFEE_ICON_SVG, TARGET_ICON_SVG, LIGHTNING_ICON_SVG, SCALE_ICON_SVG, BAR_CHART_ICON_SVG } from '../../icons.js';
 import { invalidateShotImage } from '../../bean-image.js';
@@ -797,6 +797,13 @@ export async function updateView(): Promise<void> {
       delta: deltaOf(mA?.avgTempC, mPrev?.avgTempC, ' °C'),
       deltaTitle: prevTitle,
     },
+    // #2511: only for a shot with a recorded energy; others show no row.
+    ...(mA?.energyWh != null ? [{
+      titleKey: 'process_energy',
+      value: energyText(mA),
+      delta: deltaOf(mA.energyWh, mPrev?.energyWh, ' Wh'),
+      deltaTitle: prevTitle,
+    }] : []),
   ]);
 
   const ann         = shotA.annotation || {};

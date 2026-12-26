@@ -77,6 +77,8 @@ type shotMetrics struct {
 	ExtractionS        *float64 `json:"extraction_s,omitempty" jsonschema:"extraction duration, seconds"`
 	Channeling         bool     `json:"channeling" jsonschema:"whether the pressure trace shows channeling"`
 	AvgPressureBar     *float64 `json:"avg_pressure_bar,omitempty" jsonschema:"mean active pressure, bar"`
+	EnergyWh           *float64 `json:"energy_wh,omitempty" jsonschema:"energy the machine's own meter counted during the brew, Wh"`
+	EnergyCostEUR      *float64 `json:"energy_cost_eur,omitempty" jsonschema:"cost of that energy, EUR (needs an electricity price)"`
 }
 
 type comparativeAdvice struct {
@@ -594,6 +596,8 @@ func buildMetrics(shot shots.Shot) *shotMetrics {
 		out.ExtractionS = optionalFloat(true, m.ExtractionSecs)
 	}
 	out.AvgPressureBar = optionalFloat(m.HasAvgPressure, m.AvgPressureBar)
+	out.EnergyWh = optionalFloat(m.HasEnergy, m.EnergyWh)
+	out.EnergyCostEUR = optionalFloat(m.HasEnergyCost, m.EnergyCostEUR)
 	return out
 }
 
