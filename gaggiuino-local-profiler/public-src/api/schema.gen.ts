@@ -7665,7 +7665,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Invalid payload */
+                /** @description Invalid payload, or host resolves to a private/blocked address. Code type_has_shots: a machine with shots cannot change to or from type other (#2602) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7852,6 +7852,198 @@ export interface paths {
                 };
                 /** @description Machine not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/machines/{id}/ingest-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a machine of type other has a token for the open interface (#2602) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description When the token was created; never the token itself */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Unix milliseconds; null without a token */
+                            createdAt: number | null;
+                        };
+                    };
+                };
+                /** @description The machine is not of type other */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Machine not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Create the machine's token for the open interface (#2602) and end its old one */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The new token. GLP stores only its hash, so this is the one time it can be read */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            token: string;
+                        };
+                    };
+                };
+                /** @description The machine is not of type other */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Machine not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ingest/v0/shots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a finished shot to GLP from a machine's own firmware (open interface,
+         * @description Version 0, may still change. Safe to repeat: the same shot sent again is stored once, and a deleted shot does not come back. With `dryRun=1` nothing is stored and the answer names every problem. Limited to 60 requests per minute and machine and to 1 MiB per request.
+         */
+        post: {
+            parameters: {
+                query?: {
+                    /** @description Only check the shot */
+                    dryRun?: "1";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["IngestShot"];
+                };
+            };
+            responses: {
+                /** @description The shot was sent before (duplicate), or a dry run found no problem (valid) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IngestResult"];
+                    };
+                };
+                /** @description The shot was stored */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IngestResult"];
+                    };
+                };
+                /** @description The shot does not match the format; do not send it again unchanged */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IngestProblems"];
+                    };
+                };
+                /** @description No or unknown machine token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The machine is disabled in GLP */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description { error, code: shot_id_reused, id }: shotId already names a shot with other content; do not send it again */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The request is larger than 1 MiB */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Too many requests */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -9495,6 +9687,52 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description A finished shot sent by a machine's own firmware (#2602). An optional field that was not measured is left out or null, never 0. Fields not listed here are ignored and named in the answer. */
+        IngestShot: {
+            /** @description The firmware's own id of the shot, unique for this machine for ever */
+            shotId: string;
+            /**
+             * Format: date-time
+             * @description Start of the shot with time zone; without it GLP uses the time of arrival minus the duration
+             */
+            startedAt?: string | null;
+            durationS: number;
+            profileName?: string | null;
+            firmware?: {
+                name?: string | null;
+                version?: string | null;
+            } | null;
+            /** @description timeS and at least one more series, each with as many values as timeS; null is a missing reading */
+            samples: {
+                /** @description Seconds since the start of the shot, never decreasing */
+                timeS: number[];
+                pressureBar?: (number | null)[] | null;
+                /** @description Water flow of the pump */
+                flowMlS?: (number | null)[] | null;
+                temperatureC?: (number | null)[] | null;
+                /** @description Weight of the drink on the scale */
+                weightG?: (number | null)[] | null;
+            };
+            /** @description Electrical energy the machine used during the shot */
+            energyWh?: number | null;
+        };
+        IngestResult: {
+            /** @enum {string} */
+            status: "stored" | "duplicate" | "valid";
+            /** @description GLP's id of the shot; absent for a dry run */
+            id?: number;
+            /** @description Sent fields the format does not know, for example a misspelled one */
+            ignored: string[];
+        };
+        IngestProblems: {
+            error: string;
+            problems?: {
+                /** @example samples.pressureBar[3] */
+                field: string;
+                message: string;
+            }[];
+            ignored?: string[];
+        };
         Ok: {
             /** @example true */
             ok: boolean;
@@ -10992,7 +11230,7 @@ export interface components {
                 id?: number;
                 name?: string;
                 /** @enum {string} */
-                type?: "gaggiuino" | "gaggimate";
+                type?: "gaggiuino" | "gaggimate" | "other";
                 isDefault?: boolean;
                 enabled?: boolean;
                 /** @description Per-machine reachability (#1201) */
@@ -11025,7 +11263,7 @@ export interface components {
             id: number;
             name: string;
             /** @enum {string} */
-            type: "gaggiuino" | "gaggimate";
+            type: "gaggiuino" | "gaggimate" | "other";
             host: string;
             switchEntity: string | null;
             /** @description #701 accent color — either {preset} or {a,b} hex colors; null when unset */
@@ -11086,7 +11324,7 @@ export interface components {
         MachineInput: {
             name: string;
             /** @enum {string} */
-            type: "gaggiuino" | "gaggimate";
+            type: "gaggiuino" | "gaggimate" | "other";
             /** @description Hostname or host:port, e.g. gaggiuino.local or 192.168.1.50 */
             host: string;
             /** @description HA switch entity id for this machine's power outlet */
@@ -11528,8 +11766,8 @@ export interface components {
         MachineSaveInput: {
             name: string;
             /** @enum {string} */
-            type: "gaggiuino" | "gaggimate";
-            /** @description Hostname or host:port, e.g. gaggiuino.local or 192.168.1.50 */
+            type: "gaggiuino" | "gaggimate" | "other";
+            /** @description Hostname or host:port, e.g. gaggiuino.local or 192.168.1.50. Ignored and stored empty for type other (#2602), whose firmware sends its shots to GLP */
             host: string;
             /** @description HA switch entity id for this machine's power outlet */
             switchEntity?: string | null;

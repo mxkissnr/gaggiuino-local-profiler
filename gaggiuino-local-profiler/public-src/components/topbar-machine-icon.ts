@@ -15,6 +15,7 @@
 // sensorSnap.steamActive/sysState.operationMode, so steaming and flushing
 // are now told apart from heating and from each other, not just inferred
 // from temperature.
+import { isPushMachine } from '../shared/push-machine.js';
 import { S } from '../state/index.js';
 import { t } from '../i18n.js';
 import { isTokenRateLimited } from '../api/transport.js';
@@ -168,6 +169,7 @@ export function settingsVerdictTitle(
   mode: string,
 ): string {
   const name = typeof machine?.name === 'string' ? machine.name : '';
+  if (isPushMachine(machine)) return t('settings_verdict_other', name);
   if (!machine || !machine.host) return t('settings_verdict_setup');
   if (mode === 'off') return t('settings_verdict_off', name);
   return t('settings_verdict_on', name);

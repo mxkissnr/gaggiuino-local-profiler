@@ -77,10 +77,19 @@ func (h *Handlers) resolveWithAdapter(w http.ResponseWriter, r *http.Request, ma
 	}
 	adapter, err := h.GetAdapter(machine)
 	if err != nil {
-		internalError(w, err)
+		writeAdapterError(w, err)
 		return nil, nil, false
 	}
 	return machine, adapter, true
+}
+
+// writeAdapterError answers a request that needs a connection to the machine.
+func writeAdapterError(w http.ResponseWriter, err error) {
+	if errors.Is(err, ErrNoConnection) {
+		writeError(w, http.StatusNotImplemented, err.Error())
+		return
+	}
+	internalError(w, err)
 }
 
 func (h *Handlers) getSettings(w http.ResponseWriter, r *http.Request) {

@@ -36,6 +36,13 @@ components:
         `/data/api_token.txt`. Retrieve from `GET /api/token`.
         Requests via HA Ingress bypass this check (HA session is sufficient).
         `GET /api/status` and `GET /api/token` need no token.
+    machineTokenAuth:
+      type: http
+      scheme: bearer
+      description: >
+        The write-only token of one machine of type `other` (#2602), created with
+        `POST /api/machines/{id}/ingest-token`. Honored on
+        `POST /api/ingest/v0/shots` only.
     ticketQueryAuth:
       type: apiKey
       in: query
@@ -46,6 +53,56 @@ components:
         EventSource connection can't set custom headers — every other route
         requires the header. Valid for 30 seconds and for one connection.
   schemas:
+
+    IngestShot:
+      type: object
+      description: "A finished shot sent by a machine's own firmware (#2602). An optional field that was not measured is left out or null, never 0. Fields not listed here are ignored and named in the answer."
+      required: [shotId, durationS, samples]
+      properties:
+        shotId:      { type: string, minLength: 1, maxLength: 64, description: "The firmware's own id of the shot, unique for this machine for ever" }
+        startedAt:   { type: string, format: date-time, nullable: true, description: "Start of the shot with time zone; without it GLP uses the time of arrival minus the duration" }
+        durationS:   { type: number, exclusiveMinimum: true, minimum: 0, maximum: 600 }
+        profileName: { type: string, nullable: true, maxLength: 200 }
+        firmware:
+          type: object
+          nullable: true
+          properties:
+            name:    { type: string, nullable: true, maxLength: 64 }
+            version: { type: string, nullable: true, maxLength: 64 }
+        samples:
+          type: object
+          required: [timeS]
+          description: "timeS and at least one more series, each with as many values as timeS; null is a missing reading"
+          properties:
+            timeS:        { type: array, minItems: 2, maxItems: 5000, items: { type: number, minimum: 0, maximum: 600 }, description: "Seconds since the start of the shot, never decreasing" }
+            pressureBar:  { type: array, nullable: true, maxItems: 5000, items: { type: number, nullable: true, minimum: -1, maximum: 25 } }
+            flowMlS:      { type: array, nullable: true, maxItems: 5000, items: { type: number, nullable: true, minimum: -5, maximum: 50 }, description: "Water flow of the pump" }
+            temperatureC: { type: array, nullable: true, maxItems: 5000, items: { type: number, nullable: true, minimum: -10, maximum: 200 } }
+            weightG:      { type: array, nullable: true, maxItems: 5000, items: { type: number, nullable: true, minimum: -500, maximum: 2000 }, description: "Weight of the drink on the scale" }
+        energyWh: { type: number, nullable: true, minimum: 0, maximum: 1000, description: "Electrical energy the machine used during the shot" }
+
+    IngestResult:
+      type: object
+      required: [status, ignored]
+      properties:
+        status:  { type: string, enum: [stored, duplicate, valid] }
+        id:      { type: integer, description: "GLP's id of the shot; absent for a dry run" }
+        ignored: { type: array, items: { type: string }, description: "Sent fields the format does not know, for example a misspelled one" }
+
+    IngestProblems:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        problems:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:   { type: string, example: "samples.pressureBar[3]" }
+              message: { type: string }
+        ignored: { type: array, items: { type: string } }
 
     Ok:
       type: object
@@ -1603,7 +1660,7 @@ components:
             properties:
               id:        { type: integer }
               name:      { type: string }
-              type:      { type: string, enum: [gaggiuino, gaggimate] }
+              type:      { type: string, enum: [gaggiuino, gaggimate, other] }
               isDefault: { type: boolean }
               enabled:   { type: boolean }
               reachable: { type: boolean, nullable: true, description: "Per-machine reachability (#1201)" }
@@ -1634,7 +1691,7 @@ components:
       properties:
         id:           { type: integer }
         name:         { type: string }
-        type:         { type: string, enum: [gaggiuino, gaggimate] }
+        type:         { type: string, enum: [gaggiuino, gaggimate, other] }
         host:         { type: string }
         switchEntity: { type: string, nullable: true }
         theme:
@@ -1707,7 +1764,7 @@ components:
       required: [name, type, host]
       properties:
         name:         { type: string }
-        type:         { type: string, enum: [gaggiuino, gaggimate] }
+        type:         { type: string, enum: [gaggiuino, gaggimate, other] }
         host:         { type: string, description: "Hostname or host:port, e.g. gaggiuino.local or 192.168.1.50" }
         switchEntity: { type: string, nullable: true, description: "HA switch entity id for this machine's power outlet" }
         enabled:      { type: boolean, default: true }
@@ -2258,8 +2315,8 @@ components:
       description: POST/PUT /api/machines body — the Settings machine form's fields (go/internal/machines' MachineInput).
       properties:
         name: { type: string }
-        type: { type: string, enum: [gaggiuino, gaggimate] }
-        host: { type: string, description: "Hostname or host:port, e.g. gaggiuino.local or 192.168.1.50" }
+        type: { type: string, enum: [gaggiuino, gaggimate, other] }
+        host: { type: string, description: "Hostname or host:port, e.g. gaggiuino.local or 192.168.1.50. Ignored and stored empty for type other (#2602), whose firmware sends its shots to GLP" }
         switchEntity: { type: string, nullable: true, description: "HA switch entity id for this machine's power outlet" }
         theme:
           type: object
@@ -5140,7 +5197,7 @@ paths:
             schema: { $ref: '#/components/schemas/MachineSaveInput' }
       responses:
         "200": { description: Updated machine }
-        "400": { description: Invalid payload, or host resolves to a private/blocked address }
+        "400": { description: "Invalid payload, or host resolves to a private/blocked address. Code type_has_shots: a machine with shots cannot change to or from type other (#2602)" }
         "404": { description: Machine not found }
     delete:
       tags: [Machines]
@@ -5189,6 +5246,70 @@ paths:
       responses:
         "200": { description: "{ ok: true, reachable: boolean, status? , error?, code? }" }
         "404": { description: Machine not found }
+
+  /api/machines/{id}/ingest-token:
+    get:
+      tags: [Machines]
+      summary: Whether a machine of type other has a token for the open interface (#2602)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: When the token was created; never the token itself
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [createdAt]
+                properties:
+                  createdAt: { type: integer, nullable: true, description: "Unix milliseconds; null without a token" }
+        "400": { description: The machine is not of type other }
+        "404": { description: Machine not found }
+    post:
+      tags: [Machines]
+      summary: Create the machine's token for the open interface (#2602) and end its old one
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: The new token. GLP stores only its hash, so this is the one time it can be read
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token: { type: string }
+        "400": { description: The machine is not of type other }
+        "404": { description: Machine not found }
+
+  /api/ingest/v0/shots:
+    post:
+      tags: [Machines]
+      summary: Send a finished shot to GLP from a machine's own firmware (open interface, #2602)
+      description: >
+        Version 0, may still change. Safe to repeat: the same shot sent again
+        is stored once, and a deleted shot does not come back. With `dryRun=1`
+        nothing is stored and the answer names every problem. Limited to 60
+        requests per minute and machine and to 1 MiB per request.
+      security:
+        - machineTokenAuth: []
+      parameters:
+        - { name: dryRun, in: query, schema: { type: string, enum: ["1"] }, description: Only check the shot }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IngestShot' }
+      responses:
+        "200": { description: "The shot was sent before (duplicate), or a dry run found no problem (valid)", content: { application/json: { schema: { $ref: '#/components/schemas/IngestResult' } } } }
+        "201": { description: The shot was stored, content: { application/json: { schema: { $ref: '#/components/schemas/IngestResult' } } } }
+        "400": { description: The shot does not match the format; do not send it again unchanged, content: { application/json: { schema: { $ref: '#/components/schemas/IngestProblems' } } } }
+        "401": { description: No or unknown machine token }
+        "403": { description: The machine is disabled in GLP }
+        "409": { description: "{ error, code: shot_id_reused, id }: shotId already names a shot with other content; do not send it again" }
+        "413": { description: The request is larger than 1 MiB }
+        "429": { description: Too many requests }
 
   /api/machines/{id}/new-shot-epoch:
     post:

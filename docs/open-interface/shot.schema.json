@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GLP open interface, version 0: one finished shot",
+  "type": "object",
+  "required": [
+    "shotId",
+    "durationS",
+    "samples"
+  ],
+  "properties": {
+    "shotId": {
+      "description": "Your id of this shot, unique for this machine for ever",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "startedAt": {
+      "description": "Start of the shot with time zone; leave it out without a clock",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "durationS": {
+      "description": "Length of the shot in seconds",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 600
+    },
+    "profileName": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 200
+    },
+    "firmware": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        }
+      }
+    },
+    "samples": {
+      "description": "timeS and at least one more series, each with as many values as timeS",
+      "type": "object",
+      "required": [
+        "timeS"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "pressureBar"
+          ]
+        },
+        {
+          "required": [
+            "flowMlS"
+          ]
+        },
+        {
+          "required": [
+            "temperatureC"
+          ]
+        },
+        {
+          "required": [
+            "weightG"
+          ]
+        }
+      ],
+      "properties": {
+        "timeS": {
+          "description": "Seconds since the start of the shot, never decreasing",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 5000,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 600
+          }
+        },
+        "pressureBar": {
+          "description": "Pressure in bar",
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 2,
+          "maxItems": 5000,
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -1,
+            "maximum": 25
+          }
+        },
+        "flowMlS": {
+          "description": "Water flow of the pump in ml/s",
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 2,
+          "maxItems": 5000,
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -5,
+            "maximum": 50
+          }
+        },
+        "temperatureC": {
+          "description": "Water temperature in degrees Celsius",
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 2,
+          "maxItems": 5000,
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -10,
+            "maximum": 200
+          }
+        },
+        "weightG": {
+          "description": "Weight of the drink in g",
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 2,
+          "maxItems": 5000,
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -500,
+            "maximum": 2000
+          }
+        }
+      }
+    },
+    "energyWh": {
+      "description": "Electrical energy used during the shot",
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1000
+    }
+  }
+}

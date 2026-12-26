@@ -245,7 +245,7 @@ func (h *Handlers) testMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	adapter, err := h.GetAdapter(machine)
 	if err != nil {
-		internalError(w, err)
+		writeAdapterError(w, err)
 		return
 	}
 	status, err := adapter.GetStatus(r.Context(), machine)

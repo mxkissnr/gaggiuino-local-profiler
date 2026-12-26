@@ -1,4 +1,5 @@
 // First-run onboarding + demo mode UI (#274).
+import { isPushMachine } from '../shared/push-machine.js';
 import { S, subscribe } from '../state/index.js';
 import type { MachineRecord } from '../state/index.js';
 import { t } from '../i18n.js';
@@ -88,11 +89,11 @@ export function updateMachineBanner(status: StatusLike | null = null): void {
 }
 
 // ── First-run onboarding panel (shown inside #empty-state) ─────────────
-// #2283: true while no machine has an address. A fresh install always has
+// #2283: true while no machine has an address or sends its shots itself (#2602). A fresh install always has
 // machine #1 (the server seeds it with an empty host), so "no machine rows"
 // never happens. The setup wizard trigger uses the same check.
 export function noMachineConfigured(machines: readonly MachineRecord[] | null | undefined): boolean {
-  return (machines || []).every(m => !m?.host);
+  return (machines || []).every(m => !m?.host && !isPushMachine(m));
 }
 
 // S.machines starts as [] before GET /api/machines answers; until then (or

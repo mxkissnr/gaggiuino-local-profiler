@@ -5,6 +5,7 @@
 // filterShotsByMachine() (state/index.ts) and applyActiveMachineChange() below
 // use to keep the Shots list / Analytics / Live view scoped to the
 // selected machine.
+import { activeMachineIsPush, isPushMachine } from '../shared/push-machine.js';
 import { S, setState, filterShotsByMachine } from '../state/index.js';
 import * as machinesApi from '../api/machines.js';
 import { getUiPref, setUiPref } from '../ui-prefs.js';
@@ -420,6 +421,7 @@ export function applyActiveMachineChange(): void {
     if (window.renderBeanList) window.renderBeanList();
     if (window.renderGrinderList) window.renderGrinderList();
   }
+  syncProfilesTab();
   // #340: the Library "Profiles" tab shows the active machine's own live
   // profile list — refetch on switch so it doesn't keep showing whichever
   // machine was active when the tab was first opened. Fire-and-forget, but
@@ -430,6 +432,15 @@ export function applyActiveMachineChange(): void {
   // used to keep showing the default machine's state until the next 30s
   // poll — refresh immediately, scoped to the newly active machine.
   void updateStatus(S.activeMachineId);
+}
+
+// #2602: a machine that only sends its shots has no profiles in GLP.
+function syncProfilesTab(): void {
+  const tab = document.getElementById('libTabProfiles');
+  if (!tab) return;
+  const push = activeMachineIsPush();
+  tab.style.display = push ? 'none' : '';
+  if (push && tab.classList?.contains('active')) document.getElementById('libTabBeans')?.click();
 }
 
 export function renderMachinesList(): void {
@@ -454,13 +465,14 @@ export function renderMachinesList(): void {
         <span class="machine-row-icon">${machineIconMiniSvg(m.theme, m.type)}</span>
         <span class="machine-row-text">
           <span class="machine-row-name">${escapeHtml(m.name)}</span>
-          <span class="machine-row-sub">${m.type === 'gaggimate' ? html`GaggiMate` : html`Gaggiuino`}${m.isDefault ? html` · ${tHtml('settings_machine_default')}` : html``} · ${tHtml('settings_machine_shot_count', shotCount)}</span>
+          <span class="machine-row-sub">${m.type === 'gaggimate' ? html`GaggiMate` : isPushMachine(m) ? tHtml('settings_machine_type_other') : html`Gaggiuino`}${m.isDefault ? html` · ${tHtml('settings_machine_default')}` : html``} · ${tHtml('settings_machine_shot_count', shotCount)}</span>
         </span>
       </button>
       <span class="badge machine-row-firmware-status">${escapeHtml(t('settings_machine_firmware_checking'))}</span><button type="button" class="btn btn--tonal machine-row-firmware-update" aria-expanded="false" style="display:none"></button>`;
     row.querySelector('.machine-row-main')?.addEventListener('click', () => openMachineForm(m));
     row.querySelector<HTMLElement>('.machine-row-firmware-update')?.addEventListener('click', () => toggleMachineFirmwarePanel(row));
-    void loadFirmwareStatus(m.id, row, m.host ?? '');
+    if (isPushMachine(m)) row.querySelector('.machine-row-firmware-status')?.remove(); // #2602: no connection to ask
+    else void loadFirmwareStatus(m.id, row, m.host ?? '');
     // #2351: a re-render keeps the stalled-sync notice the last status poll asked for.
     applySyncStallNotice(row, m.id);
     list.appendChild(row);
@@ -638,6 +650,72 @@ export function onMachineTypeChange(): void {
   syncNameWithType();
   syncWaterSensorRowVisibility();
   syncGaggiuinoOnlyRowsVisibility();
+  syncPushMachineRows();
+}
+
+// #2602: a machine of type "other" has no address and no connection to test;
+// it has a token instead, which its firmware sends with every shot.
+function syncPushMachineRows(): void {
+  const push = (document.getElementById('machineFormType') as HTMLSelectElement | null)?.value === 'other';
+  for (const [id, shown] of [['machineHostRow', !push], ['machineFormTestBtn', !push], ['machineIngestRow', push]] as const) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = shown ? '' : 'none';
+  }
+}
+
+// Whether the machine in the form already has a token.
+let _ingestTokenExists = false;
+
+// The token itself is shown only right after it was created.
+function renderIngestToken(token: string, exists: boolean): void {
+  const input = document.getElementById('machineIngestToken') as HTMLInputElement | null;
+  const result = document.getElementById('machineIngestTokenResult');
+  const btn = document.getElementById('machineIngestTokenBtn') as HTMLButtonElement | null;
+  if (input) input.value = token;
+  if (result) result.style.display = token ? '' : 'none';
+  if (btn) btn.textContent = t(exists ? 'settings_machine_ingest_renew' : 'settings_machine_ingest_create');
+  _ingestTokenExists = exists;
+}
+
+async function loadIngestToken(id: string | number): Promise<void> {
+  const createdAt = await machinesApi.getIngestTokenCreatedAt(id).catch(() => null);
+  if (String((document.getElementById('machineFormId') as HTMLInputElement).value) !== String(id)) return;
+  if ((document.getElementById('machineIngestToken') as HTMLInputElement | null)?.value) return;
+  renderIngestToken('', createdAt !== null);
+}
+
+// Saves the form first, like the connection test, so a new machine gets its
+// token without a second visit.
+export async function createMachineIngestToken(): Promise<void> {
+  const btn = document.getElementById('machineIngestTokenBtn') as HTMLButtonElement | null;
+  if (!btn || btn.disabled) return;
+  if (_ingestTokenExists && !await confirmDialog(t('settings_machine_ingest_renew_confirm'))) return;
+  btn.disabled = true;
+  try {
+    const id = await _saveMachine();
+    if (id === null) return;
+    const idInput = document.getElementById('machineFormId') as HTMLInputElement;
+    idInput.value = String(id);
+    const token = await machinesApi.createIngestToken(id);
+    if (idInput.value !== String(id)) return;
+    if (token) renderIngestToken(token, true);
+    else showToast(t('settings_machine_ingest_failed'));
+    void loadMachines();
+  } catch {
+    showToast(t('settings_machine_ingest_failed'));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+export function copyMachineIngestToken(): void {
+  const input = document.getElementById('machineIngestToken') as HTMLInputElement | null;
+  if (!input?.value) return;
+  // Without HTTPS the browser has no clipboard; the selected text can be copied by hand.
+  input.select();
+  navigator.clipboard?.writeText(input.value)
+    .then(() => showToast(t('settings_machine_ingest_copied')))
+    .catch(() => {});
 }
 
 // #1044: GET api/machine/settings?category=system -- the settings-proxy
@@ -1209,6 +1287,9 @@ export function openMachineForm(machine?: MachineView | null, opts: { inline?: b
   _otaChannel = null;
   _releaseChannelReqSeq++; // drop an answer still on its way for another machine
   syncGaggiuinoOnlyRowsVisibility();
+  syncPushMachineRows();
+  renderIngestToken('', false);
+  if (machine?.id && isPushMachine(machine)) void loadIngestToken(machine.id);
   _machineSystemSettings = null;
   // #2422: a machine without host (the seeded default of a fresh install)
   // cannot answer its settings; asking would only log a 502.
@@ -1288,7 +1369,7 @@ const MACHINE_FIELD_ERRORS: Record<string, { field: string; key: string }> = {
 // sync picks the machine up -- so both callers save the same way.
 async function _saveMachine(): Promise<string | number | null> {
   const id = (document.getElementById('machineFormId') as HTMLInputElement).value;
-  const type = (document.getElementById('machineFormType') as HTMLSelectElement).value as 'gaggiuino' | 'gaggimate';
+  const type = (document.getElementById('machineFormType') as HTMLSelectElement).value as NonNullable<MachineSaveInput['type']>;
   const payload: MachineSaveInput = {
     name: (document.getElementById('machineFormName') as HTMLInputElement).value.trim(),
     type,
@@ -1300,7 +1381,7 @@ async function _saveMachine(): Promise<string | number | null> {
   const resultEl = document.getElementById('machineFormTestResult');
   // #2448: a blank name or host is refused by Go anyway (#2279), so the form
   // marks the field at once instead of sending a request known to fail.
-  const missing = !payload.name ? MACHINE_FIELD_ERRORS.name_required : !payload.host ? MACHINE_FIELD_ERRORS.host_required : undefined;
+  const missing = !payload.name ? MACHINE_FIELD_ERRORS.name_required : !payload.host && !isPushMachine(payload) ? MACHINE_FIELD_ERRORS.host_required : undefined;
   if (missing) {
     if (resultEl) resultEl.textContent = '';
     markFieldInvalid(document.getElementById(missing.field), t(missing.key));
@@ -1321,7 +1402,7 @@ async function _saveMachine(): Promise<string | number | null> {
     markFieldInvalid(document.getElementById(fieldError.field), t(fieldError.key));
     return null;
   }
-  if (resultEl) resultEl.textContent = t('settings_machine_save_error', data.error || r.status);
+  if (resultEl) resultEl.textContent = data.code === 'type_has_shots' ? t('settings_machine_type_has_shots') : t('settings_machine_save_error', data.error || r.status);
   return null;
 }
 

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/datadir"
@@ -96,6 +97,10 @@ func Open(path string) (*sql.DB, error) {
 		sqlDB.Close()
 		return nil, err
 	}
+	if err := MigrateMachineTypeOther(sqlDB); err != nil {
+		sqlDB.Close()
+		return nil, err
+	}
 	if err := BackfillShotProfileNames(sqlDB); err != nil {
 		sqlDB.Close()
 		return nil, err
@@ -159,7 +164,7 @@ const schemaSQL = `
 	CREATE TABLE IF NOT EXISTS machines (
 		id            INTEGER PRIMARY KEY AUTOINCREMENT,
 		name          TEXT NOT NULL,
-		type          TEXT NOT NULL CHECK(type IN ('gaggiuino','gaggimate')),
+		type          TEXT NOT NULL CHECK(type IN ('gaggiuino','gaggimate','other')),
 		host          TEXT NOT NULL,
 		switch_entity TEXT,
 		theme         TEXT,
@@ -503,6 +508,28 @@ func MigrateMachineColumns(sqlDB *sql.DB, dbPath string) error {
 		return fmt.Errorf("db: creating energy_days: %w", err)
 	}
 
+	// Open interface (#2602), Go-only and additive like the tables above.
+	// ingest_tokens holds the SHA-256 of a machine's write-only token.
+	// machine_created_at ties it to that very machine: a restored backup may
+	// give the id to another one. ingest_shots maps the firmware's own shot id
+	// to GLP's; a row outlives its shot, so a deleted shot sent again does not
+	// come back.
+	if _, err := sqlDB.Exec(`CREATE TABLE IF NOT EXISTS ingest_tokens (
+		machine_id         INTEGER PRIMARY KEY,
+		machine_created_at INTEGER NOT NULL,
+		token_hash         TEXT NOT NULL UNIQUE,
+		created_at         INTEGER NOT NULL
+	);
+	CREATE TABLE IF NOT EXISTS ingest_shots (
+		machine_id   INTEGER NOT NULL,
+		external_id  TEXT NOT NULL,
+		content_hash TEXT NOT NULL,
+		shot_id      INTEGER NOT NULL,
+		PRIMARY KEY (machine_id, external_id)
+	)`); err != nil {
+		return fmt.Errorf("db: creating ingest tables: %w", err)
+	}
+
 	ok, err := hasColumn(sqlDB, "maintenance", "machine_id")
 	if err != nil {
 		return err
@@ -567,6 +594,44 @@ func MigrateMachineWaterSensor(sqlDB *sql.DB) error {
 	}
 	if _, err := sqlDB.Exec(`ALTER TABLE machines ADD COLUMN has_water_sensor INTEGER NOT NULL DEFAULT 0`); err != nil {
 		return fmt.Errorf("db: adding has_water_sensor column to machines: %w", err)
+	}
+	return nil
+}
+
+// MigrateMachineTypeOther lets machines.type hold 'other' (#2602). SQLite
+// cannot change a CHECK constraint, so the table is rebuilt once from its own
+// stored definition, which keeps every column and its order. The
+// AUTOINCREMENT counter moves along: a deleted machine's id must never be
+// given out again, because shot ids derive from it.
+func MigrateMachineTypeOther(sqlDB *sql.DB) error {
+	const oldTypes, newTypes = `('gaggiuino','gaggimate')`, `('gaggiuino','gaggimate','other')`
+	var def string
+	if err := sqlDB.QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'machines'`).Scan(&def); err != nil {
+		return fmt.Errorf("db: reading machines definition: %w", err)
+	}
+	open := strings.Index(def, "(")
+	if open < 0 || !strings.Contains(def, oldTypes) {
+		return nil
+	}
+	tx, err := sqlDB.Begin()
+	if err != nil {
+		return fmt.Errorf("db: starting machine type migration: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op once committed
+	for _, stmt := range []string{
+		`CREATE TABLE machines_new ` + strings.Replace(def[open:], oldTypes, newTypes, 1),
+		`INSERT INTO machines_new SELECT * FROM machines`,
+		`DELETE FROM sqlite_sequence WHERE name = 'machines_new'`,
+		`INSERT INTO sqlite_sequence (name, seq) SELECT 'machines_new', seq FROM sqlite_sequence WHERE name = 'machines'`,
+		`DROP TABLE machines`,
+		`ALTER TABLE machines_new RENAME TO machines`,
+	} {
+		if _, err := tx.Exec(stmt); err != nil {
+			return fmt.Errorf("db: migrating machine types: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("db: committing machine type migration: %w", err)
 	}
 	return nil
 }

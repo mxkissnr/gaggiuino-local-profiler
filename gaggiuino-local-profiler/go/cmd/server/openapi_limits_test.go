@@ -80,6 +80,7 @@ var limitsNotProbed = map[string]string{
 	"PUT /api/machine/backups/settings":                 "needs a machine",
 	"POST /api/backup":                                  "answers with a zip",
 	"POST /api/restore":                                 "replaces the data the other probes use",
+	"POST /api/ingest/v0/shots":                         "needs a machine token; covered in internal/ingest",
 	"POST /api/import/paste":                            "one 1 MiB text",
 }
 

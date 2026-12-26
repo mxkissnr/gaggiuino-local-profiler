@@ -2,6 +2,7 @@ package system
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -425,6 +426,9 @@ func (h *Handlers) getStatus(w http.ResponseWriter, r *http.Request) {
 // machineHostname already switched to the requested one (#901 code review).
 func (h *Handlers) probeMachine(ctx context.Context, m *machines.Machine) (*bool, *string) {
 	adapter, err := h.poller.adapters.GetAdapter(m)
+	if errors.Is(err, machines.ErrNoConnection) {
+		return nil, nil // neither reachable nor unreachable (#2602)
+	}
 	if err == nil {
 		probeCtx, cancel := context.WithTimeout(ctx, machineStatusProbeTimeout)
 		_, err = adapter.GetStatus(probeCtx, m)

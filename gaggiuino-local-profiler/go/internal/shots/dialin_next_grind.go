@@ -250,7 +250,7 @@ func (s *Service) DialinNextGrind(grinder string, band *DialinBand, in []DialinR
 func (s *Service) dialinRound(shot Shot, grind float64) DialinRound {
 	duration, _ := toFloat(shot["duration"])
 	r := DialinRound{Grind: grind, Seconds: duration / 10}
-	if dp, ok := shot["datapoints"]; !ok || noExtraction(extractScoreSeries(dp)) {
+	if dp, ok := shot["datapoints"]; !ok || nothingExtracted(extractScoreSeries(dp)) {
 		r.NoExtraction = true
 		return r
 	}

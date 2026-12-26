@@ -247,6 +247,16 @@ func noExtraction(ss scoreSeries) bool {
 	return nonzero < 4 || noWaterMoved(ss)
 }
 
+// nothingExtracted is noExtraction for the verdicts that do not need pressure.
+// A shot whose machine does not measure pressure (#2602) is judged by its water
+// alone; the score, which needs a pressure curve, keeps noExtraction.
+func nothingExtracted(ss scoreSeries) bool {
+	if len(ss.pressure) == 0 && len(ss.timeInShot) > 0 {
+		return noWaterMoved(ss)
+	}
+	return noExtraction(ss)
+}
+
 // abortedShotS is the one threshold for an aborted shot (#2272): a shot that
 // lasted less than this many seconds (a pull stopped at once, a flush
 // recorded as a shot) gets no score and no grind direction, its GET

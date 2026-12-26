@@ -11,7 +11,7 @@ import (
 type Machine struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
-	Type string `json:"type"` // "gaggiuino" | "gaggimate"
+	Type string `json:"type"` // "gaggiuino" | "gaggimate" | TypeOther
 
 	// Host is the raw, unvalidated address as stored in the registry —
 	// never use it directly to open a connection. BaseURLFor (registry.go)
@@ -28,6 +28,11 @@ type Machine struct {
 	Enabled        bool    `json:"enabled"`
 	CreatedAt      int64   `json:"createdAt"`
 }
+
+// TypeOther is a machine whose firmware sends its shots to GLP (#2602,
+// internal/ingest). GLP never connects to it, so its host is always empty,
+// which keeps the poller, the sync and every other caller away from it.
+const TypeOther = "other"
 
 // Theme is the machines.theme JSON contract documented in
 // internal/db's schema comment: either {preset:"<key>"} or
@@ -69,7 +74,7 @@ func validSwitchEntity(s string) bool {
 }
 
 // validate applies the field-level checks: 1-100 chars for name, one of
-// "gaggiuino"/"gaggimate" for type, at most 255 chars for host (empty
+// "gaggiuino"/"gaggimate"/"other" for type, at most 255 chars for host (empty
 // allowed, #718), a single entity id for switchEntity, and validateTheme for
 // theme. requireCore gates the POST-only "name/type/host must be present"
 // rule the PUT partial shape doesn't have.
@@ -84,8 +89,8 @@ func (m MachineInput) validate(requireCore bool) error {
 			return fmt.Errorf("name must be 1-%d characters", maxNameLen)
 		}
 	}
-	if m.Type != nil && *m.Type != "gaggiuino" && *m.Type != "gaggimate" {
-		return fmt.Errorf("type must be \"gaggiuino\" or \"gaggimate\"")
+	if m.Type != nil && *m.Type != "gaggiuino" && *m.Type != "gaggimate" && *m.Type != TypeOther {
+		return fmt.Errorf("type must be \"gaggiuino\", \"gaggimate\" or \"other\"")
 	}
 	if m.Host != nil && len(*m.Host) > maxHostLen {
 		return fmt.Errorf("host must be at most %d characters", maxHostLen)

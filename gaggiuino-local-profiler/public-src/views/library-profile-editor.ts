@@ -12,6 +12,7 @@
 // #2154: chart first, then a phase timeline (the shared phase-timeline component)
 // and only the selected phase's row; the other rows stay in the DOM with
 // the hidden attribute, so _collectPhases still reads the whole profile.
+import { activeMachineIsPush } from '../shared/push-machine.js';
 import Chart from 'chart.js/auto';
 import { S, concreteActiveMachineId } from '../state/index.js';
 import * as chartRegistry from '../state/charts.js';
@@ -119,6 +120,15 @@ function _profileListRequest(): Promise<MachineProfileList | null> {
 }
 
 export async function loadMachineProfileList(): Promise<void> {
+  // #2602: a machine that only sends its shots has no profile list to ask for.
+  if (activeMachineIsPush()) {
+    ++_profileListReqToken;
+    S.machineProfiles = [];
+    S.machineProfilesStale = false;
+    renderProfileList();
+    updateProfileDatalist();
+    return;
+  }
   const token = ++_profileListReqToken;
   const [data] = await Promise.all([_profileListRequest(), loadProfileTimeTargets(concreteActiveMachineId())]);
   if (!data) return;

@@ -124,7 +124,8 @@ func withScore(shot Shot, detail ScoreDetail) Shot {
 // noExtraction, whether nothing was extracted. noExtraction follows the same
 // ScoreDetail that produced the served score (#2330): it is true only when that
 // score is null and the no-extraction rule holds, so a score model that scores
-// such a shot never shows a score and "nothing extracted" together. Only GET
+// such a shot never shows a score and "nothing extracted" together. A shot of
+// a machine that measures no pressure (#2602) has no score but was extracted. Only GET
 // /api/shots/{id} and its previousShot carry them; /shots.json keeps its shape
 // for the HA integration.
 func withScoreHints(out Shot, detail ScoreDetail) Shot {
@@ -133,7 +134,7 @@ func withScoreHints(out Shot, detail ScoreDetail) Shot {
 	} else {
 		out["pressureNote"] = detail.PressureNote
 	}
-	out["noExtraction"] = detail.Score == nil && noExtraction(extractScoreSeries(out["datapoints"]))
+	out["noExtraction"] = detail.Score == nil && nothingExtracted(extractScoreSeries(out["datapoints"]))
 	return out
 }
 
