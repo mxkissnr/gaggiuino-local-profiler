@@ -127,19 +127,14 @@ func TestHandlers_SettingsProxy_CapabilityGating(t *testing.T) {
 	doRequest(mux, httptest.NewRequest(http.MethodGet, "/api/machines", nil)) // seed default (gaggiuino)
 	id := createUnconfiguredMachine(t, registry, "GM", "gaggimate")
 
-	rec := doRequest(mux, httptest.NewRequest(http.MethodGet, "/api/machine/settings?machineId="+strconv.FormatInt(id, 10), nil))
+	rec := doRequest(mux, httptest.NewRequest(http.MethodGet, "/api/machine/settings?category=boiler&machineId="+strconv.FormatInt(id, 10), nil))
 	if rec.Code != http.StatusNotImplemented {
-		t.Fatalf("GaggiMate settings status = %d, want 501, body = %s", rec.Code, rec.Body)
+		t.Fatalf("GaggiMate settings category status = %d, want 501, body = %s", rec.Code, rec.Body)
 	}
 
-	rec = doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machine/tare", strings.NewReader(`{"machineId":`+strconv.FormatInt(id, 10)+`}`)))
+	rec = doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machine/service-test", strings.NewReader(`{"peripheral":"PUMP","machineId":`+strconv.FormatInt(id, 10)+`}`)))
 	if rec.Code != http.StatusNotImplemented {
-		t.Fatalf("GaggiMate tare status = %d, want 501, body = %s", rec.Code, rec.Body)
-	}
-
-	rec = doRequest(mux, httptest.NewRequest(http.MethodGet, "/api/machine/live?machineId="+strconv.FormatInt(id, 10), nil))
-	if rec.Code != http.StatusNotImplemented {
-		t.Fatalf("GaggiMate live status = %d, want 501, body = %s", rec.Code, rec.Body)
+		t.Fatalf("GaggiMate service test status = %d, want 501, body = %s", rec.Code, rec.Body)
 	}
 }
 

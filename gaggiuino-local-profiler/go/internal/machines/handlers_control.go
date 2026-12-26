@@ -29,6 +29,7 @@ func (h *Handlers) registerControlRoutes(mux *http.ServeMux) {
 	// literal pattern regardless of registration order (see
 	// shots/handlers.go's header comment on the same non-issue), but
 	// registered in this order for readability.
+	mux.HandleFunc("POST /api/machine/settings", h.changeSettings)
 	mux.HandleFunc("POST /api/machine/settings/save", h.saveSettings)
 	mux.HandleFunc("POST /api/machine/settings/{category}", h.updateSettings)
 
@@ -89,10 +90,12 @@ func (h *Handlers) getSettings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !requireSettingsProxySupport(w, adapter, machine) {
+	category := r.URL.Query().Get("category")
+	// A GaggiMate answers without a category only (#2599).
+	_, mate := adapter.(*GaggiMateAdapter)
+	if !(mate && category == "") && !requireSettingsProxySupport(w, adapter, machine) {
 		return
 	}
-	category := r.URL.Query().Get("category")
 	if category != "" && !gaggiuinoSettingsCategories[category] && category != "versions" {
 		writeError(w, http.StatusBadRequest, "unknown settings category: "+category)
 		return
@@ -198,8 +201,8 @@ func (h *Handlers) updateSettings(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handlers) setOperationMode(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Mode      proto.OperationMode `json:"mode"`
-		MachineID *int64              `json:"machineId"`
+		Mode      json.RawMessage `json:"mode"`
+		MachineID *int64          `json:"machineId"`
 	}
 	if !decodeJSONBody(w, r, &body) {
 		return
@@ -208,14 +211,36 @@ func (h *Handlers) setOperationMode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if mate, ok := adapter.(*GaggiMateAdapter); ok {
+		var name string
+		_ = json.Unmarshal(body.Mode, &name)
+		number, known := gaggiMateModes[name]
+		if !known {
+			writeError(w, http.StatusBadRequest, "invalid mode: a GaggiMate knows STANDBY, BREW_AUTO, STEAM, HOT_WATER and GRIND")
+			return
+		}
+		if err := mate.SwitchMode(r.Context(), h.registry, machine, number); err != nil {
+			writeControlError(w, machine, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		return
+	}
 	if !requireSettingsProxySupport(w, adapter, machine) {
 		return
 	}
-	if err := ValidateOperationMode(body.Mode); err != nil {
+	var mode proto.OperationMode
+	if len(body.Mode) > 0 {
+		if err := json.Unmarshal(body.Mode, &mode); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid mode: "+err.Error())
+			return
+		}
+	}
+	if err := ValidateOperationMode(mode); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid mode: "+err.Error())
 		return
 	}
-	if err := adapter.SetOperationMode(r.Context(), machine, body.Mode); err != nil {
+	if err := adapter.SetOperationMode(r.Context(), machine, mode); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -231,6 +256,14 @@ func (h *Handlers) tare(w http.ResponseWriter, r *http.Request) {
 	}
 	machine, adapter, ok := h.resolveWithAdapter(w, r, body.MachineID, true)
 	if !ok {
+		return
+	}
+	if mate, ok := adapter.(*GaggiMateAdapter); ok {
+		if err := mate.TareScale(r.Context(), h.registry, machine); err != nil {
+			writeControlError(w, machine, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 		return
 	}
 	if !requireSettingsProxySupport(w, adapter, machine) {
@@ -587,6 +620,15 @@ func (h *Handlers) machineLive(w http.ResponseWriter, r *http.Request) {
 	machineID, valid := queryMachineID(r)
 	machine, adapter, ok := h.resolveWithAdapter(w, r, machineID, valid)
 	if !ok {
+		return
+	}
+	if mate, ok := adapter.(*GaggiMateAdapter); ok {
+		live, err := mate.LiveState(r.Context(), machine)
+		if err != nil {
+			writeError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, live)
 		return
 	}
 	if !requireSettingsProxySupport(w, adapter, machine) {

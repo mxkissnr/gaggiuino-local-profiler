@@ -218,11 +218,9 @@ func (a *GaggiMateAdapter) Capabilities() Capabilities {
 // ── #597 settings/control proxy: unsupported for GaggiMate — every method
 // below only exists to satisfy the Adapter interface; Capabilities().
 // SettingsProxy == false means handlers.go's requireSettingsProxySupport
-// 501s every caller before any of these could ever run. ────────────────
+// 501s every caller before any of these could ever run. What a GaggiMate
+// can do of it is in gaggimate_control.go (#2599). ────────────────
 
-func (a *GaggiMateAdapter) GetSettings(ctx context.Context, m *Machine, category string) (json.RawMessage, error) {
-	return nil, errSettingsProxyUnsupported
-}
 func (a *GaggiMateAdapter) UpdateSettings(ctx context.Context, m *Machine, category string, payload json.RawMessage) (json.RawMessage, error) {
 	return nil, errSettingsProxyUnsupported
 }

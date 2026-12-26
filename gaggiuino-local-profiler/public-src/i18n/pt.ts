@@ -520,7 +520,7 @@ const pt: Partial<Translations> = {
     mbk_lbl_warmup:'Tempo de aquecimento', mbk_lbl_brew_heater:'Potência da resistência de extração', mbk_lbl_steam_heater:'Potência da resistência de vapor', mbk_lbl_pump_power:'Potência da bomba', mbk_lbl_idle_power:'Potência em repouso',
     mbk_lbl_machine_name:'Nome da máquina', mbk_lbl_water_temp:'Temperatura da água', mbk_lbl_dose:'Dose', mbk_lbl_yield:'Bebida', mbk_lbl_stop_weight:'Parar no peso',
     settings_machine_control_title:'Controle da máquina',
-    settings_machine_control_desc:'Permite que o GLP inicie e pare um flush e responda à confirmação de extração da máquina. Só para firmware GaggiMate v1.9.0 ou mais novo. No firmware v1.10.0 ou mais novo, marcar backflush ou descalcificação como feitos também zera o contador da própria máquina. Use só quando tiver alguém junto da máquina.',
+    settings_machine_control_desc:'Permite que o GLP inicie e pare um flush, responda à confirmação de extração da máquina e, pelo Home Assistant ou pela API, troque o modo, tare a balança e altere configurações. Só para firmware GaggiMate v1.9.0 ou mais novo. No firmware v1.10.0 ou mais novo, marcar backflush ou descalcificação como feitos também zera o contador da própria máquina. Use só quando tiver alguém junto da máquina.',
     settings_machine_control_enabled:'Permitir controle da máquina',
     settings_restart_setup_wizard:'Refazer o tour de configuração',
     settings_mqtt_title:'Conexão ao vivo', settings_mqtt_desc:'Como o GLP recebe dados dos sensores da máquina em tempo real.',

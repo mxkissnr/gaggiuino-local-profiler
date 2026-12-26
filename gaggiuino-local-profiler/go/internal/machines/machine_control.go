@@ -15,9 +15,9 @@ import (
 )
 
 // machine_control.go is the opt-in machine-control surface (#1324): flush
-// start/stop for a GaggiMate controller on firmware v1.9.0+. It is deliberately
-// separate from the #597 settings/control proxy, which GaggiMate does not
-// support (Capabilities().SettingsProxy is false there).
+// start/stop for a GaggiMate controller on firmware v1.9.0+. Mode, tare and
+// settings writes (#2599, gaggimate_control.go) pass the same gate. The #597
+// settings/control proxy stays Gaggiuino-only (Capabilities().SettingsProxy).
 //
 // Invariants:
 //   - GLP never starts a brew on its own. The only control action exposed here
@@ -172,20 +172,11 @@ func (a *GaggiMateAdapter) ControlState(m *Machine) (ControlState, bool) {
 	}
 
 	process, _ := status["process"].(map[string]any)
-	active := looseFloat(process["a"]) == 1
+	active := gaggiMateBusy(status)
 	utility := looseFloat(process["u"]) == 1
 
-	// sys.s is "ready" when the controller is idle. An absent sys is treated as
-	// ready (older/short frames), but a present sys with a non-"ready" state is
-	// not.
-	ready := true
-	if sys, ok := status["sys"].(map[string]any); ok {
-		s, _ := sys["s"].(string)
-		ready = s == "ready"
-	}
-
 	return ControlState{
-		CanFlush:    looseFloat(status["m"]) == 1 && !active && ready,
+		CanFlush:    looseFloat(status["m"]) == 1 && !active && gaggiMateReady(status),
 		Flushing:    active && utility,
 		BrewConfirm: confirm,
 	}, true
@@ -512,6 +503,8 @@ func writeControlError(w http.ResponseWriter, m *Machine, err error) {
 		writeError(w, http.StatusConflict, errFlushBusy.Error())
 	case errors.Is(err, errNoBrewConfirmPending):
 		writeError(w, http.StatusConflict, errNoBrewConfirmPending.Error())
+	case errors.Is(err, errGaggiMateBusy), errors.Is(err, errGaggiMateNotReady):
+		writeError(w, http.StatusConflict, err.Error())
 	default:
 		writeError(w, http.StatusBadGateway, err.Error())
 	}
