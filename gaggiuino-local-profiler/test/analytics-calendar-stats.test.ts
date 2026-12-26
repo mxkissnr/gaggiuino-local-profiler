@@ -9,6 +9,7 @@ type State = typeof import('../public-src/state/index.js');
 let S: State['S'];
 type Calendar = typeof import('../public-src/views/analytics/calendar.js');
 let calendarDaySub: Calendar['_calendarDaySub'];
+let calendarNeighbours: Calendar['_calendarNeighbours'];
 
 beforeAll(async () => {
   Object.defineProperty(globalThis, 'localStorage', {
@@ -25,7 +26,7 @@ beforeAll(async () => {
   });
   ({ _renderStreaks: renderStreaks } = await import('../public-src/views/analytics.js'));
   ({ S } = await import('../public-src/state/index.js'));
-  ({ _calendarDaySub: calendarDaySub } = await import('../public-src/views/analytics/calendar.js'));
+  ({ _calendarDaySub: calendarDaySub, _calendarNeighbours: calendarNeighbours } = await import('../public-src/views/analytics/calendar.js'));
   S.currentLang = 'en';
 });
 
@@ -108,5 +109,23 @@ describe('_calendarDaySub (#2485)', () => {
 
   it('falls back to zero for a day missing from the report', (): void => {
     expect(calendarDaySub(undefined)).toBe('0 shots');
+  });
+});
+
+describe('_calendarNeighbours (#2619)', () => {
+  const days = [{ date: '2025-12-30' }, { date: '2026-01-02' }, { date: '2026-01-05' }];
+
+  it('skips days without shots, across the year change', (): void => {
+    expect(calendarNeighbours(days, '2026-01-02')).toEqual({ prev: '2025-12-30', next: '2026-01-05' });
+  });
+
+  it('has no step past either end', (): void => {
+    expect(calendarNeighbours(days, '2025-12-30')).toEqual({ prev: null, next: '2026-01-02' });
+    expect(calendarNeighbours(days, '2026-01-05')).toEqual({ prev: '2026-01-02', next: null });
+  });
+
+  it('works for a day that is not in the report', (): void => {
+    expect(calendarNeighbours(days, '2026-01-03')).toEqual({ prev: '2026-01-02', next: '2026-01-05' });
+    expect(calendarNeighbours([], '2026-01-03')).toEqual({ prev: null, next: null });
   });
 });
