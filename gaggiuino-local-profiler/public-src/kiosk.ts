@@ -12,7 +12,7 @@ import { esc, html, joinHtml } from './utils.js';
 import type { Html } from './utils.js';
 import { initToken } from './api/transport.js';
 import {
-  adoptKioskKey, etaText, isEinkMode, startKioskAuth, toggleVariantSelection, variantOrderField,
+  adoptKioskKey, etaText, inQueueOrder, isEinkMode, startKioskAuth, toggleVariantSelection, variantOrderField,
 } from './kiosk-helpers.js';
 import { safeLocalStorage } from './storage.js';
 
@@ -284,7 +284,7 @@ function resetToName(): void {
 // ── Queue panel ─────────────────────────────────────────────────────────
 
 function renderQueue(orders: Order[], eta: QueueEta | null): void {
-  const active = orders.filter(o => o.status === 'pending' || o.status === 'accepted');
+  const active = inQueueOrder(orders);
   byId('queueList').innerHTML = joinHtml(active.map(o => {
     const item = state.menu.find(m => m.name === o.item);
     const icon: Html = item?.emoji ? esc(item.emoji) : COFFEE_ICON_SVG;

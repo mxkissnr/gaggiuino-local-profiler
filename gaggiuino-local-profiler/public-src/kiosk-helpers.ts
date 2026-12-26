@@ -20,6 +20,14 @@ export function etaText(order: Order, eta: QueueEta | null, now: number): string
   return position ? t('kiosk_eta_minutes', position.suggestedEta) : '';
 }
 
+// #2626: the open orders in the order they are due: those in progress first,
+// then the waiting ones, oldest first. The API lists the newest first.
+export function inQueueOrder(orders: readonly Order[]): Order[] {
+  const waits = (o: Order): number => (o.status === 'accepted' ? 0 : 1);
+  return orders.filter(o => o.status === 'pending' || o.status === 'accepted')
+    .sort((a, b) => waits(a) - waits(b) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
+}
+
 // ?eink=1 puts the page in its e-ink stylesheet (see kiosk.css's html.eink).
 export function isEinkMode(search: string): boolean {
   return new URLSearchParams(search).get('eink') === '1';

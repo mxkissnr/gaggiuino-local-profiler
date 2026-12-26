@@ -19,6 +19,10 @@ export interface ConfirmDialogOptions {
 // while one is open resolves false at once, which is the same as "no".
 let _open = false;
 
+export function confirmDialogOpen(): boolean {
+  return _open;
+}
+
 export function confirmDialog(message: string, opts: ConfirmDialogOptions = {}): Promise<boolean> {
   if (_open) return Promise.resolve(false);
   _open = true;
