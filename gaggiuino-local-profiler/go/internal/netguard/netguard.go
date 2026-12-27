@@ -66,6 +66,9 @@ func AssertHostResolved(ctx context.Context, hostname string, blocked func(net.I
 		}
 		return ip, nil
 	}
+	if bare == "" {
+		return nil, errors.New("the address contains no host name")
+	}
 	addrs, err := lookupIPAddr(ctx, bare)
 	if err != nil {
 		// A *net.DNSError's text includes the resolver's address

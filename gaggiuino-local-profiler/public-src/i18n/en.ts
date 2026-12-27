@@ -508,7 +508,7 @@ const en: Translations = {
     mbk_restore_body_gaggimate:'The machine gets this backup\'s settings and profiles and then restarts. Its Wi-Fi settings and MQTT connection stay as they are, and so do profiles that are not in the backup.',
     mbk_err_incomplete:'The machine took over the settings, but not every profile. Restore the backup again.',
     mbk_err_control_disabled:'Turn on machine control in the settings first. Without it GLP does not write to a GaggiMate.',
-    mbk_restore_before:'Before restoring, GLP saves the machine\'s current state as a new backup.',
+    mbk_restore_note:n=>`Before restoring backup ${n}`, mbk_restore_before:'Before restoring, GLP saves the machine\'s current state as a new backup.',
     mbk_restore_fw_mismatch:(backupFw, machineFw)=>`This backup comes from firmware ${backupFw}, the machine runs ${machineFw}. Some settings may not carry over.`,
     mbk_restore_target:'Restore onto', mbk_restore_confirm:'Restore and restart',
     mbk_restore_done:(name)=>`${name} is back with the restored settings.`, mbk_restore_still_restarting:(name)=>`${name} is still restarting. Check it again in a minute.`,

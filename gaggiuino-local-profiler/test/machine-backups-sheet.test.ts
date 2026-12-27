@@ -126,6 +126,17 @@ describe('machine backups sheet (#1878)', () => {
       'data-mbk-action="download" data-id="5"', 'data-mbk-action="delete" data-id="5"',
     ]) expect(el.innerHTML).toContain(text);
   });
+
+  it('shows the note GLP writes before a restore in the UI language (#2632)', async () => {
+    api.list.mockResolvedValue({ ok: true, value: [entry({ note: 'Before restoring backup 12' }), entry({ id: 99, note: 'Before restoring backup 12, by hand' })] });
+    S.currentLang = 'de';
+    try {
+      await open();
+      expect(el.innerHTML).toContain('Vor dem Wiederherstellen von Backup 12</div>');
+      expect(el.innerHTML).toContain('Before restoring backup 12, by hand');
+    } finally { S.currentLang = 'en'; }
+  });
+
   it('escapes notes and keeps backups of other machines out', async () => {
     const hostile = entry({ note: '<img src=x onerror=alert(1)>' });
     api.list.mockResolvedValue({ ok: true, value: [hostile, entry({ id: 20, machineId: 2 }), entry({ id: 30, machineId: 7 })] });

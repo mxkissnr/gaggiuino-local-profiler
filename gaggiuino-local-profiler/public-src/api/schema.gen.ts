@@ -231,14 +231,21 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Shot object or null */
+                /** @description The shot */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["HydratedShot"] | null;
+                        "application/json": components["schemas"]["HydratedShot"];
                     };
+                };
+                /** @description Shot not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -5513,6 +5520,13 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["MachineProfile"];
                     };
+                };
+                /** @description The machine answers and has no profile with this id (#2632) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
                 /** @description Machine unreachable or returned an error */
                 502: {

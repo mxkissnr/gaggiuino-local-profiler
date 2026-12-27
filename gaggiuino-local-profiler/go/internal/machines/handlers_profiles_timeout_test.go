@@ -613,3 +613,41 @@ func TestGetMachineProfile_KeepsTheUtilityFlag(t *testing.T) {
 		t.Fatalf("row = %+v, %v; want the utility flag kept", row, err)
 	}
 }
+
+// TestGetMachineProfile_UnknownToTheMachineIs404 pins #2632: a profile that a
+// reachable machine does not list is a 404 at once, without the live request
+// it would never answer. A machine whose list cannot be read stays a 503.
+func TestGetMachineProfile_UnknownToTheMachineIs404(t *testing.T) {
+	cases := []struct {
+		name     string
+		adapter  listProfilesAdapter
+		want     int
+		wantGets int
+	}{
+		{"not listed", listProfilesAdapter{profiles: []ProfileSummary{{ID: "a", Name: "A"}}}, http.StatusNotFound, 0},
+		{"list fails", listProfilesAdapter{err: errors.New("offline")}, http.StatusServiceUnavailable, 1},
+		{"empty list", listProfilesAdapter{}, http.StatusServiceUnavailable, 1},
+		{"listed, not stored yet", listProfilesAdapter{
+			profiles: []ProfileSummary{{ID: "gone", Name: "New"}},
+			bodies:   map[string]json.RawMessage{"gone": json.RawMessage(`{"label":"New","phases":[]}`)},
+		}, http.StatusOK, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			registry, sqlDB := newTestRegistry(t)
+			var gets []string
+			tc.adapter.gets = &gets
+			h := &Handlers{registry: registry, gaggimate: tc.adapter, profilesRepo: NewProfilesRepository(sqlDB)}
+			machine, err := registry.CreateMachine(MachineInput{
+				Name: strPtr("Fake GaggiMate"), Type: strPtr("gaggimate"), Host: strPtr("http://192.0.2.1"),
+			})
+			if err != nil {
+				t.Fatalf("CreateMachine: %v", err)
+			}
+			rec := doRequest(newMux(h), httptest.NewRequest(http.MethodGet, "/api/machine/profile/gone?machineId="+strconv.FormatInt(machine.ID, 10), nil))
+			if rec.Code != tc.want || len(gets) != tc.wantGets {
+				t.Errorf("status = %d after %d live requests, want %d after %d; body = %s", rec.Code, len(gets), tc.want, tc.wantGets, rec.Body)
+			}
+		})
+	}
+}

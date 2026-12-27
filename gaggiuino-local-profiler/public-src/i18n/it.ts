@@ -508,7 +508,7 @@ const it: Partial<Translations> = {
     mbk_restore_body_gaggimate:'La macchina riceve le impostazioni e i profili di questo backup e poi si riavvia. Le sue impostazioni Wi-Fi e la connessione MQTT restano invariati, così come i profili che non sono nel backup.',
     mbk_err_incomplete:'La macchina ha acquisito le impostazioni, ma non tutti i profili. Ripristina di nuovo il backup.',
     mbk_err_control_disabled:'Attiva prima il controllo macchina nelle impostazioni. Senza, GLP non scrive su una GaggiMate.',
-    mbk_restore_before:'Prima del ripristino GLP salva lo stato attuale della macchina come nuovo backup.',
+    mbk_restore_note:n=>`Prima del ripristino del backup ${n}`, mbk_restore_before:'Prima del ripristino GLP salva lo stato attuale della macchina come nuovo backup.',
     mbk_restore_fw_mismatch:(backupFw, machineFw)=>`Questo backup proviene dal firmware ${backupFw}, la macchina usa ${machineFw}. Alcune impostazioni potrebbero non essere applicate.`,
     mbk_restore_target:'Ripristina su', mbk_restore_confirm:'Ripristina e riavvia',
     mbk_restore_done:(name)=>`${name} è di nuovo pronta con le impostazioni ripristinate.`, mbk_restore_still_restarting:(name)=>`${name} si sta ancora riavviando. Ricontrolla tra un minuto.`,

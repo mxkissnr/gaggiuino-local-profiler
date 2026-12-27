@@ -142,6 +142,7 @@ func TestStatic_AssetsServed(t *testing.T) {
 		{"/countries-110m.json", 200, "json", "Topology"},
 		{"/does-not-exist.js", 404, "", ""},
 		{"/assets/", 404, "", ""},
+		{"/api/no-such-route", 404, "application/json", `"error"`},
 	}
 	for _, tc := range cases {
 		rec := httptest.NewRecorder()

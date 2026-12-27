@@ -356,17 +356,14 @@ func TestShotDefaults_NoBodyIsNotAnError(t *testing.T) {
 
 // ── /api/shots/{id} ────────────────────────────────────────────────────
 
-func TestGetShot_NullForInvalidAndMissingID(t *testing.T) {
+func TestGetShot_404ForInvalidAndMissingID(t *testing.T) {
 	h, _, _ := newTestHandlers(t)
 	mux := newMux(h)
 
 	for _, path := range []string{"/api/shots/notanumber", "/api/shots/999999"} {
 		rec := doJSON(t, mux, http.MethodGet, path, nil)
-		if rec.Code != http.StatusOK {
-			t.Errorf("%s: status = %d, want 200", path, rec.Code)
-		}
-		if strings.TrimSpace(rec.Body.String()) != "null" {
-			t.Errorf("%s: body = %q, want null", path, rec.Body.String())
+		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `"error"`) {
+			t.Errorf("%s: status = %d body = %q, want a 404 with a JSON error", path, rec.Code, rec.Body.String())
 		}
 	}
 }
@@ -673,12 +670,11 @@ func TestGetShot_ResolvesDemoRangeID(t *testing.T) {
 	}
 
 	// demoIDMax (2*demoIDBase) itself and anything between MaxShotID and
-	// demoIDBase stay rejected (200 null, exactly as an over-ceiling real id
-	// always was).
+	// demoIDBase stay rejected (404, like any id without a shot).
 	for _, path := range []string{"/api/shots/1800000000", "/api/shots/500000000"} {
 		rec := doJSON(t, mux, http.MethodGet, path, nil)
-		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "null" {
-			t.Errorf("%s: status=%d body=%q, want 200 null", path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s: status=%d body=%q, want 404", path, rec.Code, rec.Body.String())
 		}
 	}
 }

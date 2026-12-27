@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/auth"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 )
 
 // manifestLink is injected before </head> for non-Ingress requests.
@@ -59,7 +60,14 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	// relative redirect onto the rebuilt kiosk page; see kioskRedirect for
 	// why the Location must stay relative.
 	mux.HandleFunc("GET /ui/kiosk", h.kioskRedirect)
+	mux.HandleFunc("/api/", unknownAPIPath)
 	mux.HandleFunc("/", h.static)
+}
+
+// unknownAPIPath answers every /api/ path no other pattern claimed, so an API
+// client gets the JSON error it gets everywhere else (#2632).
+func unknownAPIPath(w http.ResponseWriter, _ *http.Request) {
+	httputil.WriteError(w, http.StatusNotFound, "not found")
 }
 
 // kioskRedirect forwards the old /ui/kiosk bookmark (#1267) to the rebuilt
