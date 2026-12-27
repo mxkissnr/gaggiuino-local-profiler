@@ -207,7 +207,7 @@ export function compareGroups(a: CompareSide, b: CompareSide): CompareGroup[] {
 export function compareVerdictText(a: CompareSide, b: CompareSide): string {
   if (a.score == null || b.score == null) return t('compare_verdict_no_score');
   const d = a.score - b.score;
-  if (d === 0) return t('compare_verdict_equal');
+  if (d === 0) return t('compare_verdict_equal', a.score);
   return t('compare_verdict_higher', d > 0 ? a.number : b.number, Math.abs(d));
 }
 

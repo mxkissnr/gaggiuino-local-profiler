@@ -67,7 +67,7 @@ describe('settings markup: every setting sits in exactly one sub-page (#2038)', 
     const SETTING_IDS = [
         'themeToggleGroup', 'accentSwatches', 'bottomNavConfigList',
         'popupSettingsCard', 'notifySettingsList',
-        'mcpSettingsList', 'mcpSettingsSaveBtn', 'machineControlEnabled',
+        'mcpSettingsList', 'machineControlEnabled',
         'sdDrinkType', 'sdDose', 'shotDefaultsSaveBtn',
         'bfDegasUntil', 'bfLowStock', 'bfSaveBtn', 'bfResetBtn',
         'mqttTransportToggle', 'mqttSaveBtn', 'machinesList', 'addMachineBtn',

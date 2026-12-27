@@ -167,7 +167,7 @@ func TestMenu_Update_NoBodyIsNotAnError(t *testing.T) {
 	h, _, _ := newTestHandlers(t)
 	mux := newMux(h)
 
-	rec := doJSON(t, mux, http.MethodPost, "/api/orders/menu", mustMarshal(t, map[string]any{"name": "Flat White"}))
+	rec := doJSON(t, mux, http.MethodPost, "/api/orders/menu", mustMarshal(t, map[string]any{"name": "Affogato"}))
 	item := decodeBody(t, rec.Body.Bytes())
 	id, _ := item["id"].(string)
 	if id == "" {
@@ -179,7 +179,7 @@ func TestMenu_Update_NoBodyIsNotAnError(t *testing.T) {
 		t.Fatalf("status = %d; want 200 for a bodyless update; body=%s", rec.Code, rec.Body.String())
 	}
 	updated := decodeBody(t, rec.Body.Bytes())
-	if updated["name"] != "Flat White" {
+	if updated["name"] != "Affogato" {
 		t.Fatalf("unexpected item after bodyless update: %+v", updated)
 	}
 }
@@ -728,5 +728,28 @@ func TestOrders_HistoryAndCustomersOlderThanAWeek(t *testing.T) {
 	rec := doJSON(t, mux, http.MethodGet, "/api/orders/notify-mapping", nil)
 	if !strings.Contains(rec.Body.String(), "BETA") {
 		t.Errorf("customers = %s, want the customer of a month ago", rec.Body.String())
+	}
+}
+
+// #2632: guests cannot tell two drinks with the same name apart.
+func TestMenu_NameIsUnique(t *testing.T) {
+	h, _, _ := newTestHandlers(t)
+	mux := newMux(h)
+	path := ""
+	for _, c := range []struct {
+		name string
+		want int
+	}{{"Affogato", http.StatusOK}, {"  affogato ", http.StatusConflict}, {"Shakerato", http.StatusOK}} {
+		rec := doJSON(t, mux, http.MethodPost, "/api/orders/menu", mustMarshal(t, map[string]any{"name": c.name}))
+		if rec.Code != c.want {
+			t.Fatalf("create %q: status = %d, want %d", c.name, rec.Code, c.want)
+		}
+		id, _ := decodeBody(t, rec.Body.Bytes())["id"].(string)
+		path = "/api/orders/menu/" + id
+	}
+	for name, want := range map[string]int{"AFFOGATO": http.StatusConflict, "shakerato": http.StatusOK} {
+		if rec := doJSON(t, mux, http.MethodPut, path, mustMarshal(t, map[string]any{"name": name})); rec.Code != want {
+			t.Errorf("rename to %q: status = %d, want %d", name, rec.Code, want)
+		}
 	}
 }

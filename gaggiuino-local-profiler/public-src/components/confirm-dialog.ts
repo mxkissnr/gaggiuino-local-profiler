@@ -8,6 +8,8 @@ import { attachDialogKeyboard } from './dialog-a11y.js';
 export interface ConfirmDialogOptions {
   /** Label of the confirm button; defaults to OK. Use lib_btn_delete (with destructive) for a delete. */
   confirmLabel?: string;
+  /** A heading above the message, for a message that is a list. */
+  title?: string;
   /** Only an OK button: for a message the user must see before the page changes. */
   acknowledgeOnly?: boolean;
   /** The action deletes, replaces or overwrites data, or skips a backup: the confirm button is .btn--danger, not .btn--primary (#2111). */
@@ -38,11 +40,20 @@ export function confirmDialog(message: string, opts: ConfirmDialogOptions = {}):
     text.className = 'settings-card-desc';
     text.style.whiteSpace = 'pre-line';
     text.textContent = message;
-    // #2419: the dialog has no title, so its message names it: a screen reader
+    // #2419: without a title the message names the dialog: a screen reader
     // announces what is asked (e.g. the restore result), not a bare "dialog".
     // One dialog at a time (#2026), so the fixed id is unique.
     text.id = 'confirmDialogMessage';
     overlay.setAttribute('aria-labelledby', text.id);
+    if (opts.title !== undefined) {
+      const heading = document.createElement('h3');
+      heading.className = 'card-title';
+      heading.id = 'confirmDialogTitle';
+      heading.textContent = opts.title;
+      overlay.setAttribute('aria-labelledby', heading.id);
+      overlay.setAttribute('aria-describedby', text.id);
+      box.appendChild(heading);
+    }
 
     const actions = document.createElement('div');
     actions.className = 'lib-form-actions';

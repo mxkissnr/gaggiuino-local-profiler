@@ -2018,7 +2018,8 @@
         .lib-sheet-photo .lib-bean-thumb.is-sticker { object-fit: contain; background: transparent; }
         .lib-sheet-initials { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--gray-500); font-size: var(--fs-3); font-weight: 600; letter-spacing: .05em; }
         .lib-sheet-titles { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-        .lib-sheet-name { margin: 0; font-size: var(--fs-4); color: var(--gray-100); }
+        /* #2632: a very long name wraps and ends after four lines instead of filling the sheet. */
+        .lib-sheet-name { margin: 0; font-size: var(--fs-4); color: var(--gray-100); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
         .lib-sheet-badges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
         .lib-sheet-stock { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); color: var(--gray-400); font-size: var(--fs-1); }
         .lib-sheet-close, .lib-sheet-iconbtn { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: none; border-radius: var(--radius-ctl); background: transparent; color: var(--gray-200); cursor: pointer; }
@@ -2859,6 +2860,8 @@
            phase right. Phone: a full-height sheet in one column. Page classes
            only lay out; chips, buttons, rows and titles are the shared ones. */
         .profile-editor-modal { max-width:min(1040px, 96vw); height:min(800px, 92dvh); max-height:92dvh; overflow-y:hidden; }
+        /* #2632: next to the wide save button the title wraps instead of being cut. */
+        .profile-editor-modal .lib-sheet-bar-title { white-space: normal; overflow-wrap: anywhere; }
         .pe-scroll { flex:1 1 auto; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap: var(--sp-1); }
         .pe-layout { display:flex; flex-direction:column; gap: var(--sp-4); min-width:0; }
         .pe-layout .section-title { margin:0; }
@@ -2866,7 +2869,7 @@
         .pe-preview canvas { width:100%; height:100%; }
         .pe-timeline, .pe-phase, .pe-recipe { display:flex; flex-direction:column; gap: var(--sp-2); min-width:0; }
         .phase-timeline { display:flex; align-items:stretch; gap: var(--sp-1); overflow-x:auto; }
-        .phase-timeline-item { flex: var(--phase-share, 1) 1 0; min-width:44px; min-height:56px; flex-direction:column; align-items:flex-start; justify-content:center; gap:0; overflow:hidden; container-type: inline-size; }
+        .phase-timeline-item { flex: var(--phase-share, 1) 0 0; min-width:60px; min-height:56px; flex-direction:column; align-items:flex-start; justify-content:center; gap:0; overflow:hidden; container-type: inline-size; }
         .phase-timeline-name, .phase-timeline-sub { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         .phase-timeline-sub { font-weight:400; font-variant-numeric: tabular-nums; }
         .phase-timeline-num { display:none; }
@@ -3193,6 +3196,7 @@
         .orders-menu-add-row { display:flex; gap: var(--sp-2); align-items:center; flex-wrap:wrap; }
         .orders-menu-emoji { width: 56px; text-align: center; }
         .orders-menu-name, .orders-kiosk-link { flex:1; min-width:0; }
+        .orders-menu-add-row > .bf-error { order:-1; flex-basis:100%; }
         .orders-notify-actions { display:flex; justify-content:flex-end; }
         .orders-broadcast-section { display:flex; flex-direction:column; gap: var(--sp-2); }
         .orders-broadcast-list { display:flex; flex-direction:column; gap: var(--sp-2); margin-bottom: var(--sp-3); }

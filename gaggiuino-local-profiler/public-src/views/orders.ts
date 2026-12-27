@@ -18,6 +18,7 @@ import type { Html } from '../utils.js';
 import { localeFor } from '../constants.js';
 import { confirmDialog } from '../components/confirm-dialog.js';
 import { closeDetailSheet, openDetailSheet, requestCloseDetailSheet } from '../components/detail-sheet.js';
+import { markFieldInvalid } from '../components/field-error.js';
 import { showToast } from '../components/toast.js';
 import { textEntryFocused } from '../live-sync.js';
 // #416: stroke-SVG replacements for the 🫘/🥛 decorative glyphs (same
@@ -148,7 +149,13 @@ export function startOrdersPolling(): void {
   }
   SO._knownPendingIds = null; // reset so first load doesn't trigger notify
   void loadOrdersView();
+  // #2632: a changed order arrives as a live event (live-sync-handlers.ts).
+  // While that stream runs, one refresh a minute is enough for the "5 min ago"
+  // texts and the machine switch; without it this is the only source.
+  let ticks = 0;
   timerRegistry.set('_ordersPollTimer', setInterval(() => {
+    ticks++;
+    if (S.sseActive && ticks % 6 !== 0) return;
     if (_ordersDraftOpen()) return;
     void loadOrdersView();
   }, 10000));
@@ -284,9 +291,14 @@ export function _orderEta(id: string): number {
   return S._ordersEtaSelected[_idKey(id)] ?? SO._ordersQueueEta?.positions?.[id]?.suggestedEta ?? 5;
 }
 
+const _etaText = (id: string): string => `${_orderEta(id)} min`;
+const _etaName = (id: string): string => `${t('orders_eta_label')}: ${_etaText(id)}`;
+
 function _syncEtaLabel(id: string): void {
   document.getElementById('orders-pending-list')?.querySelectorAll<HTMLElement>('[data-order-eta-open]').forEach(btn => {
-    if (btn.dataset.orderEtaOpen === id) btn.textContent = `${_orderEta(id)} min`;
+    if (btn.dataset.orderEtaOpen !== id) return;
+    btn.textContent = _etaText(id);
+    btn.setAttribute('aria-label', _etaName(id));
   });
 }
 
@@ -384,7 +396,7 @@ export function renderOrderCard(o: Order, ctx: string, primary = false): Html {
       <span class="order-row-actions">
         <span class="order-accept" role="group">
           <button type="button" class="btn btn--tonal" data-order-accept="${esc(o.id)}">${tHtml('orders_accept')}</button>
-          <button type="button" class="btn btn--tonal" data-order-eta-open="${esc(o.id)}" aria-haspopup="dialog" aria-label="${esc(t('orders_eta_label'))}">${esc(_orderEta(String(o.id)))} min</button>
+          <button type="button" class="btn btn--tonal" data-order-eta-open="${esc(o.id)}" aria-haspopup="dialog" aria-label="${esc(_etaName(String(o.id)))}">${esc(_etaText(String(o.id)))}</button>
         </span>
         ${_declineToggle(o)}
       </span>
@@ -970,7 +982,12 @@ export async function addOrderMenuItem(): Promise<void> {
   const name    = nameEl?.value.trim();
   const emoji   = emojiEl?.value.trim() || '☕';
   if (!name) return;
-  await postOrdersMenu({ name, emoji });
+  const r = await postOrdersMenu({ name, emoji });
+  if (!r.ok) {
+    if (r.status === 409 && nameEl) markFieldInvalid(nameEl, t('orders_menu_duplicate'));
+    else showToast(t('error_generic', r.status));
+    return;
+  }
   if (nameEl)  nameEl.value  = '';
   if (emojiEl) emojiEl.value = '';
   void loadOrdersView();

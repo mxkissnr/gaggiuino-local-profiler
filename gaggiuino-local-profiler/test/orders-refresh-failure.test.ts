@@ -53,7 +53,7 @@ function fakeEl(innerHTML = ''): FakeEl {
   return { innerHTML, style: {}, querySelectorAll: () => [] };
 }
 
-const { loadOrdersView } = await import('../public-src/views/orders.js');
+const { loadOrdersView, startOrdersPolling, stopOrdersPolling } = await import('../public-src/views/orders.js');
 const { S } = await import('../public-src/state/index.js');
 
 interface RuntimeState { _knownPendingIds?: Set<string> | null }
@@ -119,5 +119,22 @@ describe('#2016 orders refresh failure', () => {
 
     await loadOrdersView();
     expect(toggle).toMatchObject({ checked: true, disabled: false });
+  });
+});
+
+describe('orders page refresh (#2632)', () => {
+  it('reloads every 10 s without the live stream and once a minute with it', () => {
+    vi.useFakeTimers();
+    api.listOrders.mockResolvedValue([]);
+    try {
+      for (const [live, reloads] of [[false, 6], [true, 1]] as const) {
+        S.sseActive = live;
+        startOrdersPolling();
+        api.getSwitch.mockClear();
+        vi.advanceTimersByTime(60_000);
+        expect(api.getSwitch).toHaveBeenCalledTimes(reloads);
+        stopOrdersPolling();
+      }
+    } finally { S.sseActive = null; vi.useRealTimers(); }
   });
 });

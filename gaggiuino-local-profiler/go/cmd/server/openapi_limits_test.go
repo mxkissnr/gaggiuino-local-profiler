@@ -303,6 +303,8 @@ func skippedField(name string) string {
 
 type limitSender func(method, path string, body any) (int, any)
 
+var limitTargets int
+
 // limitTarget fills the parameters of a documented path with a new object of
 // that kind, so no probe depends on what an earlier one left behind.
 func limitTarget(t *testing.T, send limitSender, path string) string {
@@ -322,7 +324,10 @@ func limitTarget(t *testing.T, send limitSender, path string) string {
 	if !ok {
 		return path
 	}
-	code, answer := send(http.MethodPost, head, json.RawMessage(limitBodies["POST "+head]))
+	// A new name each time: a drink on the menu must be unique (#2632).
+	limitTargets++
+	raw := strings.ReplaceAll(limitBodies["POST "+head], "BETA", fmt.Sprintf("BETA target %d", limitTargets))
+	code, answer := send(http.MethodPost, head, json.RawMessage(raw))
 	object, _ := answer.(map[string]any)
 	id := object["id"]
 	if code >= 300 || id == nil {
@@ -455,6 +460,10 @@ func TestOpenAPIRequestLimits(t *testing.T) {
 					target := limitTarget(t, send, path)
 					code, answer := send(strings.ToUpper(method), target, body)
 					probed++
+					// The same full-length name is sent by POST and PUT.
+					if m, ok := answer.(map[string]any); ok && strings.HasPrefix(path, "/api/orders/menu") && m["id"] != nil {
+						send(http.MethodDelete, fmt.Sprintf("/api/orders/menu/%v", m["id"]), nil)
+					}
 					// Two routes answer with more than the object they changed.
 					if m, ok := answer.(map[string]any); ok {
 						for _, part := range []string{"annotation", "custom_limits"} {

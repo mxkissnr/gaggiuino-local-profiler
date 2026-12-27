@@ -4635,6 +4635,13 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description A drink with this name is already on the menu (#2632) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         delete?: never;
@@ -4686,6 +4693,13 @@ export interface paths {
                 };
                 /** @description Not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Another drink already has this name (#2632) */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };

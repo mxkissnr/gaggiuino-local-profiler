@@ -282,6 +282,18 @@ func (h *Handlers) getMenu(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, menu)
 }
 
+const menuNameTaken = "a drink with this name is already on the menu"
+
+// menuHasName reports whether a drink other than exceptID is already called
+// name, ignoring case (#2632): guests cannot tell two equal names apart.
+func menuHasName(menu []MenuItem, name any, exceptID string) bool {
+	want, _ := name.(string)
+	return slices.ContainsFunc(menu, func(m MenuItem) bool {
+		have, _ := m["name"].(string)
+		return m["id"] != exceptID && strings.EqualFold(strings.TrimSpace(have), want)
+	})
+}
+
 func (h *Handlers) postMenu(w http.ResponseWriter, r *http.Request) {
 	body, ok := decodeJSONBody(w, r)
 	if !ok {
@@ -297,6 +309,10 @@ func (h *Handlers) postMenu(w http.ResponseWriter, r *http.Request) {
 	menu, err := h.repo.GetMenu()
 	if err != nil {
 		internalError(w, err)
+		return
+	}
+	if menuHasName(menu, item["name"], "") {
+		writeError(w, http.StatusConflict, menuNameTaken)
 		return
 	}
 	// The create path always stamps a fresh id/createdAt, as it did before
@@ -358,7 +374,11 @@ func (h *Handlers) putMenuItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item := menu[idx]
-	if v := trimMax(body["name"], 200); v != "" {
+	if v := trimMax(body["name"], 200); v != "" && v != item["name"] {
+		if menuHasName(menu, v, id) {
+			writeError(w, http.StatusConflict, menuNameTaken)
+			return
+		}
 		item["name"] = v
 	}
 	if v, ok := body["emoji"].(string); ok && strings.TrimSpace(v) != "" {

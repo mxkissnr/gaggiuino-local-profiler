@@ -134,6 +134,17 @@ describe('achievements view — a locked secret badge leaks nothing', () => {
   });
 });
 
+describe('achievements view — a stamp with a number says it (#2632)', () => {
+  const field = (stamp: string, unlocked: boolean): string => fieldHtml({
+    id: 'secret_x', card: 'secret', secret: true, unlocked, unlockedAt: 1_772_000_000, stamp, name: 'Night Owl', description: 'x',
+  });
+  it('names the number of an unlocked text stamp, not a drawn or locked one', () => {
+    expect(field('90', true)).toContain('aria-label="Night Owl (90)"');
+    expect(field('moon', true)).toContain('aria-label="Night Owl"');
+    expect(field('90', false)).not.toContain('90"');
+  });
+});
+
 describe('achievements view — stamps sit still', () => {
   it('gives the same badge the same angle every time it is asked', () => {
     for (const id of ['first_shot', 'hundred', 'secret_night_owl', 'a']) {

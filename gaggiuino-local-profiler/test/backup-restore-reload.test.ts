@@ -200,12 +200,11 @@ describe('restore dialog (#2287, #2288)', () => {
     it("lists every restored section with its count", async () => {
       await runRestore({ shots: 3 }, { shots: 340, library: true, orders: 2, ordersTotal: 3, maintenance: 5, maintenanceTotal: 5, maintenanceLog: 20, maintenanceLogTotal: 20, machines: 2, settings: true, images: 141 }, ['shots', 'maintenance', 'orders', 'machines', 'settings']);
       expect(String(alertMsg).split('\n')).toEqual([
-        'Restored:',
         '340 shots · library',
         '5 of 5 maintenance entries, 20 of 20 log entries',
         '2 of 3 orders',
         '2 machines',
-        'settings',
+        'Settings: applied',
         '141 images',
       ]);
     });
