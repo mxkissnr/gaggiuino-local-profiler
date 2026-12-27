@@ -15,7 +15,7 @@ Checklist for AI coding agents (Codex, OpenCode, Cursor, Copilot, Gemini, Claude
 - **UI changes follow [docs/DESIGN.md](docs/DESIGN.md).**
 - **Fetch calls use relative URLs** (no leading `/`), so the app works behind Home Assistant ingress.
 - **Implement with tests.** If a setting can be changed in the UI, a test proves that changing it changes behaviour, not only that it saves.
-- **English on GitHub:** code, comments, commit messages, issues and PR text. Only `DOCS.de.md` and the translations are in other languages. No real names anywhere.
+- **English on GitHub:** code, comments, commit messages, issues and PR text. Only `DOCS.de.md`, the German wiki pages and the translations are in other languages. No real names anywhere.
 
 ## What the pull request contains
 
@@ -23,6 +23,7 @@ Checklist for AI coding agents (Codex, OpenCode, Cursor, Copilot, Gemini, Claude
 - **No version bump and no change to the in-app whats-new file.** Both happen at release time.
 - **Nothing under `docs/screenshots/`.** Those images are regenerated in the release run. Show before/after images of a UI change in the PR description instead.
 - **Docs for user-facing changes:** `DOCS.md` and `DOCS.de.md` change together, in the same PR as the code; a new feature also adds a line to the Features list in `README.md`.
+- **A wiki page for user-facing changes:** the pages in [docs/wiki/](docs/wiki/README.md) describe the app for users and change in the same PR, English and German together. If no page is affected, write `Wiki: not needed, <reason>` in the PR description. CI fails when a PR with a changelog fragment has neither.
 - **The PR template, filled in completely:** a Conventional Commits title (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`, `build:`), `Closes #N` in the body, the checklist, and the AI assistance disclosure (exactly one level ticked plus the "Tools / models used" line). CI blocks the PR until the disclosure is filled in.
 - **A `Co-Authored-By:` trailer on every AI-assisted commit**, naming the tool; a Claude trailer names the specific model, e.g. `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. CI fails when commits carry an AI trailer but the PR discloses `none`.
 
