@@ -60,6 +60,10 @@ branch; the next build picks up the merge.
 4. Merge the release PR to `main` with `--merge`, not squash.
 5. Merge `main` back into `dev` afterwards.
 
+Publishing the GitHub release also copies [`docs/wiki/`](wiki/README.md) and the screenshots into the
+wiki ([`wiki-publish.yml`](../.github/workflows/wiki-publish.yml)). If that run fails, start the
+workflow again by hand; it always takes the latest release. Edits made in the wiki itself are lost.
+
 `npm run release:check` (from `gaggiuino-local-profiler/`) verifies the version, changelog and
 acceptance files.
 

@@ -45,7 +45,7 @@
 // modes too; the Orders view gets three demo orders created by this script
 // through the instance's HTTP API, so the queue is never empty.
 
-import { mkdirSync, cpSync, existsSync, writeFileSync } from 'fs';
+import { mkdirSync, existsSync, writeFileSync } from 'fs';
 import { execFileSync } from 'child_process';
 import path from 'path';
 import { chromium } from 'playwright';
@@ -578,26 +578,12 @@ async function main(): Promise<void> {
     await browser.close();
     console.log(`Screenshots written to ${outDir}`);
     // #2189: fail after every PNG is written (so they can be inspected) but
-    // before the freshness stamp and the wiki copy, so a release cannot pass
+    // before the freshness stamp, so a release cannot pass
     // with README images that leave empty background bands.
     if (fillProblems.length) {
         throw new Error(`README screenshots must fill their frame (#2189):\n${fillProblems.join('\n')}`);
     }
     writeSourceTreeStamp();
-
-    const wikiDir = process.argv[2];
-    if (wikiDir && existsSync(wikiDir)) {
-        const wikiImages = path.join(wikiDir, 'images');
-        mkdirSync(wikiImages, { recursive: true });
-        // The stamp describes this repo's docs/screenshots only: copying it
-        // into the wiki would go stale there and mean nothing.
-        cpSync(outDir, wikiImages, {
-            recursive: true,
-            filter: (src) => path.basename(src) !== sourceTreeStampName,
-        });
-        console.log(`Copied screenshots into wiki repo at ${wikiImages}`);
-    }
-
 }
 
 main()
