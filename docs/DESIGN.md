@@ -27,7 +27,7 @@ Statistics (#1467), maintenance (#1923) and the coffee library's shelf still fol
 - **One visual system.** The role decides the shape (see "Shapes and components"), surface colour instead of borders, `tabular-nums` for numbers, one score colour scale (ok / warn / err), Figtree for text and numbers (titles and big numbers alike), Fraunces only for bean names, warmth through colour rather than typography.
 - **Readable.** Contrast of at least 4.5:1, labels included; both light and dark theme.
 - **No generic look.** No default font stacks, no purple gradients, no emoji, no interchangeable dashboard cards; every element earns its place with real data.
-- **Six languages.** Every visible string goes through `t()` in all six language files.
+- **Seven languages.** Every visible string goes through `t()` in all seven language files.
 
 ## Shapes and components
 
@@ -91,7 +91,7 @@ The same kind of control behaves the same way on every page.
 - [ ] Every clickable row opens its details: a dialog on desktop, a bottom sheet on phones, close top left and no extra Cancel.
 - [ ] Reduced motion checked.
 - [ ] Light and dark theme checked.
-- [ ] All six languages.
+- [ ] All seven languages.
 - [ ] Interaction rules followed: choosing, saving, confirming, errors, numbers, dates, switches.
 - [ ] Loading, empty and error state defined for every view.
 - [ ] No native `alert`, `confirm` or `<datalist>`.

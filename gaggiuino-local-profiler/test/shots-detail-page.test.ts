@@ -875,7 +875,7 @@ describe('A/B comparison (#2276)', () => {
   it('headlines which shot scored higher and by how much', (): void => {
     expect(page.compareVerdictText(sideOf({ number: 12, score: 82 }), sideOf({ number: 15, score: 76 }))).toBe('Shot 12 scored 6 points higher');
     expect(page.compareVerdictText(sideOf({ number: 12, score: 70 }), sideOf({ number: 15, score: 71 }))).toBe('Shot 15 scored 1 point higher');
-    expect(page.compareVerdictText(sideOf({ score: 80 }), sideOf({ score: 80 }))).toBe('Both shots scored the same');
+    expect(page.compareVerdictText(sideOf({ score: 80 }), sideOf({ score: 80 }))).toBe('Both shots scored the same: 80');
     expect(page.compareVerdictText(sideOf({ score: 80 }), sideOf({ score: null }))).toBe('One of the two shots has no score');
   });
 

@@ -580,11 +580,11 @@
                         <div class="lib-form-grid">
                             <div class="lib-form-field">
                                 <label for="beanFormName" data-i18n="lib_bean_name">Name *</label>
-                                <input type="text" id="beanFormName" data-i18n-placeholder="lib_bean_name_ph" placeholder="Ethiopia Yirgacheffe">
+                                <input type="text" id="beanFormName" maxlength="200" data-i18n-placeholder="lib_bean_name_ph" placeholder="Ethiopia Yirgacheffe">
                             </div>
                             <div class="lib-form-field">
                                 <label for="beanFormRoaster" data-i18n="lib_bean_roaster">Rösterei</label>
-                                <input type="text" id="beanFormRoaster" data-i18n-placeholder="lib_bean_roaster_ph" placeholder="Quijote Kaffee">
+                                <input type="text" id="beanFormRoaster" maxlength="200" data-i18n-placeholder="lib_bean_roaster_ph" placeholder="Quijote Kaffee">
                             </div>
                             <div class="lib-form-field">
                                 <label for="beanFormRoastDate" data-i18n="lib_bean_roast_date">Röstdatum</label>
@@ -1998,20 +1998,17 @@
             <p class="settings-card-desc" data-i18n="settings_mcp_desc">Erlaube KI-Assistenten wie Claude, über den eingebauten MCP-Server deine Shots, Bohnen und Analysen zu lesen.</p>
             <div class="orders-broadcast-list" id="mcpSettingsList">
                 <div class="orders-broadcast-row">
-                    <input type="checkbox" id="mcpEnabled" data-mcp-key="enabled">
+                    <label class="toggle-switch"><input type="checkbox" id="mcpEnabled" data-mcp-key="enabled"><span class="toggle-track"></span></label>
                     <label for="mcpEnabled" data-i18n="settings_mcp_enabled">MCP-Server aktivieren</label>
                 </div>
                 <div class="orders-broadcast-row">
-                    <input type="checkbox" id="mcpAllowWrite" data-mcp-key="allowWrite">
+                    <label class="toggle-switch"><input type="checkbox" id="mcpAllowWrite" data-mcp-key="allowWrite"><span class="toggle-track"></span></label>
                     <label for="mcpAllowWrite" data-i18n="settings_mcp_write">Schreib-Tools erlauben — diese verändern deine Daten</label>
                 </div>
                 <div class="orders-broadcast-row" id="mcpDevRow" style="display:none">
-                    <input type="checkbox" id="mcpAllowDeveloperTools" data-mcp-key="allowDeveloperTools">
+                    <label class="toggle-switch"><input type="checkbox" id="mcpAllowDeveloperTools" data-mcp-key="allowDeveloperTools"><span class="toggle-track"></span></label>
                     <label for="mcpAllowDeveloperTools" data-i18n="settings_mcp_dev">Entwickler-Tools erlauben — große, rohe Diagnose-Ausgaben</label>
                 </div>
-            </div>
-            <div class="orders-notify-actions">
-                <button type="button" class="btn btn--tonal" id="mcpSettingsSaveBtn" data-i18n="orders_types_save">Speichern</button>
             </div>
         </div>
         </section>

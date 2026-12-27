@@ -244,4 +244,11 @@ describe('confirmDialog() accessible name (#2419)', () => {
     expect(text().id).toBe('confirmDialogMessage');
     expect(overlay().attrs.get('aria-labelledby')).toBe('confirmDialogMessage');
   });
+
+  it('is named by its title when it has one, with the message as description (#2632)', () => {
+    void confirmDialog('3 shots', { title: 'Restored', acknowledgeOnly: true });
+    expect(overlay().attrs.get('aria-labelledby')).toBe('confirmDialogTitle');
+    expect(overlay().attrs.get('aria-describedby')).toBe('confirmDialogMessage');
+    expect(doc.created).toContain('h3');
+  });
 });

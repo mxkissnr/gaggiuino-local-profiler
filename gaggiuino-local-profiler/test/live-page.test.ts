@@ -468,3 +468,13 @@ describe('Live page markup and wiring (#2153)', () => {
   });
 });
 
+
+describe('live chart legend (#2632)', () => {
+  it('names a reference curve only while it has data', async () => {
+    const { inLiveLegend } = await import('../public-src/views/live.js');
+    const empty = { datasets: Array.from({ length: 8 }, () => ({ data: [] as unknown[] })) };
+    expect([0, 3, 4, 7].map(datasetIndex => inLiveLegend({ datasetIndex }, empty))).toEqual([true, true, false, false]);
+    const drawn = { datasets: Array.from({ length: 8 }, () => ({ data: [{ x: 0, y: 1 }] as unknown[] })) };
+    expect(inLiveLegend({ datasetIndex: 4 }, drawn)).toBe(true);
+  });
+});

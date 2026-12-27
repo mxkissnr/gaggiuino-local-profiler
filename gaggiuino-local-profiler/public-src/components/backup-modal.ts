@@ -268,7 +268,7 @@ function restoreMqttChecked(): boolean {
 
 // One line per selected section with its count, shared by the dry-run
 // preview and the restore result (#2287), so both use the same texts.
-function sectionSummaryLines(p: BackupPreview, sections: string[]): string[] {
+function sectionSummaryLines(p: BackupPreview, sections: string[], settingsKey = 'backup_preview_settings'): string[] {
     const lines: string[] = [];
     if (sections.includes('shots'))       lines.push(p.library ? `${t('backup_preview_shots', p.shots)} · ${t('backup_preview_library')}` : t('backup_preview_shots', p.shots));
     if (sections.includes('shots') && (p.annotationsSkipped ?? 0) > 0) lines.push(t('backup_preview_annotations_skipped', p.annotationsSkipped));
@@ -276,7 +276,7 @@ function sectionSummaryLines(p: BackupPreview, sections: string[]): string[] {
     if (sections.includes('orders'))      lines.push(t('backup_preview_orders', p.orders, p.ordersTotal));
     if (sections.includes('machines'))    lines.push(t('backup_preview_machines', p.machines));
     if (sections.includes('machines') && (p.pendingProfileChanges ?? 0) > 0) lines.push(t('backup_preview_pending_profiles', p.pendingProfileChanges));
-    if (sections.includes('settings') && p.settings) lines.push(t('backup_preview_settings'));
+    if (sections.includes('settings') && p.settings) lines.push(t(settingsKey));
     if (p.images) lines.push(t('backup_preview_images', p.images));
     return lines;
 }
@@ -509,7 +509,7 @@ export async function openBackupRestoreModal(input: HTMLInputElement): Promise<v
             input.value = '';
             closeBackupModal();
             // #2287: every restored section with its count, as in the preview.
-            const lines = [t('backup_restored'), ...sectionSummaryLines(res, sections)];
+            const lines = sectionSummaryLines(res, sections, 'backup_restored_settings');
             if (res.mqttPresent && !res.mqttRestored) lines.push(t('backup_restored_mqtt_kept'));
             if (res.secretsPresent) {
                 if (!res.secretsRestored) lines.push(t('backup_restored_secrets_failed'));
@@ -519,7 +519,7 @@ export async function openBackupRestoreModal(input: HTMLInputElement): Promise<v
             // #1602: the server counted the photos it could not write; say so
             // instead of letting the restore look complete.
             if (res.imagesFailed && res.imagesFailed > 0) lines.push(t('backup_restored_images_failed', res.imagesFailed));
-            await confirmDialog(lines.join('\n'), { acknowledgeOnly: true });
+            await confirmDialog(lines.join('\n'), { title: t('backup_restored'), acknowledgeOnly: true });
             // #684: a restore can touch library/machines/settings/menu/etc,
             // not just shots -- window.loadData() only ever refreshed shots,
             // leaving everything else stale until a manual reload. A full

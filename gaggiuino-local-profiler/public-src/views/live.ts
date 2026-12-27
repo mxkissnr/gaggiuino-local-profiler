@@ -468,6 +468,13 @@ async function _applyLiveSetupToShot(shotId: number): Promise<void> {
   }
 }
 
+// #2632: the reference curves (datasets 4-7) are named only while a reference
+// shot is drawn.
+export function inLiveLegend(item: { datasetIndex?: number | undefined }, data: { datasets: { data: readonly unknown[] }[] }): boolean {
+  const i = item.datasetIndex ?? 0;
+  return i < 4 || (data.datasets[i]?.data.length ?? 0) > 0;
+}
+
 // ── Live chart init ───────────────────────────────────────────────────────
 export function initLiveChart(): void {
   // #814: resolved per render, never at module load — the value has to be
@@ -498,7 +505,7 @@ export function initLiveChart(): void {
       ...chartRegistry.chartBaseOptions(),
       interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: { labels: chartRegistry.chartLegendLabels(C.text) },
+        legend: { labels: { ...chartRegistry.chartLegendLabels(C.text), filter: inLiveLegend } },
         tooltip: { callbacks: { title: (ctx: { parsed: { x: number } }[]) => t('chart_time', formatTimeLabel(ctx[0]?.parsed.x ?? 0)) } }
       },
       scales: {

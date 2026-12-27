@@ -4174,6 +4174,7 @@ paths:
       responses:
         "200": { description: Created item, content: { application/json: { schema: { $ref: '#/components/schemas/MenuItem' } } } }
         "400": { description: name required }
+        "409": { description: "A drink with this name is already on the menu (#2632)" }
 
   /api/orders/menu/{id}:
     put:
@@ -4203,6 +4204,7 @@ paths:
       responses:
         "200": { description: Updated item, content: { application/json: { schema: { $ref: '#/components/schemas/MenuItem' } } } }
         "404": { description: Not found }
+        "409": { description: "Another drink already has this name (#2632)" }
     delete:
       tags: [Orders]
       summary: Delete a menu item
