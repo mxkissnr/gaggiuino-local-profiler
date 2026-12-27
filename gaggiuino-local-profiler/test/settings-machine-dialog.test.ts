@@ -18,10 +18,16 @@ g.window ??= globalThis;
 
 const dialogs = vi.hoisted(() => ({
   confirmDialog: vi.fn<(message: string, opts?: { confirmLabel?: string; destructive?: boolean }) => Promise<boolean>>(),
+  confirmDiscard: vi.fn<() => Promise<boolean>>(),
   showToast: vi.fn<(message: string) => void>(),
+  openMachineBackups: vi.fn<(id: number, anchor: HTMLElement | null) => Promise<void>>(),
 }));
 
-vi.mock('../public-src/components/confirm-dialog.js', () => ({ confirmDialog: dialogs.confirmDialog }));
+vi.mock('../public-src/components/confirm-dialog.js', () => ({ confirmDialog: dialogs.confirmDialog, confirmDiscard: dialogs.confirmDiscard }));
+vi.mock('../public-src/components/machine-backups.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../public-src/components/machine-backups.js')>()),
+  openMachineBackups: dialogs.openMachineBackups,
+}));
 
 // #2316: the delete flow reads the preview and sends DELETE through the
 // machines API, so both calls are faked per case.
@@ -241,6 +247,29 @@ describe('the machine dialog (#2038)', () => {
     openMachineForm(saved);
     closeMachineForm();
     expect(fakeElement('machineFormCard').style.display).toBe('none');
+  });
+
+  it('asks before the backups replace a form with unsaved changes (#2644)', async () => {
+    const root = fake();
+    wireMachineDialogActions(root as unknown as HTMLElement, saved);
+    const openBackups = (): void => root.querySelector('.machine-backups-btn').handlers.click?.();
+    let dirty = true;
+    openDetailSheet({ title: 'form', body: html``, dirty: () => dirty });
+
+    dialogs.confirmDiscard.mockResolvedValueOnce(false);
+    openBackups();
+    await dialogs.confirmDiscard.mock.results[0]?.value;
+    expect(dialogs.openMachineBackups).not.toHaveBeenCalled();
+
+    dialogs.confirmDiscard.mockResolvedValueOnce(true);
+    openBackups();
+    await vi.waitFor(() => expect(dialogs.openMachineBackups).toHaveBeenCalledTimes(1));
+
+    dirty = false;
+    openBackups();
+    expect(dialogs.openMachineBackups).toHaveBeenCalledTimes(2);
+    expect(dialogs.confirmDiscard).toHaveBeenCalledTimes(2);
+    closeDetailSheet();
   });
 
   it('folds the menu and confirms before deleting', async () => {

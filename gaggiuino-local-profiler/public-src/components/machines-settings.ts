@@ -17,10 +17,10 @@ import { THEME_PRESETS, getThemePreset, resolveTheme } from '../shared/theme-pre
 import { migrateLegacyAccent } from '../theme.js';
 import { machineIconSvg, machineIconMiniSvg } from '../machine-icon.js';
 import { renderTopbarMachineIcon } from './topbar-machine-icon.js';
-import { confirmDialog } from './confirm-dialog.js';
+import { confirmDialog, confirmDiscard } from './confirm-dialog.js';
 import { clearFieldInvalid, markFieldInvalid } from './field-error.js';
 import { confirmUpdateWithoutBackup, machineBackupsButtonHtml, openMachineBackups } from './machine-backups.js';
-import { openDetailSheet, requestCloseDetailSheet } from './detail-sheet.js';
+import { detailSheetDirty, openDetailSheet, requestCloseDetailSheet } from './detail-sheet.js';
 import { esc as escapeHtml, html, joinHtml, safeHttpUrl } from '../utils.js';
 import type { Html } from '../utils.js';
 import type { MachineRecord } from '../state/index.js';
@@ -1245,7 +1245,9 @@ export function wireMachineDialogActions(root: HTMLElement, m: MachineView): voi
   const backups = root.querySelector<HTMLElement>('.machine-backups-btn');
   backups?.addEventListener('click', () => {
     foldMenu();
-    void openMachineBackups(m.id, _machineRow(m.id));
+    const open = (): void => { void openMachineBackups(m.id, _machineRow(m.id)); };
+    if (!detailSheetDirty()) { open(); return; }
+    void confirmDiscard().then(discard => { if (discard) open(); });
   });
   const makeDefault = root.querySelector<HTMLButtonElement>('.machine-set-default-btn');
   makeDefault?.addEventListener('click', () => {
