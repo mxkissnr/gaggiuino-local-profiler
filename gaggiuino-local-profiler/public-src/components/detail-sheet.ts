@@ -181,6 +181,12 @@ export function openDetailSheet(opts: DetailSheetOptions): void {
   else _dialogKeyboard = attachDialogKeyboard(host, requestCloseDetailSheet, { initialFocus: closeBtn });
 }
 
+// True while the open sheet holds unsaved changes. Whoever replaces its content
+// asks first, as closing it does (#2644).
+export function detailSheetDirty(): boolean {
+  return _dirty?.() === true;
+}
+
 // Every user close (X, backdrop tap, Esc, swipe) slides the sheet out first;
 // the sync close stays for internal callers (view switch, content replacement).
 // Returns false while it asks about unsaved changes, so a swipe springs back.
