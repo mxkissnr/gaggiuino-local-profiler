@@ -41,6 +41,7 @@ interface FakeNode {
 }
 
 function makeNode(tag: string): FakeNode {
+  let html = '';
   const node: FakeNode = {
     tagName: tag,
     id: '',
@@ -50,7 +51,8 @@ function makeNode(tag: string): FakeNode {
     textContent: '',
     title: '',
     type: '',
-    innerHTML: '',
+    get innerHTML() { return html; },
+    set innerHTML(v: string) { html = String(v); if (v === '') node.children = []; },
     ariaLabel: null,
     _cls: new Set<string>(),
     nextElementSibling: null,
