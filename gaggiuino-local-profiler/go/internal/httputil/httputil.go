@@ -30,6 +30,11 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 		w.Write([]byte(`{"error":"Internal server error"}`))
 		return
 	}
+	writeJSONBytes(w, status, b)
+}
+
+// writeJSONBytes writes already-marshalled JSON at status.
+func writeJSONBytes(w http.ResponseWriter, status int, b []byte) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	w.Write(b)
