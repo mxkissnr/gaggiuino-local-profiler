@@ -136,7 +136,8 @@ async function _fetchWithRetry(fetcher: (signal: AbortSignal) => Promise<Respons
 
 // Resolves shotA's named GaggiMate profile phases, cache-first. Null on any
 // miss/failure — callers treat that as "no enhancement", not an error.
-async function _loadGmPhases(shotA: ShotRow, token: number): Promise<GmPhaseRanges | null> {
+// Exported for test/gaggimate-phase-lookup.test.ts.
+export async function _loadGmPhases(shotA: ShotRow, token: number): Promise<GmPhaseRanges | null> {
   const mid = shotA.machineId as number;
   const cacheKey = `${mid}:${shotA.profileName}`;
   if (_gmPhaseCache.has(cacheKey)) return _gmPhaseCache.get(cacheKey) ?? null;
@@ -145,15 +146,21 @@ async function _loadGmPhases(shotA: ShotRow, token: number): Promise<GmPhaseRang
   try {
     // #2432: the Library profile list of the active machine is already loaded
     // at boot; reuse it instead of asking the machine for the same list again.
-    let profiles: { name?: string | null; id?: number }[];
+    let profiles: { name?: string | null; id?: string | number }[];
     if (S.activeMachineId === mid && S.machineProfiles.length) {
-      profiles = S.machineProfiles.map(p => (typeof p.id === 'number' ? { name: p.name, id: p.id } : { name: p.name }));
+      profiles = S.machineProfiles.map(p => {
+        const id = p.id;
+        return (typeof id === 'string' && id !== '') || typeof id === 'number' ? { name: p.name, id } : { name: p.name };
+      });
     } else {
       const r1 = (await _fetchWithRetry(signal => fetchMachineProfilesResponse(mid, signal), AbortSignal.timeout(6000)))!;
-      ({ optionsRaw: profiles = [] } = (r1.ok && token === _updateViewToken ? await r1.json() : {}) as { optionsRaw?: { name?: string | null; id?: number }[] });
+      ({ optionsRaw: profiles = [] } = (r1.ok && token === _updateViewToken ? await r1.json() : {}) as { optionsRaw?: { name?: string | null; id?: string | number }[] });
     }
     const match = profiles.find(p => p.name === shotA.profileName || p.id === shotA.profileName);
-    const r2 = match && (await _fetchWithRetry(signal => fetchMachineProfileResponse(match.id as number, mid, signal), AbortSignal.timeout(6000)))!;
+    const profileId = match?.id;
+    const r2 = profileId !== undefined && profileId !== ''
+      ? (await _fetchWithRetry(signal => fetchMachineProfileResponse(profileId, mid, signal), AbortSignal.timeout(6000)))!
+      : null;
     const prof = (r2?.ok ? await r2.json() : null) as { phases?: Parameters<typeof buildGmPhaseRanges>[0] } | null;
     if (prof?.phases?.length) gmPhases = buildGmPhaseRanges(prof.phases);
   } catch (e) {
