@@ -32,6 +32,7 @@ func (h *Handlers) applyRestore(p restorePlan, shotIter func(yield func(shots.Sh
 			Trash:       p.validTrash,
 			Blocklist:   p.blocklist,
 			LibraryJSON: p.libraryJSON,
+			IngestIDs:   p.ingestIDs,
 		}); err != nil {
 			return err
 		}

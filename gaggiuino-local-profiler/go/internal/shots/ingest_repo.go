@@ -4,6 +4,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
+	"unicode"
+	"unicode/utf8"
 )
 
 // ErrIngestIDReused reports a firmware shot id that already names a shot with
@@ -80,4 +83,55 @@ func (r *Repository) StoreIngested(machineID int64, externalID, contentHash stri
 		return 0, false, fmt.Errorf("shots: committing ingested shot: %w", err)
 	}
 	return id, true, nil
+}
+
+// IngestID is one row of the open interface's shot table (ingest_shots): the
+// machine's own id of a shot it sent, the hash of its content and the GLP
+// shot id it got. A row deliberately outlives its shot: a deleted shot sent
+// again must not come back.
+type IngestID struct {
+	MachineID   int64  `json:"machineId"`
+	ExternalID  string `json:"externalId"`
+	ContentHash string `json:"contentHash"`
+	ShotID      int64  `json:"shotId"`
+}
+
+// Valid reports whether id can be stored: the machine id is usable without
+// overflowing the global shot id arithmetic, the external id follows the
+// ingest parser's rule (1 to 64 characters, no control characters), the
+// content hash is 64 lowercase hex characters and the shot id lies inside the
+// machine's own range.
+func (id IngestID) Valid() bool {
+	if id.MachineID <= 0 || id.MachineID > math.MaxInt64/MachineIDOffset-1 {
+		return false
+	}
+	if !validIngestExternalID(id.ExternalID) {
+		return false
+	}
+	if len(id.ContentHash) != 64 {
+		return false
+	}
+	for i := 0; i < len(id.ContentHash); i++ {
+		c := id.ContentHash[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	first := ToGlobalShotID(id.MachineID, 0)
+	return id.ShotID > first && id.ShotID < first+MachineIDOffset
+}
+
+// validIngestExternalID mirrors the ingest parser's shotId rule: 1 to 64
+// characters without control characters.
+func validIngestExternalID(s string) bool {
+	n := utf8.RuneCountInString(s)
+	if n < 1 || n > 64 {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
 }

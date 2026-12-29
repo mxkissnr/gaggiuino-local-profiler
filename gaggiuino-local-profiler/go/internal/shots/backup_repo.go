@@ -138,13 +138,16 @@ func (r *Repository) TrashMap() (map[string]int64, error) {
 // Annotations holds already-schema-checked annotation objects keyed by
 // decimal shot id; Trash holds resolved deleted_at millis keyed the same
 // way (filtered here to ids that were actually restored); LibraryJSON is
-// the marshalled library.Library blob (nil = do not touch the library).
+// the marshalled library.Library blob (nil = do not touch the library);
+// IngestIDs are the validated rows of the open interface's ingest_shots table
+// (nil = do not touch it, non-nil — also empty — replaces it).
 type RestoreInput struct {
 	Shots       func(yield func(Shot) error) error
 	Annotations map[string]map[string]any
 	Trash       map[string]int64
 	Blocklist   []string
 	LibraryJSON []byte
+	IngestIDs   []IngestID
 }
 
 // RestoreShots is the Option B-lite transactional structured restore
@@ -305,6 +308,26 @@ func (r *Repository) RestoreShots(in RestoreInput) error {
 		for _, v := range in.Blocklist {
 			if _, err := blkStmt.Exec(v); err != nil {
 				return fmt.Errorf("shots: restoring blocklist entry %q: %w", v, err)
+			}
+		}
+	}
+
+	if in.IngestIDs != nil {
+		if _, err := tx.Exec(`DELETE FROM ingest_shots`); err != nil {
+			return fmt.Errorf("shots: clearing ingest ids: %w", err)
+		}
+		// The primary key is (machine_id, external_id), so a backup that repeats
+		// a key would abort the whole restore on a plain INSERT. OR IGNORE keeps
+		// the first occurrence and moves on. A row whose shot is not in the backup
+		// is still valid: it keeps a deleted shot from coming back.
+		ingestStmt, err := tx.Prepare(`INSERT OR IGNORE INTO ingest_shots (machine_id, external_id, content_hash, shot_id) VALUES (?, ?, ?, ?)`)
+		if err != nil {
+			return fmt.Errorf("shots: preparing ingest id insert: %w", err)
+		}
+		defer ingestStmt.Close()
+		for _, row := range in.IngestIDs {
+			if _, err := ingestStmt.Exec(row.MachineID, row.ExternalID, row.ContentHash, row.ShotID); err != nil {
+				return fmt.Errorf("shots: restoring ingest id %q: %w", row.ExternalID, err)
 			}
 		}
 	}
