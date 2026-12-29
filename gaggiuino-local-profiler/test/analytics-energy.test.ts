@@ -59,4 +59,14 @@ describe('Energy section (#2511)', () => {
   it('shows the energy alone without a price', () => {
     expect(mod.energySumText(1240, null)).toBe('1.24 kWh');
   });
+
+  it('shows small totals in Wh and stays in kWh from 0 Wh and 10 Wh on', () => {
+    expect(mod.energySumText(4.2, null)).toBe('4.2 Wh');
+    expect(mod.energySumText(0, null)).toBe('0.00 kWh');
+    expect(mod.energySumText(10, null)).toBe('0.01 kWh');
+  });
+
+  it('shows a sub-cent cost with two significant digits instead of 0.00', () => {
+    expect(mod.energySumText(4.2, 0.0012)).not.toContain('0.00');
+  });
 });
