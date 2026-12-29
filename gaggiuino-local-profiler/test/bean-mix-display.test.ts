@@ -92,6 +92,8 @@ interface FakeNode {
     toggle: (c: string) => void;
   };
   appendChild: (c: FakeNode) => FakeNode;
+  setAttribute: (name: string, value: string) => void;
+  ariaLabel: string | null;
 }
 
 function makeNode(tag: string): FakeNode {
@@ -123,6 +125,8 @@ function makeNode(tag: string): FakeNode {
       node.children.push(c);
       return c;
     },
+    setAttribute: () => {},
+    ariaLabel: null,
   };
   return node;
 }
@@ -192,9 +196,7 @@ describe('shot list bean line (#1837)', () => {
     renderSidebar();
     filterShots('brazil');
     const wrappers = collect(shotsEl, n => n.classList.contains('shot-wrapper'));
-    const display = (id: number) => wrappers.find(w => w.id === `wrapper-${id}`)!.style.display;
-    expect(display(1)).toBe('');
-    expect(display(2)).toBe('none');
+    expect(wrappers.map(w => w.id)).toEqual(['wrapper-1']);
   });
 
   it('the bean filter matches a mixed shot through a non-primary bean', () => {
@@ -204,12 +206,10 @@ describe('shot list bean line (#1837)', () => {
     ];
     renderSidebar();
     setBeanFilter(2, 'Brazil Santos');
-    const wrappers = collect(shotsEl, n => n.classList.contains('shot-wrapper'));
-    const display = (id: number) => wrappers.find(w => w.id === `wrapper-${id}`)!.style.display;
-    expect(display(1)).toBe('');
-    expect(display(2)).toBe('none');
+    const rows = () => collect(shotsEl, n => n.classList.contains('shot-wrapper')).map(w => w.id);
+    expect(rows()).toEqual(['wrapper-1']);
     clearBeanFilter();
-    expect(display(2)).toBe('');
+    expect(rows()).toEqual(expect.arrayContaining(['wrapper-1', 'wrapper-2']));
   });
 });
 
