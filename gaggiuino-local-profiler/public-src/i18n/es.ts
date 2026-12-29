@@ -544,6 +544,7 @@ const es: Partial<Translations> = {
     settings_mqtt_host:'Host del broker', settings_mqtt_port:'Puerto', settings_mqtt_username:'Usuario (opcional)', settings_mqtt_password:'Contraseña (opcional)', settings_mqtt_password_stored:'Sin cambios — dejar vacío para conservar', settings_mqtt_password_discovered:'De Home Assistant — dejar vacío para usarla', settings_mqtt_password_remove:'Eliminar contraseña', settings_mqtt_prefix:'Prefijo de topic', settings_mqtt_tls:'Conexión cifrada (TLS)',
     settings_mqtt_save:'Guardar', settings_mqtt_apply:'Aplicar a la máquina', settings_mqtt_host_required:'Introduce un host de broker',
     settings_mqtt_saved:'Guardado', settings_mqtt_save_error:(msg)=>`Error: ${msg}`,
+    settings_mqtt_state_waiting:'Esperando a la máquina. GLP se conecta al broker en cuanto esté accesible.',
     settings_mqtt_state_connecting:'Conectando con el broker …', settings_mqtt_state_connected:'Conectado al broker',
     settings_mqtt_state_refused:'El broker rechazó el inicio de sesión. Revisa el usuario y la contraseña.', settings_mqtt_state_unreachable:'No se puede acceder al broker. Revisa el host y el puerto.',
     settings_mqtt_applying:'Aplicando …', settings_mqtt_applied:'Aplicado a la máquina', settings_mqtt_apply_error:(msg)=>`Error: ${msg}`,

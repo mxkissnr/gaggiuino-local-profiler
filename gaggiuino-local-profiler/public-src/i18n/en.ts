@@ -544,6 +544,7 @@ const en: Translations = {
     settings_mqtt_host:'Broker host', settings_mqtt_port:'Port', settings_mqtt_username:'Username (optional)', settings_mqtt_password:'Password (optional)', settings_mqtt_password_stored:'Unchanged — leave blank to keep', settings_mqtt_password_discovered:'From Home Assistant — leave blank to use it', settings_mqtt_password_remove:'Remove password', settings_mqtt_prefix:'Topic prefix', settings_mqtt_tls:'Encrypted connection (TLS)',
     settings_mqtt_save:'Save', settings_mqtt_apply:'Apply to machine', settings_mqtt_host_required:'Please enter a broker host',
     settings_mqtt_saved:'Saved', settings_mqtt_save_error:(msg)=>`Error: ${msg}`,
+    settings_mqtt_state_waiting:'Waiting for the machine. GLP connects to the broker as soon as it can be reached.',
     settings_mqtt_state_connecting:'Connecting to the broker …', settings_mqtt_state_connected:'Connected to the broker',
     settings_mqtt_state_refused:'The broker refused the login. Check the user name and password.', settings_mqtt_state_unreachable:'The broker cannot be reached. Check the host and port.',
     settings_mqtt_applying:'Applying …', settings_mqtt_applied:'Applied to the machine', settings_mqtt_apply_error:(msg)=>`Error: ${msg}`,

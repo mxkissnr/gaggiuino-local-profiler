@@ -53,6 +53,7 @@ function endMqttStatePoll(): number {
 
 function mqttConnectionText(state: MqttSettings['connection']): string {
   switch (state) {
+    case 'waiting': return t('settings_mqtt_state_waiting');
     case 'connecting': return t('settings_mqtt_state_connecting');
     case 'connected': return t('settings_mqtt_state_connected');
     case 'refused': return t('settings_mqtt_state_refused');
@@ -81,7 +82,7 @@ async function pollMqttState(series: number): Promise<void> {
       const text = mqttConnectionText(settings.connection);
       const resultEl = document.getElementById('mqttSettingsResult');
       if (resultEl && text) resultEl.textContent = text;
-      if (settings.connection !== undefined && settings.connection !== 'connecting') return;
+      if (settings.connection !== undefined && settings.connection !== 'connecting' && settings.connection !== 'waiting') return;
     } catch { /* errors while asking are ignored */ }
   }
 }

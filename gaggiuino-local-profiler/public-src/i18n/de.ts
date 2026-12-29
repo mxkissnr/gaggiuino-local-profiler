@@ -544,6 +544,7 @@ const de: Partial<Translations> = {
     settings_mqtt_host:'Broker-Host', settings_mqtt_port:'Port', settings_mqtt_username:'Benutzername (optional)', settings_mqtt_password:'Passwort (optional)', settings_mqtt_password_stored:'Unverändert — leer lassen zum Beibehalten', settings_mqtt_password_discovered:'Aus Home Assistant — leer lassen zum Übernehmen', settings_mqtt_password_remove:'Passwort entfernen', settings_mqtt_prefix:'Topic-Präfix', settings_mqtt_tls:'Verschlüsselte Verbindung (TLS)',
     settings_mqtt_save:'Speichern', settings_mqtt_apply:'Auf Maschine übertragen', settings_mqtt_host_required:'Bitte einen Broker-Host angeben',
     settings_mqtt_saved:'Gespeichert', settings_mqtt_save_error:(msg)=>`Fehler: ${msg}`,
+    settings_mqtt_state_waiting:'Wartet auf die Maschine. GLP verbindet sich mit dem Broker, sobald sie erreichbar ist.',
     settings_mqtt_state_connecting:'Verbindung zum Broker wird aufgebaut …', settings_mqtt_state_connected:'Mit dem Broker verbunden',
     settings_mqtt_state_refused:'Der Broker hat die Anmeldung abgelehnt. Prüfe Benutzername und Passwort.', settings_mqtt_state_unreachable:'Der Broker ist nicht erreichbar. Prüfe Host und Port.',
     settings_mqtt_applying:'Übertrage …', settings_mqtt_applied:'An die Maschine übertragen', settings_mqtt_apply_error:(msg)=>`Fehler: ${msg}`,
