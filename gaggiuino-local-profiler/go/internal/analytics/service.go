@@ -99,7 +99,7 @@ type Sample struct {
 // the same otherwise.
 func (s *Service) Samples(machineID int64, keep func(shot shots.Shot, beans []library.Entity) bool) ([]Sample, error) {
 	if s.cache != nil && keep == nil {
-		return s.cache.samples(func() ([]Sample, error) {
+		return s.cache.get(func() ([]Sample, error) {
 			return s.pass(0, nil)
 		}, machineID)
 	}

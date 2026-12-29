@@ -24,11 +24,11 @@ func (s *Service) WithCache(version func() (int64, error)) *Service {
 	return s
 }
 
-// samples returns the cached samples of machineID (0 = every machine),
+// get returns the cached samples of machineID (0 = every machine),
 // running the pass when the version changed or no cached set exists. The
 // version is read before the pass and the samples stored under it, so a
 // write during the pass costs one more pass and never serves old data.
-func (c *samplesCache) samples(pass func() ([]Sample, error), machineID int64) ([]Sample, error) {
+func (c *samplesCache) get(pass func() ([]Sample, error), machineID int64) ([]Sample, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
