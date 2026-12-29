@@ -115,6 +115,10 @@ type appConfig struct {
 	// main() tees stderr into, handed to the MCP get_diagnostics tool. Nil in
 	// tests that build appConfig directly, which the tool tolerates.
 	logs mcp.LogSource
+	// stopping is cancelled when a graceful stop begins (and at test
+	// teardown), releasing the database change watcher's connection before
+	// sqlDB.Close runs. Nil outside main; buildApp uses ctx instead.
+	stopping context.Context
 }
 
 func configFromEnv() appConfig {
@@ -140,14 +144,18 @@ func main() {
 	cfg := configFromEnv()
 	cfg.logs = logs
 
-	handler, sqlDB, err := buildApp(context.Background(), cfg)
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer sqlDB.Close()
-
 	baseCtx, cancelBase := context.WithCancel(context.Background())
 	defer cancelBase()
+	cfg.stopping = baseCtx
+
+	handler, sqlDB, err := buildApp(context.Background(), cfg)
+	if err != nil {
+		cancelBase()
+		log.Fatal(err)
+	}
+	// Registered after cancelBase's defer above, so it runs first: the change
+	// watcher's connection is released before the database closes.
+	defer sqlDB.Close()
 
 	addr := ":" + cfg.port
 	ln, err := net.Listen("tcp", addr)
@@ -247,6 +255,16 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	sqlDB, err := db.Open(dbPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("opening database at %s: %w", dbPath, err)
+	}
+
+	stopCtx := cfg.stopping
+	if stopCtx == nil {
+		stopCtx = ctx
+	}
+	changesCounter, err := db.WatchChanges(stopCtx, sqlDB)
+	if err != nil {
+		sqlDB.Close()
+		return nil, nil, fmt.Errorf("watching database changes: %w", err)
 	}
 
 	token, err := auth.LoadOrCreateToken(tokenPath)
@@ -380,7 +398,7 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	libraryHandlers.RegisterRoutes(mux)
 
 	// Statistics page figures, computed in Go (#2320).
-	analytics.NewHandlers(analytics.NewService(shots.NewService(shotsRepo), libRepo).WithEnergy(shotsRepo)).
+	analytics.NewHandlers(analytics.NewService(shots.NewService(shotsRepo), libRepo).WithEnergy(shotsRepo).WithCache(changesCounter.Version)).
 		WithGrindCombos(func(lib library.Library, beanID int64, beanName string) ([]library.GrindCombo, error) {
 			return library.BestGrindCombos(lib, shotsRepo, beanID, beanName)
 		}).
