@@ -10,12 +10,13 @@ import (
 	"time"
 )
 
-// expectedPoolSize mirrors Open()'s max(4, NumCPU) after the migration phase.
+// expectedPoolSize mirrors Open()'s max(4, NumCPU) after the migration phase
+// plus the one connection WatchChanges keeps.
 func expectedPoolSize() int {
 	if n := runtime.NumCPU(); n > 4 {
-		return n
+		return n + 1
 	}
-	return 4
+	return 4 + 1
 }
 
 // TestOpen_PoolAppliesPragmasToEveryConnection forces the pool to hand out
