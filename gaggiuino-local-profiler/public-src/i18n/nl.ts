@@ -544,6 +544,7 @@ const nl: Partial<Translations> = {
     settings_mqtt_host:'Broker-host', settings_mqtt_port:'Poort', settings_mqtt_username:'Gebruikersnaam (optioneel)', settings_mqtt_password:'Wachtwoord (optioneel)', settings_mqtt_password_stored:'Ongewijzigd — laat leeg om te behouden', settings_mqtt_password_discovered:'Uit Home Assistant — laat leeg om te gebruiken', settings_mqtt_password_remove:'Wachtwoord verwijderen', settings_mqtt_prefix:'Topic-prefix', settings_mqtt_tls:'Versleutelde verbinding (TLS)',
     settings_mqtt_save:'Opslaan', settings_mqtt_apply:'Toepassen op machine', settings_mqtt_host_required:'Voer een broker-host in',
     settings_mqtt_saved:'Opgeslagen', settings_mqtt_save_error:(msg)=>`Fout: ${msg}`,
+    settings_mqtt_state_waiting:'Wacht op de machine. GLP maakt verbinding met de broker zodra die bereikbaar is.',
     settings_mqtt_state_connecting:'Verbinden met de broker …', settings_mqtt_state_connected:'Verbonden met de broker',
     settings_mqtt_state_refused:'De broker heeft de aanmelding geweigerd. Controleer gebruikersnaam en wachtwoord.', settings_mqtt_state_unreachable:'De broker is niet bereikbaar. Controleer host en poort.',
     settings_mqtt_applying:'Toepassen …', settings_mqtt_applied:'Toegepast op de machine', settings_mqtt_apply_error:(msg)=>`Fout: ${msg}`,

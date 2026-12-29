@@ -164,8 +164,8 @@ func TestConnectionState(t *testing.T) {
 	}
 	conn := Conn{Host: "192.168.1.50", Port: 1883, Username: "broker-user", Password: "broker-pass", Prefix: "gaggiuino"}
 
-	if got := c.ConnectionState(conn); got != "connecting" {
-		t.Fatalf("ConnectionState without a session = %q, want connecting", got)
+	if got := c.ConnectionState(conn); got != "waiting" {
+		t.Fatalf("ConnectionState without a session = %q, want waiting", got)
 	}
 	if len(c.sessions) != 0 {
 		t.Fatal("ConnectionState opened a session")

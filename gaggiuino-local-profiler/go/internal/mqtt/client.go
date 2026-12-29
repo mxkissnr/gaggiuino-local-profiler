@@ -42,6 +42,7 @@ const maxMQTTPayload = 64 << 10
 
 // Connection states reported in the settings view.
 const (
+	connStateWaiting     = "waiting"
 	connStateConnecting  = "connecting"
 	connStateConnected   = "connected"
 	connStateRefused     = "refused"
@@ -176,13 +177,13 @@ func (c *Client) getSession(conn Conn) *session {
 }
 
 // ConnectionState reports the connection state of an existing session without
-// opening one; "connecting" without a session.
+// opening one; "waiting" without a session.
 func (c *Client) ConnectionState(conn Conn) string {
 	c.mu.Lock()
 	s, ok := c.sessions[conn.key()]
 	c.mu.Unlock()
 	if !ok {
-		return connStateConnecting
+		return connStateWaiting
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
