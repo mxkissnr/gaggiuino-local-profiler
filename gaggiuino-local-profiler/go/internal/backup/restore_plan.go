@@ -33,7 +33,7 @@ type restorePlan struct {
 	// annotationsSkipped counts the file's annotations that fail validation.
 	annotationsSkipped int
 	validTrash         map[string]int64
-	blocklist          []string // non-nil (possibly empty) = wipe+rewrite the blocklist
+	blocklist          []string         // non-nil (possibly empty) = wipe+rewrite the blocklist
 	ingestIDs          []shots.IngestID // non-nil (possibly empty) = wipe+rewrite ingest_shots
 
 	// achievements belong to the shots section; ReplaceAll runs in its own tx

@@ -203,7 +203,7 @@ var knownBundleKeys = map[string]bool{
 	"trash": true, "ingest_shots": true, "maintenance": true, "maintenance_log": true,
 	"orders": true, "machines": true, "machine_backups": true, "achievements": true,
 	"kv": true, "secrets": true,
-	"images":  true, "dryRun": true, "passphrase": true, "restoreMqtt": true,
+	"images": true, "dryRun": true, "passphrase": true, "restoreMqtt": true,
 }
 
 // skipJSONValue consumes exactly one JSON value from dec without
