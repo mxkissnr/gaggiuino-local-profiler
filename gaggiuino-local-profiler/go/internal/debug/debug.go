@@ -9,6 +9,7 @@
 // thing each handler does, and a non-dev build answers 404 with an empty
 // body — the same response an unregistered route would give, so a real
 // install can't even tell the route exists.
+// Under the Supervisor they also need an owner request (auth.IsOwnerRequest).
 //
 // /api/debug/import-db's body is bounded with
 // http.MaxBytesReader(w, r.Body, importDBMaxBytes) — that reader IS the
@@ -147,10 +148,24 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	}
 }
 
-// exportDB serves GET /api/debug/export-db.
-func (h *Handlers) exportDB(w http.ResponseWriter, r *http.Request) {
+// dbAccessAllowed answers the request itself and returns false unless this is
+// a dev build and an owner request (#2648): the raw database holds the MQTT
+// password and decides which switch GLP controls in Home Assistant.
+func (h *Handlers) dbAccessAllowed(w http.ResponseWriter, r *http.Request) bool {
 	if !h.devBuild {
 		w.WriteHeader(http.StatusNotFound)
+		return false
+	}
+	if !auth.IsOwnerRequest(r) {
+		httputil.WriteError(w, http.StatusForbidden, "only available when GLP is opened in Home Assistant")
+		return false
+	}
+	return true
+}
+
+// exportDB serves GET /api/debug/export-db.
+func (h *Handlers) exportDB(w http.ResponseWriter, r *http.Request) {
+	if !h.dbAccessAllowed(w, r) {
 		return
 	}
 
@@ -195,8 +210,7 @@ func (h *Handlers) exportDB(w http.ResponseWriter, r *http.Request) {
 
 // importDB serves POST /api/debug/import-db.
 func (h *Handlers) importDB(w http.ResponseWriter, r *http.Request) {
-	if !h.devBuild {
-		w.WriteHeader(http.StatusNotFound)
+	if !h.dbAccessAllowed(w, r) {
 		return
 	}
 

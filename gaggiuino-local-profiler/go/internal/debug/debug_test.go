@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/auth"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/db"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
 )
@@ -454,5 +455,66 @@ func TestDebugMachine_ReturnsFetchedStatus(t *testing.T) {
 	data, _ := resp["data"].(map[string]any)
 	if data["firmware"] != "1.2.3" {
 		t.Errorf("returned data = %+v, want the fetched firmware 1.2.3", resp["data"])
+	}
+}
+
+// #2648: under the Supervisor the API token is no proof of ownership, so the
+// raw database is only served and replaced through Ingress. The spoofed case
+// sends the Ingress header from a LAN address.
+func TestDebugDB_NeedsOwnerRequest(t *testing.T) {
+	ingress := auth.SupervisorIngressIP + ":1234"
+	for _, tc := range []struct {
+		name, supervisorToken, remoteAddr, ingressPath string
+		allowed                                        bool
+	}{
+		{"direct port under the Supervisor", "tok", "192.168.1.20:1234", "", false},
+		{"spoofed Ingress header", "tok", "192.168.1.20:1234", auth.HAIngressPrefix + "x", false},
+		{"Ingress", "tok", ingress, auth.HAIngressPrefix + "x", true},
+		{"standalone", "", "192.168.1.20:1234", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("GLP_DEV_BUILD", "dev")
+			t.Setenv("SUPERVISOR_TOKEN", tc.supervisorToken)
+			dir := t.TempDir()
+			dbPath := filepath.Join(dir, "glp.db")
+			mux := newMux(NewHandlers(openTestDB(t, dbPath), dbPath, nil))
+			do := func(method, path string, body []byte) *httptest.ResponseRecorder {
+				req := httptest.NewRequest(method, path, bytes.NewReader(body))
+				req.RemoteAddr = tc.remoteAddr
+				if tc.ingressPath != "" {
+					req.Header.Set("X-Ingress-Path", tc.ingressPath)
+				}
+				rec := httptest.NewRecorder()
+				mux.ServeHTTP(rec, req)
+				return rec
+			}
+
+			want := http.StatusForbidden
+			if tc.allowed {
+				want = http.StatusOK
+			}
+			export := do(http.MethodGet, "/api/debug/export-db", nil)
+			if export.Code != want {
+				t.Errorf("export: status = %d, want %d", export.Code, want)
+			}
+			if leaked := bytes.Contains(export.Body.Bytes(), sqliteMagic); leaked != tc.allowed {
+				t.Errorf("export: body holds a database = %v, want %v", leaked, tc.allowed)
+			}
+
+			upload, err := os.ReadFile(dbPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.allowed {
+				upload = export.Body.Bytes()
+			}
+			if rec := do(http.MethodPost, "/api/debug/import-db", upload); rec.Code != want {
+				t.Errorf("import: status = %d, want %d; body=%s", rec.Code, want, rec.Body.String())
+			}
+			backups, _ := filepath.Glob(filepath.Join(dir, "pre-import-backup-*.db"))
+			if replaced := len(backups) > 0; replaced != tc.allowed {
+				t.Errorf("import: database replaced = %v, want %v", replaced, tc.allowed)
+			}
+		})
 	}
 }

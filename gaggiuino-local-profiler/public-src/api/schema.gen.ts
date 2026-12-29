@@ -9128,6 +9128,13 @@ export interface paths {
                         "application/octet-stream": string;
                     };
                 };
+                /** @description Under the Home Assistant Supervisor, the request did not arrive through Ingress (#2648) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description Not a dev-channel build — route does not exist */
                 404: {
                     headers: {
@@ -9194,6 +9201,13 @@ export interface paths {
                 };
                 /** @description No file uploaded, not a SQLite database (magic-byte check), or the uploaded database failed validation (integrity_check / schema probe) */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Under the Home Assistant Supervisor, the request did not arrive through Ingress (#2648) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };

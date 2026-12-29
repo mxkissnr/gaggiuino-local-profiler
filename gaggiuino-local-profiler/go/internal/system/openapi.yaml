@@ -5834,6 +5834,7 @@ paths:
               description: Exact size of the database file in bytes (set after the WAL checkpoint) — the frontend uses it for a determinate download progress bar.
               schema: { type: integer }
           content: { application/octet-stream: { schema: { type: string, format: binary } } }
+        "403": { description: "Under the Home Assistant Supervisor, the request did not arrive through Ingress (#2648)" }
         "404": { description: "Not a dev-channel build — route does not exist" }
         "429": { description: "Rate limit exceeded — dedicated per-IP export-db limit, 5/min (#999)" }
         "500": { description: Export failed }
@@ -5857,6 +5858,7 @@ paths:
       responses:
         "200": { description: "{ ok: true, restartRequired: true, backupPath }" }
         "400": { description: "No file uploaded, not a SQLite database (magic-byte check), or the uploaded database failed validation (integrity_check / schema probe)" }
+        "403": { description: "Under the Home Assistant Supervisor, the request did not arrive through Ingress (#2648)" }
         "404": { description: "Not a dev-channel build — route does not exist" }
         "413": { description: "Uploaded file exceeds the 500 MB limit" }
         "500": { description: Import failed }
