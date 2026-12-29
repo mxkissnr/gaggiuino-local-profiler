@@ -475,14 +475,14 @@ describe('_maintVerdictState (#1923)', () => {
     expect(state.tile?.task).toBe('due-task');
   });
 
-  it('counts a never-done task as never, and still reports due', () => {
+  it('counts a never-done task as due', () => {
     const state = _maintVerdictState([tile('backflush', 'never'), tile('descaling', 'ok')]);
     expect(state.kind).toBe('due');
     expect(state.dueCount).toBe(0);
     expect(state.neverCount).toBe(1);
   });
 
-  it('counts due and never separately', () => {
+  it('counts due and never together', () => {
     const state = _maintVerdictState([
       tile('a', 'due'), tile('b', 'never'), tile('c', 'soon'), tile('d', 'ok'),
     ]);
