@@ -44,7 +44,7 @@ See [Coffee Library](Coffee-Library).
 ## Profiles
 
 - **Editor:** create, change and duplicate Gaggiuino and GaggiMate profiles phase by phase, with a preview, and save them to the machine.
-- **Suggestions for a bean:** ⚠ experimental. A first profile based on roast and processing. Check it before you send it to the machine.
+- **Suggestions for a bean:** ⚠ experimental, Gaggiuino only. A first profile based on roast and processing. Check it before you send it to the machine.
 - **Proven profiles:** each bean shows the profiles you rated best with it.
 
 ### Target time per profile
