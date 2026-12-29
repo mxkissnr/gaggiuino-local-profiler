@@ -36,8 +36,58 @@ let _discovery: MqttDiscovery = {};
 // the empty string), and so the "Remove password" toggle only shows up
 // when there is something to remove.
 let _hasStoredPassword = false;
+// #2658: each load or save starts a new series, ending any pending state poll.
+let _stateSeries = 0;
+let _statePollTimer: ReturnType<typeof setTimeout> | undefined;
+let _statePollWake: (() => void) | undefined;
+
+function endMqttStatePoll(): number {
+  if (_statePollTimer !== undefined) clearTimeout(_statePollTimer);
+  _statePollTimer = undefined;
+  _stateSeries += 1;
+  const wake = _statePollWake;
+  _statePollWake = undefined;
+  if (wake) wake();
+  return _stateSeries;
+}
+
+function mqttConnectionText(state: MqttSettings['connection']): string {
+  switch (state) {
+    case 'connecting': return t('settings_mqtt_state_connecting');
+    case 'connected': return t('settings_mqtt_state_connected');
+    case 'refused': return t('settings_mqtt_state_refused');
+    case 'unreachable': return t('settings_mqtt_state_unreachable');
+    default: return '';
+  }
+}
+
+async function pollMqttState(series: number): Promise<void> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await new Promise<void>(resolve => {
+      _statePollWake = resolve;
+      _statePollTimer = setTimeout(() => {
+        _statePollTimer = undefined;
+        _statePollWake = undefined;
+        resolve();
+      }, 2000);
+    });
+    if (series !== _stateSeries) return;
+    try {
+      const r = await getMqttSettings();
+      if (series !== _stateSeries) return;
+      if (!r.ok) continue;
+      const settings = await r.json() as MqttSettings;
+      if (series !== _stateSeries) return;
+      const text = mqttConnectionText(settings.connection);
+      const resultEl = document.getElementById('mqttSettingsResult');
+      if (resultEl && text) resultEl.textContent = text;
+      if (settings.connection !== undefined && settings.connection !== 'connecting') return;
+    } catch { /* errors while asking are ignored */ }
+  }
+}
 
 export async function loadMqttSettings(): Promise<void> {
+  endMqttStatePoll();
   try {
     const [settingsRes, discoveryRes] = await Promise.all([
       getMqttSettings(),
@@ -70,6 +120,9 @@ export async function loadMqttSettings(): Promise<void> {
     const hint = document.getElementById('mqttDiscoveryHint');
     if (hint) hint.innerHTML = _discovery.available ? html`${CHECK_ICON_SVG} ${tHtml('settings_mqtt_discovered')}` : tHtml('settings_mqtt_not_discovered');
 
+    const resultEl = document.getElementById('mqttSettingsResult');
+    if (resultEl) resultEl.textContent = _selectedTransport === 'mqtt' ? mqttConnectionText(settings.connection) : '';
+
     renderMqttSettingsCard();
   } catch { /* offline/first-run — card just stays at its default state */ }
 }
@@ -94,6 +147,7 @@ export function setMqttTransport(value: string): void {
 
 export async function saveMqttSettings(): Promise<void> {
   if (markOutOfRange(['mqttPort'])) return;
+  const series = endMqttStatePoll();
   const resultEl = document.getElementById('mqttSettingsResult');
   const payload: MqttSettingsInput = {
     transport: _selectedTransport,
@@ -139,7 +193,11 @@ export async function saveMqttSettings(): Promise<void> {
   }
   try {
     const r = await saveMqttSettingsRequest(payload);
-    if (r.ok) { if (resultEl) resultEl.innerHTML = html`${CHECK_ICON_SVG} ${tHtml('settings_mqtt_saved')}`; return; }
+    if (r.ok) {
+      if (resultEl) resultEl.innerHTML = html`${CHECK_ICON_SVG} ${tHtml('settings_mqtt_saved')}`;
+      if (payload.transport === 'mqtt' && series === _stateSeries) void pollMqttState(series);
+      return;
+    }
     const data = await r.json().catch(() => ({})) as { error?: string };
     if (resultEl) resultEl.textContent = t('settings_mqtt_save_error', data.error || r.status);
   } catch {
