@@ -14,10 +14,10 @@ import (
 // countingShots is a fake ShotSource that counts its passes, can return an
 // error and can bump the version during a pass.
 type countingShots struct {
-	rows    fakeShots
-	passes  int
-	err     error
-	onPass  func()
+	rows   fakeShots
+	passes int
+	err    error
+	onPass func()
 }
 
 func (c *countingShots) EachScoredExcludingTrash(_ func(shots.Shot) *shots.Bean, fn func(shots.Shot, *int) error) error {

@@ -31,7 +31,7 @@ type LibrarySource interface {
 type Service struct {
 	shots   ShotSource
 	library LibrarySource
-	energy  EnergySource   // nil: no energy section, see WithEnergy
+	energy  EnergySource  // nil: no energy section, see WithEnergy
 	cache   *samplesCache // nil: no samples cache, see WithCache
 }
 
