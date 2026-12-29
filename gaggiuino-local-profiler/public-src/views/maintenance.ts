@@ -237,27 +237,31 @@ export function _pickNextDueTile(tiles: MaintTile[]): MaintTile | null {
 }
 
 // The page's verdict (#1923): what needs attention, in one line plus the
-// count of tasks that are due. 'never' counts as due, matching the badge.
+// counts of tasks that are due and that were never done. The kind is 'due'
+// when either count is above 0.
 export interface MaintVerdictState {
   kind: 'due' | 'soon' | 'ok' | 'empty';
   tile: MaintTile | null;
   dueCount: number;
+  neverCount: number;
 }
 
 export function _maintVerdictState(active: MaintTile[]): MaintVerdictState {
   let dueCount = 0;
+  let neverCount = 0;
   let soon: MaintTile | null = null;
   let highest: MaintTile | null = null;
   for (const tile of active) {
     if (tile.d.status === 'paused') continue;
-    if (tile.d.status === 'due' || tile.d.status === 'never') dueCount++;
+    if (tile.d.status === 'due') dueCount++;
+    else if (tile.d.status === 'never') neverCount++;
     else if (tile.d.status === 'soon' && (!soon || tile.d.pct > soon.d.pct)) soon = tile;
     if (!highest || tile.d.pct > highest.d.pct) highest = tile;
   }
-  if (dueCount > 0) return { kind: 'due', tile: _pickNextDueTile(active), dueCount };
-  if (soon) return { kind: 'soon', tile: soon, dueCount };
-  if (highest) return { kind: 'ok', tile: highest, dueCount };
-  return { kind: 'empty', tile: null, dueCount };
+  if (dueCount > 0 || neverCount > 0) return { kind: 'due', tile: _pickNextDueTile(active), dueCount, neverCount };
+  if (soon) return { kind: 'soon', tile: soon, dueCount, neverCount };
+  if (highest) return { kind: 'ok', tile: highest, dueCount, neverCount };
+  return { kind: 'empty', tile: null, dueCount, neverCount };
 }
 
 // ── Rendering ───────────────────────────────────────────────────────────────
@@ -325,7 +329,7 @@ export function renderMaintenanceDashboard(data: MaintResponse, scope: MaintScop
   }
 
   const badge = document.getElementById('maintBadge');
-  if (badge) badge.style.display = verdict.dueCount > 0 ? 'inline-block' : 'none';
+  if (badge) badge.style.display = verdict.dueCount > 0 || verdict.neverCount > 0 ? 'inline-block' : 'none';
 }
 
 function _renderDisabledSection(container: HTMLElement, tiles: MaintTile[]): void {
@@ -364,11 +368,15 @@ export function _maintVerdictHtml(state: MaintVerdictState): Html {
     title = t('maint_verdict_ok');
     if (state.kind === 'ok') sub = `${t('maint_next_label')} ${taskName}`;
   }
+  if (state.dueCount > 0 && state.neverCount > 0) sub += ` · ${state.neverCount} × ${t('maint_never')}`;
 
   const doneBtn = state.kind === 'due' && tile
     ? html`<button type="button" class="btn btn--primary" data-action="mark-maint-done" data-task="${esc(tile.task)}" data-machine-id="${esc(tile.machineId)}">${tHtml('maint_next_action')}</button>`
     : html``;
-  const numClass = state.dueCount > 0 ? 'due' : 'ok';
+  const numClass = state.dueCount > 0 || state.neverCount > 0 ? 'due' : 'ok';
+  const neverOnly = state.dueCount === 0 && state.neverCount > 0;
+  const verdictNum = neverOnly ? state.neverCount : state.dueCount;
+  const verdictLbl = neverOnly ? t('maint_never') : t('maint_due');
   const cup = state.kind === 'ok'
     ? html`<span class="maint-cup" aria-hidden="true">${COFFEE_ICON_SVG}<span class="maint-steam"></span><span class="maint-steam"></span></span>`
     : html``;
@@ -383,8 +391,8 @@ export function _maintVerdictHtml(state: MaintVerdictState): Html {
         </div>
         <div class="analytics-verdict-score">
           ${cup}
-          <span class="analytics-verdict-score-num maint-verdict-num ${esc(numClass)}">${esc(state.dueCount)}</span>
-          <span class="analytics-verdict-score-lbl">${esc(t('maint_due'))}</span>
+          <span class="analytics-verdict-score-num maint-verdict-num ${esc(numClass)}">${esc(verdictNum)}</span>
+          <span class="analytics-verdict-score-lbl">${esc(verdictLbl)}</span>
         </div>
       </div>
       ${doneBtn}

@@ -7,11 +7,17 @@ import { localeFor } from '../../constants.js';
 import { formatDate, themeColor } from '../../utils.js';
 import { _analyticsReport, _chartCanvas, _counterText, _dateFromKey, _mutedTickColor } from './shared.js';
 
-// "1.24 kWh · €0.36", or the energy alone without a price.
+// "1.24 kWh · €0.36", "4.2 Wh" below 10 Wh, or the energy alone without a price.
 export function energySumText(wh: number, costEur: number | null): string {
   const locale = localeFor(S.currentLang);
-  const kwh = `${(wh / 1000).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kWh`;
-  return costEur === null ? kwh : `${kwh} · ${costEur.toLocaleString(locale, { style: 'currency', currency: 'EUR' })}`;
+  const energy = wh > 0 && wh < 10
+    ? `${wh.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} Wh`
+    : `${(wh / 1000).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kWh`;
+  if (costEur === null) return energy;
+  const cost = costEur > 0 && costEur < 0.01
+    ? new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumSignificantDigits: 2 }).format(costEur)
+    : costEur.toLocaleString(locale, { style: 'currency', currency: 'EUR' });
+  return `${energy} · ${cost}`;
 }
 
 // ── Energy (#2511) ──────────────────────────────────────────────────────────

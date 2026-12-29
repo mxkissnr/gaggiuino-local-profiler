@@ -160,8 +160,8 @@ function change(a: number | null | undefined, b: number | null | undefined, deci
   return a != null && b != null ? formatShownDelta(a, b, decimals, unit) : null;
 }
 
-// The duration shows whole seconds (mm:ss), so its change does too (#2457).
-const wholeSeconds = (s: number | null): number | null => (s != null ? Math.floor(s) : null);
+// The duration shows whole seconds (mm:ss), rounded like formatTimeLabel, so its change does too (#2457).
+const wholeSeconds = (s: number | null): number | null => (s != null ? Math.round(s) : null);
 
 const ratioText = (r: number | null | undefined): string => (r != null ? `1:${r.toFixed(1)}` : NONE);
 const timeText = (s: number | null): string => (s != null ? formatTimeLabel(s) : NONE);
