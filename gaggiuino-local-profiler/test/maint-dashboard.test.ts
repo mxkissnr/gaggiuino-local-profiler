@@ -475,17 +475,19 @@ describe('_maintVerdictState (#1923)', () => {
     expect(state.tile?.task).toBe('due-task');
   });
 
-  it('counts a never-done task as due', () => {
+  it('counts a never-done task as never, and still reports due', () => {
     const state = _maintVerdictState([tile('backflush', 'never'), tile('descaling', 'ok')]);
     expect(state.kind).toBe('due');
-    expect(state.dueCount).toBe(1);
+    expect(state.dueCount).toBe(0);
+    expect(state.neverCount).toBe(1);
   });
 
-  it('counts due and never together', () => {
+  it('counts due and never separately', () => {
     const state = _maintVerdictState([
       tile('a', 'due'), tile('b', 'never'), tile('c', 'soon'), tile('d', 'ok'),
     ]);
-    expect(state.dueCount).toBe(2);
+    expect(state.dueCount).toBe(1);
+    expect(state.neverCount).toBe(1);
   });
 
   it('falls back to the highest-pct soon tile when nothing is due', () => {
@@ -572,9 +574,21 @@ describe('_maintVerdictHtml (#1923)', () => {
 
   it('puts the due count in the big number, due when > 0 and ok when 0', () => {
     const due = _maintVerdictHtml(_maintVerdictState([tile('a', 'due'), tile('b', 'never')]));
-    expect(due).toMatch(/maint-verdict-num due">2</);
+    expect(due).toMatch(/maint-verdict-num due">1</);
     const ok = _maintVerdictHtml(_maintVerdictState([tile('a', 'ok')]));
     expect(ok).toMatch(/maint-verdict-num ok">0</);
+  });
+
+  it('shows the never count in the sub line when both counts are above 0', () => {
+    const both = _maintVerdictHtml(_maintVerdictState([tile('a', 'due'), tile('b', 'never')]));
+    expect(both).toContain('· 1 × Never done');
+    expect(both).toMatch(/analytics-verdict-score-lbl">Due</);
+  });
+
+  it('shows the never-done count with the Never done label when only never tasks exist', () => {
+    const never = _maintVerdictHtml(_maintVerdictState([tile('a', 'never'), tile('b', 'never')]));
+    expect(never).toMatch(/maint-verdict-num due">2</);
+    expect(never).toMatch(/analytics-verdict-score-lbl">Never done</);
   });
 
   it('escapes a task name containing markup', () => {
