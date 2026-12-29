@@ -67,6 +67,6 @@ describe('Energy section (#2511)', () => {
   });
 
   it('shows a sub-cent cost with two significant digits instead of 0.00', () => {
-    expect(mod.energySumText(4.2, 0.0012)).not.toContain('0.00');
+    expect(mod.energySumText(4.2, 0.0012)).toContain('€0.0012');
   });
 });
