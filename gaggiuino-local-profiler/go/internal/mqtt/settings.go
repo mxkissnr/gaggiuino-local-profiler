@@ -55,10 +55,11 @@ type SettingsView struct {
 	HasPassword bool          `json:"hasPassword"`
 	Prefix      string        `json:"prefix"`
 	TLS         bool          `json:"tls"`
+	Connection  string        `json:"connection"`
 }
 
-// redact builds the client-facing view of s.
-func redact(s Settings) SettingsView {
+// redact builds the client-facing view of s with the given connection state.
+func redact(s Settings, connection string) SettingsView {
 	return SettingsView{
 		Transport:   s.Transport,
 		Host:        s.Host,
@@ -67,6 +68,7 @@ func redact(s Settings) SettingsView {
 		HasPassword: s.Password != "",
 		Prefix:      s.Prefix,
 		TLS:         s.TLS,
+		Connection:  connection,
 	}
 }
 

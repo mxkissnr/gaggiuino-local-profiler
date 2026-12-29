@@ -2387,6 +2387,7 @@ components:
         hasPassword: { type: boolean, description: "Whether a password is stored (never the password itself, #1050)" }
         prefix: { type: string }
         tls: { type: boolean, description: "Whether GLP connects to the broker over TLS" }
+        connection: { type: string, enum: [off, connecting, connected, refused, unreachable], description: "State of the live MQTT connection: off when MQTT is not active or no broker is set." }
 
     MqttSettingsInput:
       type: object
@@ -2394,9 +2395,10 @@ components:
       description: >
         POST /api/mqtt/settings request body (go/internal/mqtt's
         parseSettings). Only transport is required; every other field is
-        optional and keeps its current value (or schema default) when omitted.
-        password is write-only (absent keeps the stored password unchanged,
-        #1050) and clearPassword wipes it regardless (#1062).
+        optional and an omitted one is reset to its default. password is
+        write-only: an omitted password keeps the stored one as long as the
+        broker stays the same (MergeCredentials), and clearPassword wipes it
+        regardless (#1062).
       properties:
         transport: { type: string, enum: [websocket, mqtt] }
         host: { type: string }

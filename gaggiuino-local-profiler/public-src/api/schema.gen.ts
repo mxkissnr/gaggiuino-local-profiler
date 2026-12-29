@@ -11956,8 +11956,13 @@ export interface components {
             prefix: string;
             /** @description Whether GLP connects to the broker over TLS */
             tls: boolean;
+            /**
+             * @description State of the live MQTT connection: off when MQTT is not active or no broker is set.
+             * @enum {string}
+             */
+            connection: "off" | "connecting" | "connected" | "refused" | "unreachable";
         };
-        /** @description POST /api/mqtt/settings request body (go/internal/mqtt's parseSettings). Only transport is required; every other field is optional and keeps its current value (or schema default) when omitted. password is write-only (absent keeps the stored password unchanged, #1050) and clearPassword wipes it regardless (#1062). */
+        /** @description POST /api/mqtt/settings request body (go/internal/mqtt's parseSettings). Only transport is required; every other field is optional and an omitted one is reset to its default. password is write-only: an omitted password keeps the stored one as long as the broker stays the same (MergeCredentials), and clearPassword wipes it regardless (#1062). */
         MqttSettingsInput: {
             /** @enum {string} */
             transport: "websocket" | "mqtt";

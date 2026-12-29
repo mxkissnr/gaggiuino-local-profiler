@@ -1,9 +1,11 @@
 package mqtt
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,6 +14,7 @@ import (
 	"testing"
 
 	paho "github.com/eclipse/paho.mqtt.golang"
+	"github.com/eclipse/paho.mqtt.golang/packets"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/db"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
@@ -140,6 +143,88 @@ func TestConnect_IPv6BrokerURL(t *testing.T) {
 // DisconnectAll running while connect() is between the SSRF guard and storing
 // the client (the guard holds no session lock while it resolves DNS) must not
 // leave a started client reconnecting to the old broker forever.
+// statePahoClient is the newPahoClient seam's stand-in for the connection-state
+// tests: it reports a controllable IsConnectionOpen and records no socket use.
+type statePahoClient struct {
+	paho.Client
+	open bool
+}
+
+func (f *statePahoClient) Connect() paho.Token      { return nil }
+func (f *statePahoClient) Disconnect(_ uint)        {}
+func (f *statePahoClient) IsConnectionOpen() bool   { return f.open }
+
+func TestConnectionState(t *testing.T) {
+	c := NewClient()
+	var opts *paho.ClientOptions
+	fake := &statePahoClient{}
+	c.newPahoClient = func(o *paho.ClientOptions) paho.Client {
+		opts = o
+		return fake
+	}
+	conn := Conn{Host: "192.168.1.50", Port: 1883, Username: "broker-user", Password: "broker-pass", Prefix: "gaggiuino"}
+
+	if got := c.ConnectionState(conn); got != "connecting" {
+		t.Fatalf("ConnectionState without a session = %q, want connecting", got)
+	}
+	if len(c.sessions) != 0 {
+		t.Fatal("ConnectionState opened a session")
+	}
+
+	c.connect(conn)
+	if opts == nil || opts.OnConnectionNotification == nil {
+		t.Fatal("connect() set no connection notification handler")
+	}
+	handler := opts.OnConnectionNotification
+
+	var logs bytes.Buffer
+	prevLog := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(prevLog) })
+
+	refused := paho.ConnectionNotificationFailed{Reason: packets.ErrorRefusedBadUsernameOrPassword}
+	handler(fake, refused)
+	if got := c.ConnectionState(conn); got != "refused" {
+		t.Fatalf("bad login state = %q, want refused", got)
+	}
+	handler(fake, paho.ConnectionNotificationFailed{Reason: packets.ErrorRefusedNotAuthorised})
+	if got := c.ConnectionState(conn); got != "refused" {
+		t.Fatalf("not authorised state = %q, want refused", got)
+	}
+	if lines := strings.Count(logs.String(), "refused the login"); lines != 1 {
+		t.Fatalf("refused login logged %d times, want 1: %s", lines, logs.String())
+	}
+	if strings.Contains(logs.String(), "broker-user") || strings.Contains(logs.String(), "broker-pass") {
+		t.Fatalf("refused log leaked credentials: %s", logs.String())
+	}
+	if !strings.Contains(logs.String(), "192.168.1.50") {
+		t.Fatalf("refused log has no broker address: %s", logs.String())
+	}
+
+	handler(fake, paho.ConnectionNotificationFailed{Reason: errors.New("dial tcp: no route to host")})
+	if got := c.ConnectionState(conn); got != "unreachable" {
+		t.Fatalf("network error state = %q, want unreachable", got)
+	}
+
+	fake.open = true
+	handler(fake, paho.ConnectionNotificationConnected{})
+	if got := c.ConnectionState(conn); got != "connected" {
+		t.Fatalf("connected state = %q, want connected", got)
+	}
+
+	fake.open = false
+	handler(fake, paho.ConnectionNotificationLost{})
+	if got := c.ConnectionState(conn); got != "connecting" {
+		t.Fatalf("lost state = %q, want connecting", got)
+	}
+
+	// A late connected event while the client says the link is closed must not stick.
+	handler(fake, paho.ConnectionNotificationConnected{})
+	if got := c.ConnectionState(conn); got != "connecting" {
+		t.Fatalf("stale connected event changed state to %q", got)
+	}
+}
+
 func TestConnect_DisconnectAllDuringConnect(t *testing.T) {
 	c := NewClient()
 	entered := make(chan struct{})
@@ -433,6 +518,46 @@ func TestRoute_SettingsGet_NeverReturnsPassword(t *testing.T) {
 // (above), the Settings UI's re-submitted form omits it entirely when
 // unchanged — POST must then keep the previously stored password instead
 // of overwriting it with an empty string.
+// TestSettingsViewConnection proves GET /api/mqtt/settings reports the
+// connection state: off for WebSocket, the client's state for MQTT.
+func TestSettingsViewConnection(t *testing.T) {
+	h, repo, m := newRoutes(t, &fakeAdapter{}, fakeSupervisor{err: errors.New("x")})
+	body := decode(t, do(t, m, http.MethodGet, "/api/mqtt/settings", ""))
+	if body["connection"] != "off" {
+		t.Fatalf("websocket connection = %v, want off", body["connection"])
+	}
+
+	settings := Settings{
+		Transport: TransportMQTT, Host: "192.168.1.50", Port: 1883,
+		Username: "u", Password: "super-secret", Prefix: "gaggiuino",
+	}
+	if _, err := repo.SaveSettings(settings); err != nil {
+		t.Fatalf("SaveSettings: %v", err)
+	}
+
+	c := NewClient()
+	var opts *paho.ClientOptions
+	fake := &statePahoClient{open: true}
+	c.newPahoClient = func(o *paho.ClientOptions) paho.Client {
+		opts = o
+		return fake
+	}
+	c.connect(Conn{Host: settings.Host, Port: settings.Port, Username: settings.Username, Password: settings.Password, Prefix: settings.Prefix})
+	opts.OnConnectionNotification(fake, paho.ConnectionNotificationConnected{})
+	h.transport = NewTransport(c, repo)
+
+	body = decode(t, do(t, m, http.MethodGet, "/api/mqtt/settings", ""))
+	if body["connection"] != "connected" {
+		t.Fatalf("mqtt connection = %v, want connected", body["connection"])
+	}
+	if _, present := body["password"]; present {
+		t.Fatalf("GET /api/mqtt/settings leaked a password field: %v", body)
+	}
+	if raw, _ := json.Marshal(body); strings.Contains(string(raw), "super-secret") {
+		t.Fatalf("GET /api/mqtt/settings leaked the stored password: %s", raw)
+	}
+}
+
 func TestRoute_SettingsPost_AbsentPasswordKeepsStored(t *testing.T) {
 	_, repo, m := newRoutes(t, &fakeAdapter{}, fakeSupervisor{err: errors.New("x")})
 	if _, err := repo.SaveSettings(Settings{

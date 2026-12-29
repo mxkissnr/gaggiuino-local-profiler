@@ -68,7 +68,7 @@ func (h *Handlers) discovery(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) getSettings(w http.ResponseWriter, _ *http.Request) {
-	httputil.WriteJSON(w, http.StatusOK, redact(h.repo.GetSettings()))
+	httputil.WriteJSON(w, http.StatusOK, redact(h.repo.GetSettings(), h.transport.ConnectionState()))
 }
 
 func (h *Handlers) postSettings(w http.ResponseWriter, r *http.Request) {
@@ -143,7 +143,7 @@ func (h *Handlers) postSettings(w http.ResponseWriter, r *http.Request) {
 	// takes effect on the very next read.
 	h.transport.DisconnectAll()
 	log.Printf("MQTT live-data transport settings updated")
-	httputil.WriteJSON(w, http.StatusOK, redact(saved))
+	httputil.WriteJSON(w, http.StatusOK, redact(saved, h.transport.ConnectionState()))
 }
 
 func (h *Handlers) applyToMachine(w http.ResponseWriter, r *http.Request) {
