@@ -202,18 +202,25 @@ describe('shot list chunked rendering (#2656)', () => {
       { ...mkShot(2, 60), profile: { name: 'Other' } },
       mkShot(3, 0),
       { ...mkShot(4, 0), profile: { name: 'Match Me' } },
+      { ...mkShot(5, 0), profile: { name: 'Match Also' } },
     ];
     renderSidebar();
-    expect(wrapperIds().sort()).toEqual(['3', '4']);
+    expect(wrapperIds().sort()).toEqual(['3', '4', '5']);
     const expandedBefore = new Set(S._expandedMonths);
 
     filterShots('match');
-    expect(wrapperIds().sort()).toEqual(['1', '4']);
+    expect(wrapperIds().sort()).toEqual(['1', '4', '5']);
     expect(S._expandedMonths).toEqual(expandedBefore);
 
+    const oldMonth = collect(shotsEl, n => n.classList.contains('sidebar-month-header'))[0];
+    expect(oldMonth?.textContent).toMatch(/^▾ /);
+    const oldBody = collect(shotsEl, n => n.id?.startsWith('monthGroup-'))[0];
+    expect(oldBody?.style.display).toBe('');
+    expect(collect(oldBody!, n => n.id === 'wrapper-1')).toHaveLength(1);
+
     const seps = collect(shotsEl, n => n.classList.contains('day-sep'));
-    expect(seps).toHaveLength(2);
-    for (const sep of seps) expect(sep.children[0]?.textContent).toBe('1');
+    expect(seps).toHaveLength(1);
+    expect(seps[0]?.children[0]?.textContent).toBe('2');
   });
 
   it('clearing the search restores the month state', () => {
