@@ -27,7 +27,7 @@ var compressible = map[string]string{
 // once on first use. The bundle is fixed at build time, so nothing expires.
 // Only static files go through it: API responses can mix secrets with
 // client-chosen text and are not compressed, except the shot list
-// (httputil.WriteJSONGzip).
+// (httputil.WriteJSONBodyGzip).
 type gzipCache struct {
 	files sync.Map // name -> func() []byte
 }

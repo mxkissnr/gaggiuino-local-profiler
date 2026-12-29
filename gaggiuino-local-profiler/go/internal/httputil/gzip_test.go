@@ -16,6 +16,15 @@ type gzipTestBody struct {
 	Items []string `json:"items"`
 }
 
+func mustMarshalJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	return b
+}
+
 func plainGzipTestBody() gzipTestBody {
 	return gzipTestBody{Items: []string{
 		strings.Repeat("a", 300),
@@ -25,7 +34,7 @@ func plainGzipTestBody() gzipTestBody {
 	}}
 }
 
-func TestWriteJSONGzip(t *testing.T) {
+func TestWriteJSONBodyGzip(t *testing.T) {
 	large := plainGzipTestBody()
 	plainRec := httptest.NewRecorder()
 	WriteJSON(plainRec, http.StatusOK, large)
@@ -53,7 +62,7 @@ func TestWriteJSONGzip(t *testing.T) {
 				r.Header.Set("Accept-Encoding", tc.acceptEncoding)
 			}
 			rec := httptest.NewRecorder()
-			WriteJSONGzip(rec, r, tc.writeStatus, tc.body)
+			WriteJSONBodyGzip(rec, r, tc.writeStatus, mustMarshalJSON(t, tc.body))
 
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.wantStatus)
@@ -107,24 +116,5 @@ func TestWriteJSONGzip(t *testing.T) {
 				t.Fatalf("unmarshal decompressed: %v", err)
 			}
 		})
-	}
-}
-
-func TestWriteJSONGzipMarshalError(t *testing.T) {
-	r := httptest.NewRequest(http.MethodGet, "/x", nil)
-	r.Header.Set("Accept-Encoding", "gzip")
-	rec := httptest.NewRecorder()
-	WriteJSONGzip(rec, r, http.StatusOK, make(chan int))
-
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", rec.Code)
-	}
-	if got := rec.Header().Get("Content-Encoding"); got != "" {
-		t.Errorf("Content-Encoding = %q, want empty", got)
-	}
-	plainRec := httptest.NewRecorder()
-	WriteJSON(plainRec, http.StatusOK, make(chan int))
-	if !bytes.Equal(rec.Body.Bytes(), plainRec.Body.Bytes()) {
-		t.Errorf("body = %q, want %q", rec.Body.String(), plainRec.Body.String())
 	}
 }

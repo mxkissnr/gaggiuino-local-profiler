@@ -3,7 +3,6 @@ package httputil
 import (
 	"bytes"
 	"compress/gzip"
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -26,21 +25,18 @@ func AcceptsGzip(header string) bool {
 	return false
 }
 
-// WriteJSONGzip is WriteJSON for answers that can never contain a token, a
-// password or another secret (#2657). Only such a route may opt in: an answer
-// that mixes a secret with client-chosen text can leak the secret through its
-// compressed size, which is why every other API route stays uncompressed.
+// WriteJSONBodyGzip writes an already-marshalled JSON body for answers that
+// can never contain a token, a password or another secret (#2657). Only such
+// a route may opt in: an answer that mixes a secret with client-chosen text
+// can leak the secret through its compressed size, which is why every other
+// API route stays uncompressed. It takes a finished body so each package can
+// marshal with its own encoder (the shots package uses goccy/go-json, #951).
 //
 // It always adds Vary: Accept-Encoding. A client that does not accept gzip,
-// or a body smaller than 1024 bytes, gets exactly what WriteJSON writes.
-// Otherwise the body is sent with Content-Encoding gzip at the best speed.
-func WriteJSONGzip(w http.ResponseWriter, r *http.Request, status int, v any) {
+// or a body smaller than 1024 bytes, gets the plain JSON body. Otherwise the
+// body is sent with Content-Encoding gzip at the best speed.
+func WriteJSONBodyGzip(w http.ResponseWriter, r *http.Request, status int, b []byte) {
 	w.Header().Add("Vary", "Accept-Encoding")
-	b, err := json.Marshal(v)
-	if err != nil {
-		writeInternalError(w)
-		return
-	}
 	if !AcceptsGzip(r.Header.Get("Accept-Encoding")) || len(b) < gzipMinSize {
 		writeJSONBytes(w, status, b)
 		return
