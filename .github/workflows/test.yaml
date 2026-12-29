@@ -234,10 +234,15 @@ jobs:
         run: go build ./...
 
       # Coverage is reported in the summary, then gated against GO_COVERAGE_MIN (#1560).
-      - name: go test -race
+      # The race detector is skipped only on ppops/** pushes, the pipeline's quick
+      # feedback loop; the pull request's required run always has it.
+      - name: go test
         # bash = -eo pipefail, so a failing test fails the step despite tee (#1595).
         shell: bash
-        run: go test ./... -race -coverprofile=coverage.out | tee test.out
+        env:
+          RACE: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ppops/')) && '-race' || '' }}
+        # $RACE is unquoted on purpose: empty must not become an argument.
+        run: go test ./... $RACE -coverprofile=coverage.out | tee test.out
 
       - name: Coverage summary
         run: |
