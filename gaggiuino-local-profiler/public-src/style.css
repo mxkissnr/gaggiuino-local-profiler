@@ -657,6 +657,9 @@
         }
 
         .analytics-filter-row { display: flex; gap: var(--sp-2); }
+        /* Only the maintenance scope chips wrap; other filter rows stay on one line. */
+        #maintScopeSeg { flex-wrap: wrap; }
+        #maintScopeSeg .chip { min-width: 0; }
 
         /* Analytics toolbar (#1467): one sticky filter row for the whole page.
            The page background keeps the cards scrolling underneath it. */
@@ -932,12 +935,12 @@
         .settings-row-text { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
         .settings-row-title { font-size: var(--fs-2); color: var(--gray-100); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .settings-row-title--muted { color: var(--gray-400); }
-        .settings-row-sub { font-size: var(--fs-1); color: var(--gray-500); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .settings-row-sub { font-size: var(--fs-1); color: var(--gray-500); white-space: normal; overflow-wrap: anywhere; }
         .settings-row-value { flex:0 0 auto; font-size: var(--fs-1); color: var(--gray-400); font-variant-numeric: tabular-nums; }
         .settings-chev { flex:0 0 auto; width:8px; height:8px; border-right:2px solid var(--gray-500); border-bottom:2px solid var(--gray-500); transform: rotate(-45deg); }
         /* #2080: open-source licenses sheet */
         .licenses-heading { margin-top: var(--sp-4); }
-        .licenses-row .settings-row-title, .licenses-row .settings-row-sub, .licenses-text .settings-row-sub { white-space: normal; overflow-wrap: anywhere; }
+        .licenses-row .settings-row-title { white-space: normal; overflow-wrap: anywhere; }
         .licenses-licence { font-size: var(--fs-1); color: var(--gray-400); }
         .licenses-text + .licenses-text { border-top: 1px solid var(--gray-800); }
         .licenses-text > summary { display:flex; align-items:center; min-height:44px; padding: var(--sp-2) var(--sp-4); cursor:pointer; list-style:none; }
@@ -960,7 +963,7 @@
            only shows while the detail sheet holds it (outside #settings-view). */
         #settings-view .settings-dialog-card { display: none; }
         .settings-row-group .settings-row { min-height: 52px; }
-        /* Sub-page rows have room for a second line; the list keeps the ellipsis. */
+        /* Sub-page rows have room for a second line; the list title keeps the ellipsis. */
         .settings-pages .settings-row-title { white-space: normal; }
         .settings-page { display:flex; flex-direction:column; gap: var(--sp-4); min-width:0; }
         .settings-page[hidden] { display:none; }
@@ -972,7 +975,7 @@
         @media (min-width: 900px) {
             .settings-layout { display:grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: var(--sp-5); align-items:start; }
             .settings-subbar { position: static; margin-top: 0; padding-top: 0; }
-            .settings-back { display:none; }
+            .settings-subbar .settings-back { display:none; }
             .settings-row[aria-current="page"] { background: var(--raised); }
             .settings-bar .settings-search { display:block; flex: 0 1 320px; }
             .settings-bar .settings-search-btn { display:none; }
@@ -1497,7 +1500,9 @@
         @media (pointer: coarse) { .lib-tab { min-height: var(--ctl-height); } }
         .lib-tab.active { color: var(--accent-ink); border-bottom-color: transparent; }
         .lib-tab.active::after { content:''; position:absolute; bottom:-2px; left:0; right:0; height:2px; background: var(--accent); border-radius: var(--radius-full); }
-        .lib-body { flex: 1; overflow-y: auto; padding: var(--sp-4) var(--sp-5); }
+        /* The page around the body has its own inset; 2px on each side keeps a focus
+           outline visible, balanced by a negative margin so the content lines up. */
+        .lib-body { flex: 1; overflow-y: auto; padding: var(--sp-4) calc(var(--sp-1) / 2); margin-inline: calc(var(--sp-1) / -2); }
         .lib-section { display: none; }
         .lib-section.active { display: block; }
         .lib-list { display: flex; flex-direction: column; gap: var(--sp-2); margin-bottom: var(--sp-4); }
