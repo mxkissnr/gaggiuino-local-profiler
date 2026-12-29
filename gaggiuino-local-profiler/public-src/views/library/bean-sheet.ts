@@ -11,6 +11,7 @@ import { shelfStock, beanInitials } from './shelf.js';
 import { renderBeanCard, beanFreshBadge, originDisplay, fillBestCombo, fillBeanRating } from './bean-card.js';
 import { _beanList } from './bean-shared.js';
 import { beanCompareMenuItem } from './bean-compare.js';
+import { getActiveMachine } from '../../components/machines-settings.js';
 import type { BeanListRow } from './bean-shared.js';
 import * as libraryView from '../library.js';
 
@@ -134,7 +135,7 @@ function _sheetMenu(b: BeanListRow): Html {
   return html`<details class="lib-sheet-more"${esc(_sheetMoreOpen ? ' open' : '')}>
     <summary aria-label="${tHtml('lib_sheet_more')}">⋯</summary>
     <div class="lib-sheet-menu-list">
-      <button type="button" class="lib-sheet-menu-item" data-action="create-profile-from-bean" data-id="${esc(b.id)}">${SLIDERS_ICON_SVG} ${tHtml('profile_create_from_bean')}</button>
+      ${getActiveMachine()?.type !== 'gaggimate' ? html`<button type="button" class="lib-sheet-menu-item" data-action="create-profile-from-bean" data-id="${esc(b.id)}">${SLIDERS_ICON_SVG} ${tHtml('profile_create_from_bean')}</button>` : html``}
       <button type="button" class="lib-sheet-menu-item" data-action="start-dialin-from-bean" data-id="${esc(b.id)}">${TARGET_ICON_SVG} ${tHtml('dialin_wizard_start_from_bean')}</button>
       <button type="button" class="lib-sheet-menu-item" data-action="toggle-bean-qr" data-id="${esc(b.id)}">${ICON_QR} ${tHtml('bean_qr_label')}</button>
       ${beanCompareMenuItem(b.id)}

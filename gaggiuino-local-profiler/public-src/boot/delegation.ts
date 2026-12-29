@@ -31,7 +31,7 @@ import { requestCloseBeanForm, editBean, deleteBean, toggleBeanActive, editGrind
 import { editProfile, duplicateProfile, deleteMachineProfile, createProfileFromBean, removeProfilePhase, addProfilePhase, selectProfilePhase } from '../views/library-profile-editor.js';
 import { toggleBeanProfilePin } from '../views/library/bean-profiles.js';
 import { openProfileTimeTargetSheet, saveProfileTimeTargetFromSheet, clearProfileTimeTarget } from '../views/library/profile-time-target.js';
-import { openGaggiMateProfileEditor, duplicateGaggiMateProfile, openNewGaggiMateProfile, handleGmEditorAction } from '../views/gaggimate-profile-editor.js';
+import { openGaggiMateProfileEditor, duplicateGaggiMateProfile, handleGmEditorAction } from '../views/gaggimate-profile-editor.js';
 import { openDialinWizard, startDialinFromBean, dialinGrinderChange, dialinSetupChoiceChange, dialinConfirmShot, dialinAcceptNext,
          dialinOverride, dialinEnd, dialinSaveKnownGrind, dialinClose } from '../views/dialin-wizard.js';
 import { startProfileDialinFromList, profileDialinClose, profileDialinToggleSymptom, profileDialinAcceptNext,
@@ -149,8 +149,7 @@ export function wireDelegation(): void {
       case 'add-profile-phase':     addProfilePhase(); break;
       case 'create-profile-from-bean':
         closeBeanSheet();
-        if (isActiveMachineGaggiMate()) openNewGaggiMateProfile();
-        else createProfileFromBean(numId());
+        createProfileFromBean(numId());
         break;
       case 'restore-shot':       void restoreShot(numId()); break;
       case 'perm-delete-shot':   void permanentDeleteShot(numId()); break;

@@ -44,7 +44,7 @@ Siehe [Kaffee-Bibliothek](Coffee-Library-de).
 ## Profile
 
 - **Editor:** Gaggiuino- und GaggiMate-Profile Phase für Phase anlegen, ändern und duplizieren, mit Vorschau, und auf der Maschine speichern.
-- **Vorschlag zur Bohne:** ⚠ experimentell. Ein erstes Profil nach Röstung und Aufbereitung. Prüfe es, bevor du es an die Maschine schickst.
+- **Vorschlag zur Bohne:** ⚠ experimentell, nur Gaggiuino. Ein erstes Profil nach Röstung und Aufbereitung. Prüfe es, bevor du es an die Maschine schickst.
 - **Bewährte Profile:** jede Bohne zeigt die Profile, die du mit ihr am besten bewertet hast.
 
 ### Zielzeit pro Profil

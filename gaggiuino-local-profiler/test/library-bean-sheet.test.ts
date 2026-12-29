@@ -241,6 +241,36 @@ describe('bean detail sheet (#1330 part 2)', () => {
     expect(html).toContain('data-action="close-bean-sheet"');
     expect(html).toContain(`aria-label="${t('lib_sheet_close')}"`);
   });
+
+  it('hides Create profile while a GaggiMate is selected (#2653)', () => {
+    const machines = S.machines, active = S.activeMachineId;
+    try {
+      S.machines = [{ id: 2, type: 'gaggimate' }];
+      S.activeMachineId = 2;
+      const { elements } = setup();
+      openBeanSheet(1);
+      const html = sheetHtml(elements);
+      expect(html).not.toContain('create-profile-from-bean');
+      expect(html).toContain('start-dialin-from-bean');
+    } finally { S.machines = machines; S.activeMachineId = active; }
+  });
+
+  it('offers Create profile on a Gaggiuino and with all machines (#2653)', () => {
+    const machines = S.machines, active = S.activeMachineId;
+    try {
+      S.machines = [{ id: 2, type: 'gaggiuino' }];
+      S.activeMachineId = 2;
+      const gaggiuino = setup();
+      openBeanSheet(1);
+      expect(sheetHtml(gaggiuino.elements)).toContain('create-profile-from-bean');
+
+      S.machines = [];
+      S.activeMachineId = null;
+      const all = setup();
+      openBeanSheet(1);
+      expect(sheetHtml(all.elements)).toContain('create-profile-from-bean');
+    } finally { S.machines = machines; S.activeMachineId = active; }
+  });
 });
 
 describe('bean inventory reorder badge and unit (#1373)', () => {
