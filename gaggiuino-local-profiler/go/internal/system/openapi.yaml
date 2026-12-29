@@ -2387,7 +2387,7 @@ components:
         hasPassword: { type: boolean, description: "Whether a password is stored (never the password itself, #1050)" }
         prefix: { type: string }
         tls: { type: boolean, description: "Whether GLP connects to the broker over TLS" }
-        connection: { type: string, enum: [off, connecting, connected, refused, unreachable], description: "State of the live MQTT connection: off when MQTT is not active or no broker is set." }
+        connection: { type: string, enum: [off, waiting, connecting, connected, refused, unreachable], description: "State of the live MQTT connection: off when MQTT is not active or no broker is set; waiting when the machine was not reachable yet, so GLP has not started a connection." }
 
     MqttSettingsInput:
       type: object
