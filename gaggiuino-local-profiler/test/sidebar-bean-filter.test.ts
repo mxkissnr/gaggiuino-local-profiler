@@ -154,9 +154,10 @@ describe('bean filter (shot history, #beanfilter)', () => {
   });
 
   it('clearBeanFilter() restores every shot (subject only to any active text search)', () => {
+    const now = Math.floor(Date.now() / 1000);
     S.shots = [
-      { id: 400, timestamp: 0, annotation: { beanId: 1, coffee: 'Ethiopia Yirgacheffe' } },
-      { id: 401, timestamp: 0, annotation: { beanId: 2, coffee: 'Brazil Santos' } },
+      { id: 400, timestamp: now, annotation: { beanId: 1, coffee: 'Ethiopia Yirgacheffe' } },
+      { id: 401, timestamp: now, annotation: { beanId: 2, coffee: 'Brazil Santos' } },
     ];
     const { indicator } = fakeShotsDom([]);
     setBeanFilter(1, 'Ethiopia Yirgacheffe');
