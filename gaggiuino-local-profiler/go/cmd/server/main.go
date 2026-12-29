@@ -115,6 +115,10 @@ type appConfig struct {
 	// main() tees stderr into, handed to the MCP get_diagnostics tool. Nil in
 	// tests that build appConfig directly, which the tool tolerates.
 	logs mcp.LogSource
+	// stopping is cancelled when a graceful stop begins (and at test
+	// teardown), releasing the database change watcher's connection before
+	// sqlDB.Close runs. Nil outside main; buildApp uses ctx instead.
+	stopping context.Context
 }
 
 func configFromEnv() appConfig {
@@ -140,14 +144,21 @@ func main() {
 	cfg := configFromEnv()
 	cfg.logs = logs
 
-	handler, sqlDB, err := buildApp(context.Background(), cfg)
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer sqlDB.Close()
-
 	baseCtx, cancelBase := context.WithCancel(context.Background())
 	defer cancelBase()
+	cfg.stopping = baseCtx
+
+	handler, sqlDB, err := buildApp(context.Background(), cfg)
+	if err != nil {
+		cancelBase()
+		log.Fatal(err)
+	}
+	// cancelBase asks the change watcher to give its connection back (normally
+	// already done when the stop signal arrived), and the database closes last.
+	defer func() {
+		cancelBase()
+		sqlDB.Close()
+	}()
 
 	addr := ":" + cfg.port
 	ln, err := net.Listen("tcp", addr)
@@ -181,9 +192,10 @@ func main() {
 	// (docker-entrypoint.sh execs it via su-exec, so there's no intermediate
 	// shell to relay the signal) and waits a grace period before SIGKILL.
 	// serveUntilStopped drains in-flight requests on that signal and returns
-	// only once the drain has finished, so the deferred sqlDB.Close() above
-	// runs after the last request has been served — not, as returning on
-	// Serve's own http.ErrServerClosed would, while requests are still draining.
+	// only once the drain has finished, so the deferred cancelBase() and
+	// sqlDB.Close() above run after the last request has been served — not, as
+	// returning on Serve's own http.ErrServerClosed would, while requests are
+	// still draining.
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
 
@@ -247,6 +259,16 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	sqlDB, err := db.Open(dbPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("opening database at %s: %w", dbPath, err)
+	}
+
+	stopCtx := cfg.stopping
+	if stopCtx == nil {
+		stopCtx = ctx
+	}
+	changesCounter, err := db.WatchChanges(stopCtx, sqlDB)
+	if err != nil {
+		sqlDB.Close()
+		return nil, nil, fmt.Errorf("watching database changes: %w", err)
 	}
 
 	token, err := auth.LoadOrCreateToken(tokenPath)
@@ -380,7 +402,7 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	libraryHandlers.RegisterRoutes(mux)
 
 	// Statistics page figures, computed in Go (#2320).
-	analytics.NewHandlers(analytics.NewService(shots.NewService(shotsRepo), libRepo).WithEnergy(shotsRepo)).
+	analytics.NewHandlers(analytics.NewService(shots.NewService(shotsRepo), libRepo).WithEnergy(shotsRepo).WithCache(changesCounter.Version)).
 		WithGrindCombos(func(lib library.Library, beanID int64, beanName string) ([]library.GrindCombo, error) {
 			return library.BestGrindCombos(lib, shotsRepo, beanID, beanName)
 		}).

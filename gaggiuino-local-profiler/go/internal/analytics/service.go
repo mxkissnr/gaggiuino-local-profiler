@@ -31,7 +31,8 @@ type LibrarySource interface {
 type Service struct {
 	shots   ShotSource
 	library LibrarySource
-	energy  EnergySource // nil: no energy section, see WithEnergy
+	energy  EnergySource  // nil: no energy section, see WithEnergy
+	cache   *samplesCache // nil: no samples cache, see WithCache
 }
 
 // NewService returns a Service reading shotSource and lib (lib may be nil).
@@ -90,7 +91,23 @@ type Sample struct {
 // Samples returns one Sample per counted shot of machineID (0 = every
 // machine), oldest first. keep, when non-nil, sees the raw shot and the
 // library beans and drops the shot when it returns false.
+//
+// With a cache (see WithCache) and no keep filter, the samples of the last
+// pass are reused while the database version stays the same. The cached pass
+// covers every machine, so the grinder spelling shown is picked among all
+// machines' shots rather than only the selected machine's; the answers are
+// the same otherwise.
 func (s *Service) Samples(machineID int64, keep func(shot shots.Shot, beans []library.Entity) bool) ([]Sample, error) {
+	if s.cache != nil && keep == nil {
+		return s.cache.get(func() ([]Sample, error) {
+			return s.pass(0, nil)
+		}, machineID)
+	}
+	return s.pass(machineID, keep)
+}
+
+// pass runs the streamed read of the shots and builds their samples.
+func (s *Service) pass(machineID int64, keep func(shot shots.Shot, beans []library.Entity) bool) ([]Sample, error) {
 	lib, err := s.readLibrary()
 	if err != nil {
 		return nil, err
