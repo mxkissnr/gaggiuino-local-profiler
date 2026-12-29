@@ -57,7 +57,7 @@ let _listEl: HTMLElement | null = null;
 let _listIterator: Generator<number, void, void> | null = null;
 let _listObserver: IntersectionObserver | null = null;
 let _listSentinel: HTMLElement | null = null;
-let _rowsToCome = new Set<number>();
+const _rowsToCome = new Set<number>();
 let _monthKeyByShotId = new Map<number, string>();
 let _reachedMonths = new Set<string>();
 let _builtRowCount = 0;
@@ -216,7 +216,7 @@ function* _walkShotList(
 function _renderShotList(reset: boolean): void {
   const previousBuilt = _builtRowCount;
   _stopList();
-  const el = document.getElementById('shots') as HTMLElement | null;
+  const el = document.getElementById('shots');
   if (!el) return;
   _pendingMonthShots.clear();
   _reachedMonths = new Set();
