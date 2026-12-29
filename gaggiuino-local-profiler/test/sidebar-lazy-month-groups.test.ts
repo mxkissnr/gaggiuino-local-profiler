@@ -54,6 +54,8 @@ interface FakeNode {
   };
   appendChild: (c: FakeNode) => FakeNode;
   ariaLabel: string | null;
+  setAttribute: (name: string, value: string) => void;
+  _attrs: Record<string, string>;
 }
 
 function makeNode(tag: string): FakeNode {
@@ -84,6 +86,8 @@ function makeNode(tag: string): FakeNode {
       return c;
     },
     ariaLabel: null,
+    _attrs: {},
+    setAttribute(name: string, value: string) { node._attrs[name] = value; },
   };
   return node;
 }
@@ -234,15 +238,15 @@ describe('sidebar lazy month groups (#969)', () => {
     }
   });
 
-  it('a bean filter opens the months with matches and hides the others', () => {
+  it('a bean filter builds rows only for the months with matches', () => {
     for (const s of S.shots) s.annotation = { coffee: s.id === 5 ? 'Guji' : 'Santos' };
     S.beanFilter = { id: 99, name: 'Guji' };
     renderSidebar();
-    const shown = collect(shotsEl, n => n.classList.contains('shot-wrapper') && n.style.display !== 'none').map(n => n.id);
+    const shown = collect(shotsEl, n => n.classList.contains('shot-wrapper')).map(n => n.id);
     expect(shown).toEqual(['wrapper-5']);
     expect(monthBody(KEY_B).style.display).toBe('');
-    expect(monthBody(KEY_A).style.display).toBe('none');
-    expect(monthBody(KEY_C).style.display).toBe('none');
+    expect(collect(shotsEl, n => n.id === `monthGroup-${KEY_A}`)).toHaveLength(0);
+    expect(collect(shotsEl, n => n.id === `monthGroup-${KEY_C}`)).toHaveLength(0);
   });
 
   it('toggleMonthGroup builds a collapsed month on first expand, and does not rebuild on later toggles', () => {
@@ -296,9 +300,9 @@ describe('sidebar lazy month groups (#969)', () => {
     filterShots('profile'); // builds all month bodies
     filterShots('');        // query cleared
 
-    // KEY_A was never in S._expandedMonths, so it collapses again even though
-    // its wrappers are now built.
-    expect(monthBody(KEY_A).children.length).toBe(3);
+    // KEY_A was never in S._expandedMonths, so it collapses again with an
+    // empty body (its rows were not built).
+    expect(monthBody(KEY_A).children.length).toBe(0);
     expect(monthBody(KEY_A).style.display).toBe('none');
   });
 
@@ -330,8 +334,9 @@ describe('sidebar lazy month groups (#969)', () => {
       expect(sep.children[0]?.textContent).toBe('1');
     }
     filterShots('Profile 12');
-    expect(seps.map(s => s.style.display)).toEqual(['', 'none', 'none']);
-    expect(seps.map(s => s.children[0]?.textContent)).toEqual(['1', '0', '0']);
+    const filteredSeps = collect(shotsEl, n => n.classList.contains('day-sep'));
+    expect(filteredSeps).toHaveLength(1);
+    expect(filteredSeps[0]?.children[0]?.textContent).toBe('1');
   });
 });
 
