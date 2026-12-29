@@ -127,7 +127,9 @@ func Open(path string) (*sql.DB, error) {
 	if poolSize < 4 {
 		poolSize = 4
 	}
-	sqlDB.SetMaxOpenConns(poolSize)
+	// One more than poolSize: WatchChanges keeps one connection for its
+	// data_version question, so the rest of the app still has poolSize.
+	sqlDB.SetMaxOpenConns(poolSize + 1)
 	sqlDB.SetMaxIdleConns(4)
 	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
 
