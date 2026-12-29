@@ -43,9 +43,10 @@ export function wireAppShell(): void {
   // ── Static element wiring ──────────────────────────────────────────────
   document.getElementById('collapseBtn')!.addEventListener('click', toggleDesktopSidebar);
   document.getElementById('expandSidebarBtn')!.addEventListener('click', toggleDesktopSidebar);
-  // #969: filterShots() does 3 full DOM passes over the shot list; on a
-  // large history that's too much work to redo synchronously on every
-  // keystroke. Debounce so a fast typist only pays for it once per pause.
+  // #2656: filterShots() rebuilds the filtered shot list from the shots and
+  // builds the first 100 rows; on a large history that's still too much work
+  // to redo synchronously on every keystroke. Debounce so a fast typist only
+  // pays for it once per pause.
   let _searchDebounce: ReturnType<typeof setTimeout> | undefined;
   document.getElementById('shotSearch')!.addEventListener('input', e => {
     const value = (e.target as HTMLInputElement).value;
