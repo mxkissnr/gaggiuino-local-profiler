@@ -49,12 +49,14 @@ type TrendDay struct {
 }
 
 // Recipe is the "Your recipe on average" card; every field is null when no
-// shot of the window carries it.
+// shot of the window carries it. Dose, Yield and Ratio describe the same
+// shots (#2651): the ones that carry both dose and yield. Without any such
+// shot, Dose and Yield are never both set and Ratio stays null.
 type Recipe struct {
 	Dose  *float64 `json:"dose"`
 	Yield *float64 `json:"yield"`
 	Ratio *float64 `json:"ratio"`
-	// RatioShots counts the shots the ratio averages over (#2414).
+	// RatioShots counts the shots dose, yield and ratio average over (#2414, #2651).
 	RatioShots int      `json:"ratioShots"`
 	Time       *int     `json:"time"`
 	GrindMin   *float64 `json:"grindMin"`
@@ -171,26 +173,31 @@ func meanOfFloat(xs []float64) float64 {
 	return sum / float64(len(xs))
 }
 
-// recipeOf averages the window's scored shots: dose and yield to 0.1, each
-// over the shots that carry it; the ratio as the mean of the per-shot ratios
-// of the shots that carry both, to 0.1 (#2414: never from the two averages,
-// which may come from different shots); the time to whole seconds, and the
-// grind position range.
+// recipeOf averages the window's scored shots: dose, yield and ratio to 0.1
+// over the shots that carry both dose and yield (#2651), so the three numbers
+// describe the same shots; the ratio is the mean of the per-shot ratios, never
+// from the two averages (#2414). Without a shot that carries both, Ratio is
+// null and RatioShots 0, and only the dose or the yield is averaged over the
+// shots that carry it, never both. The time averages to whole seconds, and the
+// grind position range is unchanged.
 func recipeOf(page []Sample) Recipe {
-	var doses, yields, ratios, times []float64
+	var doses, yields, pairDoses, pairYields, times []float64
 	var grindMin, grindMax *float64
 	for _, s := range page {
 		if s.Score == nil {
 			continue
 		}
-		if s.Dose != nil && *s.Dose > 0 {
+		hasDose := s.Dose != nil && *s.Dose > 0
+		hasYield := s.Yield != nil && *s.Yield > 0
+		if hasDose {
 			doses = append(doses, *s.Dose)
 		}
-		if s.Yield != nil && *s.Yield > 0 {
+		if hasYield {
 			yields = append(yields, *s.Yield)
 		}
-		if s.Dose != nil && *s.Dose > 0 && s.Yield != nil && *s.Yield > 0 {
-			ratios = append(ratios, *s.Yield / *s.Dose)
+		if hasDose && hasYield {
+			pairDoses = append(pairDoses, *s.Dose)
+			pairYields = append(pairYields, *s.Yield)
 		}
 		if s.DurationS != nil && *s.DurationS > 0 {
 			times = append(times, *s.DurationS)
@@ -209,19 +216,23 @@ func recipeOf(page []Sample) Recipe {
 	}
 
 	var r Recipe
-	if len(doses) > 0 {
+	if len(pairDoses) > 0 {
+		ratios := make([]float64, len(pairDoses))
+		for i := range pairDoses {
+			ratios[i] = pairYields[i] / pairDoses[i]
+		}
+		dv := round1(meanOfFloat(pairDoses))
+		yv := round1(meanOfFloat(pairYields))
+		rv := round1(meanOfFloat(ratios))
+		r.Dose, r.Yield, r.Ratio = &dv, &yv, &rv
+	} else if len(doses) > 0 {
 		v := round1(meanOfFloat(doses))
 		r.Dose = &v
-	}
-	if len(yields) > 0 {
+	} else if len(yields) > 0 {
 		v := round1(meanOfFloat(yields))
 		r.Yield = &v
 	}
-	if len(ratios) > 0 {
-		v := round1(meanOfFloat(ratios))
-		r.Ratio = &v
-	}
-	r.RatioShots = len(ratios)
+	r.RatioShots = len(pairDoses)
 	if len(times) > 0 {
 		v := roundInt(meanOfFloat(times))
 		r.Time = &v

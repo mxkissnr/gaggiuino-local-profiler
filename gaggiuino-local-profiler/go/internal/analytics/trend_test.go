@@ -270,10 +270,10 @@ func TestRecipeAveragesAndRounding(t *testing.T) {
 	mustInt(t, r.Time, 29, "Time")
 }
 
-// TestRecipeRatioOnlyFromShotsWithDoseAndYield is #2414: dose and yield
-// average over the shots that carry them, but the ratio is the mean of the
-// per-shot ratios of the shots that carry both, never yield mean / dose mean
-// of different shots.
+// TestRecipeRatioOnlyFromShotsWithDoseAndYield is #2414 and #2651: dose,
+// yield and ratio all average over the shots that carry both, never over
+// different shots; without a shot that carries both, only the dose or only
+// the yield is averaged.
 func TestRecipeRatioOnlyFromShotsWithDoseAndYield(t *testing.T) {
 	r := recipeOf([]Sample{
 		recipeSample(floatPtr(18), floatPtr(36), nil, nil),
@@ -283,14 +283,14 @@ func TestRecipeRatioOnlyFromShotsWithDoseAndYield(t *testing.T) {
 		recipeSample(floatPtr(17), nil, nil, nil),
 	})
 
-	if r.Dose == nil || *r.Dose != 18 {
-		t.Fatalf("Dose = %v, want 18 (the three shots with a dose)", r.Dose)
+	if r.Dose == nil || *r.Dose != 18.5 {
+		t.Fatalf("Dose = %v, want 18.5 (the two paired shots)", r.Dose)
 	}
-	if r.Yield == nil || *r.Yield != 41 {
-		t.Fatalf("Yield = %v, want 41 (the four shots with a yield)", r.Yield)
+	if r.Yield == nil || *r.Yield != 46.5 {
+		t.Fatalf("Yield = %v, want 46.5 (the two paired shots)", r.Yield)
 	}
 	if r.Ratio == nil || *r.Ratio != 2.5 {
-		t.Fatalf("Ratio = %v, want 2.5 (mean of 1:2 and 1:3, not 41/18 = 2.3)", r.Ratio)
+		t.Fatalf("Ratio = %v, want 2.5 (mean of 1:2 and 1:3, not 46.5/18.5)", r.Ratio)
 	}
 	if r.RatioShots != 2 {
 		t.Fatalf("RatioShots = %d, want 2", r.RatioShots)
@@ -300,8 +300,53 @@ func TestRecipeRatioOnlyFromShotsWithDoseAndYield(t *testing.T) {
 		recipeSample(floatPtr(18), nil, nil, nil),
 		recipeSample(nil, floatPtr(36), nil, nil),
 	})
-	if none.Ratio != nil || none.RatioShots != 0 {
-		t.Fatalf("Ratio = %v (%d shots), want nil and 0 without a shot carrying both", none.Ratio, none.RatioShots)
+	if none.Dose == nil || *none.Dose != 18 {
+		t.Fatalf("Dose = %v, want 18 without a paired shot", none.Dose)
+	}
+	if none.Yield != nil || none.Ratio != nil || none.RatioShots != 0 {
+		t.Fatalf("Yield = %v, Ratio = %v (%d shots), want nil, nil and 0 without a shot carrying both", none.Yield, none.Ratio, none.RatioShots)
+	}
+}
+
+// TestRecipeOnePairAmongMany is #2651: a single shot carrying both dose and
+// yield sets all three figures; the unpaired shots beside it are ignored.
+func TestRecipeOnePairAmongMany(t *testing.T) {
+	r := recipeOf([]Sample{
+		recipeSample(nil, floatPtr(35), nil, nil),
+		recipeSample(nil, floatPtr(36), nil, nil),
+		recipeSample(nil, floatPtr(37), nil, nil),
+		recipeSample(floatPtr(18), floatPtr(36), nil, nil),
+	})
+
+	if r.Dose == nil || *r.Dose != 18 {
+		t.Fatalf("Dose = %v, want 18 (the one paired shot)", r.Dose)
+	}
+	if r.Yield == nil || *r.Yield != 36 {
+		t.Fatalf("Yield = %v, want 36 (the one paired shot)", r.Yield)
+	}
+	if r.Ratio == nil || *r.Ratio != 2 {
+		t.Fatalf("Ratio = %v, want 2", r.Ratio)
+	}
+	if r.RatioShots != 1 {
+		t.Fatalf("RatioShots = %d, want 1", r.RatioShots)
+	}
+}
+
+// TestRecipeYieldAlone is #2651: without a dose the mean yield stands alone.
+func TestRecipeYieldAlone(t *testing.T) {
+	r := recipeOf([]Sample{
+		recipeSample(nil, floatPtr(35), nil, nil),
+		recipeSample(nil, floatPtr(36), nil, nil),
+	})
+
+	if r.Dose != nil {
+		t.Fatalf("Dose = %v, want nil", r.Dose)
+	}
+	if r.Yield == nil || *r.Yield != 35.5 {
+		t.Fatalf("Yield = %v, want 35.5", r.Yield)
+	}
+	if r.Ratio != nil || r.RatioShots != 0 {
+		t.Fatalf("Ratio = %v (%d shots), want nil and 0", r.Ratio, r.RatioShots)
 	}
 }
 
