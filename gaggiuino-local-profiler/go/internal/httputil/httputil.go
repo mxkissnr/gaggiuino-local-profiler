@@ -25,11 +25,21 @@ import (
 func WriteJSON(w http.ResponseWriter, status int, v any) {
 	b, err := json.Marshal(v)
 	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(`{"error":"Internal server error"}`))
+		writeInternalError(w)
 		return
 	}
+	writeJSONBytes(w, status, b)
+}
+
+// writeInternalError writes WriteJSON's hardcoded 500 answer on a marshal failure.
+func writeInternalError(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusInternalServerError)
+	w.Write([]byte(`{"error":"Internal server error"}`))
+}
+
+// writeJSONBytes writes already-marshalled JSON at status.
+func writeJSONBytes(w http.ResponseWriter, status int, b []byte) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	w.Write(b)
