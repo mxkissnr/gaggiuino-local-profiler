@@ -34,7 +34,11 @@ func (c *samplesCache) get(pass func() ([]Sample, error), machineID int64) ([]Sa
 
 	version, err := c.version()
 	if err != nil {
-		return pass()
+		all, err := pass()
+		if err != nil {
+			return nil, err
+		}
+		return slices.Clone(forMachine(all, machineID)), nil
 	}
 	if c.valid && c.versionID == version {
 		return slices.Clone(forMachine(c.samples, machineID)), nil
