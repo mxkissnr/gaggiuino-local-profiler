@@ -181,26 +181,39 @@ describe('shot list chunked rendering (#2656)', () => {
     expect(observers.length).toBeGreaterThan(0);
 
     const current = () => observers[observers.length - 1]!;
+    const expectedIds = Array.from({ length: 350 }, (_, i) => String(i + 1));
+    expect(wrapperIds()).toEqual(expectedIds.slice(0, 100));
     current().trigger();
     expect(wrappers()).toHaveLength(200);
+    expect(wrapperIds()).toEqual(expectedIds.slice(0, 200));
     current().trigger();
     expect(wrappers()).toHaveLength(300);
+    expect(wrapperIds()).toEqual(expectedIds.slice(0, 300));
     current().trigger();
     expect(wrappers()).toHaveLength(350);
     const ids = wrapperIds();
+    expect(ids).toEqual(expectedIds);
     expect(new Set(ids).size).toBe(350);
   });
 
   it('a search builds rows only for matches across collapsed months', () => {
     S.shots = [
-      mkShot(1, 60), mkShot(2, 60), mkShot(3, 0),
+      { ...mkShot(1, 60), profile: { name: 'Old Match' } },
+      { ...mkShot(2, 60), profile: { name: 'Other' } },
+      mkShot(3, 0),
       { ...mkShot(4, 0), profile: { name: 'Match Me' } },
     ];
     renderSidebar();
     expect(wrapperIds().sort()).toEqual(['3', '4']);
-    filterShots('match me');
-    expect(wrapperIds()).toEqual(['4']);
-    expect(S._expandedMonths.size).toBe(0);
+    const expandedBefore = new Set(S._expandedMonths);
+
+    filterShots('match');
+    expect(wrapperIds().sort()).toEqual(['1', '4']);
+    expect(S._expandedMonths).toEqual(expandedBefore);
+
+    const seps = collect(shotsEl, n => n.classList.contains('day-sep'));
+    expect(seps).toHaveLength(2);
+    for (const sep of seps) expect(sep.children[0]?.textContent).toBe('1');
   });
 
   it('clearing the search restores the month state', () => {
