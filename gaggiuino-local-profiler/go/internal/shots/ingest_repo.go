@@ -85,6 +85,29 @@ func (r *Repository) StoreIngested(machineID int64, externalID, contentHash stri
 	return id, true, nil
 }
 
+// IngestIDs returns every row of the open interface's shot table, ordered by
+// machine and external id. With no rows the result is an empty, non-nil slice.
+func (r *Repository) IngestIDs() ([]IngestID, error) {
+	rows, err := r.db.Query(`SELECT machine_id, external_id, content_hash, shot_id FROM ingest_shots ORDER BY machine_id, external_id`)
+	if err != nil {
+		return nil, fmt.Errorf("shots: reading ingest ids: %w", err)
+	}
+	defer rows.Close()
+
+	out := []IngestID{}
+	for rows.Next() {
+		var id IngestID
+		if err := rows.Scan(&id.MachineID, &id.ExternalID, &id.ContentHash, &id.ShotID); err != nil {
+			return nil, fmt.Errorf("shots: scanning ingest id: %w", err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("shots: reading ingest ids: %w", err)
+	}
+	return out, nil
+}
+
 // IngestID is one row of the open interface's shot table (ingest_shots): the
 // machine's own id of a shot it sent, the hash of its content and the GLP
 // shot id it got. A row deliberately outlives its shot: a deleted shot sent

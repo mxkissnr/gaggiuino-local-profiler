@@ -14,7 +14,7 @@ var backupSections = map[string]bool{
 // export. #1878: machine_backups travels with the machines section, keyed by
 // machine id.
 var sectionBundleKeys = map[string][]string{
-	"shots":       {"shots", "annotations", "coffee_library", "blocklist", "trash", "achievements", "images"},
+	"shots":       {"shots", "annotations", "coffee_library", "blocklist", "ingest_shots", "trash", "achievements", "images"},
 	"maintenance": {"maintenance", "maintenance_log"},
 	"orders":      {"orders"},
 	"machines":    {"machines", "machine_backups"},
