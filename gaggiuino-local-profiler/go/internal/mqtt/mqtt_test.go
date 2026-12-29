@@ -150,9 +150,9 @@ type statePahoClient struct {
 	open bool
 }
 
-func (f *statePahoClient) Connect() paho.Token      { return nil }
-func (f *statePahoClient) Disconnect(_ uint)        {}
-func (f *statePahoClient) IsConnectionOpen() bool   { return f.open }
+func (f *statePahoClient) Connect() paho.Token    { return nil }
+func (f *statePahoClient) Disconnect(_ uint)      {}
+func (f *statePahoClient) IsConnectionOpen() bool { return f.open }
 
 func TestConnectionState(t *testing.T) {
 	c := NewClient()
