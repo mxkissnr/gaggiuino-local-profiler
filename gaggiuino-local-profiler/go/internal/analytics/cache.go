@@ -37,7 +37,7 @@ func (c *samplesCache) get(pass func() ([]Sample, error), machineID int64) ([]Sa
 		return pass()
 	}
 	if c.valid && c.versionID == version {
-		return forMachine(c.samples, machineID), nil
+		return slices.Clone(forMachine(c.samples, machineID)), nil
 	}
 	all, err := pass()
 	if err != nil {
@@ -46,20 +46,5 @@ func (c *samplesCache) get(pass func() ([]Sample, error), machineID int64) ([]Sa
 	c.samples = all
 	c.versionID = version
 	c.valid = true
-	return forMachine(all, machineID), nil
-}
-
-// forMachine returns machineID's samples (0 = every machine) as a fresh
-// slice, so sorting the result in place cannot change the cached one.
-func forMachine(samples []Sample, machineID int64) []Sample {
-	if machineID == 0 {
-		return slices.Clone(samples)
-	}
-	out := make([]Sample, 0, len(samples))
-	for _, sample := range samples {
-		if sample.MachineID == machineID {
-			out = append(out, sample)
-		}
-	}
-	return out
+	return slices.Clone(forMachine(all, machineID)), nil
 }
