@@ -153,9 +153,12 @@ func main() {
 		cancelBase()
 		log.Fatal(err)
 	}
-	// Registered after cancelBase's defer above, so it runs first: the change
-	// watcher's connection is released before the database closes.
-	defer sqlDB.Close()
+	// cancelBase asks the change watcher to give its connection back (normally
+	// already done when the stop signal arrived), and the database closes last.
+	defer func() {
+		cancelBase()
+		sqlDB.Close()
+	}()
 
 	addr := ":" + cfg.port
 	ln, err := net.Listen("tcp", addr)
@@ -189,9 +192,10 @@ func main() {
 	// (docker-entrypoint.sh execs it via su-exec, so there's no intermediate
 	// shell to relay the signal) and waits a grace period before SIGKILL.
 	// serveUntilStopped drains in-flight requests on that signal and returns
-	// only once the drain has finished, so the deferred sqlDB.Close() above
-	// runs after the last request has been served — not, as returning on
-	// Serve's own http.ErrServerClosed would, while requests are still draining.
+	// only once the drain has finished, so the deferred cancelBase() and
+	// sqlDB.Close() above run after the last request has been served — not, as
+	// returning on Serve's own http.ErrServerClosed would, while requests are
+	// still draining.
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
 
