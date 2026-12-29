@@ -32,12 +32,12 @@ func TestWriteJSONGzip(t *testing.T) {
 	plainBody := plainRec.Body.Bytes()
 
 	cases := []struct {
-		name             string
-		acceptEncoding   string
-		body             gzipTestBody
-		wantCompressed   bool
-		wantStatus       int
-		writeStatus      int
+		name           string
+		acceptEncoding string
+		body           gzipTestBody
+		wantCompressed bool
+		wantStatus     int
+		writeStatus    int
 	}{
 		{name: "large gzip accepted", acceptEncoding: "gzip", body: large, wantCompressed: true, wantStatus: http.StatusOK, writeStatus: http.StatusOK},
 		{name: "large no header", acceptEncoding: "", body: large, wantCompressed: false, wantStatus: http.StatusOK, writeStatus: http.StatusOK},
