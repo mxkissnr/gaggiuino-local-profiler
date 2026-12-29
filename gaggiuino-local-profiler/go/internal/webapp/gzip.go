@@ -6,8 +6,9 @@ import (
 	"net/http"
 	"path"
 	"strconv"
-	"strings"
 	"sync"
+
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 )
 
 // compressible lists the text formats worth compressing. Images, fonts and the
@@ -25,7 +26,8 @@ var compressible = map[string]string{
 // gzipCache holds the compressed form of the embedded files, each compressed
 // once on first use. The bundle is fixed at build time, so nothing expires.
 // Only static files go through it: API responses can mix secrets with
-// client-chosen text and are deliberately never compressed.
+// client-chosen text and are not compressed, except the shot list
+// (httputil.WriteJSONBodyGzip).
 type gzipCache struct {
 	files sync.Map // name -> func() []byte
 }
@@ -59,7 +61,7 @@ func (h *Handlers) serveGzip(w http.ResponseWriter, r *http.Request, name string
 		return false
 	}
 	w.Header().Add("Vary", "Accept-Encoding")
-	if r.Header.Get("Range") != "" || !acceptsGzip(r.Header.Get("Accept-Encoding")) {
+	if r.Header.Get("Range") != "" || !httputil.AcceptsGzip(r.Header.Get("Accept-Encoding")) {
 		return false
 	}
 	body := h.gzip.get(name, load)
@@ -73,17 +75,4 @@ func (h *Handlers) serveGzip(w http.ResponseWriter, r *http.Request, name string
 		_, _ = w.Write(body)
 	}
 	return true
-}
-
-// acceptsGzip reports whether the header names gzip without refusing it (q=0).
-func acceptsGzip(header string) bool {
-	for _, part := range strings.Split(header, ",") {
-		coding, params, _ := strings.Cut(part, ";")
-		if !strings.EqualFold(strings.TrimSpace(coding), "gzip") {
-			continue
-		}
-		q := strings.ReplaceAll(strings.ToLower(params), " ", "")
-		return q != "q=0" && strings.TrimRight(q, "0") != "q=0."
-	}
-	return false
 }

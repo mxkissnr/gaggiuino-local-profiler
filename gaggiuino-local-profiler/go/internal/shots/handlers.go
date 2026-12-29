@@ -358,7 +358,7 @@ func (h *Handlers) listShotsPage(w http.ResponseWriter, r *http.Request) {
 		s := EncodeCursor(page.NextCursor)
 		nextCursor = &s
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSONGzip(w, r, http.StatusOK, map[string]any{
 		"shots":      shotsOut,
 		"nextCursor": nextCursor,
 		"hasMore":    page.HasMore,

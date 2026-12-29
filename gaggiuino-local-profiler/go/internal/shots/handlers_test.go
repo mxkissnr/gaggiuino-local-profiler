@@ -2,10 +2,12 @@ package shots
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"image"
 	"image/color"
 	"image/jpeg"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -1662,5 +1664,60 @@ func TestListShots_ServesExtractionPressure(t *testing.T) {
 	}
 	if len(list) != 1 || list[0]["avgPressureBar"] != 8.5 {
 		t.Errorf("/shots.json = %v; want one shot with avgPressureBar 8.5", list)
+	}
+}
+
+// TestListShotsPage_Gzip proves #2657: the shot list page is the one API
+// route that compresses for a client that accepts gzip, and a single-shot
+// request stays uncompressed.
+func TestListShotsPage_Gzip(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+
+	dur := int64(300)
+	for i := int64(1); i <= 40; i++ {
+		insertShot(t, sqlDB, i, 1000+i, &dur, "V60", map[string]any{"comment": strings.Repeat("gzip test ", 20)}, nil)
+	}
+
+	plain := doJSON(t, mux, http.MethodGet, "/api/shots", nil)
+	if plain.Code != http.StatusOK {
+		t.Fatalf("/api/shots status = %d; body=%s", plain.Code, plain.Body.String())
+	}
+	if plain.Body.Len() <= 1024 {
+		t.Fatalf("test body is only %d bytes, want over 1024", plain.Body.Len())
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/shots", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("gzip /api/shots status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Encoding"); got != "gzip" {
+		t.Fatalf("Content-Encoding = %q, want gzip", got)
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(rec.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("gzip reader: %v", err)
+	}
+	defer zr.Close()
+	got, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatalf("reading gzip body: %v", err)
+	}
+	if !bytes.Equal(got, plain.Body.Bytes()) {
+		t.Errorf("decompressed /api/shots body differs from the plain response")
+	}
+
+	single := httptest.NewRequest(http.MethodGet, "/api/shots/1", nil)
+	single.Header.Set("Accept-Encoding", "gzip")
+	singleRec := httptest.NewRecorder()
+	mux.ServeHTTP(singleRec, single)
+	if singleRec.Code != http.StatusOK {
+		t.Fatalf("/api/shots/1 status = %d; body=%s", singleRec.Code, singleRec.Body.String())
+	}
+	if got := singleRec.Header().Get("Content-Encoding"); got != "" {
+		t.Errorf("/api/shots/1 Content-Encoding = %q, want empty", got)
 	}
 }
