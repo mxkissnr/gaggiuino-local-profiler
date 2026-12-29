@@ -157,8 +157,9 @@ export async function _loadGmPhases(shotA: ShotRow, token: number): Promise<GmPh
       ({ optionsRaw: profiles = [] } = (r1.ok && token === _updateViewToken ? await r1.json() : {}) as { optionsRaw?: { name?: string | null; id?: string | number }[] });
     }
     const match = profiles.find(p => p.name === shotA.profileName || p.id === shotA.profileName);
-    const r2 = match?.id !== undefined && match.id !== ''
-      ? (await _fetchWithRetry(signal => fetchMachineProfileResponse(match.id, mid, signal), AbortSignal.timeout(6000)))!
+    const profileId = match?.id;
+    const r2 = profileId !== undefined && profileId !== ''
+      ? (await _fetchWithRetry(signal => fetchMachineProfileResponse(profileId, mid, signal), AbortSignal.timeout(6000)))!
       : null;
     const prof = (r2?.ok ? await r2.json() : null) as { phases?: Parameters<typeof buildGmPhaseRanges>[0] } | null;
     if (prof?.phases?.length) gmPhases = buildGmPhaseRanges(prof.phases);

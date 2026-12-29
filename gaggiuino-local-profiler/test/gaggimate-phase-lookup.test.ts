@@ -46,7 +46,7 @@ describe('GaggiMate phase lookup (#2650)', () => {
     const result = await _loadGmPhases(shot('Profile One'), 0);
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(String(fetchSpy.mock.calls[0][0])).toContain('api/machine/profile/abc123?machineId=2');
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toContain('api/machine/profile/abc123?machineId=2');
     expect(result?.map(p => p.phaseType)).toEqual(['preinfusion', 'brew']);
   });
 
