@@ -589,9 +589,15 @@ export function buildRecipeSummary() {
 
   const rows: Html[] = [];
   if (r.dose !== null && r.yield !== null) {
-    // #2414: the ratio comes from the shots with both dose and yield; say how many.
+    // #2414, #2651: dose, yield and ratio (and its shot count) come from the same shots.
     const ratioPart = r.ratio !== null ? ` · 1:${r.ratio.toFixed(1)} (${r.ratioShots} ${t('analytics_unit_shots', r.ratioShots)})` : '';
     rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('analytics_recipe_recipe')}</span><span class="bests-val">${esc(r.dose.toFixed(1))} g → ${esc(r.yield.toFixed(1))} g${esc(ratioPart)}</span></div>`);
+  } else if (r.dose !== null) {
+    // #2651: no shot has both dose and yield, so the dose stands alone.
+    rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('compare_row_dose')}</span><span class="bests-val">${esc(r.dose.toFixed(1))} g</span></div>`);
+  } else if (r.yield !== null) {
+    // #2651: no shot has both dose and yield, so the yield stands alone.
+    rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('compare_row_yield')}</span><span class="bests-val">${esc(r.yield.toFixed(1))} g</span></div>`);
   }
   if (r.time !== null) {
     rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('analytics_recipe_time')}</span><span class="bests-val">${esc(r.time)} s</span></div>`);

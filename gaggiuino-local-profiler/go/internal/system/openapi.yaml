@@ -861,10 +861,10 @@ components:
       description: "The Your recipe on average card (#1467, #2320): averages over the window's scored shots. Every field is null when no shot carries it."
       required: [dose, yield, ratio, ratioShots, time, grindMin, grindMax]
       properties:
-        dose:     { type: number, nullable: true, description: "Mean dose in grams of the shots with a dose, rounded to 0.1" }
-        yield:    { type: number, nullable: true, description: "Mean yield in grams of the shots with a yield, rounded to 0.1" }
-        ratio:    { type: number, nullable: true, description: "Mean of the per-shot yield/dose ratios of the shots with both, rounded to 0.1; null when no shot has both (#2414)" }
-        ratioShots: { type: integer, description: "How many shots the ratio averages over (#2414)" }
+        dose:     { type: number, nullable: true, description: "Mean dose in grams of the shots that carry both dose and yield, rounded to 0.1; without such a shot, the mean over the shots with a dose only (#2651)" }
+        yield:    { type: number, nullable: true, description: "Mean yield in grams of the shots that carry both dose and yield, rounded to 0.1; without such a shot, null when a shot has a dose, else the mean over the shots with a yield (#2651)" }
+        ratio:    { type: number, nullable: true, description: "Mean of the per-shot yield/dose ratios of the shots that carry both, rounded to 0.1; null when no shot has both (#2414, #2651)" }
+        ratioShots: { type: integer, description: "How many shots dose, yield and ratio average over (#2414, #2651)" }
         time:     { type: integer, nullable: true, description: "Mean shot duration in whole seconds" }
         grindMin: { type: number, nullable: true, description: "Lowest grind position; null without a readable setting" }
         grindMax: { type: number, nullable: true, description: "Highest grind position; null without a readable setting" }

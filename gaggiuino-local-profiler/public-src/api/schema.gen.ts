@@ -10604,13 +10604,13 @@ export interface components {
         };
         /** @description The Your recipe on average card (#1467, #2320): averages over the window's scored shots. Every field is null when no shot carries it. */
         AnalyticsRecipe: {
-            /** @description Mean dose in grams of the shots with a dose, rounded to 0.1 */
+            /** @description Mean dose in grams of the shots that carry both dose and yield, rounded to 0.1; without such a shot, the mean over the shots with a dose only (#2651) */
             dose: number | null;
-            /** @description Mean yield in grams of the shots with a yield, rounded to 0.1 */
+            /** @description Mean yield in grams of the shots that carry both dose and yield, rounded to 0.1; without such a shot, null when a shot has a dose, else the mean over the shots with a yield (#2651) */
             yield: number | null;
-            /** @description Mean of the per-shot yield/dose ratios of the shots with both, rounded to 0.1; null when no shot has both (#2414) */
+            /** @description Mean of the per-shot yield/dose ratios of the shots that carry both, rounded to 0.1; null when no shot has both (#2414, #2651) */
             ratio: number | null;
-            /** @description How many shots the ratio averages over (#2414) */
+            /** @description How many shots dose, yield and ratio average over (#2414, #2651) */
             ratioShots: number;
             /** @description Mean shot duration in whole seconds */
             time: number | null;

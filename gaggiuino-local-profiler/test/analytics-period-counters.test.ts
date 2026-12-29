@@ -328,4 +328,36 @@ describe('analytics period counters (#1496)', () => {
     buildRecipeSummary();
     expect(els.recipeRows.innerHTML).toContain('18.6 g → 44.8 g · 1:5.2 (1 shot)');
   });
+
+  it('shows a dose without a yield alone (#2651)', async () => {
+    els.recipeRows = fakeEl();
+    els.recipeCard = fakeEl();
+    els.recipeCount = fakeEl();
+    recipeStub.value = { dose: 18, yield: null, ratio: null, ratioShots: 0, time: null, grindMin: null, grindMax: null };
+
+    setAnalyticsFilter({ days: 30 });
+    await loadAnalyticsReport();
+    buildRecipeSummary();
+    expect(els.recipeCard.style.display).toBe('');
+    expect(els.recipeRows.innerHTML).toContain('Dose');
+    expect(els.recipeRows.innerHTML).toContain('18.0 g');
+    expect(els.recipeRows.innerHTML).not.toContain('→');
+    expect(els.recipeRows.innerHTML).not.toContain('1:');
+  });
+
+  it('shows a yield without a dose alone (#2651)', async () => {
+    els.recipeRows = fakeEl();
+    els.recipeCard = fakeEl();
+    els.recipeCount = fakeEl();
+    recipeStub.value = { dose: null, yield: 36, ratio: null, ratioShots: 0, time: null, grindMin: null, grindMax: null };
+
+    setAnalyticsFilter({ days: 30 });
+    await loadAnalyticsReport();
+    buildRecipeSummary();
+    expect(els.recipeCard.style.display).toBe('');
+    expect(els.recipeRows.innerHTML).toContain('Yield');
+    expect(els.recipeRows.innerHTML).toContain('36.0 g');
+    expect(els.recipeRows.innerHTML).not.toContain('→');
+    expect(els.recipeRows.innerHTML).not.toContain('1:');
+  });
 });
