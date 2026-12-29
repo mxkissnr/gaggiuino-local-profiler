@@ -156,7 +156,9 @@ jobs:
         run: npm run demo:smoke
 
   go-test:
-    name: Go backend test/vet/build/vuln gate
+    # A ppops/** push runs without the race detector, so it must not report under the
+    # name of the required check: only the pull request's run may satisfy that.
+    name: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ppops/') && 'Go backend (pipeline push, no race detector)' || 'Go backend test/vet/build/vuln gate' }}
     # #977 cutover: this used to be go-build.yaml's own `test` job, scoped
     # to push:[go-migration]/pull_request — now that the Go backend (go/,
     # #901) is the shipping production image (repo-root Dockerfile), it
