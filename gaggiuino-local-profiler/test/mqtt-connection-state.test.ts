@@ -38,7 +38,7 @@ g.document = {
 
 const { loadMqttSettings, saveMqttSettings, applyMqttToMachine } = await import('../public-src/components/mqtt-settings.js');
 
-type Conn = 'off' | 'connecting' | 'connected' | 'refused' | 'unreachable' | undefined;
+type Conn = 'off' | 'waiting' | 'connecting' | 'connected' | 'refused' | 'unreachable' | undefined;
 
 function settingsResp(transport: 'websocket' | 'mqtt', connection: Conn) {
   return {
@@ -103,6 +103,7 @@ afterEach(() => {
 describe('MQTT connection state (#2658)', () => {
   it('shows the right text for each state when MQTT is selected', async () => {
     const cases: [Conn, string][] = [
+      ['waiting', en.settings_mqtt_state_waiting as string],
       ['connecting', en.settings_mqtt_state_connecting as string],
       ['connected', en.settings_mqtt_state_connected as string],
       ['refused', en.settings_mqtt_state_refused as string],
@@ -140,6 +141,37 @@ describe('MQTT connection state (#2658)', () => {
     const gets = settingsGets;
     await tick();
     expect(settingsGets).toBe(gets);
+  });
+
+  it('polls after a save through waiting until it is connected', async () => {
+    pollQueue = ['waiting', 'waiting', 'connected'];
+    installFetch();
+    await loadMqttSettings();
+    await saveMqttSettings();
+
+    await tick();
+    expect(els.mqttSettingsResult!.textContent).toBe(en.settings_mqtt_state_waiting as string);
+    await tick();
+    expect(els.mqttSettingsResult!.textContent).toBe(en.settings_mqtt_state_connected as string);
+
+    const gets = settingsGets;
+    await tick();
+    expect(settingsGets).toBe(gets);
+  });
+
+  it('stops after five tries that all say waiting', async () => {
+    pollQueue = ['waiting'];
+    installFetch();
+    await loadMqttSettings();
+    const afterLoad = settingsGets;
+    await saveMqttSettings();
+
+    for (let i = 0; i < 5; i += 1) await tick();
+    expect(settingsGets - afterLoad).toBe(5);
+    expect(els.mqttSettingsResult!.textContent).toBe(en.settings_mqtt_state_waiting as string);
+
+    await tick();
+    expect(settingsGets - afterLoad).toBe(5);
   });
 
   it('stops after five tries that all say connecting', async () => {
