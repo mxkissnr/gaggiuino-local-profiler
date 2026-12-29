@@ -11622,6 +11622,13 @@ export interface components {
             annotations?: Record<string, never>;
             coffee_library?: components["schemas"]["Library"];
             blocklist?: number[];
+            /** @description Ids of the shots machines sent through the open interface (#2652), so a shot sent again after a restore is recognised */
+            ingest_shots?: {
+                machineId: number;
+                externalId: string;
+                contentHash: string;
+                shotId: number;
+            }[];
             /** @description { [shotId]: deletedAtEpochMs } */
             trash?: Record<string, never>;
             maintenance?: Record<string, never>[];

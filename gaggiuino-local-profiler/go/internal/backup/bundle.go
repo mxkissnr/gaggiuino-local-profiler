@@ -24,8 +24,9 @@ import (
 const glpVersion = "3.12.0"
 
 // gatherSmallSections collects every bundle section that is small
-// regardless of shot/image count: coffee_library, blocklist, trash (via
-// the lightweight TrashMap, not FindTrashed), maintenance, maintenance_log,
+// regardless of shot/image count: coffee_library, blocklist, ingest_shots,
+// trash (via the lightweight TrashMap, not FindTrashed), maintenance,
+// maintenance_log,
 // orders, machines, machine_backups (the machine settings backups, #1878),
 // kv (including their per-machine machine_backup_settings, #1878, and the
 // per-profile target time windows, #1504), and —
@@ -40,6 +41,10 @@ func (d Dependencies) gatherSmallSections(passphrase string, includeMqttLogin bo
 		return nil, err
 	}
 	blocklist, err := d.ShotsRepo.GetBlocklist()
+	if err != nil {
+		return nil, err
+	}
+	ingestIDs, err := d.ShotsRepo.IngestIDs()
 	if err != nil {
 		return nil, err
 	}
@@ -115,6 +120,7 @@ func (d Dependencies) gatherSmallSections(passphrase string, includeMqttLogin bo
 	out := map[string]any{
 		"coffee_library":  lib,
 		"blocklist":       blocklist,
+		"ingest_shots":    ingestIDs,
 		"trash":           trashObj,
 		"maintenance":     maintRaw,
 		"maintenance_log": maintLogRaw,

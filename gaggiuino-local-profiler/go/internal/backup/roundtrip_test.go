@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -1421,5 +1422,85 @@ func TestRestore_NameOnlyKnownGrindAndDefaultGrinderGetLinked(t *testing.T) {
 	defaults, err := deps2.ShotsRepo.GetShotDefaults()
 	if err != nil || defaults["grinder"] != "" || defaults["dose"] != 18.0 {
 		t.Fatalf("defaults = %v, %v; want the name cleared and the dose kept", defaults, err)
+	}
+}
+
+// TestStreamRoundTrip_IngestIDs (#2652): the open interface's ingest_shots
+// table survives export and restore into a new install, so a shot sent again
+// after the restore is recognised while a reused id with other content is
+// still refused.
+func TestStreamRoundTrip_IngestIDs(t *testing.T) {
+	useImageDir(t)
+	h1, deps1, _ := newTestHandlers(t)
+	hashA := ingestTestHash('a')
+	firstID, stored, err := deps1.ShotsRepo.StoreIngested(2, "ext-1", hashA, ingestTestShot(0))
+	if err != nil || !stored {
+		t.Fatalf("StoreIngested(seed) = (%d, %v, %v), want stored true", firstID, stored, err)
+	}
+
+	rec := doJSON(t, newMux(h1), http.MethodPost, "/api/backup", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("export status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	zipBytes := append([]byte(nil), rec.Body.Bytes()...)
+
+	h2, deps2, _ := newTestHandlersInDir(t)
+	rr := doZip(t, newMux(h2), "/api/restore", zipBytes, nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("restore status = %d; body=%s", rr.Code, rr.Body.String())
+	}
+
+	id, stored, err := deps2.ShotsRepo.StoreIngested(2, "ext-1", hashA, ingestTestShot(0))
+	if err != nil || stored || id != firstID {
+		t.Fatalf("StoreIngested(same) = (%d, %v, %v), want (%d, false, nil)", id, stored, err, firstID)
+	}
+	if _, _, err := deps2.ShotsRepo.StoreIngested(2, "ext-1", ingestTestHash('b'), ingestTestShot(0)); !errors.Is(err, shots.ErrIngestIDReused) {
+		t.Fatalf("StoreIngested(reused id, other hash) err = %v, want ErrIngestIDReused", err)
+	}
+}
+
+// TestBackup_IngestIDsFollowTheShotsSection (#2652): ingest_shots is part of
+// the shots section — absent from a maintenance export, present in a shots
+// export, and an empty array (not null) on a full export with no rows.
+func TestBackup_IngestIDsFollowTheShotsSection(t *testing.T) {
+	useImageDir(t)
+	h, _, _ := newTestHandlers(t)
+	mux := newMux(h)
+
+	maintenance := doJSON(t, mux, http.MethodPost, "/api/backup", mustMarshal(t, map[string]any{"sections": []string{"maintenance"}}))
+	if maintenance.Code != http.StatusOK {
+		t.Fatalf("maintenance export status = %d; body=%s", maintenance.Code, maintenance.Body.String())
+	}
+	mzr, err := zip.NewReader(bytes.NewReader(maintenance.Body.Bytes()), int64(maintenance.Body.Len()))
+	if err != nil {
+		t.Fatalf("zip.NewReader(maintenance): %v", err)
+	}
+	if _, present := readBackupJSON(t, mzr)["ingest_shots"]; present {
+		t.Errorf("maintenance export carries ingest_shots, want the key absent")
+	}
+
+	shotsScoped := doJSON(t, mux, http.MethodPost, "/api/backup", mustMarshal(t, map[string]any{"sections": []string{"shots"}}))
+	if shotsScoped.Code != http.StatusOK {
+		t.Fatalf("shots export status = %d; body=%s", shotsScoped.Code, shotsScoped.Body.String())
+	}
+	szr, err := zip.NewReader(bytes.NewReader(shotsScoped.Body.Bytes()), int64(shotsScoped.Body.Len()))
+	if err != nil {
+		t.Fatalf("zip.NewReader(shots): %v", err)
+	}
+	if _, present := readBackupJSON(t, szr)["ingest_shots"]; !present {
+		t.Errorf("shots export lacks ingest_shots")
+	}
+
+	full := doJSON(t, mux, http.MethodPost, "/api/backup", nil)
+	if full.Code != http.StatusOK {
+		t.Fatalf("full export status = %d; body=%s", full.Code, full.Body.String())
+	}
+	fzr, err := zip.NewReader(bytes.NewReader(full.Body.Bytes()), int64(full.Body.Len()))
+	if err != nil {
+		t.Fatalf("zip.NewReader(full): %v", err)
+	}
+	row, ok := readBackupJSON(t, fzr)["ingest_shots"].([]any)
+	if !ok || len(row) != 0 {
+		t.Errorf("full export ingest_shots = %#v, want an empty array", readBackupJSON(t, fzr)["ingest_shots"])
 	}
 }

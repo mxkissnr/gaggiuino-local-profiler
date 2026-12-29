@@ -1920,6 +1920,17 @@ components:
         annotations:     { type: object }
         coffee_library:  { $ref: '#/components/schemas/Library' }
         blocklist:       { type: array, items: { type: integer } }
+        ingest_shots:
+          description: "Ids of the shots machines sent through the open interface (#2652), so a shot sent again after a restore is recognised"
+          type: array
+          items:
+            type: object
+            required: [machineId, externalId, contentHash, shotId]
+            properties:
+              machineId: { type: integer }
+              externalId: { type: string, maxLength: 64 }
+              contentHash: { type: string }
+              shotId: { type: integer }
         trash:
           description: "{ [shotId]: deletedAtEpochMs }"
           type: object
