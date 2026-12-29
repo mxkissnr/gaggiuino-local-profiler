@@ -206,6 +206,7 @@ export async function saveMqttSettings(): Promise<void> {
 }
 
 export async function applyMqttToMachine(): Promise<void> {
+  endMqttStatePoll();
   const resultEl = document.getElementById('mqttSettingsResult');
   if (resultEl) resultEl.textContent = t('settings_mqtt_applying');
   try {

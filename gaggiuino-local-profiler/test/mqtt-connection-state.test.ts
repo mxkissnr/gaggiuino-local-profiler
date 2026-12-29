@@ -36,7 +36,7 @@ g.document = {
   querySelectorAll: () => [],
 };
 
-const { loadMqttSettings, saveMqttSettings } = await import('../public-src/components/mqtt-settings.js');
+const { loadMqttSettings, saveMqttSettings, applyMqttToMachine } = await import('../public-src/components/mqtt-settings.js');
 
 type Conn = 'off' | 'connecting' | 'connected' | 'refused' | 'unreachable' | undefined;
 
@@ -65,6 +65,9 @@ function installFetch() {
       return Promise.resolve(postOk
         ? { ok: true, json: () => Promise.resolve({}) } as unknown as Response
         : { ok: false, status: 500, json: () => Promise.resolve({ error: 'boom' }) } as unknown as Response);
+    }
+    if (url === 'api/mqtt/apply-to-machine' && opts?.method === 'POST') {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
     }
     if (url === 'api/mqtt/settings') {
       const state = pollQueue[Math.min(settingsGets, pollQueue.length - 1)];
@@ -170,6 +173,26 @@ describe('MQTT connection state (#2658)', () => {
 
     await tick();
     expect(settingsGets - afterLoad).toBe(3);
+  });
+
+  it('apply ends the poll so the result is not overwritten', async () => {
+    pollQueue = ['connecting'];
+    installFetch();
+    await loadMqttSettings();
+    const afterLoad = settingsGets;
+    await saveMqttSettings();
+    await tick();
+    expect(settingsGets - afterLoad).toBe(1);
+
+    await applyMqttToMachine();
+    expect(els.mqttSettingsResult!.innerHTML).toContain(en.settings_mqtt_applied as string);
+    expect(els.mqttSettingsResult!.textContent).toBe(en.settings_mqtt_applying as string);
+
+    const getsAfterApply = settingsGets;
+    await tick(12000);
+    expect(settingsGets).toBe(getsAfterApply);
+    expect(els.mqttSettingsResult!.textContent).toBe(en.settings_mqtt_applying as string);
+    expect(els.mqttSettingsResult!.innerHTML).toContain(en.settings_mqtt_applied as string);
   });
 
   it('a failed save changes nothing and starts no poll', async () => {
