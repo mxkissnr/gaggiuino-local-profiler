@@ -151,6 +151,15 @@ func fixed1(x float64) string {
 	return strconv.FormatFloat(math.Round(x*10)/10, 'f', 1, 64)
 }
 
+// localNum writes a formatted number with the decimal sign of a text language.
+func localNum(lang, s string) string {
+	lang = normalizeCardLang(lang)
+	if _, known := cardTextCatalog[lang]; !known || lang == "en" {
+		return s
+	}
+	return strings.Replace(s, ".", ",", 1)
+}
+
 func avgFiltered(vals []float64, keep func(float64) bool) (float64, bool) {
 	sum, n := 0.0, 0
 	for _, v := range vals {
@@ -270,23 +279,23 @@ func (c *cardModel) svg() string {
 	var figs []cardFigure
 	switch {
 	case dose != nil && yieldG != nil:
-		figs = append(figs, cardFigure{cardText(c.lang, "dose_yield"), num1(*dose) + " → " + num1(*yieldG) + " g"})
+		figs = append(figs, cardFigure{cardText(c.lang, "dose_yield"), localNum(c.lang, num1(*dose)) + " → " + localNum(c.lang, num1(*yieldG)) + " g"})
 	case dose != nil:
-		figs = append(figs, cardFigure{cardText(c.lang, "dose"), num1(*dose) + " g"})
+		figs = append(figs, cardFigure{cardText(c.lang, "dose"), localNum(c.lang, num1(*dose)) + " g"})
 	case yieldG != nil:
-		figs = append(figs, cardFigure{cardText(c.lang, "yield"), num1(*yieldG) + " g"})
+		figs = append(figs, cardFigure{cardText(c.lang, "yield"), localNum(c.lang, num1(*yieldG)) + " g"})
 	}
 	if dose != nil && yieldG != nil {
-		figs = append(figs, cardFigure{cardText(c.lang, "ratio"), "1:" + fixed1(*yieldG / *dose)})
+		figs = append(figs, cardFigure{cardText(c.lang, "ratio"), "1:" + localNum(c.lang, fixed1(*yieldG / *dose))})
 	}
 	if hasDuration {
 		figs = append(figs, cardFigure{cardText(c.lang, "duration"), cardDuration(totalSec)})
 	}
 	if hasAvgPres {
-		figs = append(figs, cardFigure{cardText(c.lang, "pressure_avg"), num1(math.Round(avgPres*10)/10) + " bar"})
+		figs = append(figs, cardFigure{cardText(c.lang, "pressure_avg"), localNum(c.lang, num1(math.Round(avgPres*10)/10)) + " bar"})
 	}
 	if hasAvgTemp {
-		figs = append(figs, cardFigure{cardText(c.lang, "temperature_avg"), num1(math.Round(avgTemp*10)/10) + " °C"})
+		figs = append(figs, cardFigure{cardText(c.lang, "temperature_avg"), localNum(c.lang, num1(math.Round(avgTemp*10)/10)) + " °C"})
 	}
 
 	var s svgBuf

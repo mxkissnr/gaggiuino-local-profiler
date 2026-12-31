@@ -1012,6 +1012,7 @@ const en: Translations = {
     setup_wizard_done_body:'You can add, edit or remove machines anytime under Settings → Machines.',
     setup_wizard_done_btn:'Done',
     // Guided Dial-In wizard (#310)
+    dialin_wizard_continue_btn:'Continue guided dial-in', dialin_wizard_bean_required:'Choose a bean.', dialin_wizard_dose_required:'Enter a dose.', shots_no_match:'No matching shot', analytics_show_all:'Show all shots',
     dialin_wizard_start_btn:'Start guided dial-in',
     dialin_wizard_start_from_bean:'Guided dial-in',
     dialin_wizard_title:'Guided Dial-In',

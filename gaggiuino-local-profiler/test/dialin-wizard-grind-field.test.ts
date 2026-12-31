@@ -371,6 +371,7 @@ describe('the poll guard and the override dropdown (#1961)', () => {
       stateKey: 'dialinSession',
       storageKey: 'glp_dialin_session',
       overrideInputId: 'dwOverrideInput',
+      machineId: () => null,
       onTick: () => {},
     });
 

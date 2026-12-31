@@ -40,7 +40,7 @@ func expectGrindAdvice(t *testing.T, label string, got *GrindAdvice, wantType, w
 	}
 }
 
-const adviceOK30 = "Grind setting is good – 30 s, 9.0 bar Ø"
+const adviceOK30 = "Grind setting is good – 30 s, 9.0 bar\u00a0Ø"
 
 func TestShotGrindAdvice_UntaggedBands(t *testing.T) {
 	cases := []struct {
@@ -175,7 +175,7 @@ func TestShotGrindAdvice_TasteNeverOverridesRatio(t *testing.T) {
 func TestShotGrindAdvice_ProfileWindowMovesEdges(t *testing.T) {
 	// A 40-50 s window: edges 33 / 38 / 57 / 65 s.
 	win := &TimeTarget{MinS: 40, MaxS: 50}
-	expectGrindAdvice(t, "45 s", ShotGrindAdvice(adviceShot(450, ""), ScoreTargets{Time: win}, "en"), "ok", "Grind setting is good – 45 s, 9.0 bar Ø")
+	expectGrindAdvice(t, "45 s", ShotGrindAdvice(adviceShot(450, ""), ScoreTargets{Time: win}, "en"), "ok", "Grind setting is good – 45 s, 9.0 bar\u00a0Ø")
 	expectGrindAdvice(t, "29 s", ShotGrindAdvice(adviceShot(290, ""), ScoreTargets{Time: win}, "en"), "finer", "Shot too short (29 s) — grind finer")
 	expectGrindAdvice(t, "58 s", ShotGrindAdvice(adviceShot(580, ""), ScoreTargets{Time: win}, "en"), "coarser", "Shot slightly long (58 s) — grind slightly coarser")
 	expectGrindAdvice(t, "64 s", ShotGrindAdvice(adviceShot(640, ""), ScoreTargets{Time: win}, "en"), "coarser", "Shot slightly long (64 s) — grind slightly coarser")
@@ -205,19 +205,19 @@ func TestShotPressure_OneWindowForVerdictAndProcess(t *testing.T) {
 	if !m.HasAvgPressure || math.Abs(m.AvgPressureBar-8.8) > 1e-9 {
 		t.Fatalf("AvgPressureBar = %v (has %v), want 8.8 (samples from 5 bar)", m.AvgPressureBar, m.HasAvgPressure)
 	}
-	expectGrindAdvice(t, "pre-infusion", ShotGrindAdvice(shot, ScoreTargets{}, "en"), "ok", "Grind setting is good – 30 s, 8.8 bar Ø")
+	expectGrindAdvice(t, "pre-infusion", ShotGrindAdvice(shot, ScoreTargets{}, "en"), "ok", "Grind setting is good – 30 s, 8.8 bar\u00a0Ø")
 
 	low := adviceShot(300, "", 1, 3, 3, 3, 3)
 	lm := ComputeShotMetrics(low)
 	if !lm.HasAvgPressure || math.Abs(lm.AvgPressureBar-3) > 1e-9 {
 		t.Fatalf("low AvgPressureBar = %v (has %v), want 3 (samples above 1.5 bar)", lm.AvgPressureBar, lm.HasAvgPressure)
 	}
-	expectGrindAdvice(t, "below 5 bar", ShotGrindAdvice(low, ScoreTargets{}, "en"), "ok", "Grind setting is good – 30 s, 3.0 bar Ø")
+	expectGrindAdvice(t, "below 5 bar", ShotGrindAdvice(low, ScoreTargets{}, "en"), "ok", "Grind setting is good – 30 s, 3.0 bar\u00a0Ø")
 }
 
 func TestShotGrindAdvice_Languages(t *testing.T) {
 	expectGrindAdvice(t, "de", ShotGrindAdvice(adviceShot(150, ""), ScoreTargets{}, "de"), "finer", "Bezug zu kurz (15 s) – feiner mahlen")
-	expectGrindAdvice(t, "de ok", ShotGrindAdvice(adviceShot(300, ""), ScoreTargets{}, "de-DE"), "ok", "Mahlgrad passt – 30 s, 9.0 bar Ø")
+	expectGrindAdvice(t, "de ok", ShotGrindAdvice(adviceShot(300, ""), ScoreTargets{}, "de-DE"), "ok", "Mahlgrad passt – 30 s, 9,0 bar\u00a0Ø")
 	expectGrindAdvice(t, "fr", ShotGrindAdvice(adviceShot(550, ""), ScoreTargets{}, "fr"), "coarser", "Shot trop long (55 s) — moudre plus grossier")
 	expectGrindAdvice(t, "nl", ShotGrindAdvice(adviceShot(200, ""), ScoreTargets{}, "nl"), "finer", "Shot iets te kort (20 s) — iets fijner malen")
 	expectGrindAdvice(t, "pt-BR", ShotGrindAdvice(adviceShot(550, ""), ScoreTargets{}, "pt-BR"), "coarser", "Shot longo demais (55 s) — moa mais grosso")
@@ -235,11 +235,11 @@ func TestShotGrindAdvice_TranslatesEveryLanguage(t *testing.T) {
 	expectGrindAdvice(t, "pt taste", ShotGrindAdvice(adviceShot(300, tasteBitter), ScoreTargets{}, "pt"), "coarser", "O tempo está bom, mas ficou amargo — moa um pouco mais grosso")
 	expectGrindAdvice(t, "pt slight", ShotGrindAdvice(adviceShot(200, ""), ScoreTargets{}, "pt"), "finer", "Shot um pouco curto (20 s) — moa um pouco mais fino")
 	for lang, want := range map[string]string{
-		"es": "Ratio 1:3.3 — por encima de la ventana clásica de espresso (1:1.8–2.2)",
-		"fr": "Ratio 1:3.3 — au-dessus de la fenêtre espresso classique (1:1.8–2.2)",
-		"it": "Ratio 1:3.3 — sopra la finestra classica dell'espresso (1:1.8–2.2)",
-		"nl": "Ratio 1:3.3 — boven het klassieke espressovenster (1:1.8–2.2)",
-		"pt": "Proporção 1:3.3 — acima da janela clássica do espresso (1:1.8–2.2)",
+		"es": "Ratio 1:3,3 — por encima de la ventana clásica de espresso (1:1,8–2,2)",
+		"fr": "Ratio 1:3,3 — au-dessus de la fenêtre espresso classique (1:1,8–2,2)",
+		"it": "Ratio 1:3,3 — sopra la finestra classica dell'espresso (1:1,8–2,2)",
+		"nl": "Ratio 1:3,3 — boven het klassieke espressovenster (1:1,8–2,2)",
+		"pt": "Proporção 1:3,3 — acima da janela clássica do espresso (1:1,8–2,2)",
 	} {
 		shot := adviceShot(300, "")
 		shot["annotation"].(map[string]any)["dose"] = 18.0
@@ -260,7 +260,7 @@ func TestShotGrindAdvice_RatioAgainstBeanTarget(t *testing.T) {
 	shot["annotation"].(map[string]any)["dose"] = 18.0
 	shot["datapoints"].(map[string]any)["shotWeight"] = []any{0.0, 300.0, 504.0} // 1:2.8
 	for _, c := range []struct{ ratio, typ, text string }{
-		{"1:2.8", "ok", "Grind setting is good – 30 s, 9.0 bar Ø"},
+		{"1:2.8", "ok", "Grind setting is good – 30 s, 9.0 bar\u00a0Ø"},
 		{"1:3.5", "warning", "Ratio 1:2.8 — below this bean's target (1:3.5)"},
 		{"1:2", "warning", "Ratio 1:2.8 — above this bean's target (1:2.0)"},
 		{"", "warning", "Ratio 1:2.8 — above the classic espresso window (1:1.8–2.2)"},

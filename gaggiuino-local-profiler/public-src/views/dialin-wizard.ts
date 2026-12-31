@@ -9,14 +9,14 @@
 // localStorage.glp_dialin_session (see state/index.ts) so a reload mid-session
 // doesn't lose progress. It only ever references real shot ids; annotation
 // data lives on the shot itself via the normal annotate endpoint.
-import { S }                     from '../state/index.js';
+import { S, concreteActiveMachineId } from '../state/index.js';
 import { t, tHtml }              from '../i18n.js';
 import { getGrindSuggestion, saveBeanKnownGrind } from '../api/library.js';
 import type { GrindSuggestion } from '../api/library.js';
 import { annotateShot, getDialinNextGrind } from '../api/shots.js';
 import type { DialinNextGrindRequest, DialinSuggestion } from '../api/shots.js';
 import type { ShotAnnotationInput } from '../api/types.js';
-import { esc, html, parseBrewRatio } from '../utils.js';
+import { esc, html, parseBrewRatio, formatDecimal, localDecimal } from '../utils.js';
 import { markFieldInvalid, markOutOfRange } from '../components/field-error.js';
 import { attachDialogKeyboard } from '../components/dialog-a11y.js';
 import type { DialogKeyboardHandle } from '../components/dialog-a11y.js';
@@ -106,6 +106,7 @@ const wizard = createWizardSession<DialinSession, DialinShotRow>({
   stateKey: 'dialinSession',
   storageKey: 'glp_dialin_session',
   overrideInputId: 'dwOverrideInput',
+  machineId: concreteActiveMachineId,
   onTick: renderDialinWizard,
 });
 
@@ -188,6 +189,17 @@ export function closeDialinWizard(): void {
   // Released after the dialog is hidden, so focus goes back to the opener.
   _keyboard?.release();
   _keyboard = null;
+  updateDialinStartButton();
+}
+
+// #2673: with a session running, the Dial-In page's button continues it and
+// says so. The key goes into data-i18n, so a language switch keeps the label.
+export function updateDialinStartButton(): void {
+  const label = document.getElementById('startDialinWizardLabel');
+  if (!label) return;
+  const key = S.dialinSession?.status === 'active' ? 'dialin_wizard_continue_btn' : 'dialin_wizard_start_btn';
+  label.dataset.i18n = key;
+  label.textContent = t(key);
 }
 
 // #2409: only the newest request may fill the setup step, so a slow answer
@@ -324,7 +336,10 @@ export function dialinAcceptNext(): void {
     s.dose        = parseFloat((document.getElementById('dwDose') as HTMLInputElement | null)?.value as string) || null;
     s.targetRatio = parseFloat((document.getElementById('dwRatio') as HTMLInputElement | null)?.value as string) || 2;
     const grind = getGrindFieldValue('dwStartGrind');
-    if (!s.bean || _refuseGrind(s, 'dwStartGrind', grind)) return;
+    // #2673: a round needs both, so a missing one is named at its field.
+    if (!s.bean) { markFieldInvalid(document.getElementById('dwBean'), t('dialin_wizard_bean_required')); return; }
+    if (!s.dose) { markFieldInvalid(document.getElementById('dwDose'), t('dialin_wizard_dose_required')); return; }
+    if (_refuseGrind(s, 'dwStartGrind', grind)) return;
     s.pendingGrind = grind;
     s.startGrind   = grind;
     s.status = 'active';
@@ -597,7 +612,7 @@ function _renderRound(s: DialinSession): Html {
       <div class="dw-round-label">${tHtml('dialin_wizard_round_label', roundNum)}</div>
       <div class="dw-score-row">
         <div class="${esc(scoreBadgeClass(rr.score))}">${esc(rr.score ?? '–')}</div>
-        <div class="dw-score-meta">${esc(rr.seconds.toFixed(0))} s${rr.ratio ? html` · 1:${esc(rr.ratio.toFixed(1))}` : html``}${rr.channeling ? html` · ${tHtml('grind_channeling_full')}` : html``}</div>
+        <div class="dw-score-meta">${esc(formatDecimal(rr.seconds, 0))} s${rr.ratio ? html` · 1:${esc(formatDecimal(rr.ratio, 1))}` : html``}${rr.channeling ? html` · ${tHtml('grind_channeling_full')}` : html``}</div>
       </div>
       <div class="dw-suggestion">${esc(sugText)}</div>
       <div class="dw-actions">
@@ -619,7 +634,7 @@ function _renderRound(s: DialinSession): Html {
   return html`<div class="dw-round">
     <div class="dw-round-label">${tHtml('dialin_wizard_round_label', roundNum)}</div>
     <div class="dw-grind-display">${esc(String(s.pendingGrind ?? ''))}</div>
-    ${s.dose ? html`<div class="dw-score-meta">${esc(`${s.dose} g → ${(Number(s.dose) * s.targetRatio).toFixed(1)} g · 1:${s.targetRatio}`)}</div>` : html``}
+    ${s.dose ? html`<div class="dw-score-meta">${esc(`${localDecimal(s.dose)} g → ${formatDecimal(Number(s.dose) * s.targetRatio, 1)} g · 1:${localDecimal(s.targetRatio)}`)}</div>` : html``}
     ${candidate ? html`
       <div class="dw-candidate">
         <div class="section-title">${tHtml('dialin_wizard_candidate_title')}</div>

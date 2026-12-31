@@ -8,7 +8,7 @@
 import { S } from '../state/index.js';
 import { t, tHtml } from '../i18n.js';
 import { localeFor } from '../constants.js';
-import { esc, formatDate, formatDelta, formatTimeLabel, html, joinHtml, scoreClass } from '../utils.js';
+import { esc, formatDate, formatDelta, formatTimeLabel, html, joinHtml, scoreClass, formatDecimal, localDecimal } from '../utils.js';
 import type { Html } from '../utils.js';
 import { safeLocalStorage } from '../storage.js';
 import { openDetailSheet } from '../components/detail-sheet.js';
@@ -17,6 +17,7 @@ import { COFFEE_ICON_SVG } from '../icons.js';
 import { _miniShotChart } from './shots/grind.js';
 import { getDialinPage } from '../api/analytics.js';
 import type { DialinRow, DialinVerdict } from '../api/analytics.js';
+import { updateDialinStartButton } from './dialin-wizard.js';
 import type { DialinPrefill } from './dialin-wizard.js';
 
 // The bean choice lives in a module variable for the session only: no API and
@@ -63,13 +64,13 @@ export function _dialinRowHtml(row: DialinRow, score: number | null, extra: stri
 
   const when = formatDate(row.timestamp * 1000, locale, 'short', true);
   const title = row.dose != null && row.yield != null && row.ratio != null
-    ? `${String(row.dose)} → ${row.yield.toFixed(1)} g · 1:${row.ratio.toFixed(1)}`
-    : row.yield != null ? `${row.yield.toFixed(1)} g` : when;
+    ? `${localDecimal(row.dose)} → ${formatDecimal(row.yield, 1)} g · 1:${formatDecimal(row.ratio, 1)}`
+    : row.yield != null ? `${formatDecimal(row.yield, 1)} g` : when;
 
   const sub: string[] = row.yield != null ? [when] : [];
   if (row.durationS != null) sub.push(`${row.durationS.toFixed(0)} s`);
   const pressure = getShotMetrics(row.id)?.avgPressureBar ?? null; // #2312: served
-  if (pressure != null) sub.push(`${pressure.toFixed(1)} bar`);
+  if (pressure != null) sub.push(`${formatDecimal(pressure, 1)} bar`);
   sub.push(...extra);
 
   // #2295: the avatar is the grind setting, named on hover and for screen
@@ -150,6 +151,7 @@ export function _dialinCurvesHtml(shots: { id: number }[]): Html | null {
 let _renderToken = 0;
 
 export async function renderDialin(): Promise<void> {
+  updateDialinStartButton();
   const select = document.getElementById('dialinCount') as HTMLSelectElement | null;
   const saved  = safeLocalStorage.getItem('glp_dialin_count');
   if (select && saved && select.value !== saved) select.value = saved;

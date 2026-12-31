@@ -1,7 +1,7 @@
 import type { AnalyticsReport } from '../api/analytics.js';
 import { TRANSLATIONS } from '../constants.js';
 import type { Translations } from '../i18n.js';
-import { formatDate } from '../utils.js';
+import { formatDate, formatDecimal } from '../utils.js';
 
 // "Did you know?" facts (#1467, #2320). Go picks the facts and returns their
 // raw values; this module only formats them in the viewer's locale. Pure and
@@ -214,7 +214,7 @@ function _formatTotalTime(fact: AnalyticsFact, locale: string): Fact {
     vars: {},
     rows: [
       ['analytics_fact_row_total_minutes', String(minutes)],
-      ['analytics_fact_row_avg_seconds', (shots > 0 ? seconds / shots : 0).toFixed(1)],
+      ['analytics_fact_row_avg_seconds', formatDecimal(shots > 0 ? seconds / shots : 0, 1)],
     ],
   };
 }

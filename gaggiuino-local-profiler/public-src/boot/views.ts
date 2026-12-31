@@ -49,6 +49,12 @@ export function wireViews(): void {
     syncAnalyticsRangeChips(days);
     setAnalyticsFilter({ days });
   }));
+  // #2675: an empty result offers the whole history.
+  document.getElementById('analyticsShowAll')?.addEventListener('click', () => {
+    syncAnalyticsRangeChips(0);
+    if (analyticsSearch) analyticsSearch.value = '';
+    setAnalyticsFilter({ days: 0, query: '' });
+  });
   // #1467: the "More insights" fold starts closed, remembers the viewer's
   // choice and only builds its charts once opened (Chart.js cannot measure a
   // hidden canvas).

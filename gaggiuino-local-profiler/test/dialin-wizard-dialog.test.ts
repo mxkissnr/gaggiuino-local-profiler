@@ -37,8 +37,9 @@ const modal = {
   classList: { add: (c: string) => { classes.add(c); }, remove: (c: string) => { classes.delete(c); } },
 };
 const body = { innerHTML: '' };
+const startLabel = { textContent: '', dataset: {} as Record<string, string> };
 g.document = {
-  getElementById: (id: string) => (id === 'dialinWizardModal' ? modal : id === 'dwBody' ? body : null),
+  getElementById: (id: string) => (id === 'dialinWizardModal' ? modal : id === 'dwBody' ? body : id === 'startDialinWizardLabel' ? startLabel : null),
 };
 
 const { S } = await import('../public-src/state/index.js');
@@ -95,6 +96,15 @@ describe('guided dial-in session (#2581)', () => {
     expect(S.dialinSession).toMatchObject({ status: 'active', beanId: 1 });
     try { startDialinFromBean(2); } catch { /* the setup fields need a real DOM */ }
     expect(S.dialinSession).toMatchObject({ status: 'setup', beanId: 2 });
+  });
+
+  it('labels the start button by whether a session is running (#2673)', () => {
+    S.dialinSession = { ...active };
+    closeDialinWizard();
+    expect(startLabel).toEqual({ textContent: t('dialin_wizard_continue_btn'), dataset: { i18n: 'dialin_wizard_continue_btn' } });
+    S.dialinSession = { ...active, status: 'ended' };
+    closeDialinWizard();
+    expect(startLabel.textContent).toBe(t('dialin_wizard_start_btn'));
   });
 
   it('does not call a session dialed in when the round limit ended it', () => {

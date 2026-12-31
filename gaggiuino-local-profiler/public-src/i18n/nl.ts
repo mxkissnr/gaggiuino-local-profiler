@@ -1012,6 +1012,7 @@ const nl: Partial<Translations> = {
     setup_wizard_done_body:'Je kunt op elk moment machines toevoegen, bewerken of verwijderen via Instellingen → Machines.',
     setup_wizard_done_btn:'Klaar',
     // Guided Dial-In wizard (#310)
+    dialin_wizard_continue_btn:'Geleide inregeling voortzetten', dialin_wizard_bean_required:'Kies een boon.', dialin_wizard_dose_required:'Voer een dosis in.', shots_no_match:'Geen passende shot', analytics_show_all:'Alle shots tonen',
     dialin_wizard_start_btn:'Geleide inregeling starten',
     dialin_wizard_start_from_bean:'Geleide inregeling',
     dialin_wizard_title:'Geleide inregeling',

@@ -1269,6 +1269,7 @@
                 <button type="button" class="chip" data-action="analytics-range" data-days="0" aria-pressed="false" data-i18n="analytics_range_all">Alles</button>
             </div>
             <p id="analyticsFilterEmpty" class="empty-note analytics-filter-empty" data-i18n="analytics_filter_empty" style="display:none">Keine Shots für diesen Filter.</p>
+            <button type="button" id="analyticsShowAll" class="btn btn--quiet" data-i18n="analytics_show_all" hidden>Alle Shots anzeigen</button>
         </div>
         <div class="analytics-container await-data" id="analyticsContainer" aria-busy="true">
             <p class="loading-state await-data-note" data-i18n="loading">Lade …</p>
@@ -1482,7 +1483,7 @@
         </div>
         <button type="button" class="page-fab" id="startDialinWizardBtn" data-action="start-dialin">
             <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
-            <span data-i18n="dialin_wizard_start_btn">Geführtes Einwählen starten</span>
+            <span id="startDialinWizardLabel" data-i18n="dialin_wizard_start_btn">Geführtes Einwählen starten</span>
         </button>
     </div>
 
