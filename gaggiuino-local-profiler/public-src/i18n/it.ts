@@ -1012,6 +1012,7 @@ const it: Partial<Translations> = {
     setup_wizard_done_body:'Puoi aggiungere, modificare o rimuovere macchine in qualsiasi momento in Impostazioni → Macchine.',
     setup_wizard_done_btn:'Fatto',
     // Guided Dial-In wizard (#310)
+    dialin_wizard_continue_btn:'Continua calibrazione guidata', dialin_wizard_bean_required:'Scegli un caffè.', dialin_wizard_dose_required:'Inserisci una dose.', shots_no_match:'Nessuno shot corrispondente', analytics_show_all:'Mostra tutti gli shot',
     dialin_wizard_start_btn:'Avvia calibrazione guidata',
     dialin_wizard_start_from_bean:'Calibrazione guidata',
     dialin_wizard_title:'Calibrazione guidata',

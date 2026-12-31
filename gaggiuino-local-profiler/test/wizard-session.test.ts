@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+const h = vi.hoisted(() => ({ watch: vi.fn() }));
+vi.mock('../public-src/sse.js', () => ({ setWatchedMachine: h.watch }));
+
 // wizard-session.ts imports state/index.ts (which reads localStorage and
 // navigator at module load) and live-sync.ts, so stub the minimum browser
 // globals to import the module graph under vitest's node environment (same
@@ -41,6 +44,7 @@ function makeWizard(onTick: () => void) {
     stateKey: 'dialinSession',
     storageKey: 'glp_dialin_session',
     overrideInputId: 'dwOverrideInput',
+    machineId: () => null,
     onTick,
   });
 }
@@ -83,6 +87,25 @@ describe('createWizardSession (#1622 shared wizard plumbing)', () => {
     wizard.stopPoll();
     vi.advanceTimersByTime(3000);
     expect(onTick).toHaveBeenCalledTimes(1);
+  });
+
+  // #2673: only a watched machine is polled, unless it is the default one.
+  it('watches a second machine while it waits, and no machine for the default one', () => {
+    vi.useFakeTimers();
+    S.machines = [{ id: 1, isDefault: true }, { id: 3, isDefault: false }];
+    const watchedFor = (id: number | null): unknown => {
+      h.watch.mockClear();
+      const wizard = createWizardSession({ stateKey: 'dialinSession', storageKey: 'k', overrideInputId: 'dwOverrideInput', machineId: () => id, onTick: () => {} });
+      wizard.startPoll();
+      const watched: unknown = h.watch.mock.lastCall?.[0];
+      wizard.stopPoll();
+      expect(h.watch).toHaveBeenLastCalledWith(null);
+      return watched;
+    };
+    expect(watchedFor(3)).toBe(3);
+    expect(watchedFor(1)).toBeNull();
+    expect(watchedFor(null)).toBeNull();
+    S.machines = [];
   });
 
   it('holds the poll back while a manual override value is present', () => {

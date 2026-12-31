@@ -1964,6 +1964,10 @@
         /* #2292: sort is a labelled dropdown, never a third row of chips. */
         .lib-shelf-sortbar { display:flex; align-items:center; gap: var(--sp-2); min-width:0; max-width:100%; }
         .lib-shelf-sort-label { font-size: var(--fs-1); color: var(--gray-400); white-space:nowrap; }
+        .shots-no-match { padding: var(--sp-4); }
+        /* The quiet button's text lines up with the note above it. */
+        .shots-no-match .btn, #analyticsShowAll { margin-left: calc(-1 * var(--sp-4)); }
+        #analyticsShowAll[hidden] { display: none; }
         .lib-shelf-no-match { color: var(--gray-500); font-size: var(--fs-1); padding: var(--sp-3) 0; }
         .lib-shelf-full-note { color: var(--gray-500); font-size: var(--fs-1); margin-bottom: var(--sp-2); }
         @media (min-width: 640px) {

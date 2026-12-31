@@ -7,7 +7,7 @@ import * as timerRegistry from '../../state/timers.js';
 import { t } from '../../i18n.js';
 import { importFromUrl as apiImportFromUrl, importFromPaste as apiImportFromPaste, getImportSettings, saveImportSettings } from '../../api/system.js';
 import * as libraryApi from '../../api/library.js';
-import { esc, html, joinHtml, safeHttpUrl, toIsoDateInput } from '../../utils.js';
+import { esc, html, joinHtml, safeHttpUrl, toIsoDateInput, formatDecimal } from '../../utils.js';
 import { showToast } from '../../components/toast.js';
 import { WARNING_ICON_SVG } from '../../icons.js';
 import { parseGlpQrParams } from '../../glp-qr.js';
@@ -390,7 +390,7 @@ export function openVariantPicker(variants: ImportVariant[], onPick: (variant: I
   list.innerHTML = joinHtml(variants.map((v, i) => html`
     <label class="lib-variant-picker-option">
       <input type="radio" name="variantPick" value="${esc(i)}" ${i === 0 ? html`checked` : html``}>
-      ${esc(v.title || '?')} — ${esc((v.price / 100).toFixed(2))} ${esc(currency || '€')}
+      ${esc(v.title || '?')} — ${esc(formatDecimal(v.price / 100, 2))} ${esc(currency || '€')}
     </label>`));
   row.style.display = '';
   if (_variantPickerConfirmHandler) confirmBtn.removeEventListener('click', _variantPickerConfirmHandler);

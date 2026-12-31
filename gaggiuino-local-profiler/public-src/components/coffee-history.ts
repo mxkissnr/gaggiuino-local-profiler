@@ -7,7 +7,7 @@ import { t } from '../i18n.js';
 import { localeFor } from '../constants.js';
 import type { HistoryShot } from '../api/types.js';
 import { loadBeanImageBlobUrl, loadShotThumbBlobUrl } from '../bean-image.js';
-import { formatDayLabel, scoreColor } from '../utils.js';
+import { formatDayLabel, scoreColor, formatDecimal } from '../utils.js';
 
 export type { HistoryShot };
 
@@ -119,7 +119,7 @@ function prefersReducedMotion(): boolean {
 function formatCount(key: string, value: number, decimals: number): string {
   // Pass a real number for the integer counters so the formatters' n!==1
   // plural check works; kg stays a fixed-decimal string.
-  return decimals > 0 ? t(key, value.toFixed(decimals)) : t(key, Math.round(value));
+  return decimals > 0 ? t(key, formatDecimal(value, decimals)) : t(key, Math.round(value));
 }
 
 function tileDelay(index: number, count: number): number {
