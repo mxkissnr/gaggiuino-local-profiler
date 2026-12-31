@@ -1547,3 +1547,16 @@ func TestPollMachine_BackoffSkipsTicksAndResets(t *testing.T) {
 		t.Fatalf("after a good poll: reachable %v streak %d next %d, want true, 0, 0", reachable, streak, next)
 	}
 }
+
+// stopAllOtherLivePolling stops every non-default machine's loop.
+func (p *Poller) stopAllOtherLivePolling() {
+	p.liveMu.Lock()
+	ids := make([]int64, 0, len(p.otherLoops))
+	for id := range p.otherLoops {
+		ids = append(ids, id)
+	}
+	p.liveMu.Unlock()
+	for _, id := range ids {
+		p.stopOtherLivePolling(liveTarget{id: id})
+	}
+}

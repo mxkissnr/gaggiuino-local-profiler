@@ -630,6 +630,8 @@ type Poller struct {
 	// torn down (#1599). Production never waits on it: each goroutine is bounded
 	// by its own delay and the poller-lifetime context.
 	bg sync.WaitGroup
+	// loops counts Start's tickers and the live-poll loops, see Wait.
+	loops sync.WaitGroup
 }
 
 // NewPoller wires registry (the default machine's host/switch-entity source of
@@ -738,10 +740,8 @@ func (p *Poller) MachineKnownOffline(id int64) bool {
 // session, run one unconditional checkAndApplyMachinePower (the call that
 // actually starts live polling on a fresh boot for the common
 // no-HA-switch-control install, see checkAndApplyMachinePower's own comment),
-// then launch the 30s HA-check and 30s preheat-watch tickers. ctx bounds both
-// tickers' lifetime — cancelling it stops this Poller, though it does NOT stop
-// an already-running live-poll ticker (that one's own lifecycle is
-// startLivePolling/stopLivePolling-driven).
+// then launch the 30s HA-check and 30s preheat-watch tickers. Cancelling ctx
+// ends these loops, the live-poll loops and any running sync; Wait joins them.
 func (p *Poller) Start(ctx context.Context) {
 	p.lifeCtx = ctx
 	p.hub.SetWatchListener(p.reconcileOtherPolling)
@@ -751,33 +751,42 @@ func (p *Poller) Start(ctx context.Context) {
 	}
 	// #953: the periodic shot-history pull. A no-op until SetShotsRepo has been
 	// called (cmd/server does; tests generally don't).
-	httputil.SafeGo("system: scheduled sync", func() { p.runScheduledSync(ctx) })
-	httputil.SafeGo("system: background HA check", func() {
+	p.goLoop("system: scheduled sync", func() { p.runScheduledSync(ctx) })
+	p.goLoop("system: background HA check", func() {
 		p.runTicker(ctx, backgroundHaCheckInterval, func() {
 			if err := p.checkAndApplyMachinePower(ctx); err != nil {
 				log.Printf("system: background HA check failed: %v", err)
 			}
 		})
 	})
-	httputil.SafeGo("system: preheat watch", func() {
+	p.goLoop("system: preheat watch", func() {
 		p.runTicker(ctx, preheatWatchInterval, func() { p.preheatWatchTick(ctx) })
 	})
 	// #profile-sync: catches every machine besides the default one —
 	// maybeCatchUpAfterRecovery/scheduleSyncAfterBrew (sync_triggers.go)
 	// only ever run for the default machine, so a second registered machine
 	// with pending offline profile edits has no other trigger to reach it.
-	httputil.SafeGo("system: profile sync sweep", func() {
+	p.goLoop("system: profile sync sweep", func() {
 		p.runTicker(ctx, profilesSyncInterval, func() { p.runProfileSyncSweep(ctx) })
 	})
-	// ctx cancellation also tears the live-poll ticker down (its goroutine is
-	// otherwise only stopped by stopLivePolling on a machine-off transition).
-	// This gives the binary — and, load-bearing here, cmd/server's smoke test
-	// — a clean shutdown with no leaked poll goroutine.
-	httputil.SafeGo("system: live poll shutdown watcher", func() {
-		<-ctx.Done()
-		p.stopLivePolling()
-		p.stopAllOtherLivePolling()
+}
+
+// goLoop runs one of the poller's long-lived loops, panic-safe and counted for
+// Wait.
+func (p *Poller) goLoop(logCtx string, fn func()) {
+	p.loops.Add(1)
+	httputil.SafeGo(logCtx, func() {
+		defer p.loops.Done()
+		fn()
 	})
+}
+
+// Wait blocks until every loop and background sync has ended after Start's ctx
+// was cancelled, so the caller can close the database behind them. The preheat
+// session stays as it is: an app restart does not switch the machine off.
+func (p *Poller) Wait() {
+	p.loops.Wait()
+	p.bg.Wait()
 }
 
 func (p *Poller) runTicker(ctx context.Context, interval time.Duration, fn func()) {
@@ -918,12 +927,15 @@ func (p *Poller) startLivePolling() {
 	p.liveStop = stop
 	p.liveMu.Unlock()
 
-	httputil.SafeGo("system: live poll loop", func() {
+	done := p.syncCtx().Done()
+	p.goLoop("system: live poll loop", func() {
 		for {
 			select {
 			case <-ticker.C:
 				p.pollTick()
 			case <-stop:
+				return
+			case <-done:
 				return
 			}
 		}
@@ -1088,7 +1100,7 @@ func (p *Poller) pollTick() {
 		p.state.mu.Unlock()
 	}()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(p.syncCtx(), 3*time.Second)
 	defer cancel()
 	p.pollViaGaggiuinoStatus(ctx)
 }
@@ -1192,7 +1204,8 @@ func (p *Poller) startOtherLivePolling(m *machines.Machine) {
 	log.Printf("system: %s: live polling started", machineLogTag(m.ID, m.Name))
 
 	id := m.ID
-	httputil.SafeGo("system: other machine live poll loop", func() {
+	done := p.syncCtx().Done()
+	p.goLoop("system: other machine live poll loop", func() {
 		ticker := time.NewTicker(pollInterval)
 		defer ticker.Stop()
 		for {
@@ -1200,6 +1213,8 @@ func (p *Poller) startOtherLivePolling(m *machines.Machine) {
 			case <-ticker.C:
 				p.pollOtherTick(id)
 			case <-stop:
+				return
+			case <-done:
 				return
 			}
 		}
@@ -1229,7 +1244,7 @@ func (p *Poller) pollOtherTick(id int64) {
 		p.state.otherLocked(id).pollRunning = false
 		p.state.mu.Unlock()
 	}()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(p.syncCtx(), 3*time.Second)
 	defer cancel()
 	p.pollMachine(ctx, m)
 }
@@ -1257,19 +1272,6 @@ func (p *Poller) stopOtherLivePolling(t liveTarget) {
 	log.Printf("system: %s: live polling stopped", p.machineTag(t.id))
 	p.publishPreheat(t)
 	p.emitLiveSnapshotFor(t)
-}
-
-// stopAllOtherLivePolling stops every non-default machine's loop (shutdown).
-func (p *Poller) stopAllOtherLivePolling() {
-	p.liveMu.Lock()
-	ids := make([]int64, 0, len(p.otherLoops))
-	for id := range p.otherLoops {
-		ids = append(ids, id)
-	}
-	p.liveMu.Unlock()
-	for _, id := range ids {
-		p.stopOtherLivePolling(liveTarget{id: id})
-	}
 }
 
 // applyOtherMachinePower reads every other machine's own HA switch (#2247),
