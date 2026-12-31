@@ -48,6 +48,7 @@ vi.mock('../public-src/shot-curves.js', async (importOriginal) => ({
 
 const { S } = await import('../public-src/state/index.js');
 const { t } = await import('../public-src/i18n.js');
+const { setDecimalLocale } = await import('../public-src/utils.js');
 const live = await import('../public-src/views/live.js');
 const { formatDate } = await import('../public-src/utils.js');
 const { localeFor } = await import('../public-src/constants.js');
@@ -264,6 +265,13 @@ describe('next shot rows (#2153)', () => {
     expect(el('liveSetupPuckScreen').textContent).toBe('–');
     expect(el('liveSetupRecipe').textContent).toBe('–');
     expect(el('liveSetupRecipeRow').hidden).toBe(true);
+  });
+
+  it('shows the dose with the decimal sign of the app language (#2682)', () => {
+    setDecimalLocale('de-DE');
+    live.renderLiveSetupSummary({ dose: 18.5 });
+    setDecimalLocale('en-US');
+    expect(el('liveSetupDose').textContent).toBe('18,5');
   });
 
   it('shows a dash for an empty draft and the recipe row once the library has recipes', () => {

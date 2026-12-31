@@ -3,7 +3,7 @@
 // and click plumbing. Keeping this module DOM-free lets it be unit-tested
 // under vitest's node environment.
 import type { Html } from '../../utils.js';
-import { esc, html, joinHtml } from '../../utils.js';
+import { esc, html, joinHtml, localDecimal } from '../../utils.js';
 import { tHtml } from '../../i18n.js';
 import { SNOWFLAKE_ICON_SVG } from '../../icons.js';
 import { countryName } from '../../constants.js';
@@ -224,8 +224,8 @@ export function renderShelfTile(b: ShelfBean, opts: ShelfTileOpts): Html {
     <span class="lib-shelf-name serif-display">${esc(b.name)}</span>
     ${b.roaster ? html`<span class="lib-shelf-roaster">${esc(b.roaster)}</span>` : emptySlot()}
     ${pct != null ? shelfStockBar(pct) : emptySlot()}
-    ${openG != null ? html`<span class="lib-shelf-stock-line">${esc(openG)} g${sealedBags > 0 ? html`<span class="lib-shelf-sealed">${tHtml('lib_shelf_full_bags', sealedBags)}</span>` : esc('')}</span>` : emptySlot()}
-    ${frozenG > 0 ? html`<span class="lib-shelf-frozen-line">${SNOWFLAKE_ICON_SVG}${esc(frozenG)} g</span>` : emptySlot()}
+    ${openG != null ? html`<span class="lib-shelf-stock-line">${esc(localDecimal(openG))} g${sealedBags > 0 ? html`<span class="lib-shelf-sealed">${tHtml('lib_shelf_full_bags', sealedBags)}</span>` : esc('')}</span>` : emptySlot()}
+    ${frozenG > 0 ? html`<span class="lib-shelf-frozen-line">${SNOWFLAKE_ICON_SVG}${esc(localDecimal(frozenG))} g</span>` : emptySlot()}
   </button>`;
 }
 
@@ -237,9 +237,9 @@ export function renderShelfRow(b: ShelfBean, opts: ShelfTileOpts): Html {
   const subtitle = [b.roaster, origin].filter((v): v is string => !!v).join(' · ');
 
   const meta: Html[] = [
-    openG != null ? html`<span class="lib-shelf-stock-line">${esc(openG)} g</span>` : esc(''),
+    openG != null ? html`<span class="lib-shelf-stock-line">${esc(localDecimal(openG))} g</span>` : esc(''),
     sealedBags > 0 ? html`<span class="lib-shelf-sealed">${tHtml('lib_shelf_full_bags', sealedBags)}</span>` : esc(''),
-    frozenG > 0 ? html`<span class="lib-shelf-frozen-line">${SNOWFLAKE_ICON_SVG}${esc(frozenG)} g</span>` : esc(''),
+    frozenG > 0 ? html`<span class="lib-shelf-frozen-line">${SNOWFLAKE_ICON_SVG}${esc(localDecimal(frozenG))} g</span>` : esc(''),
   ];
 
   return html`<button type="button" class="lib-shelf-row${esc(opts.muted ? ' muted' : '')}" data-action="open-bean-sheet" data-id="${esc(b.id)}" aria-haspopup="dialog">

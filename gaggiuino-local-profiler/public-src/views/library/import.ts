@@ -7,7 +7,7 @@ import * as timerRegistry from '../../state/timers.js';
 import { t } from '../../i18n.js';
 import { importFromUrl as apiImportFromUrl, importFromPaste as apiImportFromPaste, getImportSettings, saveImportSettings } from '../../api/system.js';
 import * as libraryApi from '../../api/library.js';
-import { esc, html, joinHtml, safeHttpUrl, toIsoDateInput, formatDecimal } from '../../utils.js';
+import { esc, html, joinHtml, safeHttpUrl, toIsoDateInput, formatDecimal, localDecimal } from '../../utils.js';
 import { showToast } from '../../components/toast.js';
 import { WARNING_ICON_SVG } from '../../icons.js';
 import { parseGlpQrParams } from '../../glp-qr.js';
@@ -322,9 +322,9 @@ function _renderExtraRecipeCandidates(extraRecipes: ExtraRecipe[] | null | undef
     return;
   }
   const sub = (r: ExtraRecipe): string => [
-    r.targetDose_g != null && r.targetYield_g != null ? `${r.targetDose_g}g → ${r.targetYield_g}g` : null,
+    r.targetDose_g != null && r.targetYield_g != null ? `${localDecimal(r.targetDose_g)}g → ${localDecimal(r.targetYield_g)}g` : null,
     r.targetTime_s != null ? `${r.targetTime_s}s` : null,
-    r.waterTemp_c != null ? `${r.waterTemp_c}°C` : null,
+    r.waterTemp_c != null ? `${localDecimal(r.waterTemp_c)}°C` : null,
   ].filter(Boolean).join(' · ');
   el.innerHTML = html`<div class="section-title">${esc(t('lib_import_extra_recipes_title'))}</div>${joinHtml(extraRecipes.map((r, i) => html`
       <label class="lib-import-extra-recipe-row">

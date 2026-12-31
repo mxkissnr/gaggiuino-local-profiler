@@ -8,7 +8,7 @@
 // shelf with the starting bean's sheet open again.
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
-import { esc, freshnessTextKey, html, joinHtml, normalizeRoastLevel, scoreClass, formatDecimal } from '../../utils.js';
+import { esc, freshnessTextKey, html, joinHtml, normalizeRoastLevel, scoreClass, formatDecimal, localDecimal } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { openDetailSheet, closeDetailSheet } from '../../components/detail-sheet.js';
 import { miniWheelSvg } from '../../components/flavor-mini-wheel.js';
@@ -202,7 +202,7 @@ function _dialinRows({ a, b, grinder, better }: BeanComparison): Html {
       : t('bean_best_combo_value', s.bestGrind.grinder, s.bestGrind.grindSetting));
   const recipe = (s: CompareSide): Html => esc(s.dose === null ? DASH
     : s.yield === null ? `${formatDecimal(s.dose, 1)} g` : `${formatDecimal(s.dose, 1)} g → ${formatDecimal(s.yield, 1)} g`);
-  const time = (s: CompareSide): Html => esc(_fmt(s.avgTime, n => `${n} s`));
+  const time = (s: CompareSide): Html => esc(_fmt(s.avgTime, n => `${localDecimal(n)} s`));
   const firstGood = (s: CompareSide): Html => esc(_fmt(s.firstGood, n => String(n)));
   return joinHtml([
     _row(t('bean_cmp_best_grind'), _cell(a, grind(a), true), _cell(b, grind(b), true), null),
@@ -216,7 +216,7 @@ function _beanRows({ a, b, better }: BeanComparison, beanA: BeanListRow, beanB: 
   const age = (s: CompareSide): Html => esc(s.roastAgeDays === null || s.freshness === null
     ? DASH : t(freshnessTextKey(s.freshness), s.roastAgeDays));
   const price = (s: CompareSide): Html => esc(_fmt(s.pricePerShot, n => `${formatDecimal(n, 2)} €`));
-  const grams = (s: CompareSide): Html => esc(_fmt(s.gramsLeft, n => `${n} g`));
+  const grams = (s: CompareSide): Html => esc(_fmt(s.gramsLeft, n => `${localDecimal(n)} g`));
   return joinHtml([
     _row(t('lib_bean_origin'), esc(originDisplay(beanA) || DASH), esc(originDisplay(beanB) || DASH), null),
     _row(t('bean_cmp_roast_age'), age(a), age(b), better.freshness),

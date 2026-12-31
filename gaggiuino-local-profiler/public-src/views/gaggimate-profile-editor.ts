@@ -9,7 +9,7 @@ import { concreteActiveMachineId } from '../state/index.js';
 import { t, tHtml } from '../i18n.js';
 import * as machinesApi from '../api/machines.js';
 import type { MachineProfile } from '../api/types.js';
-import { esc, html, joinHtml } from '../utils.js';
+import { esc, html, joinHtml, formatDecimal } from '../utils.js';
 import type { Html } from '../utils.js';
 import { phasePlugin, buildGmPhaseRanges } from '../constants.js';
 import type { GmPhaseRange } from '../constants.js';
@@ -603,7 +603,7 @@ function _initChart(): void {
               title: (ctx: { parsed: { x: number } }[]) => {
                 const time = ctx[0]?.parsed.x ?? 0;
                 const ph = gmPhases.find(p => time >= p.t0 && time <= p.t1);
-                return ph?.name ? `${ph.name} — ${time.toFixed(1)}s` : `${time.toFixed(1)}s`;
+                return ph?.name ? `${ph.name} — ${formatDecimal(time, 1)}s` : `${formatDecimal(time, 1)}s`;
               },
             },
           },

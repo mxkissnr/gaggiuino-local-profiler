@@ -6,7 +6,7 @@ import {
   addCustomMaintenanceTask, deleteCustomMaintenanceTask,
 } from '../api/maintenance.js';
 import { MAINT_META, GUIDED_MAINT_STEPS, localeFor } from '../constants.js';
-import { esc, formatDate, html, joinHtml, todayIsoDate } from '../utils.js';
+import { esc, formatDate, html, joinHtml, todayIsoDate, localDecimal } from '../utils.js';
 import type { Html } from '../utils.js';
 import { getDefaultMachineId } from '../components/machines-settings.js';
 import { COFFEE_ICON_SVG, ICON_TRASH } from '../icons.js';
@@ -425,7 +425,7 @@ export function _maintCountText(task: string, d: MaintTaskData): string {
   }
   if (hasShots) return `${d.shotsSince} / ${d.threshold_shots} ${t('maint_by_shots')}`;
   if (hasDays) return `${d.daysSince ?? '?'} / ${d.threshold_days} ${t('maint_by_days')}`;
-  if (hasG) return `${d.gramsSince ?? 0}g / ${d.threshold_g}g`;
+  if (hasG) return `${localDecimal(d.gramsSince ?? 0)}g / ${localDecimal(d.threshold_g ?? 0)}g`;
   // Done before, but without an interval to measure against.
   if (d.daysSince != null) return `${d.daysSince} ${t('maint_by_days')}`;
   return t('maint_never_done');
