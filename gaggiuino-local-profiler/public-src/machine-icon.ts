@@ -16,6 +16,7 @@
 // dark backgrounds regardless of theme.
 import { resolveTheme } from './shared/theme-presets.js';
 import type { ThemeStops } from './shared/theme-presets.js';
+import { formatDecimal } from './utils.js';
 import type { Html } from './utils.js';
 
 export type MachineIconMode =
@@ -210,15 +211,15 @@ function gaggiuinoPanelAndDisplay(): { panel: string; disp: string } {
         </g>
         <g class="d-ready">
           ${curveSeries(19, 46, 58.8, 44.4, 1.3, false)}
-          <text x="61" y="49" text-anchor="end" font-size="7" font-weight="600" fill="#fff">93.0°</text>
+          <text x="61" y="49" text-anchor="end" font-size="7" font-weight="600" fill="#fff">${formatDecimal(93, 1)}°</text>
           <text x="61" y="53.6" text-anchor="end" font-size="3.2" font-weight="600" fill="${MINI_PRES}">READY</text>
           <text x="61" y="58.4" text-anchor="end" font-size="3" fill="#8a9099">last shot</text>
         </g>
         <g class="d-brew">
           ${curveSeries(19, 46, 58.8, 43.8, 1.5)}
-          <text x="61" y="48.4" text-anchor="end" font-size="6.4" font-weight="600" fill="#fff">8.4</text>
+          <text x="61" y="48.4" text-anchor="end" font-size="6.4" font-weight="600" fill="#fff">${formatDecimal(8.4, 1)}</text>
           <text x="61" y="51.6" text-anchor="end" font-size="3" fill="${MINI_PRES}">bar</text>
-          <text class="sc-g" x="61" y="56.4" text-anchor="end" font-size="5.4" font-weight="600" fill="${MINI_WGT}">0.0 g</text>
+          <text class="sc-g" x="61" y="56.4" text-anchor="end" font-size="5.4" font-weight="600" fill="${MINI_WGT}">${formatDecimal(0, 1)} g</text>
           <text class="sc-t" x="61" y="59.8" text-anchor="end" font-size="3.4" font-weight="600" fill="${MINI_ORG}">0:00</text>
         </g>
         <g class="d-steam">
@@ -266,11 +267,11 @@ function gaggimatePanelAndDisplay(): { panel: string; disp: string } {
         </g>
         <g class="d-ready">
           ${curveSeries(r(cx - 8), r(cx + 8), r(cy + 7.4), r(cy - 3.4), 1.1, false)}
-          <text x="${cx}" y="${r(cy + 9.6)}" text-anchor="middle" font-size="3.4" font-weight="600" fill="#fff">93.0° READY</text>
+          <text x="${cx}" y="${r(cy + 9.6)}" text-anchor="middle" font-size="3.4" font-weight="600" fill="#fff">${formatDecimal(93, 1)}° READY</text>
         </g>
         <g class="d-brew">
           ${curveSeries(r(cx - 8.4), r(cx + 8.4), r(cy + 6.4), r(cy - 6), 1.2)}
-          <text class="sc-m" x="${cx}" y="${r(cy + 9.8)}" text-anchor="middle" font-size="3.4" font-weight="600" fill="${MINI_ORG}">8.4 bar · 0.0 g</text>
+          <text class="sc-m" x="${cx}" y="${r(cy + 9.8)}" text-anchor="middle" font-size="3.4" font-weight="600" fill="${MINI_ORG}">${formatDecimal(8.4, 1)} bar · ${formatDecimal(0, 1)} g</text>
         </g>
         <g class="d-steam">
           <text x="${cx}" y="${r(cy + 2.6)}" text-anchor="middle" font-size="7.4" font-weight="600" fill="#fff">145°</text>
@@ -443,7 +444,7 @@ export function machineIconAnimatedSvg(theme: unknown, kind: unknown = 'gaggiuin
         <path d="M40 122 L72 122 L70.8 123.1 L38.8 123.1 Z" fill="#fff" opacity=".1"/>
         <path d="M34 127.5 L66 127.5 L66 128.2 L34 128.2 Z" fill="#fff" opacity=".08"/>
         <rect x="35.6" y="124.4" width="9.2" height="2.8" rx=".7" fill="#08080a"/>
-        <text class="sc-w" x="40.2" y="126.6" text-anchor="middle" font-size="2.4" font-weight="600" fill="#dfe4e8">0.0</text>
+        <text class="sc-w" x="40.2" y="126.6" text-anchor="middle" font-size="2.4" font-weight="600" fill="#dfe4e8">${formatDecimal(0, 1)}</text>
         <rect x="55.4" y="124.4" width="9.2" height="2.8" rx=".7" fill="#08080a"/>
         <text class="sc-t" x="60" y="126.6" text-anchor="middle" font-size="2.4" font-weight="600" fill="#dfe4e8">0:00</text>
         <ellipse cx="51" cy="124.9" rx="7.2" ry="1.3" fill="#000" opacity=".4"/>
@@ -517,7 +518,7 @@ export function setMachineIconMode(
     const heat = mode === 'off' ? 0 : mode === 'heating' ? Math.max(0, Math.min(1, heatFraction)) : 1;
     svg.style.setProperty('--heat', String(heat));
     const tempEl = svg.querySelector<SVGTextElement>('.m-disp-temp');
-    if (tempEl) tempEl.textContent = temperature != null && mode !== 'off' ? `${temperature.toFixed(1)}°` : '';
+    if (tempEl) tempEl.textContent = temperature != null && mode !== 'off' ? `${formatDecimal(temperature, 1)}°` : '';
 }
 
 // Maps what the backend actually reports onto one of MACHINE_ICON_MODES.
@@ -579,13 +580,13 @@ function formatBrewTime(sec: number): string {
 // reproduce here the way the prototype's demo timer simulated one — that's
 // simply how the real weight sensor behaves against the real clock.
 export function updateMachineIconBrewReadout(rootEl: Element, { weightG = 0, elapsedSec = 0, pressureBar = null }: { weightG?: number; elapsedSec?: number; pressureBar?: number | null } = {}): void {
-    const w = weightG.toFixed(1);
+    const w = formatDecimal(weightG, 1);
     const time = formatBrewTime(elapsedSec);
     rootEl.querySelectorAll('.sc-w').forEach(el => { el.textContent = w; });
     rootEl.querySelectorAll('.sc-t').forEach(el => { el.textContent = time; });
     rootEl.querySelectorAll('.sc-g').forEach(el => { el.textContent = `${w} g`; });
     if (pressureBar != null) {
-        const bar = pressureBar.toFixed(1);
+        const bar = formatDecimal(pressureBar, 1);
         rootEl.querySelectorAll('.sc-m').forEach(el => { el.textContent = `${bar} bar · ${w} g`; });
     }
 }

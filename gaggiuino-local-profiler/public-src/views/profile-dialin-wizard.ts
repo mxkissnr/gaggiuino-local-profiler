@@ -85,6 +85,7 @@ const wizard = createWizardSession<ProfileDialinSession, ProfileDialinShotRow>({
   stateKey: 'profileDialinSession',
   storageKey: 'glp_profile_dialin_session',
   overrideInputId: 'pdwOverrideInput',
+  machineId: () => (S.profileDialinSession as ProfileDialinSession | null)?.machineId ?? null,
   onTick: renderProfileDialinWizard,
 });
 

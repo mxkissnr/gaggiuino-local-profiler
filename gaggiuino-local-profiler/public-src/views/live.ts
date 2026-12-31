@@ -10,7 +10,7 @@ import { setWatchedMachine } from '../sse.js';
 import { annotateShot, getShotAdvice } from '../api/shots.js';
 import type { ShotAdvice } from '../api/shots.js';
 import type { MachineControlState, ShotAnnotation, ShotMetrics } from '../api/types.js';
-import { mapToXY, formatTimeLabel, chartColors, mapShotDatapoints, formatDate, html, esc, joinHtml, scoreClass } from '../utils.js';
+import { mapToXY, formatTimeLabel, chartColors, mapShotDatapoints, formatDate, html, esc, joinHtml, scoreClass, formatDecimal } from '../utils.js';
 import { quickRatingHtml } from '../components/quick-rating.js';
 import type { ShotDatapoints, ShotSeries } from '../utils.js';
 import { getShotCurve, getShotMetrics } from '../shot-curves.js';
@@ -1267,9 +1267,9 @@ export function handleLiveData(msg: LiveMessage): void {
   const idleTargetTempEl = document.getElementById('liveIdleTargetTemp');
   const idlePressureEl   = document.getElementById('liveIdlePressure');
   const idleWaterEl      = document.getElementById('liveIdleWaterLevel');
-  if (idleTempEl)       idleTempEl.textContent       = msg.temperature       != null ? `${msg.temperature.toFixed(1)}°`         : '–';
-  if (idleTargetTempEl) idleTargetTempEl.textContent = msg.targetTemperature != null ? ` / ${msg.targetTemperature.toFixed(0)}°` : '';
-  if (idlePressureEl)   idlePressureEl.textContent   = msg.pressure          != null ? `${msg.pressure.toFixed(1)} bar`          : '–';
+  if (idleTempEl)       idleTempEl.textContent       = msg.temperature       != null ? `${formatDecimal(msg.temperature, 1)}°`         : '–';
+  if (idleTargetTempEl) idleTargetTempEl.textContent = msg.targetTemperature != null ? ` / ${formatDecimal(msg.targetTemperature, 0)}°` : '';
+  if (idlePressureEl)   idlePressureEl.textContent   = msg.pressure          != null ? `${formatDecimal(msg.pressure, 1)} bar`          : '–';
   if (idleWaterEl)       idleWaterEl.textContent      = msg.waterLevel        != null ? `${msg.waterLevel}%`                     : '–';
 
   {
@@ -1320,10 +1320,10 @@ export function handleLiveData(msg: LiveMessage): void {
 
       startElapsedTimer(Date.now() - elapsed * 1000, 'liveTime');
 
-      document.getElementById('livePressure')!.textContent = pressure != null ? pressure.toFixed(1) : '–';
+      document.getElementById('livePressure')!.textContent = pressure != null ? formatDecimal(pressure, 1) : '–';
       document.getElementById('liveFlow')!.textContent     = '–';
       document.getElementById('liveWeight')!.textContent   = '–';
-      document.getElementById('liveTemp')!.textContent     = temp != null ? temp.toFixed(1) : '–';
+      document.getElementById('liveTemp')!.textContent     = temp != null ? formatDecimal(temp, 1) : '–';
     }
     return;
   }
@@ -1375,10 +1375,10 @@ export function handleLiveData(msg: LiveMessage): void {
     // the phase changes.
     _syncPhaseBar(elapsed);
 
-    document.getElementById('livePressure')!.textContent = pressure != null ? pressure.toFixed(1) : '–';
-    document.getElementById('liveFlow')!.textContent     = flow     != null ? flow.toFixed(1)     : '–';
-    document.getElementById('liveWeight')!.textContent   = weight   != null ? weight.toFixed(1)   : '–';
-    document.getElementById('liveTemp')!.textContent     = temp     != null ? temp.toFixed(1)     : '–';
+    document.getElementById('livePressure')!.textContent = pressure != null ? formatDecimal(pressure, 1) : '–';
+    document.getElementById('liveFlow')!.textContent     = flow     != null ? formatDecimal(flow, 1)     : '–';
+    document.getElementById('liveWeight')!.textContent   = weight   != null ? formatDecimal(weight, 1)   : '–';
+    document.getElementById('liveTemp')!.textContent     = temp     != null ? formatDecimal(temp, 1)     : '–';
   }
 
   const liveChart = chartRegistry.get('liveChart') as Chart<'line'> | null;

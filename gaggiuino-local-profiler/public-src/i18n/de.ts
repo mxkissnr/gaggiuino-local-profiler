@@ -987,6 +987,7 @@ const de: Partial<Translations> = {
     setup_wizard_done_body:'Du kannst jederzeit unter Einstellungen → Maschinen weitere Maschinen hinzufügen, bearbeiten oder entfernen.',
     setup_wizard_done_btn:'Fertig',
     // Guided Dial-In wizard (#310)
+    dialin_wizard_continue_btn:'Geführtes Einwählen fortsetzen', dialin_wizard_bean_required:'Bitte eine Bohne auswählen.', dialin_wizard_dose_required:'Bitte eine Dosis eingeben.', shots_no_match:'Kein passender Shot', analytics_show_all:'Alle Shots anzeigen',
     dialin_wizard_start_btn:'Geführtes Einwählen starten',
     dialin_wizard_start_from_bean:'Geführtes Einwählen',
     dialin_wizard_title:'Geführtes Einwählen',

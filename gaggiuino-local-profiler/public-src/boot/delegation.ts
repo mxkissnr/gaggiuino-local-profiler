@@ -2,7 +2,7 @@
 // data-action element in dynamically rendered content. Moved verbatim out of
 // main.ts's DOMContentLoaded handler; run through runStep() so a failure only
 // skips this step.
-import { toggleMonthGroup, clearBeanFilter } from '../components/sidebar.js';
+import { toggleMonthGroup, clearBeanFilter, clearShotFilter } from '../components/sidebar.js';
 import { switchMode, goToShot } from '../components/mode.js';
 import { loadData, restoreShot, permanentDeleteShot, selectDrinkType, selectMilkType, selectFrozenPortion, selectTasteTag, updateView } from '../views/shots.js';
 import { openCalendarDayDetail, stepCalendarDay, setBeanShelfSort, expandBeanShelf, openBeanShelfDetail,
@@ -102,6 +102,7 @@ export function wireDelegation(): void {
       case 'save-edit-frozen-form':  void saveEditFrozenForm(numId(), Number(el.dataset.portionId)); break;
       case 'filter-by-bean':     closeBeanSheet(); filterShotsByBean(numId()); break;
       case 'clear-bean-filter':  clearBeanFilter(); break;
+      case 'clear-shot-filter':  clearShotFilter(); break;
       case 'toggle-bean-qr':     toggleBeanQR(numId()); break;
       // #2119: compare two beans. The sheet's menu entry opens the bean
       // picker; a picker row opens or updates the comparison page.

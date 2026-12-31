@@ -115,11 +115,11 @@ func timeGrindAdvice(shot Shot, targets ScoreTargets, lang string) *GrindAdvice 
 	// is machine-stopped, so this is dose/yield guidance rather than a grind
 	// direction.
 	if r, ok := adviceRatio(shot); ok {
-		low, high, suffix, args := 1.7, 2.3, "", []any{fixed1(r)}
+		low, high, suffix, args := 1.7, 2.3, "", []any{localNum(lang, fixed1(r))}
 		if targets.Bean != nil {
 			if want, ok := parseBrewRatioTarget(targets.Bean.BrewRatio); ok {
 				low, high = want-beanRatioTolerance, want+beanRatioTolerance
-				suffix, args = "_bean", append(args, fixed1(want))
+				suffix, args = "_bean", append(args, localNum(lang, fixed1(want)))
 			}
 		}
 		if r > high {
@@ -134,7 +134,7 @@ func timeGrindAdvice(shot Shot, targets ScoreTargets, lang string) *GrindAdvice 
 	}
 	text := cardText(lang, "grind_ok") + " – " + s + " s"
 	if avgP, ok := extractionPressure(pressures); ok && avgP > 0 {
-		text += ", " + fixed1(avgP) + " bar Ø"
+		text += ", " + localNum(lang, fixed1(avgP)) + " bar\u00a0Ø"
 	}
 	return &GrindAdvice{Type: "ok", Icon: "ok", Text: text}
 }

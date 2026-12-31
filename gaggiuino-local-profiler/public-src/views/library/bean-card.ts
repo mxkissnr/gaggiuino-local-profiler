@@ -6,7 +6,7 @@ import type { BeanRating } from '../../api/analytics.js';
 import { S } from '../../state/index.js';
 import type { ShotMeta } from '../../state/index.js';
 import { localeFor, countryName } from '../../constants.js';
-import { esc, freshnessBadgeClass, freshnessSourceLabelKey, shouldShowFreshBadge, formatDate, parseRoastDate, isoDateInputToMs, localIsoDate, todayIsoDate, html, joinHtml, safeHttpUrl } from '../../utils.js';
+import { esc, freshnessBadgeClass, freshnessSourceLabelKey, shouldShowFreshBadge, formatDate, parseRoastDate, isoDateInputToMs, localIsoDate, todayIsoDate, html, joinHtml, safeHttpUrl, formatDecimal } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { generateBeanQR } from '../../glp-qr.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
@@ -307,7 +307,7 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
     b.altitude_m ? t('bean_altitude_display', b.altitude_m) : '',
     b.producer, b.importer ? t('bean_importer_display', b.importer) : '',
     b.harvest ? t('bean_harvest_display', b.harvest) : '',
-    b.certification, b.price_eur ? `${b.price_eur.toFixed(2)} €` : '',
+    b.certification, b.price_eur ? `${formatDecimal(b.price_eur, 2)} €` : '',
     activeBag?.batchNumber ? t('bag_batch_number_display', activeBag.batchNumber) : '',
   ].filter(Boolean);
   const extraHtml: Html = extraParts.length
@@ -417,7 +417,7 @@ export async function fillBestCombo(root: ParentNode, bean: { id: number; name?:
 export function ratingRowHtml(rating: number, ratedShots: number): Html {
   return html`<div class="lib-rating-row" title="${esc(t('bean_rating_tooltip', ratedShots))}">
     ${joinHtml(Array.from({ length: 5 }, (_, i) => html`<span class="lib-star${esc(i < Math.round(rating) ? ' on' : '')}">${STAR_ICON_SVG}</span>`))}
-    <span class="lib-rating-num">${esc(rating.toFixed(1))}</span>
+    <span class="lib-rating-num">${esc(formatDecimal(rating, 1))}</span>
   </div>`;
 }
 

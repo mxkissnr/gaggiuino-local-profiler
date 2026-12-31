@@ -3,14 +3,14 @@ import { S } from '../state/index.js';
 import * as chartRegistry from '../state/charts.js';
 import { t, tHtml } from '../i18n.js';
 import { localeFor } from '../constants.js';
-import { esc, formatDate, html, joinHtml, scoreClass, chartColors, themeColor } from '../utils.js';
+import { esc, formatDate, html, joinHtml, scoreClass, chartColors, themeColor, formatDecimal } from '../utils.js';
 import type { Html } from '../utils.js';
 import type { AnalyticsPageFilter } from './analytics-summary.js';
 import { WARNING_ICON_SVG } from '../icons.js';
 import { openDetailSheet } from '../components/detail-sheet.js';
 import type { DetailAnchorPoint } from '../components/detail-sheet.js';
 import type { ChartConfiguration, ScriptableScaleContext, TooltipItem } from 'chart.js';
-import { _analyticsReport, _chartCanvas, _counterPeriod, _counterText, _dateFromKey, _machineScopeSuffix, _machines, _mutedTickColor, _pageFilter, _saveAnalyticsFilter, _scoreChartColor, loadAnalyticsReport } from './analytics/shared.js';
+import { getAnalyticsFilter, _analyticsReport, _chartCanvas, _counterPeriod, _counterText, _dateFromKey, _machineScopeSuffix, _machines, _mutedTickColor, _pageFilter, _saveAnalyticsFilter, _scoreChartColor, loadAnalyticsReport } from './analytics/shared.js';
 import type { AnalyticsReport } from '../api/analytics.js';
 import { buildCalendar, openCalendarDayDetail } from './analytics/calendar.js';
 import { buildWorldMap } from './analytics/world-map.js';
@@ -157,6 +157,9 @@ export async function rebuildAnalyticsPage(): Promise<void> {
     const ownKey = emptyEl.dataset.i18n ?? 'analytics_filter_empty';
     emptyEl.textContent = !report ? t('error_load') : t(ownKey);
   }
+  const showAll = document.getElementById('analyticsShowAll');
+  const filter = getAnalyticsFilter();
+  if (showAll) showAll.hidden = !report || !empty || (filter.days === 0 && !filter.query);
   document.querySelectorAll<HTMLElement>('[data-analytics-period]').forEach(el => {
     el.style.display = empty ? 'none' : '';
   });
@@ -216,7 +219,7 @@ export function buildSummaryKpis() {
       // #811: the ⚠ glyph came out of the translated string; the icon is
       // rendered here instead so translators never carry markup. `shots`/`drop`
       // are numbers computed by the server, so there is no untrusted input.
-      warnEl.innerHTML = html`${WARNING_ICON_SVG} ${esc(t('analytics_trend_warning', warn.shots, warn.drop.toFixed(1)))}`;
+      warnEl.innerHTML = html`${WARNING_ICON_SVG} ${esc(t('analytics_trend_warning', warn.shots, formatDecimal(warn.drop, 1)))}`;
       warnEl.style.display = '';
     } else {
       warnEl.style.display = 'none';
@@ -276,7 +279,7 @@ function _buildDoseDist() {
   }
   chartRegistry.set('doseDistChart', new Chart(ctx, {
     type: 'bar',
-    data: { labels: bins.map(b => b.value.toFixed(1) + 'g'),
+    data: { labels: bins.map(b => formatDecimal(b.value, 1) + 'g'),
             datasets: [{ data: bins.map(b => b.count), backgroundColor: 'rgba(239,68,68,.6)', borderRadius: 3, borderSkipped: false }] },
     options: { responsive: true, maintainAspectRatio: false,
       plugins: { legend: { display: false } },
@@ -299,7 +302,7 @@ function _buildRatioDist() {
   }
   chartRegistry.set('ratioDistChart', new Chart(ctx, {
     type: 'bar',
-    data: { labels: bins.map(b => '1:' + b.value.toFixed(1)),
+    data: { labels: bins.map(b => '1:' + formatDecimal(b.value, 1)),
             datasets: [{ data: bins.map(b => b.count), backgroundColor: 'rgba(132,204,22,.6)', borderRadius: 3, borderSkipped: false }] },
     options: { responsive: true, maintainAspectRatio: false,
       plugins: { legend: { display: false } },
@@ -400,7 +403,7 @@ function _openTrendShotDetail(point: TrendPoint, anchor: HTMLElement | DetailAnc
     html`<div class="bests-row"><span class="bests-lbl">${esc(lbl)}</span><span class="bests-val">${val}</span></div>`;
   const scHtml = html`<span class="${esc(scoreClass(point.score))}">${esc(point.score)}</span>`;
   const recipeVal = dose !== null && yieldG !== null
-    ? html`${esc(dose.toFixed(1))} g → ${esc(yieldG.toFixed(1))} g${point.ratio !== null ? html` · 1:${esc(point.ratio.toFixed(1))}` : esc('')}`
+    ? html`${esc(formatDecimal(dose, 1))} g → ${esc(formatDecimal(yieldG, 1))} g${point.ratio !== null ? html` · 1:${esc(formatDecimal(point.ratio, 1))}` : esc('')}`
     : esc('');
   const durSecs = point.durationS !== null ? Math.round(point.durationS) : null;
   // Screenshot review (#1467): only show rows that carry a value — a missing
@@ -590,14 +593,14 @@ export function buildRecipeSummary() {
   const rows: Html[] = [];
   if (r.dose !== null && r.yield !== null) {
     // #2414, #2651: dose, yield and ratio (and its shot count) come from the same shots.
-    const ratioPart = r.ratio !== null ? ` · 1:${r.ratio.toFixed(1)} (${r.ratioShots} ${t('analytics_unit_shots', r.ratioShots)})` : '';
-    rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('analytics_recipe_recipe')}</span><span class="bests-val">${esc(r.dose.toFixed(1))} g → ${esc(r.yield.toFixed(1))} g${esc(ratioPart)}</span></div>`);
+    const ratioPart = r.ratio !== null ? ` · 1:${formatDecimal(r.ratio, 1)} (${r.ratioShots} ${t('analytics_unit_shots', r.ratioShots)})` : '';
+    rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('analytics_recipe_recipe')}</span><span class="bests-val">${esc(formatDecimal(r.dose, 1))} g → ${esc(formatDecimal(r.yield, 1))} g${esc(ratioPart)}</span></div>`);
   } else if (r.dose !== null) {
     // #2651: no shot has both dose and yield, so the dose stands alone.
-    rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('compare_row_dose')}</span><span class="bests-val">${esc(r.dose.toFixed(1))} g</span></div>`);
+    rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('compare_row_dose')}</span><span class="bests-val">${esc(formatDecimal(r.dose, 1))} g</span></div>`);
   } else if (r.yield !== null) {
     // #2651: no shot has both dose and yield, so the yield stands alone.
-    rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('compare_row_yield')}</span><span class="bests-val">${esc(r.yield.toFixed(1))} g</span></div>`);
+    rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('compare_row_yield')}</span><span class="bests-val">${esc(formatDecimal(r.yield, 1))} g</span></div>`);
   }
   if (r.time !== null) {
     rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('analytics_recipe_time')}</span><span class="bests-val">${esc(r.time)} s</span></div>`);
