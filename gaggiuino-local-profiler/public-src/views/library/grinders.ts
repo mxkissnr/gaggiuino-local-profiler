@@ -3,7 +3,7 @@
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
 import * as libraryApi from '../../api/library.js';
-import { esc, html, joinHtml, toIsoDateInput, localMidnightMs, formatDate } from '../../utils.js';
+import { esc, html, joinHtml, toIsoDateInput, localMidnightMs, formatDate, formatDecimal } from '../../utils.js';
 import { localeFor } from '../../constants.js';
 import { WRENCH_ICON_SVG, ICON_TRASH } from '../../icons.js';
 import { attachAutocomplete } from '../../components/autocomplete.js';
@@ -130,7 +130,7 @@ export function renderGrinderList(): void {
 
 // Mirrors the g/kg formatting used by the analytics "Total Coffee" tile.
 function formatWearGrams(g: number): string {
-  return g >= 1000 ? (g / 1000).toFixed(1) + ' kg' : Math.round(g) + ' g';
+  return g >= 1000 ? formatDecimal(g / 1000, 1) + ' kg' : Math.round(g) + ' g';
 }
 
 // Grinder images need the auth token, so <img src> can't point at the API

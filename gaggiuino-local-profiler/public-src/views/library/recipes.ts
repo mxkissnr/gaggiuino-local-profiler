@@ -3,7 +3,7 @@
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
 import * as libraryApi from '../../api/library.js';
-import { esc, html, joinHtml, safeHttpUrl } from '../../utils.js';
+import { esc, html, joinHtml, safeHttpUrl, formatDecimal } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { WATER_DROP_ICON_SVG, SNOWFLAKE_ICON_SVG, LINK_ICON_SVG, ICON_TRASH } from '../../icons.js';
 import { attachAutocomplete } from '../../components/autocomplete.js';
@@ -70,7 +70,7 @@ export function renderRecipeList(): void {
     // the badge does not depend on which shots the browser has loaded.
     // #1625 holds there: only scored shots count towards the mean.
     const shotCount   = r.shotCount ?? 0;
-    const avgScore    = typeof r.avgScore === 'number' ? r.avgScore.toFixed(1) : null;
+    const avgScore    = typeof r.avgScore === 'number' ? formatDecimal(r.avgScore, 1) : null;
     const shotsBadge  = shotCount > 0
       ? html`<span class="badge lib-recipe-shots">${tHtml('lib_recipe_shots', shotCount)}${avgScore !== null ? html` · Ø ${esc(avgScore)}` : html``}</span>`
       : html``;

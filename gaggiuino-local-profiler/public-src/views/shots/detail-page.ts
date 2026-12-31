@@ -5,7 +5,7 @@
 // updateView() fills them and calls the builders here.
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
-import { esc, fmt, formatDate, formatDelta, formatShownDelta, formatTimeLabel, freshnessBadgeClass, freshnessSourceLabelKey, freshnessTextKey, html, joinHtml, scoreClass } from '../../utils.js';
+import { esc, fmt, formatDate, formatDelta, formatShownDelta, formatTimeLabel, freshnessBadgeClass, freshnessSourceLabelKey, freshnessTextKey, html, joinHtml, scoreClass, formatDecimal } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { localeFor } from '../../constants.js';
 import { LIGHTNING_ICON_SVG } from '../../icons.js';
@@ -89,7 +89,7 @@ export function processGroupHtml(rows: readonly ProcessRow[]): Html {
 // within 5 °C, its spread. The Process group and the A/B comparison share it.
 export function tempText(m: ShotMetrics | null | undefined): string {
   const sd = m?.sdTempC ?? null;
-  return `${fmt(m?.avgTempC, ' °C')}${sd != null && sd < 5 ? ` ±${sd.toFixed(1)}` : ''}`;
+  return `${fmt(m?.avgTempC, ' °C')}${sd != null && sd < 5 ? ` ±${formatDecimal(sd, 1)}` : ''}`;
 }
 
 // #2511: the brew's energy and, with a price, its cost. A shot costs a
@@ -163,9 +163,9 @@ function change(a: number | null | undefined, b: number | null | undefined, deci
 // The duration shows whole seconds (mm:ss), rounded like formatTimeLabel, so its change does too (#2457).
 const wholeSeconds = (s: number | null): number | null => (s != null ? Math.round(s) : null);
 
-const ratioText = (r: number | null | undefined): string => (r != null ? `1:${r.toFixed(1)}` : NONE);
+const ratioText = (r: number | null | undefined): string => (r != null ? `1:${formatDecimal(r, 1)}` : NONE);
 const timeText = (s: number | null): string => (s != null ? formatTimeLabel(s) : NONE);
-const eyText = (m: ShotMetrics | null): string => (m?.eyPct != null ? `${m.eyPct.toFixed(1)} %` : NONE);
+const eyText = (m: ShotMetrics | null): string => (m?.eyPct != null ? `${formatDecimal(m.eyPct, 1)} %` : NONE);
 const tasteText = (tag: TasteTag | null): string => (tag ? t(TASTE_TAG_LABELS[tag]) : NONE);
 
 // Recipe, Process and Result, each value for A and B with the change. A row
@@ -392,8 +392,8 @@ export function recipeFigures(m: ShotMetrics | null | undefined): RecipeFigures 
   return {
     doseYield: `${fmt(m.doseG, ' g')} → ${fmt(m.yieldG, ' g')}`,
     addDose: m.doseG == null,
-    ratio: m.ratio != null ? `1:${m.ratio.toFixed(1)}` : null,
-    ey: m.eyPct != null && m.eyBand != null ? { text: `EY ${m.eyPct.toFixed(1)} %`, cls: EY_BAND_CLASS[m.eyBand] } : null,
+    ratio: m.ratio != null ? `1:${formatDecimal(m.ratio, 1)}` : null,
+    ey: m.eyPct != null && m.eyBand != null ? { text: `EY ${formatDecimal(m.eyPct, 1)} %`, cls: EY_BAND_CLASS[m.eyBand] } : null,
   };
 }
 

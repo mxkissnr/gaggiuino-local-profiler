@@ -1,7 +1,7 @@
 import { S } from '../state/index.js';
 import { t, tHtml } from '../i18n.js';
 import { localeFor } from '../constants.js';
-import { esc, html, joinHtml, scoreClass, formatTimeLabel, groupShotsByDay } from '../utils.js';
+import { esc, html, joinHtml, scoreClass, formatTimeLabel, groupShotsByDay, formatDecimal } from '../utils.js';
 import type { Html, ShotGroup } from '../utils.js';
 import { STAR_ICON_SVG , SNOWFLAKE_ICON_SVG, CLOSE_ICON_SVG} from '../icons.js';
 import { calcShotScore, resolveBeanForAnnotation } from '../views/shots/utils.js';
@@ -230,6 +230,12 @@ function _renderShotList(reset: boolean): void {
   const shots = sortedShots().filter(shot => shotMatchesFilter(shot, q));
   const filtering = !!q || !!S.beanFilter;
 
+  // #2675: say why the list is empty instead of leaving it blank.
+  if (filtering && !shots.length && S.shots.length) {
+    el.innerHTML = html`<div class="shots-no-match"><p class="empty-note">${tHtml('shots_no_match')}</p><button type="button" class="btn btn--quiet" data-action="clear-shot-filter">${tHtml('bean_filter_clear')}</button></div>`;
+    return;
+  }
+
   let flatShots: SidebarShot[] | null = null;
   let groups: ShotGroup<SidebarShot>[] | null = null;
   let undated: SidebarShot[] = [];
@@ -308,7 +314,7 @@ function _buildShotWrapper(shot: SidebarShot): HTMLElement {
     const durLabel = shot.duration ? formatTimeLabel(shot.duration / 10) : null;
     // #1837: a mixed shot lists every bean it used ("A + B") instead of only
     // its primary one; a single-bean shot keeps its plain coffee name.
-    const line2 = [beanLabel(ann) || null, dose ? `${dose.toFixed(1)} g` : null].filter(Boolean).join(' · ') || durLabel || '';
+    const line2 = [beanLabel(ann) || null, dose ? `${formatDecimal(dose, 1)} g` : null].filter(Boolean).join(' · ') || durLabel || '';
     // #502: which frozen-portion batch (if any) this shot's dose came from —
     // an explicit annotation-panel choice, shown at a glance in the list too.
     const frozenBadge = ann.frozenPortionId ? html`<span class="shot-frozen-icon" title="${esc(t('ann_frozen_portion'))}">${SNOWFLAKE_ICON_SVG}</span>` : html``;
@@ -508,6 +514,14 @@ export function clearBeanFilter(): void {
   S.beanFilter = null;
   updateBeanFilterIndicator();
   filterShots(S.currentFilter);
+}
+
+// #2675: the empty list's button clears the search text and the bean filter.
+export function clearShotFilter(): void {
+  const search = document.getElementById('shotSearch') as HTMLInputElement | null;
+  if (search) { search.value = ''; search.focus(); }
+  S.currentFilter = '';
+  clearBeanFilter();
 }
 
 function updateBeanFilterIndicator(): void {

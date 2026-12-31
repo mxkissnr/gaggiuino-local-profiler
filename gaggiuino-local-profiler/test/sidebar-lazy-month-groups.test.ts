@@ -20,7 +20,7 @@ g.navigator    ??= { language: 'en-US' };
 g.window       ??= {};
 
 const { S } = await import('../public-src/state/index.js');
-const { renderSidebar, toggleMonthGroup, revealShotMonth, filterShots } =
+const { renderSidebar, toggleMonthGroup, revealShotMonth, filterShots, clearShotFilter } =
   await import('../public-src/components/sidebar.js');
 
 // #969: renderSidebar()/_buildShotWrapper() build real DOM nodes, so this
@@ -448,5 +448,24 @@ describe('date-unknown shots (#2278)', () => {
     expect(rowOf(2)).toContain('<span class="badge">Date unknown</span>');
     expect(rowOf(2)).not.toContain('shot-time');
     expect(rowOf(1)).not.toContain('Date unknown');
+  });
+});
+
+describe('search without a match (#2675)', () => {
+  it('says so, and its button brings the list back', () => {
+    vi.useFakeTimers({ now: FIXED_NOW });
+    installDocument();
+    S.beanFilter = null;
+    S.currentSort = 'newest';
+    seedShots();
+
+    filterShots('no such shot');
+    expect(countWrappers()).toBe(0);
+    expect(shotsEl.innerHTML).toContain('data-action="clear-shot-filter"');
+
+    clearShotFilter();
+    expect(S.currentFilter).toBe('');
+    expect(countWrappers()).toBeGreaterThan(0);
+    vi.useRealTimers();
   });
 });

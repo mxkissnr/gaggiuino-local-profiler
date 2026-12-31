@@ -1014,6 +1014,7 @@ const pt: Partial<Translations> = {
     setup_wizard_done_body:'Você pode adicionar, editar ou remover máquinas quando quiser em Configurações → Máquinas.',
     setup_wizard_done_btn:'Pronto',
     // Guided Dial-In wizard (#310)
+    dialin_wizard_continue_btn:'Continuar regulagem guiada', dialin_wizard_bean_required:'Escolha um café.', dialin_wizard_dose_required:'Informe uma dose.', shots_no_match:'Nenhum shot correspondente', analytics_show_all:'Mostrar todos os shots',
     dialin_wizard_start_btn:'Iniciar regulagem guiada',
     dialin_wizard_start_from_bean:'Regulagem guiada',
     dialin_wizard_title:'Regulagem guiada',
