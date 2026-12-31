@@ -1,12 +1,10 @@
 package system
 
 import (
-	"context"
 	"log"
 	"net/http"
 	"strconv"
 
-	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
@@ -108,5 +106,5 @@ func (h *Handlers) postNewShotEpoch(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "epoch": next.Epoch})
 	// #2585: import the new shots now, whenever the last manual sync ran.
-	httputil.SafeGo("system: sync after a new shot numbering", func() { h.poller.RunManualSync(context.Background()) })
+	h.poller.goBackground("system: sync after a new shot numbering", func() { h.poller.RunManualSync(h.poller.syncCtx()) })
 }

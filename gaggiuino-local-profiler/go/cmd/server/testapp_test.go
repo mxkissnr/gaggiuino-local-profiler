@@ -16,9 +16,8 @@ import (
 )
 
 // TestMain gives the whole package one options file, with orders enabled so
-// their routes can be probed. The path is set once, before any app runs: the
-// background goroutines of a finished test can still read it (see newTestApp),
-// so changing it per test is a data race.
+// their routes can be probed. The path is set once, before any app runs:
+// background goroutines read it, so changing it per test is a data race.
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "glp-testoptions-")
 	if err != nil {
@@ -37,16 +36,10 @@ func TestMain(m *testing.M) {
 // data directory and returns the handler, the app's *sql.DB and that directory.
 // cfg's dbPath/tokenPath are filled in here; every other field is used as given.
 //
-// buildApp starts background goroutines (poller.Start's scheduled sync, HA check,
-// preheat watch, profile sync sweep and live-poll watcher, plus the trash purge)
-// that it never waits on — cancelling the context does not join them. A returning
-// test can therefore still have one of them writing into the data directory,
-// typically a SQLite -wal/-shm file through a connection closing around the same
-// time, exactly while the directory is removed (#1477: t.TempDir's RemoveAll
-// would then fail with "directory not empty"). The directory is created with
-// os.MkdirTemp so no built-in cleanup can race it, and the single cleanup
-// registered here cancels the context, closes the DB and then removes the
-// directory with a short retry before failing the test.
+// The cleanup cancels the context, waits for the poller, closes the DB and then
+// removes the directory. The other goroutines (trash purge, image migration)
+// are not joined and may still hold a SQLite file for a moment, so the directory
+// comes from os.MkdirTemp and is removed with a short retry (#1477).
 func newTestApp(t *testing.T, cfg appConfig) (http.Handler, *sql.DB, string) {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "glp-testapp-")
@@ -57,7 +50,7 @@ func newTestApp(t *testing.T, cfg appConfig) (http.Handler, *sql.DB, string) {
 	cfg.tokenPath = filepath.Join(dir, "api_token.txt")
 
 	ctx, cancel := context.WithCancel(context.Background())
-	handler, sqlDB, err := buildApp(ctx, cfg)
+	handler, sqlDB, waitBackground, err := buildApp(ctx, cfg)
 	if err != nil {
 		cancel()
 		os.RemoveAll(dir)
@@ -65,6 +58,9 @@ func newTestApp(t *testing.T, cfg appConfig) (http.Handler, *sql.DB, string) {
 	}
 	t.Cleanup(func() {
 		cancel()
+		if !waitUpTo(10*time.Second, waitBackground) {
+			t.Error("the poller did not end after its context was cancelled")
+		}
 		sqlDB.Close()
 		removeAllRetry(t, dir)
 	})

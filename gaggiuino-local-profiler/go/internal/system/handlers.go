@@ -90,7 +90,7 @@ func (h *Handlers) postSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-	httputil.SafeGo("system: manual sync", func() { h.poller.RunManualSync(context.Background()) })
+	h.poller.goBackground("system: manual sync", func() { h.poller.RunManualSync(h.poller.syncCtx()) })
 }
 
 // machineStatus serves GET /api/machine/status: the default machine's latest

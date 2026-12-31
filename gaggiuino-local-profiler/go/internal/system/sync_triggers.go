@@ -79,8 +79,8 @@ func (p *Poller) syncCtx() context.Context {
 // goBackground runs fn in a fire-and-forget goroutine that is both panic-safe
 // (via httputil.SafeGo) and registered with the poller's bg WaitGroup, so a
 // test can join it through waitBackground before its DB/temp dirs are closed.
-// Used only for the trigger methods below; the long-lived Start() loops are
-// deliberately not tracked (waitBackground would otherwise never return).
+// Used for the syncs a trigger or a request starts; the long-lived loops use
+// goLoop (waitBackground would otherwise never return).
 func (p *Poller) goBackground(logCtx string, fn func()) {
 	p.bg.Add(1)
 	httputil.SafeGo(logCtx, func() {

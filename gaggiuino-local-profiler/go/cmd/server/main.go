@@ -94,6 +94,10 @@ const defaultPort = "8099"
 // is 10s, so this stays under that.
 const shutdownTimeout = 8 * time.Second
 
+// backgroundStopTimeout bounds the wait for background syncs after that drain;
+// both together stay below Docker's 10s grace period.
+const backgroundStopTimeout = 1500 * time.Millisecond
+
 // appConfig is the resolved runtime configuration buildApp needs — every
 // field is an env-var read in production (configFromEnv) and an explicit
 // value in tests (cmd/server's smoke test).
@@ -115,10 +119,6 @@ type appConfig struct {
 	// main() tees stderr into, handed to the MCP get_diagnostics tool. Nil in
 	// tests that build appConfig directly, which the tool tolerates.
 	logs mcp.LogSource
-	// stopping is cancelled when a graceful stop begins (and at test
-	// teardown), releasing the database change watcher's connection before
-	// sqlDB.Close runs. Nil outside main; buildApp uses ctx instead.
-	stopping context.Context
 }
 
 func configFromEnv() appConfig {
@@ -146,17 +146,19 @@ func main() {
 
 	baseCtx, cancelBase := context.WithCancel(context.Background())
 	defer cancelBase()
-	cfg.stopping = baseCtx
 
-	handler, sqlDB, err := buildApp(context.Background(), cfg)
+	handler, sqlDB, waitBackground, err := buildApp(baseCtx, cfg)
 	if err != nil {
 		cancelBase()
 		log.Fatal(err)
 	}
-	// cancelBase asks the change watcher to give its connection back (normally
-	// already done when the stop signal arrived), and the database closes last.
+	// cancelBase ends the background work (normally already done when the stop
+	// signal arrived), and the database closes last.
 	defer func() {
 		cancelBase()
+		if !waitUpTo(backgroundStopTimeout, waitBackground) {
+			log.Print("background work still running at shutdown, closing the database anyway")
+		}
 		sqlDB.Close()
 	}()
 
@@ -241,16 +243,30 @@ func serveUntilStopped(srv *http.Server, ln net.Listener, stop <-chan os.Signal,
 	return err
 }
 
+// waitUpTo runs wait and reports whether it returned within limit.
+func waitUpTo(limit time.Duration, wait func()) bool {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		wait()
+	}()
+	select {
+	case <-done:
+		return true
+	case <-time.After(limit):
+		return false
+	}
+}
+
 // onMux lets tests inspect the fully-registered mux (openapi_routes_test.go).
 var onMux func(*http.ServeMux)
 
 // buildApp wires every internal/* domain into the full net/http handler
 // chain. Extracted from main() so cmd/server's HA-ingress smoke test can
-// exercise the real middleware stack + real handlers end to end. ctx bounds
-// the background poller's tickers — cancelling it shuts the poller (and its
-// live-poll goroutine) down cleanly. The returned *sql.DB is the caller's
-// to Close.
-func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error) {
+// exercise the real middleware stack + real handlers end to end. Cancelling
+// ctx stops the background work; the returned func waits until the poller has
+// ended. The returned *sql.DB is the caller's to Close, after that wait.
+func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, func(), error) {
 	dbPath := cfg.dbPath
 	tokenPath := cfg.tokenPath
 	rateLimitWindow := cfg.rateLimitWindow
@@ -258,23 +274,19 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 
 	sqlDB, err := db.Open(dbPath)
 	if err != nil {
-		return nil, nil, fmt.Errorf("opening database at %s: %w", dbPath, err)
+		return nil, nil, nil, fmt.Errorf("opening database at %s: %w", dbPath, err)
 	}
 
-	stopCtx := cfg.stopping
-	if stopCtx == nil {
-		stopCtx = ctx
-	}
-	changesCounter, err := db.WatchChanges(stopCtx, sqlDB)
+	changesCounter, err := db.WatchChanges(ctx, sqlDB)
 	if err != nil {
 		sqlDB.Close()
-		return nil, nil, fmt.Errorf("watching database changes: %w", err)
+		return nil, nil, nil, fmt.Errorf("watching database changes: %w", err)
 	}
 
 	token, err := auth.LoadOrCreateToken(tokenPath)
 	if err != nil {
 		sqlDB.Close()
-		return nil, nil, fmt.Errorf("loading API token from %s: %w", tokenPath, err)
+		return nil, nil, nil, fmt.Errorf("loading API token from %s: %w", tokenPath, err)
 	}
 
 	// #1731: the kiosk key is generated lazily, so loading it writes nothing
@@ -286,7 +298,7 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	kioskKey, err := auth.LoadKioskKeyStore(kioskKeyPath)
 	if err != nil {
 		sqlDB.Close()
-		return nil, nil, fmt.Errorf("loading kiosk key from %s: %w", kioskKeyPath, err)
+		return nil, nil, nil, fmt.Errorf("loading kiosk key from %s: %w", kioskKeyPath, err)
 	}
 
 	hub := sse.NewHub()
@@ -613,11 +625,7 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// GET /api/live/data, GET/POST /api/preheat*, and the
 	// live-snapshot/preheat-update SSE events — see internal/system/doc.go
 	// for the full scope and what it deliberately leaves out. poller.Start
-	// launches its own 30s HA-check/preheat tickers bound to ctx; the process
-	// runs until the OS kills it (no graceful-shutdown signal handling exists
-	// in this binary yet, same as every other domain package here), so ctx is
-	// background — cancelling it would only matter for a future
-	// clean-shutdown path.
+	// launches its own loops, which end when ctx is cancelled.
 	poller := system.NewPoller(registry, machinesHandlers, hub, haClient)
 	// #1409: a GaggiMate firmware v1.9.0+ evt:history-shot-saved frame syncs the
 	// shot history of the machine that sent it (#2421) right away instead of
@@ -971,7 +979,7 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 		),
 	)
 
-	return handler, sqlDB, nil
+	return handler, sqlDB, poller.Wait, nil
 }
 
 // beanAgeLoader returns the loader injected as the shots package's bean age
