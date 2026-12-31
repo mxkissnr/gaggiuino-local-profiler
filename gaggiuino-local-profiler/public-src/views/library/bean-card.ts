@@ -6,7 +6,7 @@ import type { BeanRating } from '../../api/analytics.js';
 import { S } from '../../state/index.js';
 import type { ShotMeta } from '../../state/index.js';
 import { localeFor, countryName } from '../../constants.js';
-import { esc, freshnessBadgeClass, freshnessSourceLabelKey, shouldShowFreshBadge, formatDate, parseRoastDate, isoDateInputToMs, localIsoDate, todayIsoDate, html, joinHtml, safeHttpUrl, formatDecimal } from '../../utils.js';
+import { esc, freshnessBadgeClass, freshnessSourceLabelKey, shouldShowFreshBadge, formatDate, parseRoastDate, isoDateInputToMs, localIsoDate, todayIsoDate, html, joinHtml, safeHttpUrl, formatDecimal, localDecimal } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { generateBeanQR } from '../../glp-qr.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
@@ -140,7 +140,7 @@ const _bagLabel = (bg: BagRow): string => bg.roastDate ? bagDateText(bg.roastDat
 function _bagSelect(id: string, bags: readonly BagRow[], selected: number | undefined): Html {
   if (bags.length < 2) return html``;
   return html`<select class="lib-new-bag-input" aria-label="${tHtml('bag_frozen_bag')}" title="${tHtml('bag_frozen_bag')}" id="${esc(id)}">${joinHtml(bags.map(bg =>
-    html`<option value="${esc(bg.id)}"${bg.id === selected ? html` selected` : html``}>${esc(bg.remainingG == null ? _bagLabel(bg) : `${_bagLabel(bg)} · ${bg.remainingG} g`)}</option>`))}</select>`;
+    html`<option value="${esc(bg.id)}"${bg.id === selected ? html` selected` : html``}>${esc(bg.remainingG == null ? _bagLabel(bg) : `${_bagLabel(bg)} · ${localDecimal(bg.remainingG)} g`)}</option>`))}</select>`;
 }
 
 export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {

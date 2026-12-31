@@ -3,7 +3,7 @@
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
 import * as libraryApi from '../../api/library.js';
-import { esc, html, joinHtml, safeHttpUrl, formatDecimal } from '../../utils.js';
+import { esc, html, joinHtml, safeHttpUrl, formatDecimal, localDecimal } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { WATER_DROP_ICON_SVG, SNOWFLAKE_ICON_SVG, LINK_ICON_SVG, ICON_TRASH } from '../../icons.js';
 import { attachAutocomplete } from '../../components/autocomplete.js';
@@ -50,12 +50,12 @@ export function renderRecipeList(): void {
     const metaParts = [r.drinkType, r.beanName, r.profileName].filter(Boolean).map(esc);
     const meta = metaParts.length ? joinHtml(metaParts.map((p, i) => (i ? html` · ${p}` : p))) : null;
     const params: Html[] = [
-      r.targetDose_g  ? html`${esc(r.targetDose_g)} g`    : null,
-      r.targetYield_g ? html`→ ${esc(r.targetYield_g)} g` : null,
-      r.water_g       ? html`${WATER_DROP_ICON_SVG} ${esc(r.water_g)} g` : null,
-      r.ice_g         ? html`${SNOWFLAKE_ICON_SVG} ${esc(r.ice_g)} g`     : null,
+      r.targetDose_g  ? html`${esc(localDecimal(r.targetDose_g))} g`    : null,
+      r.targetYield_g ? html`→ ${esc(localDecimal(r.targetYield_g))} g` : null,
+      r.water_g       ? html`${WATER_DROP_ICON_SVG} ${esc(localDecimal(r.water_g))} g` : null,
+      r.ice_g         ? html`${SNOWFLAKE_ICON_SVG} ${esc(localDecimal(r.ice_g))} g`     : null,
       r.targetTime_s  ? html`${esc(r.targetTime_s)} s`    : null,
-      r.waterTemp_c   ? html`${esc(r.waterTemp_c)} °C`    : null,
+      r.waterTemp_c   ? html`${esc(localDecimal(r.waterTemp_c))} °C`    : null,
       r.grindSize     ? esc(r.grindSize)          : null,
     ].filter((p): p is Html => Boolean(p));
     const stepsHtml = Array.isArray(r.steps) && r.steps.length

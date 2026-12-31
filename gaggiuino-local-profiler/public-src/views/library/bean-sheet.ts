@@ -1,7 +1,7 @@
 import { t, tHtml } from '../../i18n.js';
 import { showToast } from '../../components/toast.js';
 import * as libraryApi from '../../api/library.js';
-import { esc, html, joinHtml, normalizeRoastLevel } from '../../utils.js';
+import { esc, html, joinHtml, normalizeRoastLevel, localDecimal } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { SLIDERS_ICON_SVG, TARGET_ICON_SVG, SNOWFLAKE_ICON_SVG, CLOSE_ICON_SVG, EDIT_ICON_SVG, ICON_TRASH } from '../../icons.js';
 import { applySheetFlavorHighlight, resetSheetFlavorHighlight } from '../../components/flavor-mini-wheel.js';
@@ -105,9 +105,9 @@ function _sheetBadges(b: BeanListRow): Html {
 function _sheetStockHtml(b: BeanListRow): Html {
   const { openG, sealedBags, frozenG } = shelfStock(b);
   const parts: Html[] = [];
-  if (openG != null) parts.push(html`<span class="lib-sheet-stock-g">${esc(openG)} g</span>`);
+  if (openG != null) parts.push(html`<span class="lib-sheet-stock-g">${esc(localDecimal(openG))} g</span>`);
   if (sealedBags > 0) parts.push(html`<span class="lib-shelf-sealed">${tHtml('lib_shelf_full_bags', sealedBags)}</span>`);
-  if (frozenG > 0) parts.push(html`<span class="lib-shelf-frozen-line">${SNOWFLAKE_ICON_SVG}${esc(frozenG)} g</span>`);
+  if (frozenG > 0) parts.push(html`<span class="lib-shelf-frozen-line">${SNOWFLAKE_ICON_SVG}${esc(localDecimal(frozenG))} g</span>`);
   return parts.length ? html`<div class="lib-sheet-stock">${joinHtml(parts)}</div>` : esc('');
 }
 

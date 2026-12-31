@@ -10,7 +10,7 @@ import { setWatchedMachine } from '../sse.js';
 import { annotateShot, getShotAdvice } from '../api/shots.js';
 import type { ShotAdvice } from '../api/shots.js';
 import type { MachineControlState, ShotAnnotation, ShotMetrics } from '../api/types.js';
-import { mapToXY, formatTimeLabel, chartColors, mapShotDatapoints, formatDate, html, esc, joinHtml, scoreClass, formatDecimal } from '../utils.js';
+import { mapToXY, formatTimeLabel, chartColors, mapShotDatapoints, formatDate, html, esc, joinHtml, scoreClass, formatDecimal, localDecimal } from '../utils.js';
 import { quickRatingHtml } from '../components/quick-rating.js';
 import type { ShotDatapoints, ShotSeries } from '../utils.js';
 import { getShotCurve, getShotMetrics } from '../shot-curves.js';
@@ -310,7 +310,7 @@ export function renderLiveSetupSummary(stored: LiveSetupDraft = _loadLiveSetupDr
   const grind = [draft.grinder, draft.grindSetting].filter(Boolean).join(' · ');
   set('liveSetupBean', draft.coffee || NO_VALUE);
   set('liveSetupGrinder', grind || NO_VALUE);
-  set('liveSetupDose', draft.dose != null ? String(draft.dose) : NO_VALUE);
+  set('liveSetupDose', draft.dose != null ? localDecimal(draft.dose) : NO_VALUE);
   set('liveSetupBasket', _libraryName(lib?.baskets, draft.basketId));
   set('liveSetupPuckScreen', _libraryName(lib?.puckScreens, draft.puckScreenId));
   set('liveSetupRecipe', _libraryName(lib?.recipes, draft.recipeId));

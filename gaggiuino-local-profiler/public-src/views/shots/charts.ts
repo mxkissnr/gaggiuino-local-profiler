@@ -7,7 +7,7 @@ import type { ShotMeta }                                  from '../../state/inde
 import * as chartRegistry                                 from '../../state/charts.js';
 import { t }                                              from '../../i18n.js';
 import { corsairPlugin, clearChartOnTouchEnd } from '../../constants.js';
-import { formatTimeLabel, chartColors, mapShotDatapoints } from '../../utils.js';
+import { formatTimeLabel, chartColors, mapShotDatapoints, formatDecimal } from '../../utils.js';
 import type { ShotDatapoints, ShotSeries } from '../../utils.js';
 import { getRawCurve, getCachedShotData }                 from '../../shot-curves.js';
 
@@ -104,7 +104,7 @@ export function updatePQChart(): void {
       ...chartRegistry.chartBaseOptions(),
       plugins: {
         legend: { labels: chartRegistry.chartLegendLabels(C.text) },
-        tooltip: { callbacks: { label: c => `${(c.parsed.y as number).toFixed(1)} bar @ ${(c.parsed.x as number).toFixed(1)} ml/s` } }
+        tooltip: { callbacks: { label: c => `${formatDecimal(c.parsed.y as number, 1)} bar @ ${formatDecimal(c.parsed.x as number, 1)} ml/s` } }
       },
       scales: {
         x: { type: 'linear', min: 0, max: xMax,
@@ -172,7 +172,7 @@ function renderFsChart(): void {
         ...chartRegistry.chartBaseOptions(),
         plugins: {
           legend: { labels: chartRegistry.chartLegendLabels(C.text) },
-          tooltip: { callbacks: { label: c => `${(c.parsed.y as number).toFixed(1)} bar @ ${(c.parsed.x as number).toFixed(1)} ml/s` } }
+          tooltip: { callbacks: { label: c => `${formatDecimal(c.parsed.y as number, 1)} bar @ ${formatDecimal(c.parsed.x as number, 1)} ml/s` } }
         },
         scales: {
           x: { type: 'linear', min: 0, max: xMax,

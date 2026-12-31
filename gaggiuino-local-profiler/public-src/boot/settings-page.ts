@@ -8,7 +8,7 @@ import {
   BEAN_ICON_SVG, BELL_ICON_SVG, CLOCK_ICON_SVG, COFFEE_ICON_SVG,
   LINK_ICON_SVG, STAR_ICON_SVG, SUN_ICON_SVG,
 } from '../icons.js';
-import { esc, html, joinHtml } from '../utils.js';
+import { esc, html, joinHtml, localDecimal } from '../utils.js';
 import type { Html } from '../utils.js';
 import { isPhoneSheetWidth } from '../components/sheet-swipe.js';
 import { markWhatsNewRead, syncWhatsNewDot } from './popups.js';
@@ -69,7 +69,7 @@ function _shotDefaultsValue(): string {
   if (!coffee) return '';
   const bean = coffee.selectedOptions?.[0]?.textContent?.trim() ?? '';
   const dose = (document.getElementById('sdDose') as HTMLInputElement | null)?.value.trim() ?? '';
-  return [bean, dose ? `${dose} g` : ''].filter(Boolean).join(' · ') || t('sd_none');
+  return [bean, dose ? `${localDecimal(dose)} g` : ''].filter(Boolean).join(' · ') || t('sd_none');
 }
 
 function _freshnessValue(): string {
