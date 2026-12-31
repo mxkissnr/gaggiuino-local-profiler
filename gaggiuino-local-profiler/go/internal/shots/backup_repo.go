@@ -170,6 +170,13 @@ func (r *Repository) RestoreShots(in RestoreInput) error {
 		}
 	}()
 
+	var ingested []int64
+	if in.IngestIDs == nil {
+		if ingested, err = ingestedShotIDs(tx); err != nil {
+			return err
+		}
+	}
+
 	for _, stmt := range []string{
 		`DELETE FROM annotations`, `DELETE FROM trash`,
 		`DELETE FROM shot_score_cache`, `DELETE FROM shots`, `DELETE FROM shot_epochs`,
@@ -312,6 +319,19 @@ func (r *Repository) RestoreShots(in RestoreInput) error {
 		}
 	}
 
+	// #2674: a backup without ingest ids leaves the table alone, except for the
+	// rows of shots this restore removed: their machine could never send them
+	// again. A row whose shot was already gone stays, it keeps a deleted shot
+	// from coming back.
+	for _, id := range ingested {
+		if restored[id] {
+			continue
+		}
+		if _, err := tx.Exec(`DELETE FROM ingest_shots WHERE shot_id = ?`, id); err != nil {
+			return fmt.Errorf("shots: dropping the ingest id of removed shot %d: %w", id, err)
+		}
+	}
+
 	if in.IngestIDs != nil {
 		if _, err := tx.Exec(`DELETE FROM ingest_shots`); err != nil {
 			return fmt.Errorf("shots: clearing ingest ids: %w", err)
@@ -345,6 +365,24 @@ func (r *Repository) RestoreShots(in RestoreInput) error {
 	}
 	tx = nil
 	return nil
+}
+
+// ingestedShotIDs lists the stored shots that came in through the open interface.
+func ingestedShotIDs(tx *sql.Tx) ([]int64, error) {
+	rows, err := tx.Query(`SELECT shot_id FROM ingest_shots WHERE shot_id IN (SELECT id FROM shots)`)
+	if err != nil {
+		return nil, fmt.Errorf("shots: reading ingested shots: %w", err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("shots: reading ingested shots: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // rebuildShotEpochs refills shot_epochs from the restored shots (#2315). A

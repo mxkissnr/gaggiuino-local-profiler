@@ -530,6 +530,41 @@ func TestRestoreShots_IngestIDs(t *testing.T) {
 	}
 }
 
+// #2674: a backup without ingest ids drops the rows of the shots it removes, so
+// their machine can send them again, and keeps the row of a shot that was
+// already deleted before.
+func TestRestoreShots_WithoutIngestIDsFreesRemovedShots(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	hash := strings.Repeat("a", 64)
+	send := func(externalID string) (int64, bool) {
+		t.Helper()
+		id, stored, err := repo.StoreIngested(2, externalID, hash, Shot{"timestamp": float64(1700000000), "duration": float64(300), "profileName": "P"})
+		if err != nil {
+			t.Fatalf("StoreIngested(%s): %v", externalID, err)
+		}
+		return id, stored
+	}
+	deleted, _ := send("deleted")
+	kept, _ := send("kept")
+	send("removed")
+	if _, err := sqlDB.Exec(`DELETE FROM shots WHERE id = ?`, deleted); err != nil {
+		t.Fatalf("deleting shot: %v", err)
+	}
+
+	onlyKept := func(yield func(Shot) error) error {
+		return yield(Shot{"id": float64(kept), "machineId": float64(2), "timestamp": float64(1700000000), "duration": float64(300), "profileName": "P"})
+	}
+	if err := repo.RestoreShots(RestoreInput{Shots: onlyKept}); err != nil {
+		t.Fatalf("RestoreShots: %v", err)
+	}
+
+	for externalID, want := range map[string]bool{"deleted": false, "kept": false, "removed": true} {
+		if _, stored := send(externalID); stored != want {
+			t.Errorf("sending %q again: stored = %v, want %v", externalID, stored, want)
+		}
+	}
+}
+
 func readIngestIDs(t *testing.T, sqlDB *sql.DB) []string {
 	t.Helper()
 	rows, err := sqlDB.Query(`SELECT machine_id, external_id, content_hash, shot_id FROM ingest_shots ORDER BY machine_id, external_id`)
