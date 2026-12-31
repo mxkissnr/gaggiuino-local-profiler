@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,8 +11,27 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/config"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 )
+
+// TestMain gives the whole package one options file, with orders enabled so
+// their routes can be probed. The path is set once, before any app runs: the
+// background goroutines of a finished test can still read it (see newTestApp),
+// so changing it per test is a data race.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "glp-testoptions-")
+	if err != nil {
+		log.Fatal(err)
+	}
+	config.OptionsFile = filepath.Join(dir, "options.json")
+	if err := os.WriteFile(config.OptionsFile, []byte(`{"enable_orders": true}`), 0o600); err != nil {
+		log.Fatal(err)
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
 
 // newTestApp builds the full handler chain (buildApp) against a fresh throwaway
 // data directory and returns the handler, the app's *sql.DB and that directory.

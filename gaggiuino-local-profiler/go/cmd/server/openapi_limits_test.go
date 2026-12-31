@@ -22,7 +22,6 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/config"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 )
 
@@ -373,14 +372,6 @@ func TestOpenAPIRequestLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := limitSpec{root}
-	// Its own options file: options are cached per path across the package's tests.
-	optionsFile := config.OptionsFile
-	config.OptionsFile = filepath.Join(t.TempDir(), "options.json")
-	t.Cleanup(func() { config.OptionsFile = optionsFile })
-	if err := os.WriteFile(config.OptionsFile, []byte(`{"enable_orders": true}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
 	handler, sqlDB, dir := newTestApp(t, appConfig{port: "0", rateLimitWindow: time.Minute, rateLimitMax: 1_000_000})
 	library.GeocodeHook = nil // a probe must not ask the geocoding service
 	if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, data) VALUES (1, 1760000000, 280, '{}')`); err != nil {
