@@ -178,8 +178,8 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
         <span class="lib-inv-pct${esc(isLow ? ' low' : '')}">${esc(stockPct)}%</span>
       </div>` : esc('')}
       <div class="lib-inv-nums">
-        ${remaining != null ? html`<span class="lib-inv-remaining${esc(isLow ? ' low' : '')}">${tHtml('lib_inv_remaining', rem)}</span><span class="lib-inv-sep">·</span>` : esc('')}
-        <span class="lib-inv-consumed">${tHtml('lib_inv_consumed', totalConsumed)}</span>
+        ${remaining != null ? html`<span class="lib-inv-remaining${esc(isLow ? ' low' : '')}">${tHtml('lib_inv_remaining', esc(localDecimal(rem)))}</span><span class="lib-inv-sep">·</span>` : esc('')}
+        <span class="lib-inv-consumed">${tHtml('lib_inv_consumed', esc(localDecimal(totalConsumed)))}</span>
         ${bags.length > 1 ? html`<span class="lib-inv-sep">·</span><span class="lib-inv-total">${tHtml('lib_inv_bags', bags.length)}</span>` : esc('')}
         ${isLow ? (reorderUrl
           ? html`<a class="btn btn--danger" href="${esc(reorderUrl)}" target="_blank" rel="noopener noreferrer">${tHtml('lib_inv_reorder')}</a>`
@@ -256,8 +256,8 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
     // from the bag's badge above, which is never discounted by this.
     const fpAge = fp.ageDays ?? null;
     const fpTitle = fpAge != null
-      ? `${t('bag_frozen_portion_title', fp.portionCount, fp.portionWeight_g)} — ${t('bag_frozen_portion_age', fpAge)}`
-      : t('bag_frozen_portion_title', fp.portionCount, fp.portionWeight_g);
+      ? `${t('bag_frozen_portion_title', fp.portionCount, localDecimal(fp.portionWeight_g ?? 0))} — ${t('bag_frozen_portion_age', fpAge)}`
+      : t('bag_frozen_portion_title', fp.portionCount, localDecimal(fp.portionWeight_g ?? 0));
     // #856: the portion's own effective age is now also a visible badge
     // (reusing the bag-level fresh-badge color tiers), not just a tooltip —
     // without it, a frozen portion looked like it kept ageing at the bag's rate.
@@ -314,7 +314,7 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
     ? html`<div class="lib-item-sub lib-item-extra">${joinHtml(extraParts.map((p, i) => i ? html` · ${esc(p)}` : esc(p)))}</div>` : esc('');
 
   const brewParts = [
-    b.brewTempC ? t('bean_brew_temp_display', b.brewTempC) : '',
+    b.brewTempC ? t('bean_brew_temp_display', localDecimal(b.brewTempC)) : '',
     b.brewRatio,
     b.brewTimeS ? t('bean_brew_time_display', b.brewTimeS) : '',
   ].filter(Boolean);

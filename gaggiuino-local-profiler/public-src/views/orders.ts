@@ -13,7 +13,7 @@ import type {
   MenuItem, MilkStock, NotifyMappingView, NotifyService, Order, OrderStats,
   OrdersSettings, QueueEta,
 } from '../api/types.js';
-import { esc, formatDate, html, joinHtml } from '../utils.js';
+import { esc, formatDate, html, joinHtml, localDecimal } from '../utils.js';
 import type { Html } from '../utils.js';
 import { localeFor } from '../constants.js';
 import { confirmDialog } from '../components/confirm-dialog.js';
@@ -273,10 +273,10 @@ export function renderMilkStock(milks: MilkStock[]): void {
     milks.map(m => {
       const empty = (m.stockMl as number) <= 0;
       const cls = empty ? 'badge badge--err' : m.remaining < 300 ? 'badge badge--warn' : 'badge badge--ok';
-      const label = empty ? tHtml('lib_milk_empty') : html`${esc(m.remaining)} ml`;
+      const label = empty ? tHtml('lib_milk_empty') : html`${esc(localDecimal(m.remaining))} ml`;
       return html`<div class="settings-row settings-row-static">
         <span class="settings-row-icon" aria-hidden="true">${m.emoji ? esc(m.emoji) : MILK_ICON_SVG}</span>
-        <span class="settings-row-text"><span class="settings-row-title">${esc(m.name)}</span>${m.demand > 0 ? html`<span class="settings-row-sub">${tHtml('lib_milk_demand', m.demand)}</span>` : html``}</span>
+        <span class="settings-row-text"><span class="settings-row-title">${esc(m.name)}</span>${m.demand > 0 ? html`<span class="settings-row-sub">${tHtml('lib_milk_demand', esc(localDecimal(m.demand)))}</span>` : html``}</span>
         <span class="${esc(cls)}">${label}</span>
       </div>`;
     }))}</div>`;
@@ -826,7 +826,7 @@ export function ordersVerdictText(orders: Order[], queueEta: QueueEta | null, sw
     : sw.state === false ? t('orders_machine_off')
     : sw.state === true ? t('orders_machine_on')
     : '';
-  const milk = milks.map(m => `${m.name} ${(m.stockMl ?? 0) <= 0 ? t('lib_milk_empty') : `${m.remaining} ml`}`);
+  const milk = milks.map(m => `${m.name} ${(m.stockMl ?? 0) <= 0 ? t('lib_milk_empty') : `${localDecimal(m.remaining)} ml`}`);
   const sub = [machine, ...milk].filter(Boolean).join(' · ');
   return { count: waiting, title, sub };
 }

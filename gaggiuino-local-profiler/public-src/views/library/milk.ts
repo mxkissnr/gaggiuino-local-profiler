@@ -3,7 +3,7 @@
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
 import * as libraryApi from '../../api/library.js';
-import { esc, html, joinHtml } from '../../utils.js';
+import { esc, html, joinHtml, localDecimal } from '../../utils.js';
 import { CLOSE_ICON_SVG, MILK_ICON_SVG } from '../../icons.js';
 import { showToast } from '../../components/toast.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
@@ -44,7 +44,7 @@ export function renderMilkList(): void {
         <div class="lib-milk-stock-bar ${esc(cls)}" style="width:${esc(pct)}%"></div>
       </div>
       <div class="lib-milk-meta">
-        <span><b>${esc(m.stockMl ?? 0)} ml</b> ${esc(t('lib_milk_stock').replace(' (ml)',''))}</span>
+        <span><b>${esc(localDecimal(m.stockMl ?? 0))} ml</b> ${esc(t('lib_milk_stock').replace(' (ml)',''))}</span>
         ${m.stockMl! < 300 ? html`<span style="color:${esc(m.stockMl! <= 0 ? '#ef4444' : '#f59e0b')}">${m.stockMl! <= 0 ? tHtml('lib_milk_empty') : tHtml('lib_milk_low')}</span>` : html``}
       </div>
       <div class="lib-milk-restock-row">
