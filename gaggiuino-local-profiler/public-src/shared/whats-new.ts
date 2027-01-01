@@ -84,12 +84,6 @@ const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
         'Saving a new coffee asks for its bag straight away.',
         'Fixed: the backflush and descaling guides are back, and firmware updates show their progress until the machine has finished.',
     ] },
-    { version: '3.6.0', date: '2026-11-01', highlights: [
-        'Mix beans in one shot: split a dose over up to four beans, each bag deducted by its own grams.',
-        'Take photos with a camera inside the app, on every photo field.',
-        'Set your own bean freshness windows and low-stock threshold in Settings.',
-        'The guest kiosk can use its own orders-only key with a ready-made link.',
-    ] },
 ];
 
 const MAX_ENTRIES = 8;
