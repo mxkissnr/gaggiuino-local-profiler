@@ -460,15 +460,45 @@ func TestDecorateBeanStatus_FrozenG(t *testing.T) {
 	}
 
 	plain := Entity{"id": int64(3), "name": "Plain", "bags": []any{Entity{"id": int64(7), "stock_g": float64(250)}}}
-	for _, key := range []string{"frozenG", "looseG"} {
+	for _, key := range []string{"frozenG", "looseG", "loosePct", "frozenPct", "fullBags"} {
 		if _, has := decorateBeanStatus(plain, nil, []Entity{plain})[key]; has {
 			t.Fatalf("a bean with nothing frozen must not carry %s", key)
 		}
 	}
 }
 
+// #2698: loose and frozen add up to the stock of the current bag and every bag
+// frozen from; an untouched bag only counts as full.
+func TestDecorateBeanStatus_FreezerSplit(t *testing.T) {
+	bag := func(id int64, portions ...any) Entity {
+		return Entity{"id": id, "stock_g": float64(250), "sortOrder": id, "frozenPortions": portions}
+	}
+	portion := func(id int64, count float64) Entity {
+		return Entity{"id": id, "frozenAt": float64(500), "portionCount": float64(13), "portionWeight_g": float64(18.5), "remainingCount": count}
+	}
+	open, frozen, untouched := bag(1, portion(11, 2)), bag(2, portion(12, 13)), bag(3)
+	for name, tc := range map[string]struct {
+		bags                []any
+		dose                float64
+		loose, looseP, frzP float64
+		full                int
+	}{
+		"two bags":             {[]any{open, frozen}, 204, 18.5, 3.7, 55.5, 0},
+		"a third, untouched":   {[]any{open, frozen, untouched}, 204, 18.5, 3.7, 55.5, 1},
+		"the open bag used up": {[]any{bag(1), frozen, untouched}, 250, 9.5, 3.8, 96.2, 1},
+	} {
+		bean := Entity{"id": int64(1), "name": "Split", "bags": tc.bags}
+		beanID := int64(1)
+		doses := []shots.AnnotatedDose{{BeanID: &beanID, Dose: &tc.dose, Timestamp: 5000}}
+		got := decorateBeanStatus(bean, doses, []Entity{bean})
+		if got["looseG"] != tc.loose || got["loosePct"] != tc.looseP || got["frozenPct"] != tc.frzP || got["fullBags"] != tc.full {
+			t.Errorf("%s: loose %v g = %v %%, frozen %v %%, full %v; want %+v", name, got["looseG"], got["loosePct"], got["frozenPct"], got["fullBags"], tc)
+		}
+	}
+}
+
 // #2610: more frozen than a bag has left counts as 0 there and does not shrink
-// the next bag.
+// the next bag, which nobody touched yet and so counts as full (#2698).
 func TestDecorateBeanStatus_LooseGPerBag(t *testing.T) {
 	bean := Entity{"id": int64(1), "name": "Two bags", "bags": []any{
 		Entity{"id": int64(1), "stock_g": float64(18), "sortOrder": int64(0), "frozenPortions": []any{
@@ -476,7 +506,7 @@ func TestDecorateBeanStatus_LooseGPerBag(t *testing.T) {
 		}},
 		Entity{"id": int64(3), "stock_g": float64(250), "sortOrder": int64(1)},
 	}}
-	if got := decorateBeanStatus(bean, nil, []Entity{bean}); got["looseG"] != 250.0 || got["frozenG"] != 234.0 {
-		t.Fatalf("looseG = %v, frozenG = %v, want 250 and 234", got["looseG"], got["frozenG"])
+	if got := decorateBeanStatus(bean, nil, []Entity{bean}); got["looseG"] != 0.0 || got["frozenG"] != 234.0 || got["frozenPct"] != 100.0 || got["fullBags"] != 1 {
+		t.Fatalf("looseG = %v, frozenG = %v, frozenPct = %v, fullBags = %v, want 0, 234, 100 and 1", got["looseG"], got["frozenG"], got["frozenPct"], got["fullBags"])
 	}
 }

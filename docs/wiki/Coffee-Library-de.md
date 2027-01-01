@@ -36,6 +36,8 @@ Das Abzeichen an der Bohne zeigt die Tage seit der Röstung und ob der Kaffee no
 
 **Einfrieren** legt eine oder mehrere abgewogene Portionen einer Packung an, auch rückwirkend. Gefrorener Kaffee altert mit einem Zwanzigstel der normalen Geschwindigkeit: 20 Tage im Gefrierfach zählen wie einer. Jede Portion zeigt ihr eigenes Alter. Du kannst eine Portion später einer anderen Packung zuordnen. Taue Portionen einzeln auf und [wähle die Portion beim Shot aus](Usage-de#eingefrorene-portion-bei-einem-shot).
 
+Eine Bohne mit eingefrorenen Portionen zeigt, wie viel lose und wie viel eingefroren ist. Der Bestandsbalken umfasst beides: lose in der Akzentfarbe, eingefroren in Eisblau. Unberührte Packungen gehören nicht dazu, sie stehen weiter als voll da.
+
 ## Was GLP über eine Bohne lernt
 
 | Anzeige an der Bohne | Nötig dafür |

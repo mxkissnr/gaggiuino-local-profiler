@@ -108,6 +108,24 @@ describe('shelf tile subgrid slots (#1460)', () => {
     expect(tile).toMatch(/<span class="lib-shelf-frozen-line">.*18\.5 g<\/span>/s);
   });
 
+  it('shows loose grams and a two-part bar for a bean with frozen stock (#2698)', () => {
+    const b = bean({
+      id: 12, name: 'Split', roaster: 'Square Mile', remainingG: 296, frozenG: 277.5,
+      looseG: 18.5, loosePct: 3.7, frozenPct: 55.5, fullBags: 0,
+      bags: [
+        { id: 1, stock_g: 250, consumedG: 204, remainingG: 46, current: true },
+        { id: 2, stock_g: 250, consumedG: 0, remainingG: 250, current: false },
+      ],
+    });
+    const tile = renderShelfTile(b, { muted: false });
+    expect(topLevelChildTags(tile)).toHaveLength(6);
+    expect(tile).toContain('<span class="lib-shelf-stock-line">18.5 g loose</span>');
+    expect(tile).toContain('aria-label="18.5 g loose · 277.5 g frozen"');
+    expect(tile).toContain('<span class="lib-shelf-bar-fill" style="width:3.7%"></span><span class="lib-shelf-bar-fill frozen" style="width:55.5%"></span>');
+    expect(tile).not.toContain('lib-shelf-mark-top');
+    expect(renderShelfTile({ ...b, fullBags: 1 }, { muted: false })).toContain('+1');
+  });
+
   // #2292: the sort must not look like the filter chips next to it.
   it('styles the shelf sort as the shared dropdown, not as a chip', () => {
     const shared = CSS.match(/\.dialin-bean-select, \.lib-shelf-sort\s*\{[^}]*\}/)?.[0] ?? '';

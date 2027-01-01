@@ -432,30 +432,59 @@ func decorateBeanStatus(bean Entity, doseRows []shots.AnnotatedDose, allBeans []
 		newBags[i] = nb
 	}
 	out["bags"] = newBags
-	if loose, ok := looseGrams(ReadBean(bean), statusByID); ok {
-		out["looseG"] = loose
+	if split, ok := splitFreezerStock(ReadBean(bean), statusByID); ok {
+		out["looseG"] = split.LooseG
+		out["loosePct"] = split.LoosePct
+		out["frozenPct"] = split.FrozenPct
+		out["fullBags"] = split.FullBags
 	}
 	return out
 }
 
-// looseGrams is what is left of the tracked bags outside the freezer (#2610),
-// rounded to 0.1 g; false when none of their stock is frozen. Freezing does not
-// take a portion out of the bag's stock, only the shot does. Counted per bag, so
-// portions of an empty bag do not shrink another one.
-func looseGrams(bean Bean, statusByID map[int64]BagStatus) (float64, bool) {
-	var total float64
-	var anyFrozen bool
+// freezerStock splits the stock of a bean with frozen portions (#2610, #2698).
+type freezerStock struct {
+	LooseG    float64 // grams outside the freezer, rounded to 0.1 g
+	LoosePct  float64 // LooseG as a share of the original weight
+	FrozenPct float64 // the frozen grams as a share of the original weight
+	FullBags  int     // bags with stock that are neither current nor frozen from
+}
+
+// splitFreezerStock reports false when nothing of a tracked bag is frozen.
+// Freezing does not take a portion out of the bag's stock, only the shot does,
+// so loose is counted per bag and portions of an empty bag do not shrink
+// another one. The split covers the current bag and every bag with portions in
+// the freezer; used-up bags are left out, untouched ones only count as full.
+func splitFreezerStock(bean Bean, statusByID map[int64]BagStatus) (freezerStock, bool) {
+	var out freezerStock
+	var loose, frozen, original float64
 	for _, bag := range bean.Bags {
 		status, tracked := statusByID[bag.ID]
 		if !tracked {
 			continue
 		}
 		grams, _ := bag.Frozen()
-		anyFrozen = anyFrozen || grams > 0
-		total += max(0, float64(status.RemainingG)-grams)
+		if grams <= 0 && !status.Current {
+			if status.RemainingG > 0 {
+				out.FullBags++
+			}
+			continue
+		}
+		frozen += grams
+		loose += max(0, float64(status.RemainingG)-grams)
+		original += float64(status.ConsumedG + status.RemainingG)
 	}
-	return math.Round(total*10) / 10, anyFrozen
+	if frozen <= 0 {
+		return freezerStock{}, false
+	}
+	// More can be frozen than a bag has left, so the bar never exceeds 100 %.
+	original = max(original, loose+frozen)
+	out.LooseG = roundTenth(loose)
+	out.LoosePct = roundTenth(loose / original * 100)
+	out.FrozenPct = roundTenth(frozen / original * 100)
+	return out, true
 }
+
+func roundTenth(v float64) float64 { return math.Round(v*10) / 10 }
 
 // frozenGrams is the bean's stock still in the freezer (#2293) over all bags,
 // rounded to 0.1 g.
@@ -465,7 +494,7 @@ func frozenGrams(bean Bean) float64 {
 		grams, _ := bag.Frozen()
 		total += grams
 	}
-	return math.Round(total*10) / 10
+	return roundTenth(total)
 }
 
 // currentBag returns the bag this bean is being drawn from right now — the

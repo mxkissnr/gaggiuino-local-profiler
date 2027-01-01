@@ -70,6 +70,9 @@ export function beanInitials(source: string): string {
 export interface ShelfStock {
   openG: number | null;
   pct: number | null;
+  // Set only for a bean with frozen stock (#2698): openG is then the loose
+  // grams and pct + frozenPct the share of the original weight still left.
+  frozenPct?: number;
   opened: boolean;
   sealedBags: number;
   frozenG: number;
@@ -98,6 +101,12 @@ export function shelfStock(b: ShelfBean): ShelfStock {
   if (shown == null && frozenG > 0) {
     openG = 0;
     pct = 0;
+  }
+
+  // #2698: frozen portions are still part of their bags, so the server splits
+  // that stock into loose and frozen instead of showing it twice.
+  if (b.looseG != null) {
+    return { openG: b.looseG, pct: b.loosePct ?? 0, frozenPct: b.frozenPct ?? 0, opened, sealedBags: b.fullBags ?? 0, frozenG };
   }
 
   return { openG, pct, opened, sealedBags, frozenG };
@@ -136,10 +145,29 @@ function originLabel(b: ShelfBean): string {
 
 // Thin stock bar shared by the tile and the row — same look as the full bean
 // card's .lib-stock-bar-md (accent fill, red below 15 %).
-function shelfStockBar(pct: number | null): Html {
-  return pct != null
-    ? html`<span class="lib-shelf-bar"><span class="lib-shelf-bar-fill${esc(pct < 15 ? ' low' : '')}" style="width:${esc(pct)}%"></span></span>`
-    : esc('');
+function shelfStockBar(s: ShelfStock): Html {
+  const { pct, frozenPct } = s;
+  if (pct == null) return esc('');
+  if (frozenPct != null) return splitStockBar(s);
+  return html`<span class="lib-shelf-bar"><span class="lib-shelf-bar-fill${esc(pct < 15 ? ' low' : '')}" style="width:${esc(pct)}%"></span></span>`;
+}
+
+// The bar of a bean with frozen stock (#2698), on the shelf and in the sheet:
+// loose in the accent colour (red when little is left in total), frozen in the
+// ice colour. The label names both parts, so colour is not the only hint.
+export function splitStockBar(s: ShelfStock): Html {
+  const loosePct = s.pct ?? 0;
+  const frozenPct = s.frozenPct ?? 0;
+  const label = tHtml('lib_inv_loose', esc(localDecimal(s.openG ?? 0)), esc(localDecimal(s.frozenG)));
+  return html`<span class="lib-shelf-bar split" role="img" aria-label="${label}">${
+    loosePct > 0 ? html`<span class="lib-shelf-bar-fill${esc(loosePct + frozenPct < 15 ? ' low' : '')}" style="width:${esc(loosePct)}%"></span>` : esc('')}${
+    frozenPct > 0 ? html`<span class="lib-shelf-bar-fill frozen" style="width:${esc(frozenPct)}%"></span>` : esc('')}</span>`;
+}
+
+// The grams of the stock line: "18.5 g loose" next to frozen stock, else "150 g".
+export function stockGrams(s: ShelfStock): Html {
+  const grams = esc(localDecimal(s.openG ?? 0));
+  return s.frozenPct != null ? tHtml('lib_shelf_loose', grams) : html`${grams} g`;
 }
 
 // An empty row a bean has no content for: renderShelfTile always emits six
@@ -200,7 +228,8 @@ export function icicleSvg(frozenG: number, seed: number): Html {
 // is no longer drawn over the photo; its word stays in the markup visually
 // hidden, so the tile keeps the accessible name its inner text already gave it.
 export function renderShelfTile(b: ShelfBean, opts: ShelfTileOpts): Html {
-  const { opened, openG, pct, sealedBags, frozenG } = shelfStock(b);
+  const stock = shelfStock(b);
+  const { opened, openG, pct, sealedBags, frozenG } = stock;
   const archived = b.enabled === false;
 
   // Up to two decorative copies peek out behind the photo to hint at the
@@ -223,8 +252,8 @@ export function renderShelfTile(b: ShelfBean, opts: ShelfTileOpts): Html {
     </span>
     <span class="lib-shelf-name serif-display">${esc(b.name)}</span>
     ${b.roaster ? html`<span class="lib-shelf-roaster">${esc(b.roaster)}</span>` : emptySlot()}
-    ${pct != null ? shelfStockBar(pct) : emptySlot()}
-    ${openG != null ? html`<span class="lib-shelf-stock-line">${esc(localDecimal(openG))} g${sealedBags > 0 ? html`<span class="lib-shelf-sealed">${tHtml('lib_shelf_full_bags', sealedBags)}</span>` : esc('')}</span>` : emptySlot()}
+    ${pct != null ? shelfStockBar(stock) : emptySlot()}
+    ${openG != null ? html`<span class="lib-shelf-stock-line">${stockGrams(stock)}${sealedBags > 0 ? html`<span class="lib-shelf-sealed">${tHtml('lib_shelf_full_bags', sealedBags)}</span>` : esc('')}</span>` : emptySlot()}
     ${frozenG > 0 ? html`<span class="lib-shelf-frozen-line">${SNOWFLAKE_ICON_SVG}${esc(localDecimal(frozenG))} g</span>` : emptySlot()}
   </button>`;
 }
@@ -232,12 +261,13 @@ export function renderShelfTile(b: ShelfBean, opts: ShelfTileOpts): Html {
 // The compact list-view counterpart: the same button/open-sheet contract as
 // the tile, laid out as one 44 px row.
 export function renderShelfRow(b: ShelfBean, opts: ShelfTileOpts): Html {
-  const { opened, openG, pct, sealedBags, frozenG } = shelfStock(b);
+  const stock = shelfStock(b);
+  const { opened, openG, sealedBags, frozenG } = stock;
   const origin = originLabel(b);
   const subtitle = [b.roaster, origin].filter((v): v is string => !!v).join(' · ');
 
   const meta: Html[] = [
-    openG != null ? html`<span class="lib-shelf-stock-line">${esc(localDecimal(openG))} g</span>` : esc(''),
+    openG != null ? html`<span class="lib-shelf-stock-line">${stockGrams(stock)}</span>` : esc(''),
     sealedBags > 0 ? html`<span class="lib-shelf-sealed">${tHtml('lib_shelf_full_bags', sealedBags)}</span>` : esc(''),
     frozenG > 0 ? html`<span class="lib-shelf-frozen-line">${SNOWFLAKE_ICON_SVG}${esc(localDecimal(frozenG))} g</span>` : esc(''),
   ];
@@ -247,7 +277,7 @@ export function renderShelfRow(b: ShelfBean, opts: ShelfTileOpts): Html {
     <span class="lib-shelf-row-info">
       <span class="lib-shelf-row-titlerow"><span class="lib-shelf-row-name">${esc(b.name)}</span>${opened ? html`<span class="badge badge--accent">${tHtml('lib_shelf_open_badge')}</span>` : esc('')}</span>
       ${subtitle ? html`<span class="lib-shelf-row-sub">${esc(subtitle)}</span>` : esc('')}
-      ${shelfStockBar(pct)}
+      ${shelfStockBar(stock)}
     </span>
     <span class="lib-shelf-row-meta">${joinHtml(meta)}</span>
   </button>`;

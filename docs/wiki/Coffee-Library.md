@@ -36,6 +36,8 @@ The badge on a bean shows the days since roasting and whether the coffee is stil
 
 **Freeze** stores one or more weighed portions of a bag, also with a past date. Frozen coffee ages at one twentieth of the normal speed: 20 days in the freezer count as one. Each portion shows its own age. You can assign a portion to another bag later. Thaw portions one at a time, and [choose the portion at the shot](Usage#frozen-portion-on-a-shot).
 
+A bean with frozen portions shows how much is loose and how much is frozen. Its stock bar covers both: loose in the accent colour, frozen in ice blue. Untouched bags are not part of it, they stay listed as full.
+
 ## What GLP learns about a bean
 
 | Shown on the bean | Needs |

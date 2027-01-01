@@ -10928,8 +10928,14 @@ export interface components {
             consumedG?: number;
             /** @description Grams still in the freezer: every portion not thawed, its remaining count times its weight, summed over all bags and rounded to 0.1 g. Computed on read (#2293); absent when nothing is frozen */
             frozenG?: number;
-            /** @description Grams left outside the freezer: per tracked bag its remainingG minus what is frozen from it, never below 0, summed and rounded to 0.1 g. Computed on read (#2610); absent when nothing of a tracked bag is frozen */
+            /** @description Grams left outside the freezer in the current bag and in every tracked bag portions were frozen from: per bag its remainingG minus what is frozen from it, never below 0, summed and rounded to 0.1 g. Computed on read (#2610, #2698); absent when nothing of a tracked bag is frozen */
             looseG?: number;
+            /** @description looseG as a percentage of the original weight of those bags, rounded to 0.1. Computed on read (#2698); present exactly when looseG is */
+            loosePct?: number;
+            /** @description The grams frozen from those bags as a percentage of their original weight, rounded to 0.1; loosePct and frozenPct together are the share still left. Computed on read (#2698); present exactly when looseG is */
+            frozenPct?: number;
+            /** @description Tracked bags with stock left that are neither the current bag nor have portions in the freezer. Computed on read (#2698); present exactly when looseG is */
+            fullBags?: number;
             /** @description The roast age of the current bag (else the bean's roast date) and its freshness band, computed on read (#2388); absent without a usable roast date */
             freshness?: components["schemas"]["BeanFreshness"];
         };
