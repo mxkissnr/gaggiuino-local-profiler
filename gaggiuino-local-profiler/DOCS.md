@@ -1,6 +1,8 @@
-# Gaggiuino Local Profiler
+# Golden Layer Project (GLP)
 
-Local shot profiling dashboard for [Gaggiuino](https://gaggiuino.github.io/)-based espresso machines.
+*Formerly Gaggiuino Local Profiler.*
+
+Shot tracking for espresso machines: [Gaggiuino](https://gaggiuino.github.io/), [GaggiMate](https://github.com/jniebuhr/gaggimate) and any machine whose firmware sends its shots to GLP.
 
 **Full documentation:** [github.com/mxkissnr/gaggiuino-local-profiler/wiki](https://github.com/mxkissnr/gaggiuino-local-profiler/wiki)
 
@@ -8,7 +10,7 @@ Local shot profiling dashboard for [Gaggiuino](https://gaggiuino.github.io/)-bas
 
 ## Architecture — how the components work together
 
-The GLP (Gaggiuino Local Profiler) ecosystem consists of two installable pieces — the app and the integration, which bundles the Shot Card and Order Card — that build on each other:
+The GLP (Golden Layer Project) ecosystem consists of two installable pieces — the app and the integration, which bundles the Shot Card and Order Card — that build on each other:
 
 ```
   Gaggiuino Machine
@@ -649,7 +651,7 @@ Independent of the Dark/Light toggle, ⚙ Settings → Appearance → Color sche
 
 ### Holiday decoration
 
-From December 1 to January 6 the app puts up a small decoration, every year: light snow, a tree and a snowman with a coffee cup in the bottom left corner, and a sleigh full of coffee sacks that crosses the top once after the app starts. In the strip at the bottom a small train with presents, an espresso machine, a grinder and coffee sacks runs back and forth between two tunnels; it stops while a shot is running. The snow never blocks a tap and pauses while a shot is running. If your device asks for reduced motion, only the tree, the snowman and a standing train are shown. Switch it off under ⚙ Settings → Appearance → Holiday decoration; the choice is saved in `localStorage` for this device only. The ordering kiosk stays undecorated.
+From December 1 to December 31 the app puts up a small decoration, every year: light snow, a tree and a snowman with a coffee cup in the bottom left corner, and a sleigh full of coffee sacks that crosses the top once after the app starts. In the strip at the bottom a small train with presents, an espresso machine, a grinder and coffee sacks runs back and forth between two tunnels; it stops while a shot is running. The snow never blocks a tap and pauses while a shot is running. If your device asks for reduced motion, only the tree, the snowman and a standing train are shown. Switch it off under ⚙ Settings → Appearance → Holiday decoration; the choice is saved in `localStorage` for this device only. The ordering kiosk stays undecorated.
 
 ### Achievements (stamp card)
 

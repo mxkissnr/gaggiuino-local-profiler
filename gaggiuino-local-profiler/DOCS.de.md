@@ -1,6 +1,8 @@
-# Gaggiuino Local Profiler
+# Golden Layer Project (GLP)
 
-Lokales Shot-Profiling-Dashboard für [Gaggiuino](https://gaggiuino.github.io/)-basierte Espressomaschinen.
+*Früher Gaggiuino Local Profiler.*
+
+Shot-Aufzeichnung für Espressomaschinen: [Gaggiuino](https://gaggiuino.github.io/), [GaggiMate](https://github.com/jniebuhr/gaggimate) und jede Maschine, deren Firmware ihre Shots an GLP sendet.
 
 **Vollständige Dokumentation:** [github.com/mxkissnr/gaggiuino-local-profiler/wiki](https://github.com/mxkissnr/gaggiuino-local-profiler/wiki)
 
@@ -8,7 +10,7 @@ Lokales Shot-Profiling-Dashboard für [Gaggiuino](https://gaggiuino.github.io/)-
 
 ## Architektur — wie die Komponenten zusammenspielen
 
-Das GLP-Ökosystem (GLP = Gaggiuino Local Profiler) besteht aus zwei installierbaren Teilen — der App und der Integration, die Shot Card und Order Card bündelt —, die aufeinander aufbauen:
+Das GLP-Ökosystem (GLP = Golden Layer Project) besteht aus zwei installierbaren Teilen — der App und der Integration, die Shot Card und Order Card bündelt —, die aufeinander aufbauen:
 
 ```
   Gaggiuino-Maschine
@@ -652,7 +654,7 @@ Unabhängig vom Hell/Dunkel-Umschalter bietet ⚙ Einstellungen → Darstellung 
 
 ### Weihnachtsdeko
 
-Vom 1. Dezember bis 6. Januar schmückt sich die App, jedes Jahr: leichter Schneefall, ein Baum und ein Schneemann mit Kaffeetasse unten links und ein Schlitten voller Kaffeesäcke, der nach dem Start der App einmal oben vorbeifliegt. Im Streifen unten fährt ein kleiner Zug mit Geschenken, Espressomaschine, Mühle und Kaffeesäcken zwischen zwei Tunneln hin und her; während eines Shots hält er an. Der Schnee blockiert nie einen Tipp und pausiert, solange ein Shot läuft. Wünscht dein Gerät weniger Bewegung, bleiben nur Baum, Schneemann und ein stehender Zug. Abschalten kannst du sie unter ⚙ Einstellungen → Darstellung → Weihnachtsdeko; die Wahl wird im `localStorage` nur für dieses Gerät gespeichert. Der Bestell-Kiosk bleibt ungeschmückt.
+Vom 1. bis 31. Dezember schmückt sich die App, jedes Jahr: leichter Schneefall, ein Baum und ein Schneemann mit Kaffeetasse unten links und ein Schlitten voller Kaffeesäcke, der nach dem Start der App einmal oben vorbeifliegt. Im Streifen unten fährt ein kleiner Zug mit Geschenken, Espressomaschine, Mühle und Kaffeesäcken zwischen zwei Tunneln hin und her; während eines Shots hält er an. Der Schnee blockiert nie einen Tipp und pausiert, solange ein Shot läuft. Wünscht dein Gerät weniger Bewegung, bleiben nur Baum, Schneemann und ein stehender Zug. Abschalten kannst du sie unter ⚙ Einstellungen → Darstellung → Weihnachtsdeko; die Wahl wird im `localStorage` nur für dieses Gerät gespeichert. Der Bestell-Kiosk bleibt ungeschmückt.
 
 ### Erfolge (Stempelkarte)
 

@@ -360,7 +360,7 @@ export function achPageHtml(
         <div class="ach-card">
           <div class="ach-frame"></div>
           <div class="ach-head">
-            <span class="ach-brand">Gaggiuino Local Profiler</span>
+            <span class="ach-brand">Golden Layer Project</span>
             <span class="ach-title serif-display" id="achTitle">${esc(t(CARD_NAME_KEYS[card] ?? ''))}</span>
           </div>
           <div class="ach-grid">${joinHtml(CARD_KEYS.map(key => pageHtml(byCard.get(key) || [], key, card, nowSec)))}</div>

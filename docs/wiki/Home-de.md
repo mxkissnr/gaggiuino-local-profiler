@@ -1,6 +1,8 @@
 > **Sprache:** **Deutsch** | [English](Home)
 
-# Gaggiuino Local Profiler (GLP)
+# Golden Layer Project (GLP)
+
+*Früher Gaggiuino Local Profiler.*
 
 GLP zeichnet jeden Shot deiner [Gaggiuino](https://gaggiuino.github.io/)- oder [GaggiMate](https://github.com/jniebuhr/gaggimate)-Espressomaschine auf, bewertet ihn und hilft dir beim Einstellen des nächsten. Es läuft als Home-Assistant-App oder in Docker. Deine Shots bleiben auf deinem eigenen Server, und du brauchst kein Konto.
 
@@ -13,7 +15,7 @@ GLP zeichnet jeden Shot deiner [Gaggiuino](https://gaggiuino.github.io/)- oder [
 ## Schnellstart
 
 1. Öffne in Home Assistant **Einstellungen → Apps → App Store → ⋮ → Repositories** und füge `https://github.com/mxkissnr/gaggiuino-local-profiler` hinzu.
-2. Installiere **Gaggiuino Local Profiler**, starte die App und klicke auf **Web-Oberfläche öffnen**.
+2. Installiere **Golden Layer Project**, starte die App und klicke auf **Web-Oberfläche öffnen**.
 3. Folge dem Einrichtungsassistenten: Gib die Adresse deiner Maschine ein, zum Beispiel `192.168.1.42`, und teste die Verbindung. Noch keine Maschine? Der Assistent kann Demo-Daten laden.
 4. Bezieh einen Shot. Er erscheint kurz danach im Tab **Shots**.
 

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="gaggiuino-local-profiler/logo.svg" alt="Gaggiuino Local Profiler" width="660"/>
+  <img src="gaggiuino-local-profiler/logo.svg" alt="Golden Layer Project" width="660"/>
 </p>
 
 <p align="center">
@@ -15,7 +15,8 @@
 </p>
 
 <p align="center">
-  Local shot-profiling dashboard for <a href="https://gaggiuino.github.io/">Gaggiuino</a>- and <a href="https://github.com/jniebuhr/gaggimate">GaggiMate</a>-based espresso machines.<br/>
+  <strong>Golden Layer Project (GLP)</strong>, formerly Gaggiuino Local Profiler<br/>
+  Shot tracking for <a href="https://gaggiuino.github.io/">Gaggiuino</a>- and <a href="https://github.com/jniebuhr/gaggimate">GaggiMate</a>-based espresso machines, and any machine whose firmware sends its shots to GLP.<br/>
   Syncs shots automatically, visualizes extraction profiles and provides a real-time live view — all from Home Assistant.
 </p>
 
@@ -143,13 +144,13 @@ Click the button above to add this repository directly to your Home Assistant �
    ```
    https://github.com/mxkissnr/gaggiuino-local-profiler
    ```
-4. Search for **Gaggiuino Local Profiler** and click **Install**
+4. Search for **Golden Layer Project** and click **Install**
 
 ### Step 2 — Install the GLP Integration (recommended)
 
 The [GLP HA Integration](https://github.com/mxkissnr/glp-integration) exposes all app data as native HA sensors — usable in automations, energy dashboards and Lovelace cards. Required for the GLP Shot Card and GLP Order Card.
 
-**Home Assistant 2026.11 or newer:** open **Settings → Marketplace**, search for **Gaggiuino Local Profiler** (the GLP integration, `glp-integration`) and click **Install** — you land straight in the setup flow, no restart needed. An existing HACS installation is migrated automatically when Home Assistant starts after updating to 2026.11.
+**Home Assistant 2026.11 or newer:** open **Settings → Marketplace**, search for **Golden Layer Project** (the GLP integration, `glp-integration`) and click **Install** — you land straight in the setup flow, no restart needed. An existing HACS installation is migrated automatically when Home Assistant starts after updating to 2026.11.
 
 **Older Home Assistant versions — install via HACS:** HACS is the community store for Home Assistant — one-time setup guide at [hacs.xyz](https://hacs.xyz) if you don't have it yet.
 
@@ -157,7 +158,7 @@ The [GLP HA Integration](https://github.com/mxkissnr/glp-integration) exposes al
   <img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Add GLP Integration via HACS" height="40"/>
 </a>
 
-After installing (or if the setup flow did not open), go to **Settings → Devices & Services → Add Integration** and search for **Gaggiuino Local Profiler**.
+After installing (or if the setup flow did not open), go to **Settings → Devices & Services → Add Integration** and search for **Golden Layer Project**.
 
 ### Step 3 — Open the dashboard
 

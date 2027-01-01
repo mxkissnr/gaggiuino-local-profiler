@@ -25,7 +25,7 @@ const Path = "/api/mcp"
 
 const (
 	serverName  = "glp"
-	serverTitle = "Gaggiuino Local Profiler"
+	serverTitle = "Golden Layer Project"
 )
 
 // Deps is what the MCP server needs from its host application: the shots
@@ -199,7 +199,7 @@ func newServer(deps Deps, allowWrite, allowDeveloperTools bool) *mcpsdk.Server {
 	if version == "" {
 		version = "dev"
 	}
-	instructions := "Read-only access to the user's Gaggiuino Local Profiler data. " +
+	instructions := "Read-only access to the user's Golden Layer Project data. " +
 		"Call list_shots to discover shot ids, get_shot for one shot's metrics and optional curve, " +
 		"and compare_shots to compare two to five shots side by side. " +
 		"list_beans and get_library describe the coffee/equipment library, " +

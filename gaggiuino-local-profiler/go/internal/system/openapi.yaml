@@ -3,7 +3,7 @@ info:
   title: GLP REST API
   version: 2.0.0
   description: >
-    REST API for the **Gaggiuino Local Profiler** Home Assistant app.
+    REST API for the **Golden Layer Project** Home Assistant app.
     Provides shot storage, coffee library, maintenance tracking, a barista
     orders system, and live machine data. Every request also counts against
     an app-wide per-IP limit (600 requests/minute by default,

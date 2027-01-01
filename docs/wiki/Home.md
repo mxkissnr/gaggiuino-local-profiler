@@ -1,6 +1,8 @@
 > **Language:** **English** | [Deutsch](Home-de)
 
-# Gaggiuino Local Profiler (GLP)
+# Golden Layer Project (GLP)
+
+*Formerly Gaggiuino Local Profiler.*
 
 GLP records every shot of your [Gaggiuino](https://gaggiuino.github.io/) or [GaggiMate](https://github.com/jniebuhr/gaggimate) espresso machine, scores it and helps you dial in the next one. It runs as a Home Assistant app or in plain Docker. Your shots stay on your own server, and you need no account.
 
@@ -13,7 +15,7 @@ GLP records every shot of your [Gaggiuino](https://gaggiuino.github.io/) or [Gag
 ## Quick start
 
 1. In Home Assistant open **Settings → Apps → App Store → ⋮ → Repositories** and add `https://github.com/mxkissnr/gaggiuino-local-profiler`.
-2. Install **Gaggiuino Local Profiler**, start it and click **Open Web UI**.
+2. Install **Golden Layer Project**, start it and click **Open Web UI**.
 3. Follow the setup wizard: enter the address of your machine, for example `192.168.1.42`, and test the connection. No machine yet? The wizard can load demo data.
 4. Pull a shot. It appears in the **Shots** tab shortly after.
 

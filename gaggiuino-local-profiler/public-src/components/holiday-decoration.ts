@@ -1,4 +1,4 @@
-// #2532: the holiday decoration layer. From 1 December to 6 January (device
+// #2532: the holiday decoration layer. From 1 to 31 December (device
 // date, both days included) the app shows light snow over the whole screen, a
 // small tree and a snowman with a coffee cup in the bottom left corner, and
 // once per app start a sleigh with coffee sacks that crosses the top, and a
@@ -80,9 +80,7 @@ const TUNNEL_SVG: Html = html`<svg viewBox="0 0 76 48" stroke-linecap="round" st
 let sleighRendered = false;
 
 export function isHolidaySeason(now: Date): boolean {
-  const month = now.getMonth();
-  const day = now.getDate();
-  return month === 11 || (month === 0 && day <= 6);
+  return now.getMonth() === 11;
 }
 
 export function renderHolidayDecoration(now: Date = new Date()): void {

@@ -5,7 +5,7 @@
 // stored under kv.key = 'import_settings').
 //
 // A shop that answers HTTP 429 is reported, never retried: GLP always presents
-// itself as GLP/1.0 (Gaggiuino Local Profiler; private use), adds no
+// itself as GLP/1.0 (Golden Layer Project; private use), adds no
 // browser-like headers and reads no Retry-After, so a refusal is final for
 // this request. The upstream body is never echoed back. Pasted product data
 // goes through exactly the parsers a fetch uses; the host of the original URL

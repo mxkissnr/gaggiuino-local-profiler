@@ -1,6 +1,6 @@
 #include <tunables/global>
 
-# GLP — Gaggiuino Local Profiler AppArmor profile.
+# GLP — Golden Layer Project AppArmor profile.
 #
 # STATUS: shipped at `enforce` since #787; validated in complain mode on a
 # real Home Assistant OS install on 2026-09-17 (#1079). config.yaml carries
