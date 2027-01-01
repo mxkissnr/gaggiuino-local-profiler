@@ -1,5 +1,45 @@
 ## [Unreleased]
 
+## [3.13.0] - 2027-01-01
+
+### Before you update
+- **The new name:** GLP used to stand for Gaggiuino Local Profiler. It now works with more than one kind of machine, so the name changed. You do not have to do anything: your data, settings, entity ids and the repository address stay as they are.
+- If GLP runs as a Home Assistant app, downloads that contain passwords and changes to a machine's switch entity now only work when you open GLP through Home Assistant. Docker installations are not affected.
+- Update the Home Assistant integration to v1.38.0 as well. It brings the new name and matching values to Home Assistant.
+
+### Added
+- **Energy and cost:** for a Gaggiuino with an energy meter, the shot page shows what a brew used and cost, Analytics shows it per day and week, and the Live tab shows the current power draw. Set your electricity price under Settings → Machines.
+- **Maintenance reminders:** GLP sends a push notification when a maintenance task is due.
+- **GaggiMate:** GLP shows the installed firmware, offers updates and follows their progress. It backs up settings and profiles every day, never with passwords or Wi-Fi data. With machine control switched on, you can restore a backup and change the mode from Home Assistant. Updates, backups and control need firmware v1.9.0 or newer.
+- **Other machines:** any espresso machine can send its shots to GLP. Add it as "Other machine"; the guide with an ESP32 example is in the repository.
+- **Frozen coffee:** assign frozen portions to any bag, and see on the bean card how much is loose and how much is frozen.
+- **MQTT:** encrypted connections (TLS), and the settings show whether GLP is connected or the login was refused.
+- The day view of the coffee year steps to the previous and next day.
+
+### Changed
+- The app starts with a much smaller download, and statistics and the dial-in page open much faster with a long history.
+- "Set up shot" in the Live tab shows your logging defaults and saves them together with what you choose.
+- Notifications for machine and library are simple switches that take effect at once.
+- The holiday decoration now runs from December 1 to December 31.
+
+### Fixed
+- Changing the bean fills in that bean's own grinder, grind and dose.
+- Beans with the same name stay separate, two orders never end up on one shot, and milk is taken from the stock only once.
+- A note is no longer overwritten by a second device that still shows the old state.
+- Saving a Gaggiuino profile keeps all its stop conditions, and so does changing the stop weight of a GaggiMate phase.
+- Profile editors and the machine form ask before they close with unsaved changes.
+- The guided dial-in gives the same advice as the shot page and finds shots of a second machine.
+- "Machine ready" no longer appears right after steaming, and the Live tab shows the water temperature during a shot, like the saved shot.
+- "Ready by" uses your machine's warm-up time right after an app restart, and is done once the machine is already on at the planned time, so it no longer switches the machine on again after you switch it off.
+- The shop import reads prices in other currencies and sizes such as "1.000 g" correctly.
+- Values outside a sensible range are refused with the allowed range at the field.
+- Bean photos can be saved on a phone again.
+- Many more small fixes across the app.
+
+### Security
+- The guest tablet's key can no longer read which devices get notifications.
+- Restored settings, guest orders and uploaded images are checked more strictly.
+
 ## [3.12.0] - 2026-12-21
 
 ### Before you update

@@ -21,6 +21,17 @@ export interface WhatsNewEntry {
 }
 
 const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
+    { version: '3.13.0', date: '2027-01-01', highlights: [
+        'Happy New Year! GLP now stands for Golden Layer Project. Your data, settings and addresses stay as they are.',
+        'See what your coffee costs: energy per shot, day and week for a Gaggiuino with an energy meter.',
+        'GLP reminds you with a push notification when maintenance is due.',
+        'GaggiMate: firmware updates, daily backups and mode control from Home Assistant.',
+        'Any other espresso machine can send its shots to GLP.',
+        'Assign frozen portions to any bag and see what is loose and what is frozen.',
+        'Faster start, statistics and dial-in with a long history.',
+        'Fixed: more reliable bean, dose and profile changes, guided dial-in, shop import and orders.',
+        'Thank you for every shot, idea and bug report. May 2027 bring you a golden layer on every cup.',
+    ] },
     { version: '3.12.0', date: '2026-12-21', highlights: [
         'Happy holidays: snow, a tree and a little coffee train until January 6. Switch it off under Settings → Appearance.',
         'A Gaggiuino on current firmware is ready when its own warm-up time is over, as on the machine display.',

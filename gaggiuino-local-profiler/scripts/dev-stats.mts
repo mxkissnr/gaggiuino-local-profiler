@@ -448,6 +448,9 @@ export const DEEPSEEK_TOPUPS: readonly { date: string; usd: number }[] = [
     { date: '2026-10-04', usd: 20 },
     { date: '2026-10-12', usd: 20 },
     { date: '2026-11-13', usd: 20 },
+    { date: '2026-11-27', usd: 20 },
+    { date: '2026-12-09', usd: 2 },
+    { date: '2026-12-09', usd: 20 },
 ];
 
 // #1769: only co-author names that look like a known AI model count toward the
