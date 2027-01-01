@@ -3842,7 +3842,7 @@ paths:
               type: object
               properties:
                 threshold_shots: { type: integer, minimum: 1, maximum: 10000, nullable: true }
-                threshold_days:  { type: integer, minimum: 1, maximum: 3650, nullable: true, description: "Static/grinder_* tasks are additionally capped at 365 server-side; custom_* tasks accept the full range." }
+                threshold_days:  { type: integer, minimum: 1, maximum: 3650, nullable: true }
                 label: { type: string, maxLength: 100, description: "custom_* tasks only — renames the task's display label." }
                 paused: { type: boolean, description: "true starts a pause, false ends it; repeating the current state changes nothing." }
       responses:

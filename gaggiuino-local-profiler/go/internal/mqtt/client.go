@@ -241,6 +241,9 @@ func (c *Client) connect(conn Conn) *session {
 		SetConnectRetry(true).
 		SetConnectRetryInterval(3 * time.Second).
 		SetKeepAlive(30 * time.Second).
+		// Without a fixed version paho retries a refused login with MQTT 3.1, and
+		// the error of that second try hides the refusal (#2658).
+		SetProtocolVersion(4).
 		SetCustomOpenConnectionFn(openGuardedMQTTConnection)
 	if conn.Username != "" {
 		opts.SetUsername(conn.Username)

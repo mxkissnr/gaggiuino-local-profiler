@@ -3670,7 +3670,6 @@ export interface paths {
                 content: {
                     "application/json": {
                         threshold_shots?: number | null;
-                        /** @description Static/grinder_* tasks are additionally capped at 365 server-side; custom_* tasks accept the full range. */
                         threshold_days?: number | null;
                         /** @description custom_* tasks only — renames the task's display label. */
                         label?: string;

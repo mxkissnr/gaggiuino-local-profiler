@@ -3,7 +3,7 @@ import { S } from '../state/index.js';
 import * as chartRegistry from '../state/charts.js';
 import { t, tHtml } from '../i18n.js';
 import { localeFor } from '../constants.js';
-import { esc, formatDate, html, joinHtml, scoreClass, chartColors, themeColor, formatDecimal } from '../utils.js';
+import { esc, formatDate, html, joinHtml, scoreClass, chartColors, themeColor, formatDecimal, localDecimal } from '../utils.js';
 import type { Html } from '../utils.js';
 import type { AnalyticsPageFilter } from './analytics-summary.js';
 import { WARNING_ICON_SVG } from '../icons.js';
@@ -606,7 +606,7 @@ export function buildRecipeSummary() {
     rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('analytics_recipe_time')}</span><span class="bests-val">${esc(r.time)} s</span></div>`);
   }
   if (r.grindMin !== null) {
-    const label = r.grindMin === r.grindMax ? String(r.grindMin) : `${r.grindMin}–${r.grindMax}`;
+    const label = localDecimal(r.grindMin) + (r.grindMin === r.grindMax ? '' : `–${localDecimal(r.grindMax!)}`);
     rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('analytics_recipe_grind')}</span><span class="bests-val">${esc(label)}</span></div>`);
   }
 

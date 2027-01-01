@@ -17,7 +17,7 @@ A short overview. Each entry links to the page with the details.
 
 ## Live
 
-- **Live view:** pressure, flow, weight and temperature while you brew, with an earlier shot as a reference curve.
+- **Live view:** pressure, flow, weight and temperature while you brew, with an earlier shot as a reference curve. On a Gaggiuino this is the water temperature; the boiler itself can be hotter.
 - **Next shot:** choose bean, dose, grinder and recipe before you brew. GLP writes them onto the finished shot.
 - **Quick rating:** stars and a taste tag right after the shot, in two taps.
 - **Warm-up:** a countdown until the machine is ready, with a notification if you want one. A Gaggiuino on firmware main-12fe499 or newer supplies its own warm-up time.

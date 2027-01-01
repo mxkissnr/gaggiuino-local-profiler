@@ -175,6 +175,9 @@ func TestConnectionState(t *testing.T) {
 	if opts == nil || opts.OnConnectionNotification == nil {
 		t.Fatal("connect() set no connection notification handler")
 	}
+	if opts.ProtocolVersion != 4 {
+		t.Fatalf("ProtocolVersion = %d, want 4 (no MQTT 3.1 retry that hides a refused login)", opts.ProtocolVersion)
+	}
 	handler := opts.OnConnectionNotification
 
 	var logs bytes.Buffer
