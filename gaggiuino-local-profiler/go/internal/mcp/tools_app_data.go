@@ -122,7 +122,7 @@ type readAppDataInput struct {
 }
 
 type readAppDataOutput struct {
-	Data       any  `json:"data" jsonschema:"what the app's API answers; passwords, tokens and addresses read [hidden]"`
+	Data       any  `json:"data" jsonschema:"what the app's API answers; passwords, tokens, addresses, user ids and notification devices read [hidden]"`
 	Total      *int `json:"total,omitempty" jsonschema:"number of entries when data is a list"`
 	NextOffset *int `json:"next_offset,omitempty" jsonschema:"set when the list goes on: pass it as offset"`
 }
@@ -202,9 +202,10 @@ func matchesRoute(pattern, path string) bool {
 	})
 }
 
-var secretKey = regexp.MustCompile(`(?i)(password|passwd|secret|token|apikey|api_key|username|ssid|host|hostname|baseurl)$`)
+var secretKey = regexp.MustCompile(`(?i)(password|passwd|secret|token|apikey|api_key|username|ssid|host|hostname|baseurl|userid|notifyservice|recipients)$`)
 
-// hideSecrets masks credentials and local addresses anywhere in an answer. The
+// hideSecrets masks credentials, local addresses and the Home Assistant ids and
+// devices of the household (on orders) anywhere in an answer. The
 // API already leaves out passwords; this also covers a field added later.
 // Public https links (a bean's product page) stay.
 func hideSecrets(key string, v any) any {

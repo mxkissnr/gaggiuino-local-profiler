@@ -42,7 +42,9 @@ func TestReadAppData(t *testing.T) {
 		"/api/mqtt/settings": `{"host":"broker.lan","username":"max","password":"geheim","hasPassword":true,
 			"nested":[{"apiToken":"abc"}],"lastError":"Get \"http://192.168.1.5/x\": refused",
 			"link":"https://example.com/bean","port":1883}`,
-		"/api/token": `{"token":"abc"}`,
+		"/api/token":           `{"token":"abc"}`,
+		"/api/orders/settings": `{"broadcastRecipients":["notify.phone_a"],"baristaNotifyService":"notify.phone_b"}`,
+		"/api/orders/stats":    `[{"id":"ord_1","customer":"Guest","haUserId":"u1d2","notifyService":"notify.phone_c"}]`,
 	})
 	session := connect(t, endpoint)
 	read := func(args map[string]any) (map[string]any, string) {
@@ -76,6 +78,17 @@ func TestReadAppData(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q is missing in %s", want, text)
 		}
+	}
+
+	// Orders keep the name, but not whose account and phone it is.
+	for _, path := range []string{"/api/orders/settings", "/api/orders/stats"} {
+		out, _ = read(map[string]any{"path": path})
+		if text := fmt.Sprint(out["data"]); strings.Contains(text, "phone") || strings.Contains(text, "u1d2") || !strings.Contains(text, "[hidden]") {
+			t.Errorf("%s = %s, want user id and devices hidden", path, text)
+		}
+	}
+	if text := fmt.Sprint(out["data"]); !strings.Contains(text, "Guest") {
+		t.Errorf("the order lost its name: %s", text)
 	}
 
 	// A large answer names its fields, a long list comes in parts.

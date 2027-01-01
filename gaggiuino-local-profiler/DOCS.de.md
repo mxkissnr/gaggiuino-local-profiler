@@ -169,7 +169,7 @@ Der Server bietet außerdem zwei Prompts, die dem Assistenten einen fertigen Pla
 
 `read_app_data` liest, was die anderen Werkzeuge nicht abdecken, so wie es die API der App liefert: Profile und Einstellungen der Maschine, die Firmware-Version (bei ausgeschalteter Maschine die zuletzt bekannte), das Wartungsprotokoll, Bestellungen, Erfolge, die Statistik-Seiten, Backups und die Einstellungen der App. Es kann nur lesen. Lange Listen kommen in Teilen.
 
-Passwörter, Tokens, Benutzernamen von Verbindungen und Maschinenadressen erscheinen als `[hidden]`. Den API-Token, den Kiosk-Schlüssel, ganze Backups, die Datenbank und Bilder kann der Assistent nicht abrufen. Alles andere, etwa deine Notizen und die Namen in Bestellungen, geht bei der Nutzung an den Assistenten und damit an seinen Anbieter.
+Passwörter, Tokens, Benutzernamen von Verbindungen, Maschinenadressen sowie die Home-Assistant-Benutzer-IDs und Benachrichtigungsgeräte in Bestellungen erscheinen als `[hidden]`. Den API-Token, den Kiosk-Schlüssel, ganze Backups, die Datenbank und Bilder kann der Assistent nicht abrufen. Alles andere, etwa deine Notizen und die Namen in Bestellungen, geht bei der Nutzung an den Assistenten und damit an seinen Anbieter.
 
 ### Bohne und Dosis eines Shots setzen
 

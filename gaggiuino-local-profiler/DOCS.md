@@ -169,7 +169,7 @@ The server also offers two prompts that hand the assistant a ready-made plan: `d
 
 `read_app_data` reads what the other tools do not cover, as the app's own API returns it: machine profiles and settings, the firmware version (the last known one while the machine is off), the maintenance log, orders, achievements, the statistics pages, backups and the app's settings. It can only read. Long lists come in parts.
 
-Passwords, tokens, user names of connections and machine addresses read `[hidden]`. The assistant cannot fetch the API token, the kiosk key, whole backups, the database or images. Everything else, such as your notes and the names on orders, goes to the assistant and so to its provider when you use it.
+Passwords, tokens, user names of connections, machine addresses and the Home Assistant user ids and notification devices on orders read `[hidden]`. The assistant cannot fetch the API token, the kiosk key, whole backups, the database or images. Everything else, such as your notes and the names on orders, goes to the assistant and so to its provider when you use it.
 
 ### Setting a shot's bean and dose
 
