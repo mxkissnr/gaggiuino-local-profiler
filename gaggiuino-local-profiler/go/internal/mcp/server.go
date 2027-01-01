@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -199,7 +200,11 @@ func newServer(deps Deps, allowWrite, allowDeveloperTools bool) *mcpsdk.Server {
 	if version == "" {
 		version = "dev"
 	}
-	instructions := "Read-only access to the user's Golden Layer Project data. " +
+	access := "Read-only access"
+	if allowWrite {
+		access = "Access"
+	}
+	instructions := access + " to the user's Golden Layer Project data. " +
 		"Call list_shots to discover shot ids, get_shot for one shot's metrics and optional curve, " +
 		"and compare_shots to compare two to five shots side by side. " +
 		"list_beans and get_library describe the coffee/equipment library, " +
@@ -228,6 +233,10 @@ func newServer(deps Deps, allowWrite, allowDeveloperTools bool) *mcpsdk.Server {
 		Version: version,
 	}, &mcpsdk.ServerOptions{
 		Instructions: instructions,
+		// Not nil: the SDK would announce the deprecated logging capability.
+		Capabilities: &mcpsdk.ServerCapabilities{},
+		// The endpoint needs the API token, so no shared cache may keep a result.
+		SetCacheable: func(_ context.Context, _ mcpsdk.Request, c *mcpsdk.Cacheable) { c.CacheScope = "private" },
 	})
 	registerShotTools(srv, deps.Shots)
 	registerLibraryTools(srv, deps)
