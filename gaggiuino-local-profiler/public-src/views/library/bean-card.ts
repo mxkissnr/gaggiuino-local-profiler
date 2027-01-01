@@ -18,6 +18,7 @@ import { COFFEE_ICON_SVG, SNOWFLAKE_ICON_SVG, STAR_ICON_SVG, EDIT_ICON_SVG } fro
 import { bagDateText, classifyBeanBags, renderBagCard, _expandedPastSections } from './bags.js';
 import { _beanList, _field, _el } from './bean-shared.js';
 import { renderBeanProfiles } from './bean-profiles.js';
+import { shelfStock, splitStockBar } from './shelf.js';
 import type { BeanListRow, OriginBean } from './bean-shared.js';
 import * as library from '../library.js';
 
@@ -155,12 +156,10 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
   const activeBag = current?.bg || null;
   const sourceHref = safeHttpUrl(b.sourceUrl);
 
-  // #2610: the remaining grams still include what is frozen.
-  const grams = (n: number): Html => esc(n.toLocaleString(localeFor(S.currentLang)));
-
   // Stock %/bar is scoped to the CURRENT bag only (how far through the
   // bag actually being drawn from) — the headline g-numbers above stay
-  // bean-wide totals (sum across all bags).
+  // bean-wide totals (sum across all bags). With frozen stock (#2698) the bar
+  // covers loose and frozen together; the sheet header names both in grams.
   let invHtml: Html = html``;
   if (remaining != null || totalConsumed > 0) {
     const isLow = remaining != null && remaining < 100;
@@ -169,12 +168,14 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
     // back there. safeHttpUrl restricts to http(s) so a stored javascript:/
     // data: value can never become a clickable link.
     const reorderUrl: string | null = isLow ? sourceHref : null;
-    const stockPct = current && current.stockG != null && current.stockG > 0
+    const stock = shelfStock(b);
+    const split = stock.frozenPct != null;
+    const stockPct = split ? Math.round((stock.pct ?? 0) + (stock.frozenPct ?? 0)) : current && current.stockG != null && current.stockG > 0
       ? Math.max(0, Math.min(100, Math.round(((current.remaining ?? 0) / current.stockG) * 100)))
       : 0;
     invHtml = html`<div class="lib-inv-block">
       ${remaining != null ? html`<div class="lib-inv-bar-row">
-        <div class="lib-stock-bar-md" title="${esc(stockPct)}%"><div class="lib-stock-bar-fill-md${esc(isLow ? ' low' : '')}" style="width:${esc(stockPct)}%"></div></div>
+        ${split ? splitStockBar(stock) : html`<div class="lib-stock-bar-md" title="${esc(stockPct)}%"><div class="lib-stock-bar-fill-md${esc(isLow ? ' low' : '')}" style="width:${esc(stockPct)}%"></div></div>`}
         <span class="lib-inv-pct${esc(isLow ? ' low' : '')}">${esc(stockPct)}%</span>
       </div>` : esc('')}
       <div class="lib-inv-nums">
@@ -185,7 +186,6 @@ export function renderBeanCard(b: BeanListRow, beans: BeanListRow[]): Html {
           ? html`<a class="btn btn--danger" href="${esc(reorderUrl)}" target="_blank" rel="noopener noreferrer">${tHtml('lib_inv_reorder')}</a>`
           : html`<span class="badge badge--err">${tHtml('lib_inv_reorder')}</span>`) : esc('')}
       </div>
-      ${b.looseG != null ? html`<div class="lib-inv-nums"><span class="lib-inv-consumed">${tHtml('lib_inv_loose', grams(b.looseG), grams(b.frozenG ?? 0))}</span></div>` : esc('')}
     </div>`;
   }
 

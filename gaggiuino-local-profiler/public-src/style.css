@@ -1923,6 +1923,11 @@
         .lib-shelf-bar { display:block; height:6px; border-radius:var(--radius-full); background: var(--gray-700); overflow:hidden; }
         .lib-shelf-bar-fill { display:block; height:100%; border-radius:var(--radius-full); background: var(--accent); transition: width .3s cubic-bezier(.4,0,.2,1); }
         .lib-shelf-bar-fill.low { background: var(--err); }
+        /* #2698: loose + frozen stock in one bar; a small rest stays visible. */
+        .lib-shelf-bar.split { display:flex; }
+        .lib-inv-bar-row .lib-shelf-bar { flex:1; }
+        .lib-shelf-bar.split .lib-shelf-bar-fill { min-width:4px; border-radius:0; }
+        .lib-shelf-bar-fill.frozen { background: var(--ice); }
         .lib-shelf-stock-line { font-size: var(--fs-1); color: var(--gray-400); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .lib-shelf-sealed { margin-left: var(--sp-1); color: var(--gray-500); }
         .lib-shelf-frozen-line { display:inline-flex; align-items:center; gap:2px; font-size: var(--fs-1); color: var(--ice); }

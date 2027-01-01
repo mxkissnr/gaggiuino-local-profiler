@@ -177,12 +177,15 @@ describe('renderBeanList (#856 frozen-portion age badge)', () => {
     expect(card([{ ...old, current: true }])).not.toContain('<select');
   });
 
-  it('names the loose and the frozen part of the remaining stock (#2610)', () => {
+  it('splits the stock bar into loose and frozen over the total (#2610, #2698)', () => {
     const bean = { id: 1, name: 'Test Bean', remainingG: 213, consumedG: 37, bags: [{ id: 1, stock_g: 250, consumedG: 37, remainingG: 213, current: true }] };
     S.currentLang = 'de';
     try {
-      const card = renderBeanCard({ ...bean, frozenG: 203.5, looseG: 9.5 }, []);
-      expect(String(card)).toContain('9,5 g lose · 203,5 g eingefroren');
+      const card = renderBeanCard({ ...bean, frozenG: 203.5, looseG: 9.5, loosePct: 3.8, frozenPct: 81.4, fullBags: 0 }, []);
+      expect(String(card)).toContain('aria-label="9.5 g lose · 203.5 g eingefroren"');
+      expect(String(card)).toContain('width:3.8%');
+      expect(String(card)).toContain('width:81.4%');
+      expect(String(card)).toContain('>85%<');
       expect(String(renderBeanCard(bean, []))).not.toContain('eingefroren');
     } finally {
       S.currentLang = 'en';

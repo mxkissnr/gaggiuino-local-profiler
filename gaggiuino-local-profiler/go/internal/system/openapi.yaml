@@ -1239,7 +1239,10 @@ components:
         remainingG: { type: integer, description: "Total grams left across the bean's tracked bags, computed on read (#1122); absent for an untracked (unlimited-stock) bean" }
         consumedG:  { type: integer, description: "Total grams drawn from the bean, computed on read (#1122); absent for an untracked (unlimited-stock) bean" }
         frozenG:    { type: number, description: "Grams still in the freezer: every portion not thawed, its remaining count times its weight, summed over all bags and rounded to 0.1 g. Computed on read (#2293); absent when nothing is frozen" }
-        looseG:     { type: number, description: "Grams left outside the freezer: per tracked bag its remainingG minus what is frozen from it, never below 0, summed and rounded to 0.1 g. Computed on read (#2610); absent when nothing of a tracked bag is frozen" }
+        looseG:     { type: number, description: "Grams left outside the freezer in the current bag and in every tracked bag portions were frozen from: per bag its remainingG minus what is frozen from it, never below 0, summed and rounded to 0.1 g. Computed on read (#2610, #2698); absent when nothing of a tracked bag is frozen" }
+        loosePct:   { type: number, description: "looseG as a percentage of the original weight of those bags, rounded to 0.1. Computed on read (#2698); present exactly when looseG is" }
+        frozenPct:  { type: number, description: "The grams frozen from those bags as a percentage of their original weight, rounded to 0.1; loosePct and frozenPct together are the share still left. Computed on read (#2698); present exactly when looseG is" }
+        fullBags:   { type: integer, description: "Tracked bags with stock left that are neither the current bag nor have portions in the freezer. Computed on read (#2698); present exactly when looseG is" }
         freshness:  { allOf: [{ $ref: '#/components/schemas/BeanFreshness' }], description: "The roast age of the current bag (else the bean's roast date) and its freshness band, computed on read (#2388); absent without a usable roast date" }
 
     BeanFreshness:

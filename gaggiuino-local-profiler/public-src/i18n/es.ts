@@ -558,6 +558,7 @@ const es: Partial<Translations> = {
     lib_bean_decaf_short:'DESCAF.',
     lib_save_bean_no_bag:'Guardar sin bolsa', lib_save_bean_add_bag:'Guardar y añadir bolsa',
     lib_bag_reorder_handle:'Reordenar (arrastrar)',
+    lib_shelf_loose:(n)=>`${n} g sueltos`,
     lib_inv_loose:(l,f)=>`${l} g sueltos · ${f} g congelados`,
     lib_inv_consumed:(n)=>`${n} g usados`, lib_inv_remaining:(n)=>`${n} g restantes`, lib_inv_reorder:'Repedir',
     lib_inv_bags:(n)=>`${n} bolsa${n!==1?'s':''}`,
