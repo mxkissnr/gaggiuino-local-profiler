@@ -58,6 +58,9 @@ func CheckDue(repo *Repository, shotsRepo *shots.Repository, registry *machines.
 		}
 	}
 	for _, m := range stats.Machines {
+		if !m.enabled {
+			continue // #2692: not in use
+		}
 		name := ""
 		if len(stats.Machines) > 1 {
 			name = m.MachineName

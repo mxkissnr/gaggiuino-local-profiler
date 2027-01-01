@@ -270,6 +270,25 @@ func TestCardAndDetailShareYieldAndPhases(t *testing.T) {
 	}
 }
 
+// #2691: the card shows the shot page's average pressure, without the
+// low-pressure preinfusion.
+func TestCard_AveragePressureLeavesOutPreinfusion(t *testing.T) {
+	data := cardShotData()
+	data["datapoints"].(map[string]any)["pressure"] = floatSeq(200, func(i int) float64 {
+		if i < 100 {
+			return 30
+		}
+		return 90
+	})
+	if m := ComputeShotMetrics(Shot(data)); m.AvgPressureBar != 9 {
+		t.Fatalf("shot page pressure = %v, want 9", m.AvgPressureBar)
+	}
+	svg := newCardModel(Shot(data), nil, "square", "", "dark", "en", cardDeps{}).svg()
+	if !strings.Contains(svg, ">9 bar<") || strings.Contains(svg, ">6 bar<") {
+		t.Error("card does not show the average pressure of the extraction (9 bar)")
+	}
+}
+
 // TestCard_MixedShotBeanLine pins #1837: the share card's bean line names every
 // bean of a mixed shot ("A + B"), while a single-bean shot keeps the plain name.
 func TestCard_MixedShotBeanLine(t *testing.T) {
