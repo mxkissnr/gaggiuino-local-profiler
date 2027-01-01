@@ -333,6 +333,9 @@ type machinePollState struct {
 	firmwareName        *string
 	firmwareNameFetched bool
 	firmwareNameAttempt int64
+	// #2700: the same pair for storing the installed firmware version.
+	firmwareStored       bool
+	firmwareStoreAttempt int64
 	// #2512: warmupMinutes is the machine's own warm-up setting
 	// (GET /api/settings/display "warmupMinutes"), 0 = unknown. Fetched once
 	// per reachable stretch, only from a Gaggiuino that reports its warm-up
@@ -410,6 +413,8 @@ func markReachableLocked(m *machinePollState, now int64) {
 		m.version = nil
 		m.firmwareNameFetched = false
 		m.firmwareNameAttempt = 0
+		m.firmwareStored = false
+		m.firmwareStoreAttempt = 0
 		m.warmupMinutesFetched = false
 		m.warmupMinutesAttempt = 0
 	}
@@ -420,6 +425,46 @@ func markReachableLocked(m *machinePollState, now int64) {
 	m.lastPollError = ""
 	m.failStreak = 0
 	m.nextPollAfter = 0
+}
+
+// SetFirmwareStore wires the function that reads a reachable machine's firmware
+// version and stores it for the time the machine is off (#2700). It reports
+// whether that worked. nil (the default) stores nothing.
+func (p *Poller) SetFirmwareStore(fn func(ctx context.Context, m *machines.Machine) bool) {
+	p.storeFirmware = fn
+}
+
+// maybeStoreFirmware runs the firmware store once per reachable stretch, with
+// the firmware-name fetch's timeout and retry spacing. It works in the
+// background, because a GaggiMate may take seconds to answer.
+func (p *Poller) maybeStoreFirmware(ctx context.Context, machine *machines.Machine) {
+	if p.storeFirmware == nil {
+		return
+	}
+	now := time.Now().UnixMilli()
+	p.state.mu.Lock()
+	ms := p.state.machine(machine.ID)
+	if ms.firmwareStored ||
+		(ms.firmwareStoreAttempt != 0 && now-ms.firmwareStoreAttempt < firmwareNameRetryInterval.Milliseconds()) {
+		p.state.mu.Unlock()
+		return
+	}
+	ms.firmwareStoreAttempt = now
+	p.state.mu.Unlock()
+
+	httputil.SafeGo("system: storing firmware version", func() {
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), firmwareNameFetchTimeout)
+		defer cancel()
+		if !p.storeFirmware(fctx, machine) {
+			return
+		}
+		p.state.mu.Lock()
+		defer p.state.mu.Unlock()
+		// A newer stretch has reset the attempt and reads the version again.
+		if ms := p.state.machine(machine.ID); ms.firmwareStoreAttempt == now {
+			ms.firmwareStored = true
+		}
+	})
 }
 
 // maybeFetchFirmwareName reads a Gaggiuino's user-chosen machine name from its
@@ -563,6 +608,9 @@ type Poller struct {
 
 	// leases are the REST watch leases (#2253, watch_lease.go), own lock.
 	leases watchLeaseStore
+
+	// storeFirmware is set via SetFirmwareStore.
+	storeFirmware func(ctx context.Context, m *machines.Machine) bool
 
 	// shots is the sync-target Repository, wired via SetShotsRepo (sync.go)
 	// rather than NewPoller so the existing NewPoller call sites stay

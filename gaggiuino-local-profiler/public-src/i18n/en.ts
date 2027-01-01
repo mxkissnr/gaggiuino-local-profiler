@@ -475,6 +475,7 @@ const en: Translations = {
     settings_machine_name_required:'Enter a name for the machine.', settings_machine_host_required:'Enter the host name or IP address of the machine.',
     settings_machine_release_channel:'Release channel', settings_machine_release_channel_stable:'Stable', settings_machine_release_channel_test:'Test', settings_machine_release_channel_debug:'Debug',
     settings_machine_firmware_checking:'Checking firmware version…', settings_machine_firmware_check_failed:'Could not check the firmware version.',
+    settings_machine_firmware_last_known:(d)=>`Last read on ${d}, the machine is not reachable right now.`,
     settings_machine_firmware_installed:(v)=>`Installed: ${v}`, settings_machine_firmware_unknown:'Firmware version unknown',
     settings_machine_firmware_badge_current:(v)=>`FW ${v}`, settings_machine_firmware_badge_update:(v)=>`Update: ${v}`,
     settings_machine_firmware_update_available:(latest)=>`Firmware update available: ${latest}`, settings_machine_firmware_update_btn:'Start update',

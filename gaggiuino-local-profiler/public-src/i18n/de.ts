@@ -475,6 +475,7 @@ const de: Partial<Translations> = {
     settings_machine_name_required:'Bitte einen Namen für die Maschine eingeben.', settings_machine_host_required:'Bitte Hostname oder IP-Adresse der Maschine eingeben.',
     settings_machine_release_channel:'Release-Kanal', settings_machine_release_channel_stable:'Stable', settings_machine_release_channel_test:'Test', settings_machine_release_channel_debug:'Debug',
     settings_machine_firmware_checking:'Firmware-Version wird geprüft…', settings_machine_firmware_check_failed:'Firmware-Version konnte nicht geprüft werden.',
+    settings_machine_firmware_last_known:(d)=>`Zuletzt gelesen am ${d}, die Maschine ist gerade nicht erreichbar.`,
     settings_machine_firmware_installed:(v)=>`Installiert: ${v}`, settings_machine_firmware_unknown:'Firmware-Version unbekannt',
     settings_machine_firmware_badge_current:(v)=>`FW ${v}`, settings_machine_firmware_badge_update:(v)=>`Update: ${v}`,
     settings_machine_firmware_update_available:(latest)=>`Firmware-Update verfügbar: ${latest}`, settings_machine_firmware_update_btn:'Update starten',

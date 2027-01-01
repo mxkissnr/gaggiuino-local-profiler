@@ -68,7 +68,7 @@ Gäste bestellen Getränke über die [GLP Order Card](https://github.com/mxkissn
 ## Maschinen
 
 - **Mehrere Maschinen:** Gaggiuino und GaggiMate nebeneinander, jede mit eigenen Shots, eigener Wartung und eigener Farbe. Bohnen und Mühlen gelten für alle. Siehe [Kompatibilität](Compatibility-de).
-- **Firmware-Updates:** installierte Version sehen und ein Update starten.
+- **Firmware-Updates:** installierte Version sehen und ein Update starten. Ist eine Maschine aus, zeigt GLP die zuletzt gemeldete Version.
 - **Maschinen-Backups:** Einstellungen und Profile werden täglich und vor jedem Firmware-Update gesichert. Du kannst sie vergleichen und wiederherstellen. [Details](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.de.md#maschinen-backups)
 - **Energie (Gaggiuino):** Verbrauch und Kosten pro Shot, Tag und Woche, wenn die Maschine einen Energiezähler hat. [Details](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.de.md#energie-und-kosten-pro-shot-gaggiuino)
 - **Andere Maschinen:** Jede Firmware kann ihre fertigen Shots an GLP schicken. Siehe [Kompatibilität](Compatibility-de#andere-maschinen).

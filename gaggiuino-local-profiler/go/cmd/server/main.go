@@ -642,6 +642,8 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, func()
 	// Unknown state (no poll observed yet, no switch, or the machine just
 	// switched on) counts as not offline, so the machine is tried live.
 	machinesHandlers.SetKnownUnreachable(poller.MachineKnownOffline)
+	// #2700: keep the last known firmware version for the time a machine is off.
+	poller.SetFirmwareStore(machinesHandlers.RememberFirmware)
 	// POST /api/sync's manual shot-history pull loop persists through
 	// shotsRepo — see go/internal/system/sync.go.
 	poller.SetShotsRepo(shotsRepo)

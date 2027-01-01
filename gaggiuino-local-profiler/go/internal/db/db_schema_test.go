@@ -85,6 +85,7 @@ func TestSchemaMatchesNodeFixture(t *testing.T) {
 	goOnlyTables := map[string]bool{
 		"shot_score_cache": true, // #957 read-through score cache
 		"machine_profiles": true, // offline profile editor local cache/outbox
+		"machine_firmware": true, // #2700 last known firmware per machine
 		"machine_backups":  true, // #1878 machine settings backups
 		"energy_days":      true, // #2511 metered energy per machine and day
 		"ingest_tokens":    true, // #2602 open interface tokens

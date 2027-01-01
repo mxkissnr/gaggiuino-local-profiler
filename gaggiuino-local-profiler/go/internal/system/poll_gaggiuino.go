@@ -140,6 +140,7 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 	// stretch. Runs after the reachability/version bookkeeping above so a
 	// markReachableLocked reset is already applied.
 	p.maybeFetchFirmwareName(ctx, machine, adapter)
+	p.maybeStoreFirmware(ctx, machine)
 
 	// #725: unreachable->reachable recovery with an outstanding sync — catch
 	// up now instead of waiting for the next scheduled pull. The scheduled

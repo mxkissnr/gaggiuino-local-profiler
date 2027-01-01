@@ -425,7 +425,7 @@ func (r *Registry) DeletePreview(id int64) (*MachineDataCounts, error) {
 // is left out on purpose: a deleted machine's backups stay listed under
 // "Backups of deleted machines" (with their kv schedule entry) for download
 // or restore onto another machine.
-var machineDataTables = []string{"maintenance", "maintenance_log", "orders", "machine_profiles", "shot_epochs", "energy_days", "ingest_tokens", "ingest_shots", "shots"}
+var machineDataTables = []string{"maintenance", "maintenance_log", "orders", "machine_profiles", "machine_firmware", "shot_epochs", "energy_days", "ingest_tokens", "ingest_shots", "shots"}
 
 // shotChildTables hold rows keyed by a shot id. annotations also cascade
 // through their foreign key; trash and shot_score_cache have none.

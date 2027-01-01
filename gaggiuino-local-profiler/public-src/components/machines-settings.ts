@@ -21,7 +21,8 @@ import { confirmDialog, confirmDiscard } from './confirm-dialog.js';
 import { clearFieldInvalid, markFieldInvalid } from './field-error.js';
 import { confirmUpdateWithoutBackup, machineBackupsButtonHtml, openMachineBackups } from './machine-backups.js';
 import { detailSheetDirty, openDetailSheet, requestCloseDetailSheet } from './detail-sheet.js';
-import { esc as escapeHtml, html, joinHtml, safeHttpUrl } from '../utils.js';
+import { localeFor } from '../constants.js';
+import { esc as escapeHtml, formatDate, html, joinHtml, safeHttpUrl } from '../utils.js';
 import type { Html } from '../utils.js';
 import type { MachineRecord } from '../state/index.js';
 import type { FirmwareProgress, FirmwareVersion, MachineDeletePreview, MachineSaveInput } from '../api/types.js';
@@ -928,6 +929,21 @@ export function renderFirmwareRow(machineId: number, row: HTMLElement, data: Fir
   const update = row.querySelector<HTMLElement>('.machine-row-firmware-update');
   if (!status || !update) return; // row was already replaced by a later renderMachinesList() call
   let panel = row.querySelector<HTMLElement>('.machine-row-firmware-panel');
+  // #2700: the machine is off; show what it reported last, without an update
+  // button, because no update can start now.
+  const last = data && !data.installed ? data.lastKnown : null;
+  if (last) {
+    const seen = t('settings_machine_firmware_last_known', formatDate(last.readAt, localeFor(S.currentLang), 'short', true));
+    panel?.remove();
+    if (last.partial && last.installedFrontend) {
+      update.style.display = 'none';
+      showPartialFirmwareStatus(status, `${t('settings_machine_firmware_partial', last.installed, last.installedFrontend)} ${seen}`);
+      return;
+    }
+    showFirmwareStatus(status, update, t('settings_machine_firmware_badge_current', last.installed));
+    status.title = seen;
+    return;
+  }
   if (!data || !data.installed) {
     showFirmwareStatus(status, update, data ? t('settings_machine_firmware_unknown') : t('settings_machine_firmware_check_failed'));
     status.removeAttribute('title');

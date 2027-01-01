@@ -475,6 +475,7 @@ const es: Partial<Translations> = {
     settings_machine_name_required:'Introduce un nombre para la máquina.', settings_machine_host_required:'Introduce el nombre de host o la dirección IP de la máquina.',
     settings_machine_release_channel:'Canal de versión', settings_machine_release_channel_stable:'Estable', settings_machine_release_channel_test:'Prueba', settings_machine_release_channel_debug:'Depuración',
     settings_machine_firmware_checking:'Comprobando versión de firmware…', settings_machine_firmware_check_failed:'No se pudo comprobar la versión del firmware.',
+    settings_machine_firmware_last_known:(d)=>`Última lectura: ${d}; la máquina no está accesible ahora.`,
     settings_machine_firmware_installed:(v)=>`Instalada: ${v}`, settings_machine_firmware_unknown:'Versión de firmware desconocida',
     settings_machine_firmware_badge_current:(v)=>`FW ${v}`, settings_machine_firmware_badge_update:(v)=>`Actualización: ${v}`,
     settings_machine_firmware_update_available:(latest)=>`Actualización de firmware disponible: ${latest}`, settings_machine_firmware_update_btn:'Iniciar actualización',
