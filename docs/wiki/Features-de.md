@@ -72,7 +72,7 @@ Gäste bestellen Getränke über die [GLP Order Card](https://github.com/mxkissn
 - **Maschinen-Backups:** Einstellungen und Profile werden täglich und vor jedem Firmware-Update gesichert. Du kannst sie vergleichen und wiederherstellen. [Details](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.de.md#maschinen-backups)
 - **Energie (Gaggiuino):** Verbrauch und Kosten pro Shot, Tag und Woche, wenn die Maschine einen Energiezähler hat. [Details](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.de.md#energie-und-kosten-pro-shot-gaggiuino)
 - **Andere Maschinen:** Jede Firmware kann ihre fertigen Shots an GLP schicken. Siehe [Kompatibilität](Compatibility-de#andere-maschinen).
-- **Live-Verbindung:** WebSocket oder, für die Standardmaschine, MQTT. [Details](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.de.md#mqtt-als-live-daten-transport-v2270)
+- **Live-Verbindung:** WebSocket oder, für die Standardmaschine, MQTT, auf Wunsch verschlüsselt (TLS). [Details](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.de.md#mqtt-als-live-daten-transport-v2270)
 
 ## Home Assistant und KI
 

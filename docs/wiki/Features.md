@@ -72,7 +72,7 @@ Guests order drinks from the [GLP Order Card](https://github.com/mxkissnr/glp-in
 - **Machine backups:** settings and profiles are saved daily and before every firmware update. You can compare and restore them. [Details](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.md#machine-settings-backups)
 - **Energy (Gaggiuino):** power use and cost per shot, day and week, if the machine has an energy meter. [Details](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.md#energy-and-cost-per-shot-gaggiuino)
 - **Other machines:** any firmware can send its finished shots to GLP. See [Compatibility](Compatibility#other-machines).
-- **Live connection:** WebSocket, or MQTT for the default machine. [Details](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.md#mqtt-live-data-transport-v2270)
+- **Live connection:** WebSocket, or MQTT for the default machine, on request encrypted (TLS). [Details](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.md#mqtt-live-data-transport-v2270)
 
 ## Home Assistant and AI
 
