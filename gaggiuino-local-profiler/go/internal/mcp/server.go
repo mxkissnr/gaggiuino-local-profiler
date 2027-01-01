@@ -84,6 +84,12 @@ type Deps struct {
 	// Version is the app version reported as the MCP server identity; mirrors
 	// GET /api/version (internal/system.Version). Empty falls back to "dev".
 	Version string
+	// API is the app's own route mux, which read_app_data asks for the routes in
+	// ReadableRoutes. nil leaves the tool out.
+	API http.Handler
+	// FreshnessPrefs reads the ui prefs holding the freshness windows list_beans
+	// judges by; nil means the built-in windows.
+	FreshnessPrefs func() (map[string]any, error)
 	// Settings supplies the MCP toggles that apply right now: the app-stored
 	// kv row 'mcp_settings' (#1288), with the dev-build rule already applied
 	// (Settings.Effective). Read per request, so enabling MCP or flipping the
@@ -210,6 +216,7 @@ func newServer(deps Deps, allowWrite, allowDeveloperTools bool) *mcpsdk.Server {
 		"list_beans and get_library describe the coffee/equipment library, " +
 		"get_maintenance_status and get_machine_status report upkeep and machine reachability, " +
 		"and get_analytics_summary aggregates shots over a period. " +
+		"read_app_data reads everything else the app shows: profiles, firmware, orders, maintenance log, achievements, settings. " +
 		"The dial_in_bean and analyse_shot prompts hand you a ready-made plan for " +
 		"dialling in a bean or reviewing a shot."
 	if allowWrite {
@@ -242,6 +249,7 @@ func newServer(deps Deps, allowWrite, allowDeveloperTools bool) *mcpsdk.Server {
 	registerLibraryTools(srv, deps)
 	registerStatusTools(srv, deps)
 	registerAnalyticsTools(srv, deps)
+	registerAppDataTool(srv, deps)
 	registerPrompts(srv, allowWrite)
 	if allowDeveloperTools {
 		registerDeveloperTools(srv, deps)

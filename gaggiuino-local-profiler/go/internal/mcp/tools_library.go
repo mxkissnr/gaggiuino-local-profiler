@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -57,9 +58,28 @@ type beanInfo struct {
 	DaysSinceRoast      *int                `json:"days_since_roast,omitempty" jsonschema:"whole days since the current bag's roast date, counted in local calendar days like the bean card; the plain age of the bag, so frozen portions (which age more slowly) are not reflected; omitted when the roast date is in the future, unreadable or more than two years back"`
 	Active              bool                `json:"active" jsonschema:"whether the bean is enabled in the library"`
 	RemainingG          *int64              `json:"remaining_g,omitempty" jsonschema:"remaining stock in grams, frozen portions included; omitted when stock is not tracked"`
-	FrozenPortionsG     *float64            `json:"frozen_portions_g,omitempty" jsonschema:"grams held in unthawed frozen portions of the active bag"`
-	FrozenPortionsCount *int64              `json:"frozen_portions_count,omitempty" jsonschema:"number of unthawed frozen portions of the active bag"`
+	FrozenPortionsG     *float64            `json:"frozen_portions_g,omitempty" jsonschema:"grams still in the freezer, over all bags"`
+	FrozenPortionsCount *int64              `json:"frozen_portions_count,omitempty" jsonschema:"number of portions still in the freezer, over all bags"`
+	LooseG              *float64            `json:"loose_g,omitempty" jsonschema:"grams outside the freezer of the bags with frozen portions and the bag in use; omitted when nothing is frozen"`
+	Freshness           string              `json:"freshness,omitempty" jsonschema:"how the app judges the age of the bag in use: degassing, almost, peak, fading or old"`
+	Bags                []bagInfo           `json:"bags,omitempty" jsonschema:"the bag in use and every other bag that still holds coffee; used-up bags are in read_app_data /api/library"`
 	KnownGrindSettings  []knownGrindSetting `json:"known_grind_settings,omitempty" jsonschema:"remembered winning grind settings per grinder"`
+}
+
+type bagInfo struct {
+	ID             int64           `json:"id" jsonschema:"the bag's stable id"`
+	InUse          bool            `json:"in_use" jsonschema:"true for the bag the next shot is taken from"`
+	RoastDate      string          `json:"roast_date,omitempty" jsonschema:"roast date, YYYY-MM-DD"`
+	StockG         *float64        `json:"stock_g,omitempty" jsonschema:"weight of the full bag in grams"`
+	RemainingG     *float64        `json:"remaining_g,omitempty" jsonschema:"grams left in this bag, frozen portions included"`
+	FrozenPortions []frozenPortion `json:"frozen_portions,omitempty" jsonschema:"portions of this bag still in the freezer"`
+}
+
+type frozenPortion struct {
+	Count     int64   `json:"count" jsonschema:"number of portions left"`
+	WeightG   float64 `json:"weight_g" jsonschema:"grams per portion"`
+	AgeDays   *int    `json:"age_days,omitempty" jsonschema:"age of the coffee in days; in the freezer it ages far more slowly"`
+	Freshness string  `json:"freshness,omitempty" jsonschema:"how the app judges that age"`
 }
 
 type listBeansOutput struct {
@@ -133,7 +153,7 @@ func registerLibraryTools(srv *mcpsdk.Server, deps Deps) {
 	mcpsdk.AddTool(srv, &mcpsdk.Tool{
 		Name:        "list_beans",
 		Title:       "List beans",
-		Description: "List coffee beans from the user's library as compact summaries: roaster, origin countries (every country of a blend, with its share when entered), decaf flag, flavour notes, process, roast level/date, active flag, remaining stock in grams and remembered grind settings. Filter with query (substring of the name, roaster or any origin country code) and active_only. Page with cursor/limit. Use before describing a bean or reasoning about stock.",
+		Description: "List coffee beans from the user's library as compact summaries: roaster, origin countries (every country of a blend, with its share when entered), decaf flag, flavour notes, process, roast level/date, active flag, remaining stock in grams, loose and frozen, every bag that still holds coffee, and remembered grind settings. Filter with query (substring of the name, roaster or any origin country code) and active_only. Page with cursor/limit. Use before describing a bean or reasoning about stock.",
 		Annotations: readOnlyAnnotations("List beans"),
 		InputSchema: listBeansSchema(),
 	}, func(_ context.Context, _ *mcpsdk.CallToolRequest, in listBeansInput) (*mcpsdk.CallToolResult, listBeansOutput, error) {
@@ -201,8 +221,17 @@ func listBeans(deps Deps, in listBeansInput) (listBeansOutput, error) {
 	}
 	query := strings.ToLower(strings.TrimSpace(in.Query))
 
+	// Annotated doses back the stock maths; only needed when a bean tracks stock.
+	var doseRows []shots.AnnotatedDose
+	if deps.ShotsRepo != nil && slices.ContainsFunc(lib.Beans, func(b library.Entity) bool { return library.ReadBean(b).TracksStock() }) {
+		if doseRows, err = deps.ShotsRepo.GetAnnotatedDoses(); err != nil {
+			log.Printf("mcp: list_beans: reading annotated doses: %v", err)
+		}
+	}
+	now := time.Now()
+
 	beans := make([]library.Entity, 0, len(lib.Beans))
-	for _, bean := range lib.Beans {
+	for _, bean := range library.DecorateBeans(lib.Beans, doseRows, library.FreshnessPrefs(deps.FreshnessPrefs), now) {
 		if activeOnly && !entityActive(bean) {
 			continue
 		}
@@ -229,25 +258,7 @@ func listBeans(deps Deps, in listBeansInput) (listBeansOutput, error) {
 		end = len(beans)
 	}
 
-	// Annotated doses back computeBeanRemaining's stock maths; load them once,
-	// lazily, only when a bean on this page actually tracks stock.
-	var (
-		doseRows    []shots.AnnotatedDose
-		dosesLoaded bool
-		dosesFailed bool
-		now         = time.Now()
-	)
 	for _, bean := range beans[offset:end] {
-		if !dosesLoaded && !dosesFailed && deps.ShotsRepo != nil && library.ReadBean(bean).TracksStock() {
-			dosesLoaded = true
-			rows, derr := deps.ShotsRepo.GetAnnotatedDoses()
-			if derr != nil {
-				log.Printf("mcp: list_beans: reading annotated doses: %v", derr)
-				dosesFailed = true
-			} else {
-				doseRows = rows
-			}
-		}
 		out.Beans = append(out.Beans, toBeanInfo(bean, lib.Beans, doseRows, now))
 	}
 	if end < len(beans) {
@@ -281,10 +292,7 @@ func toBeanInfo(bean library.Entity, allBeans []library.Entity, doseRows []shots
 	if remaining, ok := library.ComputeBeanRemaining(bean, doseRows, allBeans); ok {
 		out.RemainingG = &remaining
 	}
-	if grams, count, ok := frozenPortionTotals(bean, doseRows, allBeans); ok {
-		out.FrozenPortionsG = &grams
-		out.FrozenPortionsCount = &count
-	}
+	addStock(&out, bean, read)
 	if known := knownGrinds(bean); len(known) > 0 {
 		out.KnownGrindSettings = known
 	}
@@ -425,13 +433,54 @@ func toRecipeInfo(r library.Entity) recipeInfo {
 	return out
 }
 
-func frozenPortionTotals(bean library.Entity, doseRows []shots.AnnotatedDose, allBeans []library.Entity) (grams float64, count int64, ok bool) {
-	bag := library.CurrentBag(bean, doseRows, allBeans)
-	if bag == nil {
-		return 0, 0, false
+// addStock reports the freezer, the freshness and the bags of a bean that
+// library.DecorateBeans judged, the same figures the bean card shows.
+func addStock(out *beanInfo, bean library.Entity, read library.Bean) {
+	if f, ok := bean["freshness"].(*library.Freshness); ok {
+		out.Freshness = f.State
 	}
-	grams, count = library.ReadBag(bag).Frozen()
-	return grams, count, count > 0
+	if loose, ok := entityFloat(bean, "looseG"); ok {
+		out.LooseG = &loose
+	}
+	var frozenG float64
+	var frozenCount int64
+	raw := entities(bean["bags"])
+	for i, bag := range read.Bags {
+		grams, count := bag.Frozen()
+		frozenG, frozenCount = frozenG+grams, frozenCount+count
+		if !bag.Current && count == 0 && (bag.RemainingG == nil || *bag.RemainingG <= 0) {
+			continue
+		}
+		info := bagInfo{ID: bag.ID, InUse: bag.Current, RoastDate: bag.RoastDate, StockG: bag.StockG, RemainingG: bag.RemainingG}
+		portions := entities(raw[i]["frozenPortions"])
+		for k, p := range bag.Portions {
+			if p.ThawedAt != 0 || p.Count <= 0 || p.WeightG <= 0 {
+				continue
+			}
+			portion := frozenPortion{Count: p.Count, WeightG: p.WeightG}
+			if days, ok := portions[k]["ageDays"].(int); ok {
+				portion.AgeDays = &days
+			}
+			portion.Freshness = entityStr(portions[k], "freshness")
+			info.FrozenPortions = append(info.FrozenPortions, portion)
+		}
+		out.Bags = append(out.Bags, info)
+	}
+	if frozenCount > 0 {
+		out.FrozenPortionsG, out.FrozenPortionsCount = &frozenG, &frozenCount
+	}
+}
+
+// entities lists the entries library.ReadBean reads from a stored list.
+func entities(v any) []library.Entity {
+	list, _ := v.([]any)
+	var out []library.Entity
+	for _, raw := range list {
+		if e, ok := raw.(library.Entity); ok {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 func knownGrinds(bean library.Entity) []knownGrindSetting {

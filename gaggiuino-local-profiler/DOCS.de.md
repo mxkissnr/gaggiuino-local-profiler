@@ -159,11 +159,17 @@ Die Werkzeuge zum Lesen kommen mit dem Hauptschalter. Die Schreibwerkzeuge haben
 
 | Stufe | Einstellung | Werkzeuge |
 |---|---|---|
-| Nur lesend (kommt mit dem Hauptschalter) | — | `list_shots`, `get_shot`, `compare_shots`, `list_beans`, `get_library`, `get_maintenance_status`, `get_machine_status`, `get_analytics_summary` |
+| Nur lesend (kommt mit dem Hauptschalter) | — | `list_shots`, `get_shot`, `compare_shots`, `list_beans`, `get_library`, `get_maintenance_status`, `get_machine_status`, `get_analytics_summary`, `read_app_data` |
 | Schreiben | Schalter „Schreibwerkzeuge" | `annotate_shot`, `set_known_grind`, `mark_maintenance_done` — diese verändern deine Daten |
 | Entwickler | Schalter „Entwicklerwerkzeuge" (nur Dev-Channel-Builds) | `get_shot_raw`, `explain_score`, `export_shots_dataset`, `get_diagnostics`, `get_preheat_history`, `get_perf_stats` — größere Ausgaben, inklusive der aktuellen Log-Zeilen der App (Zugangsdaten und Maschinenadressen maskiert); `get_perf_stats` meldet die API-Antwortzeiten pro Route, den Speicher, die Datenbankgröße und die Anfrage-Rate an jede Maschine |
 
 Der Server bietet außerdem zwei Prompts, die dem Assistenten einen fertigen Plan an die Hand geben: `dial_in_bean` und `analyse_shot`.
+
+### Alles andere lesen
+
+`read_app_data` liest, was die anderen Werkzeuge nicht abdecken, so wie es die API der App liefert: Profile und Einstellungen der Maschine, die Firmware-Version (bei ausgeschalteter Maschine die zuletzt bekannte), das Wartungsprotokoll, Bestellungen, Erfolge, die Statistik-Seiten, Backups und die Einstellungen der App. Es kann nur lesen. Lange Listen kommen in Teilen.
+
+Passwörter, Tokens, Benutzernamen von Verbindungen und Maschinenadressen erscheinen als `[hidden]`. Den API-Token, den Kiosk-Schlüssel, ganze Backups, die Datenbank und Bilder kann der Assistent nicht abrufen. Alles andere, etwa deine Notizen und die Namen in Bestellungen, geht bei der Nutzung an den Assistenten und damit an seinen Anbieter.
 
 ### Bohne und Dosis eines Shots setzen
 
