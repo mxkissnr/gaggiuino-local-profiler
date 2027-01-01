@@ -680,6 +680,7 @@ const nl: Partial<Translations> = {
     backup_done_no_mqtt_login:'Klaar. Deze backup bevat geen MQTT-login: die wordt alleen meegenomen als je GLP in Home Assistant opent.',
     settings_api_token:'API-token',
     settings_api_token_desc:'Integraties zoals de Order Card in directe-URL-modus (zonder HA Ingress) hebben deze token nodig als glp_token in hun YAML-configuratie.',
+    settings_api_token_show:'Token tonen',
     settings_api_token_copy:'Kopiëren', settings_api_token_copied:'Token gekopieerd',
     settings_api_token_port_closed:'Deze sessie heeft geen token omdat expose_api_port is uitgeschakeld en het verzoek niet via HA Ingress binnenkwam. Open de app via het HA Ingress-paneel om een token te krijgen, of zet expose_api_port weer aan in de app-configuratie.',
     api_port_closed_title:'Directe toegang via de poort is uitgeschakeld',

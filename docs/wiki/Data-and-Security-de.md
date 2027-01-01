@@ -24,7 +24,7 @@ Eine Kopie bekommst du unter **Einstellungen → Daten → Backup und Wiederhers
 ## Wer GLP erreicht
 
 - **Über Home Assistant:** Home Assistant hat bereits geprüft, wer du bist.
-- **Direkt über Port 8099:** Jede Datenanfrage braucht den API-Token. GLP gibt ihn jedem, der den Port öffnen kann, weil die installierte App und die Order Card mit direkter Adresse ihn brauchen. Die eigentliche Grenze ist also der Port, nicht der Token.
+- **Direkt über Port 8099:** Jede Datenanfrage braucht den API-Token. GLP gibt ihn jedem, der den Port öffnen kann, weil die installierte App und die Order Card mit direkter Adresse ihn brauchen. Die eigentliche Grenze ist also der Port, nicht der Token. Unter **Einstellungen → Entwickler** bleibt der Token verdeckt, bis du auf das Auge tippst.
 - **Kiosk:** Der Link fürs Tablet hat einen eigenen Schlüssel. Damit lassen sich nur Menü und Warteschlange lesen und Bestellungen aufgeben.
 
 ### Den Port schließen

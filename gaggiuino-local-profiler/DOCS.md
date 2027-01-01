@@ -109,7 +109,7 @@ All components authenticate automatically via a shared token:
 2. `GET /api/token` returns the token to any caller that can reach the port, rate-limited per source address (10 requests per minute for direct-port callers, 120 via HA Ingress, where every request shares the Supervisor's address). See the trust model below for why (#533) — this is the default; the `expose_api_port` option can turn it off for non-Ingress callers.
 3. The browser UI reads the token via `/api/token` on startup (the request goes through the Supervisor) and includes it as an `X-GLP-Token` header on all subsequent requests.
 4. Requests coming through HA Ingress bypass the token check entirely — HA already authenticated the user.
-5. **GLP Order Card in direct-URL mode** (`glp_url` configured): set `glp_token: <your-token>` in the card YAML. Copy the token from **Settings → Developer → API Token** in the app UI.
+5. **GLP Order Card in direct-URL mode** (`glp_url` configured): set `glp_token: <your-token>` in the card YAML. Copy the token from **Settings → Developer → API Token** in the app UI. It is hidden there until you press the eye button; **Copy** works without showing it.
 
 No manual configuration is required for the HA Ingress path. To rotate the token, delete `/data/api_token.txt` and restart the app.
 

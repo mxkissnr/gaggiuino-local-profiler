@@ -1948,13 +1948,14 @@
         <section class="settings-page" data-settings-page="developer" hidden>
         <!-- Shown once the session holds a token (default: any caller that can
              reach the port, #533), OR when it doesn't because expose_api_port
-             is off and this session isn't Ingress (#803) -- see main.ts's
-             renderApiTokenCard() for which of the two states is displayed. -->
+             is off and this session isn't Ingress (#803) -- see
+             components/api-token-card.ts for which of the two states is displayed. -->
         <div class="settings-card" id="apiTokenCard" style="display:none">
             <h3 class="card-title" data-i18n="settings_api_token">API Token</h3>
             <p class="settings-card-desc" data-i18n="settings_api_token_desc">Für Integrationen wie die Order Card im Direkt-URL-Modus (ohne HA Ingress) benötigst du diesen Token als glp_token in der YAML-Konfiguration.</p>
             <div class="api-token-row" id="apiTokenRow">
                 <code id="apiTokenValue" class="api-token-value"></code>
+                <button id="apiTokenShowBtn" type="button" class="btn btn--quiet btn--icon" aria-pressed="false" title="Token anzeigen" data-i18n-title="settings_api_token_show" aria-label="Token anzeigen" data-i18n-aria-label="settings_api_token_show"></button>
                 <button id="apiTokenCopyBtn" type="button" class="btn btn--quiet" data-i18n="settings_api_token_copy">Kopieren</button>
             </div>
             <p class="settings-card-desc" id="apiTokenPortClosedNotice" data-i18n="settings_api_token_port_closed" style="display:none">Diese Sitzung hat keinen Token, weil expose_api_port deaktiviert ist und die Anfrage nicht über HA Ingress kam. Öffne die App über das Home-Assistant-Ingress-Panel, um einen Token zu erhalten, oder aktiviere expose_api_port wieder in der App-Konfiguration.</p>

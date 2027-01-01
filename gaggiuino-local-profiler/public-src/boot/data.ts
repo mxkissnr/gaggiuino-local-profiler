@@ -29,7 +29,7 @@ import { renderBeanFreshnessSettings } from '../components/bean-freshness-settin
 import { applyBlindRating } from '../components/dev-score-settings.js';
 import { syncHomeCountrySetting } from './home-country.js';
 import { syncEnergyPriceSetting } from './energy-price.js';
-import { renderApiTokenCard } from './settings.js';
+import { renderApiTokenCard } from '../components/api-token-card.js';
 import { startRouting } from '../components/route.js';
 import { showCompareShot } from '../components/sidebar.js';
 import { closeTopOverlay } from './back-button.js';

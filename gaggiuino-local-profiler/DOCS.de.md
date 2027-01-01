@@ -109,7 +109,7 @@ Alle Komponenten authentifizieren sich automatisch über einen gemeinsamen Token
 2. `GET /api/token` gibt den Token an jeden Aufrufer zurück, der den Port erreichen kann — begrenzt je Quelladresse (10 Anfragen pro Minute bei direktem Portzugriff, 120 über HA Ingress, wo alle Anfragen die Adresse des Supervisors teilen). Die Begründung steht unten im Vertrauensmodell (#533) — das ist der Standard; die Option `expose_api_port` kann das für Aufrufer außerhalb von Ingress abschalten.
 3. Browser-UI und Integration lesen den Token beim Start über `/api/token` (die Anfrage läuft durch den Supervisor) und schicken ihn danach als `X-GLP-Token`-Header bei allen Anfragen mit.
 4. Anfragen über HA Ingress umgehen die Token-Prüfung vollständig — HA hat den Benutzer bereits authentifiziert.
-5. **GLP Order Card im Direkt-URL-Modus** (`glp_url` konfiguriert): `glp_token: <token>` in der Karten-YAML-Konfiguration setzen. Den Token findest du unter **Einstellungen → Entwickler → API Token** in der App-Oberfläche (App einmal über HA Ingress öffnen, oder eine Sitzung nutzen, die bereits einen gültigen Token besitzt).
+5. **GLP Order Card im Direkt-URL-Modus** (`glp_url` konfiguriert): `glp_token: <token>` in der Karten-YAML-Konfiguration setzen. Den Token findest du unter **Einstellungen → Entwickler → API Token** in der App-Oberfläche (App einmal über HA Ingress öffnen, oder eine Sitzung nutzen, die bereits einen gültigen Token besitzt). Er ist dort verdeckt, bis du auf das Auge tippst; **Kopieren** geht auch ohne Anzeigen.
 
 Keine manuelle Konfiguration für den HA-Ingress-Pfad erforderlich. Um den Token zu erneuern, `/data/api_token.txt` löschen und die App neu starten.
 

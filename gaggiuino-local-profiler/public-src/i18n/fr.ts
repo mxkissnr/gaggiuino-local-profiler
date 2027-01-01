@@ -680,6 +680,7 @@ const fr: Partial<Translations> = {
     backup_done_no_mqtt_login:'Terminé. Cette sauvegarde ne contient pas l\'identifiant MQTT : il n\'est inclus que si tu ouvres GLP dans Home Assistant.',
     settings_api_token:'Jeton API',
     settings_api_token_desc:'Les intégrations comme la Order Card en mode URL directe (sans HA Ingress) ont besoin de ce jeton comme glp_token dans leur configuration YAML.',
+    settings_api_token_show:'Afficher le jeton',
     settings_api_token_copy:'Copier', settings_api_token_copied:'Jeton copié',
     settings_api_token_port_closed:'Cette session n\'a pas de jeton car expose_api_port est désactivé et la requête n\'est pas arrivée via HA Ingress. Ouvrez l\'application via le panneau HA Ingress pour obtenir un jeton, ou réactivez expose_api_port dans la configuration de l\'application.',
     api_port_closed_title:'L\'accès direct par le port est désactivé',
