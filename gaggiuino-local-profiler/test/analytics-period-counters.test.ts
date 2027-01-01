@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import type { AnalyticsReport } from '../public-src/api/analytics.js';
+import { localDecimal } from '../public-src/utils.js';
 
 // The fixture is typed against the generated schema, so a drift between
 // GET /api/analytics and AnalyticsReport fails the typecheck here.
@@ -315,6 +316,11 @@ describe('analytics period counters (#1496)', () => {
     expect(els.recipeRows.innerHTML).toContain('18.0 g → 36.0 g · 1:2.0 (3 shots)');
     expect(els.recipeRows.innerHTML).toContain('27 s');
     expect(els.recipeRows.innerHTML).toContain('12–15');
+
+    recipeStub.value = { dose: 18, yield: 36, ratio: 2, ratioShots: 3, time: 27, grindMin: 8, grindMax: 8.4 };
+    await loadAnalyticsReport();
+    buildRecipeSummary();
+    expect(els.recipeRows.innerHTML).toContain(`8–${localDecimal(8.4)}`);
   });
 
   it('names how many shots the recipe ratio averages over (#2414)', async () => {
