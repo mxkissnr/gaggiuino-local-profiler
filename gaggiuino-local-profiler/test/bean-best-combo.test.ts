@@ -33,7 +33,7 @@ beforeAll(async () => {
     configurable: true, writable: true,
   });
   Object.defineProperty(globalThis, 'window', {
-    value: { calcShotScore: () => null, getShotData: () => ({}) },
+    value: {},
     configurable: true, writable: true,
   });
   ({ fillBestCombo, fillBeanRating } = await import('../public-src/views/library/bean-card.js'));

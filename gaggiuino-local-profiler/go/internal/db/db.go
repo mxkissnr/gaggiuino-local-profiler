@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/datadir"
@@ -96,6 +97,10 @@ func Open(path string) (*sql.DB, error) {
 		sqlDB.Close()
 		return nil, err
 	}
+	if err := MigrateMachineTypeOther(sqlDB); err != nil {
+		sqlDB.Close()
+		return nil, err
+	}
 	if err := BackfillShotProfileNames(sqlDB); err != nil {
 		sqlDB.Close()
 		return nil, err
@@ -105,6 +110,10 @@ func Open(path string) (*sql.DB, error) {
 		return nil, err
 	}
 	if err := MigrateShotNativeIDs(sqlDB); err != nil {
+		sqlDB.Close()
+		return nil, err
+	}
+	if err := RepairMillisecondDurations(sqlDB); err != nil {
 		sqlDB.Close()
 		return nil, err
 	}
@@ -118,7 +127,9 @@ func Open(path string) (*sql.DB, error) {
 	if poolSize < 4 {
 		poolSize = 4
 	}
-	sqlDB.SetMaxOpenConns(poolSize)
+	// One more than poolSize: WatchChanges keeps one connection for its
+	// data_version question, so the rest of the app still has poolSize.
+	sqlDB.SetMaxOpenConns(poolSize + 1)
 	sqlDB.SetMaxIdleConns(4)
 	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
 
@@ -155,7 +166,7 @@ const schemaSQL = `
 	CREATE TABLE IF NOT EXISTS machines (
 		id            INTEGER PRIMARY KEY AUTOINCREMENT,
 		name          TEXT NOT NULL,
-		type          TEXT NOT NULL CHECK(type IN ('gaggiuino','gaggimate')),
+		type          TEXT NOT NULL CHECK(type IN ('gaggiuino','gaggimate','other')),
 		host          TEXT NOT NULL,
 		switch_entity TEXT,
 		theme         TEXT,
@@ -486,6 +497,41 @@ func MigrateMachineColumns(sqlDB *sql.DB, dbPath string) error {
 		return fmt.Errorf("db: creating idx_machine_backups_machine: %w", err)
 	}
 
+	// energy_days (#2511): energy a machine's own meter counted per local day,
+	// fed by the live poll. price_kwh is the machine's own price that day,
+	// NULL without one. Go-only and additive like machine_backups above.
+	if _, err := sqlDB.Exec(`CREATE TABLE IF NOT EXISTS energy_days (
+		machine_id INTEGER NOT NULL,
+		day        TEXT NOT NULL,
+		wh         REAL NOT NULL,
+		price_kwh  REAL,
+		PRIMARY KEY (machine_id, day)
+	)`); err != nil {
+		return fmt.Errorf("db: creating energy_days: %w", err)
+	}
+
+	// Open interface (#2602), Go-only and additive like the tables above.
+	// ingest_tokens holds the SHA-256 of a machine's write-only token.
+	// machine_created_at ties it to that very machine: a restored backup may
+	// give the id to another one. ingest_shots maps the firmware's own shot id
+	// to GLP's; a row outlives its shot, so a deleted shot sent again does not
+	// come back.
+	if _, err := sqlDB.Exec(`CREATE TABLE IF NOT EXISTS ingest_tokens (
+		machine_id         INTEGER PRIMARY KEY,
+		machine_created_at INTEGER NOT NULL,
+		token_hash         TEXT NOT NULL UNIQUE,
+		created_at         INTEGER NOT NULL
+	);
+	CREATE TABLE IF NOT EXISTS ingest_shots (
+		machine_id   INTEGER NOT NULL,
+		external_id  TEXT NOT NULL,
+		content_hash TEXT NOT NULL,
+		shot_id      INTEGER NOT NULL,
+		PRIMARY KEY (machine_id, external_id)
+	)`); err != nil {
+		return fmt.Errorf("db: creating ingest tables: %w", err)
+	}
+
 	ok, err := hasColumn(sqlDB, "maintenance", "machine_id")
 	if err != nil {
 		return err
@@ -554,6 +600,44 @@ func MigrateMachineWaterSensor(sqlDB *sql.DB) error {
 	return nil
 }
 
+// MigrateMachineTypeOther lets machines.type hold 'other' (#2602). SQLite
+// cannot change a CHECK constraint, so the table is rebuilt once from its own
+// stored definition, which keeps every column and its order. The
+// AUTOINCREMENT counter moves along: a deleted machine's id must never be
+// given out again, because shot ids derive from it.
+func MigrateMachineTypeOther(sqlDB *sql.DB) error {
+	const oldTypes, newTypes = `('gaggiuino','gaggimate')`, `('gaggiuino','gaggimate','other')`
+	var def string
+	if err := sqlDB.QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'machines'`).Scan(&def); err != nil {
+		return fmt.Errorf("db: reading machines definition: %w", err)
+	}
+	open := strings.Index(def, "(")
+	if open < 0 || !strings.Contains(def, oldTypes) {
+		return nil
+	}
+	tx, err := sqlDB.Begin()
+	if err != nil {
+		return fmt.Errorf("db: starting machine type migration: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op once committed
+	for _, stmt := range []string{
+		`CREATE TABLE machines_new ` + strings.Replace(def[open:], oldTypes, newTypes, 1),
+		`INSERT INTO machines_new SELECT * FROM machines`,
+		`DELETE FROM sqlite_sequence WHERE name = 'machines_new'`,
+		`INSERT INTO sqlite_sequence (name, seq) SELECT 'machines_new', seq FROM sqlite_sequence WHERE name = 'machines'`,
+		`DROP TABLE machines`,
+		`ALTER TABLE machines_new RENAME TO machines`,
+	} {
+		if _, err := tx.Exec(stmt); err != nil {
+			return fmt.Errorf("db: migrating machine types: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("db: committing machine type migration: %w", err)
+	}
+	return nil
+}
+
 // BackfillShotProfileNames fills shots.profile_name from the stored shot
 // payload's profile.name for rows that have none (#1989). The Gaggiuino
 // history sync stored those shots before shotInsertArgs learned to read
@@ -571,6 +655,26 @@ func BackfillShotProfileNames(sqlDB *sql.DB) error {
 		   AND json_extract(data, '$.profile.name') <> ''
 	`); err != nil {
 		return fmt.Errorf("db: backfilling shots.profile_name: %w", err)
+	}
+	return nil
+}
+
+// RepairMillisecondDurations rescales GaggiMate shots stored before v2.2.3,
+// whose duration is in milliseconds instead of tenths of a second. Such a
+// duration is about 100 times the shot's last sample time; from 20 times on it
+// cannot be anything else. The lower bound keeps the check from parsing the
+// curves of ordinary shots, and a repaired row no longer matches.
+func RepairMillisecondDurations(sqlDB *sql.DB) error {
+	if _, err := sqlDB.Exec(`
+		UPDATE shots
+		   SET duration = CAST(ROUND(duration / 100.0) AS INTEGER)
+		 WHERE duration >= 3000
+		   AND json_valid(data)
+		   AND json_extract(data, '$.machineType') = 'gaggimate'
+		   AND json_extract(data, '$.datapoints.timeInShot[#-1]') > 0
+		   AND duration > 20 * json_extract(data, '$.datapoints.timeInShot[#-1]')
+	`); err != nil {
+		return fmt.Errorf("db: repairing millisecond shot durations: %w", err)
 	}
 	return nil
 }

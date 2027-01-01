@@ -85,3 +85,30 @@ func TestPostLog_StampsTargetMachineHost(t *testing.T) {
 		t.Fatalf("machine = %v, want secondmachine.local (the target machine's host)", entry["machine"])
 	}
 }
+
+// A read without machineId is for the default machine, like a write.
+func TestGetMaintenance_WithoutMachineIDReadsTheDefault(t *testing.T) {
+	h, _, _, sqlDB := newTestHandlers(t)
+	registry := machines.NewRegistry(sqlDB)
+	mux := newMux(h)
+	if err := registry.EnsureDefaultMachine(); err != nil {
+		t.Fatalf("EnsureDefaultMachine: %v", err)
+	}
+	m2, err := registry.CreateMachine(machines.MachineInput{Name: strPtr("Second"), Type: strPtr("gaggiuino"), Host: strPtr("192.168.1.60")})
+	if err != nil {
+		t.Fatalf("CreateMachine: %v", err)
+	}
+	if m2.ID == 1 {
+		t.Fatal("the second machine must not be machine 1")
+	}
+	if _, err := registry.SetDefaultMachine(m2.ID); err != nil {
+		t.Fatalf("SetDefaultMachine: %v", err)
+	}
+	rec := doJSON(t, mux, http.MethodPost, "/api/maintenance/descaling/threshold", mustMarshal(t, map[string]any{"threshold_shots": 77}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("threshold status = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	if got := getStat(t, mux, "/api/maintenance", "descaling")["threshold_shots"]; got != 77.0 {
+		t.Errorf("threshold_shots = %v, want the 77 just written", got)
+	}
+}

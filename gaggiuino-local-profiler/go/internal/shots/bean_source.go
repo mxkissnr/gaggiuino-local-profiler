@@ -89,7 +89,7 @@ func (s *Service) detailScorer(lookup beanLookup) func(Shot) ScoreDetail {
 	return func(shot Shot) ScoreDetail {
 		targets := ScoreTargets{Bean: lookup(shot), Time: times(shot)}
 		detail := model.Score(shot, targets)
-		detail.TimeTarget = targets.Time
+		detail.TimeTarget, detail.Bean = targets.Time, targets.Bean
 		return detail
 	}
 }

@@ -5,7 +5,7 @@
 // updateView() fills them and calls the builders here.
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
-import { esc, fmt, formatDate, formatDelta, formatShownDelta, formatTimeLabel, freshnessBadgeClass, freshnessSourceLabelKey, freshnessTextKey, html, joinHtml, scoreClass } from '../../utils.js';
+import { esc, fmt, formatDate, formatDelta, formatShownDelta, formatTimeLabel, freshnessBadgeClass, freshnessSourceLabelKey, freshnessTextKey, html, joinHtml, scoreClass, formatDecimal } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { localeFor } from '../../constants.js';
 import { LIGHTNING_ICON_SVG } from '../../icons.js';
@@ -89,7 +89,17 @@ export function processGroupHtml(rows: readonly ProcessRow[]): Html {
 // within 5 °C, its spread. The Process group and the A/B comparison share it.
 export function tempText(m: ShotMetrics | null | undefined): string {
   const sd = m?.sdTempC ?? null;
-  return `${fmt(m?.avgTempC, ' °C')}${sd != null && sd < 5 ? ` ±${sd.toFixed(1)}` : ''}`;
+  return `${fmt(m?.avgTempC, ' °C')}${sd != null && sd < 5 ? ` ±${formatDecimal(sd, 1)}` : ''}`;
+}
+
+// #2511: the brew's energy and, with a price, its cost. A shot costs a
+// fraction of a cent, so the cost keeps two significant digits.
+export function energyText(m: ShotMetrics | null | undefined): string {
+  if (m?.energyWh == null) return NONE;
+  const wh = fmt(m.energyWh, ' Wh');
+  if (m.energyCostEur == null) return wh;
+  const cost = new Intl.NumberFormat(localeFor(S.currentLang), { style: 'currency', currency: 'EUR', maximumSignificantDigits: 2 });
+  return `${wh} · ${cost.format(m.energyCostEur)}`;
 }
 
 // The score colour of a score change (#402): up great, down bad, none ok.
@@ -150,12 +160,12 @@ function change(a: number | null | undefined, b: number | null | undefined, deci
   return a != null && b != null ? formatShownDelta(a, b, decimals, unit) : null;
 }
 
-// The duration shows whole seconds (mm:ss), so its change does too (#2457).
-const wholeSeconds = (s: number | null): number | null => (s != null ? Math.floor(s) : null);
+// The duration shows whole seconds (mm:ss), rounded like formatTimeLabel, so its change does too (#2457).
+const wholeSeconds = (s: number | null): number | null => (s != null ? Math.round(s) : null);
 
-const ratioText = (r: number | null | undefined): string => (r != null ? `1:${r.toFixed(1)}` : NONE);
+const ratioText = (r: number | null | undefined): string => (r != null ? `1:${formatDecimal(r, 1)}` : NONE);
 const timeText = (s: number | null): string => (s != null ? formatTimeLabel(s) : NONE);
-const eyText = (m: ShotMetrics | null): string => (m?.eyPct != null ? `${m.eyPct.toFixed(1)} %` : NONE);
+const eyText = (m: ShotMetrics | null): string => (m?.eyPct != null ? `${formatDecimal(m.eyPct, 1)} %` : NONE);
 const tasteText = (tag: TasteTag | null): string => (tag ? t(TASTE_TAG_LABELS[tag]) : NONE);
 
 // Recipe, Process and Result, each value for A and B with the change. A row
@@ -177,6 +187,7 @@ export function compareGroups(a: CompareSide, b: CompareSide): CompareGroup[] {
       row('process_pressure', fmt(ma?.avgPressureBar, ' bar'), fmt(mb?.avgPressureBar, ' bar'), change(ma?.avgPressureBar, mb?.avgPressureBar, 1, ' bar')),
       row('process_flow', fmt(ma?.avgFlowMlS, ' ml/s'), fmt(mb?.avgFlowMlS, ' ml/s'), change(ma?.avgFlowMlS, mb?.avgFlowMlS, 1, ' ml/s')),
       row('process_temp', tempText(ma), tempText(mb), change(ma?.avgTempC, mb?.avgTempC, 1, ' °C')),
+      row('process_energy', energyText(ma), energyText(mb), change(ma?.energyWh, mb?.energyWh, 1, ' Wh')),
     ] },
     { titleKey: 'shot_section_result', rows: [
       row('sort_score', a.score != null ? String(a.score) : NONE, b.score != null ? String(b.score) : NONE,
@@ -196,7 +207,7 @@ export function compareGroups(a: CompareSide, b: CompareSide): CompareGroup[] {
 export function compareVerdictText(a: CompareSide, b: CompareSide): string {
   if (a.score == null || b.score == null) return t('compare_verdict_no_score');
   const d = a.score - b.score;
-  if (d === 0) return t('compare_verdict_equal');
+  if (d === 0) return t('compare_verdict_equal', a.score);
   return t('compare_verdict_higher', d > 0 ? a.number : b.number, Math.abs(d));
 }
 
@@ -243,9 +254,10 @@ export function loadErrorText(subject: LoadErrorSubject, status: number | null):
 // chart and Process rows, which only the detail fills, are hidden instead of
 // showing an empty chart. `error` null ends that state. Called by updateView()
 // after it wrote the verdict, so the failed state overwrites that text.
-export function syncShotDetailError(error: { status: number | null } | null): void {
+// #2615: a failed verdict request keeps the page but offers the same reload.
+export function syncShotDetailError(error: { status: number | null } | null, verdictFailed = false): void {
   const retry = document.getElementById('shotDetailRetry');
-  if (retry) retry.hidden = error === null;
+  if (retry) retry.hidden = error === null && !verdictFailed;
   for (const id of ['shotChart', 'shotProcess']) {
     const el = document.getElementById(id);
     if (el) el.style.display = error ? 'none' : '';
@@ -380,8 +392,8 @@ export function recipeFigures(m: ShotMetrics | null | undefined): RecipeFigures 
   return {
     doseYield: `${fmt(m.doseG, ' g')} → ${fmt(m.yieldG, ' g')}`,
     addDose: m.doseG == null,
-    ratio: m.ratio != null ? `1:${m.ratio.toFixed(1)}` : null,
-    ey: m.eyPct != null && m.eyBand != null ? { text: `EY ${m.eyPct.toFixed(1)} %`, cls: EY_BAND_CLASS[m.eyBand] } : null,
+    ratio: m.ratio != null ? `1:${formatDecimal(m.ratio, 1)}` : null,
+    ey: m.eyPct != null && m.eyBand != null ? { text: `EY ${formatDecimal(m.eyPct, 1)} %`, cls: EY_BAND_CLASS[m.eyBand] } : null,
   };
 }
 
@@ -480,6 +492,16 @@ export async function renderFreshnessBadge(freshEl: HTMLElement, days: number, b
   freshEl.className   = freshnessBadgeClass(judged.state);
   freshEl.textContent = t('bean_age_badge', age);
   freshEl.title       = t(freshnessTextKey(judged.state), age) + (sourceKey ? ` · ${t(sourceKey)}` : '');
+  freshEl.style.display = '';
+}
+
+// #2546: a shot without a real date has a bean but no age at the shot; the
+// badge says so instead of staying away without a reason.
+export function renderUnknownBeanAge(freshEl: HTMLElement): void {
+  _freshnessToken++;
+  freshEl.className = 'badge';
+  freshEl.textContent = t('bean_age_unknown');
+  freshEl.title = '';
   freshEl.style.display = '';
 }
 

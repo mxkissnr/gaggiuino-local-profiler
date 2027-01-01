@@ -1,3 +1,5 @@
+import { attachDialogKeyboard } from '../../components/dialog-a11y.js';
+import type { DialogKeyboardHandle } from '../../components/dialog-a11y.js';
 import Chart from 'chart.js/auto';
 import type { ChartDataset } from 'chart.js';
 import { S }                                              from '../../state/index.js';
@@ -5,13 +7,14 @@ import type { ShotMeta }                                  from '../../state/inde
 import * as chartRegistry                                 from '../../state/charts.js';
 import { t }                                              from '../../i18n.js';
 import { corsairPlugin, clearChartOnTouchEnd } from '../../constants.js';
-import { formatTimeLabel, chartColors, mapShotDatapoints } from '../../utils.js';
+import { formatTimeLabel, chartColors, mapShotDatapoints, formatDecimal } from '../../utils.js';
 import type { ShotDatapoints, ShotSeries } from '../../utils.js';
 import { getRawCurve, getCachedShotData }                 from '../../shot-curves.js';
 
 // state/index.ts types shot rows as metadata-only `ShotMeta`; charts read the
 // shot's own curve blob as the synthetic/demo fallback.
 interface ChartShot extends ShotMeta {
+  nativeId?: number | null;
   datapoints?: ShotDatapoints;
 }
 
@@ -57,6 +60,31 @@ function getPQData(shot: ChartShot): PQPoint[] {
   return result;
 }
 
+// The P/Q curves of the shown shot and, when comparing, the second one; the
+// small and the fullscreen chart draw the same.
+function _pqDatasets(shotA: ChartShot): { datasets: ChartDataset<'scatter'>[]; xMax: number } {
+  const shotB: ChartShot | null | undefined = S.compareShotId ? S.shots.find(s => s.id === S.compareShotId) : null;
+  const dataA = getPQData(shotA);
+  const dataB = shotB ? getPQData(shotB) : [];
+
+  const allFlow = [...dataA, ...dataB].map(d => d.x);
+  const xMax = allFlow.length ? Math.max(3, Math.ceil(Math.max(...allFlow) * 1.1 * 2) / 2) : 5;
+
+  const datasets: ChartDataset<'scatter'>[] = [
+    { label: `Shot ${shotA.nativeId ?? shotA.id}`, data: dataA,
+      showLine: true, tension: 0.2, fill: false,
+      borderColor: '#3498db', backgroundColor: '#3498db',
+      borderWidth: 2, pointRadius: 1.5, pointHoverRadius: 4 }
+  ];
+  if (shotB && dataB.length) datasets.push(
+    { label: `Shot ${shotB.nativeId ?? shotB.id}`, data: dataB,
+      showLine: true, tension: 0.2, fill: false,
+      borderColor: 'rgba(52,152,219,.55)', backgroundColor: 'rgba(52,152,219,.55)',
+      borderDash: [4,3], borderWidth: 2, pointRadius: 1, pointHoverRadius: 3 }
+  );
+  return { datasets, xMax };
+}
+
 export function updatePQChart(): void {
   // #814: resolved per render, never at module load — the value has to be
   // whatever the ACTIVE theme resolves to right now.
@@ -67,25 +95,7 @@ export function updatePQChart(): void {
   const canvas = document.getElementById('pqChart') as HTMLCanvasElement;
   chartRegistry.dispose('pqChart');
 
-  const shotB = S.compareShotId ? S.shots.find(s => s.id === S.compareShotId) : null;
-  const dataA = getPQData(shotA);
-  const dataB = shotB ? getPQData(shotB) : [];
-
-  const allFlow = [...dataA, ...dataB].map(d => d.x);
-  const xMax = allFlow.length ? Math.max(3, Math.ceil(Math.max(...allFlow) * 1.1 * 2) / 2) : 5;
-
-  const datasets: ChartDataset<'scatter'>[] = [
-    { label: `Shot ${shotA.id}`, data: dataA,
-      showLine: true, tension: 0.2, fill: false,
-      borderColor: '#3498db', backgroundColor: '#3498db',
-      borderWidth: 2, pointRadius: 1.5, pointHoverRadius: 4 }
-  ];
-  if (shotB && dataB.length) datasets.push(
-    { label: `Shot ${shotB.id}`, data: dataB,
-      showLine: true, tension: 0.2, fill: false,
-      borderColor: 'rgba(52,152,219,.55)', backgroundColor: 'rgba(52,152,219,.55)',
-      borderDash: [4,3], borderWidth: 2, pointRadius: 1, pointHoverRadius: 3 }
-  );
+  const { datasets, xMax } = _pqDatasets(shotA);
 
   const pqChart = new Chart(canvas, {
     type: 'scatter',
@@ -94,7 +104,7 @@ export function updatePQChart(): void {
       ...chartRegistry.chartBaseOptions(),
       plugins: {
         legend: { labels: chartRegistry.chartLegendLabels(C.text) },
-        tooltip: { callbacks: { label: c => `${(c.parsed.y as number).toFixed(1)} bar @ ${(c.parsed.x as number).toFixed(1)} ml/s` } }
+        tooltip: { callbacks: { label: c => `${formatDecimal(c.parsed.y as number, 1)} bar @ ${formatDecimal(c.parsed.x as number, 1)} ml/s` } }
       },
       scales: {
         x: { type: 'linear', min: 0, max: xMax,
@@ -111,6 +121,8 @@ export function updatePQChart(): void {
 
 // ── Fullscreen chart ──────────────────────────────────────────────────
 
+let _fsKeyboard: DialogKeyboardHandle | null = null;
+
 export function openChartFullscreen(): void {
   (document.getElementById('chartFullscreen') as HTMLElement).classList.add('open');
   document.body.style.overflow = 'hidden';
@@ -118,10 +130,16 @@ export function openChartFullscreen(): void {
   (document.getElementById('fsTabZeit') as HTMLElement).setAttribute('aria-pressed', String(S.currentFsTab === 'zeit'));
   (document.getElementById('fsTabPQ') as HTMLElement).setAttribute('aria-pressed', String(S.currentFsTab === 'pq'));
   (screen.orientation as unknown as { lock?: (o: string) => Promise<void> } | undefined)?.lock?.('landscape').catch(() => {});
+  _fsKeyboard?.release();
+  _fsKeyboard = attachDialogKeyboard(document.getElementById('chartFullscreen'), closeChartFullscreen, {
+    initialFocus: document.getElementById('closeFullscreenBtn'),
+  });
   renderFsChart();
 }
 
 export function closeChartFullscreen(): void {
+  _fsKeyboard?.release();
+  _fsKeyboard = null;
   (document.getElementById('chartFullscreen') as HTMLElement).classList.remove('open');
   document.body.style.overflow = '';
   chartRegistry.dispose('fsChart');
@@ -146,21 +164,15 @@ function renderFsChart(): void {
   const canvas = document.getElementById('espressoShotChartFs') as HTMLCanvasElement;
 
   if (S.currentFsTab === 'pq') {
-    const data = getPQData(shotA);
-    const xMax = data.length
-      ? Math.max(3, Math.ceil(Math.max(...data.map(d => d.x)) * 1.1 * 2) / 2)
-      : 5;
+    const { datasets, xMax } = _pqDatasets(shotA);
     const fsChart = new Chart(canvas, {
       type: 'scatter',
-      data: { datasets: [{ label: `Shot ${shotA.id}`, data,
-          showLine: true, tension: 0.2, fill: false,
-          borderColor: '#3498db', backgroundColor: '#3498db',
-          borderWidth: 2.5, pointRadius: 2, pointHoverRadius: 5 }] },
+      data: { datasets },
       options: {
         ...chartRegistry.chartBaseOptions(),
         plugins: {
           legend: { labels: chartRegistry.chartLegendLabels(C.text) },
-          tooltip: { callbacks: { label: c => `${(c.parsed.y as number).toFixed(1)} bar @ ${(c.parsed.x as number).toFixed(1)} ml/s` } }
+          tooltip: { callbacks: { label: c => `${formatDecimal(c.parsed.y as number, 1)} bar @ ${formatDecimal(c.parsed.x as number, 1)} ml/s` } }
         },
         scales: {
           x: { type: 'linear', min: 0, max: xMax,
@@ -195,7 +207,7 @@ function renderFsChart(): void {
       plugins: {
         legend: { display: true, position: 'bottom',
           labels: { color: C.text, font: { family: 'Figtree', size: 11 }, boxWidth: 12, padding: 8 } },
-        tooltip: { callbacks: { title: c => 'Zeit: ' + formatTimeLabel(c[0]?.parsed.x ?? 0) } }
+        tooltip: { callbacks: { title: c => t('chart_time', formatTimeLabel(c[0]?.parsed.x ?? 0)) } }
       },
       scales: {
         x:  { type:'linear', min:0, max:maxTime, clip:false,

@@ -12,6 +12,7 @@
 // #2154: chart first, then a phase timeline (the shared phase-timeline component)
 // and only the selected phase's row; the other rows stay in the DOM with
 // the hidden attribute, so _collectPhases still reads the whole profile.
+import { activeMachineIsPush } from '../shared/push-machine.js';
 import Chart from 'chart.js/auto';
 import { S, concreteActiveMachineId } from '../state/index.js';
 import * as chartRegistry from '../state/charts.js';
@@ -23,13 +24,15 @@ import type { Html } from '../utils.js';
 import { getProfileDraft } from '../api/library.js';
 import type { ProfileDraft } from '../api/library.js';
 import { TARGET_ICON_SVG, ICON_TRASH } from '../icons.js';
-import { confirmDialog } from '../components/confirm-dialog.js';
+import { confirmDialog, confirmDiscard } from '../components/confirm-dialog.js';
 import { attachDialogKeyboard } from '../components/dialog-a11y.js';
 import type { DialogKeyboardHandle } from '../components/dialog-a11y.js';
-import { markFieldInvalid } from '../components/field-error.js';
+import { markFieldInvalid, markOutOfRange } from '../components/field-error.js';
 import { bindPillSelects } from '../components/pill-select.js';
 import { phaseTimelineHtml, phaseHeadHtml, stopsFoldHtml, removePhaseButtonHtml } from '../components/phase-timeline.js';
 import { profileTimeTargetMenuItem, profileTimeTargetBadge, loadProfileTimeTargets, setProfileTimeTargetsChanged } from './library/profile-time-target.js';
+import { showToast } from '../components/toast.js';
+import { getActiveMachine } from '../components/machines-settings.js';
 
 const ICON_COPY: Html   = html`<svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15" aria-hidden="true"><path d="M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M19,21H8V7H19V21Z"/></svg>`;
 
@@ -71,7 +74,7 @@ interface ProfileForm {
   name: string;
   waterTemperature: number;
   recipe: { coffeeIn: number; coffeeOut: number; ratio: number };
-  globalStopConditions: { weight: number };
+  globalStopConditions: { weight: number; [key: string]: unknown };
   phases: Phase[];
 }
 
@@ -87,12 +90,17 @@ interface SeriesPoint {
 // a monotonic token is captured before the fetch and only the call that is
 // still the latest one when its response lands is allowed to write state.
 let _profileListReqToken = 0;
+// The machine's active profile as of the last list load, for the delete question.
+let _activeProfile: Pick<MachineProfileList, 'current' | 'currentId'> = { current: null, currentId: null };
 
 // The machine the profile form was opened for, captured at open so a topbar
 // machine switch mid-edit cannot retarget the save (#1605). null = no explicit
 // machine ('all'/none selected), so the save sends no machineId and the
 // backend uses the default machine.
 let _formMachineId: number | null = null;
+// The global stop conditions of the opened profile (#2594): the form has an
+// input for the weight only, the rest is sent back as it came.
+let _formGlobalStops: Record<string, unknown> = {};
 // Bumped by every open, close and draft request: a draft answer applies only
 // while its token is still the newest (#2494).
 let _draftToken = 0;
@@ -114,12 +122,22 @@ function _profileListRequest(): Promise<MachineProfileList | null> {
 }
 
 export async function loadMachineProfileList(): Promise<void> {
+  // #2602: a machine that only sends its shots has no profile list to ask for.
+  if (activeMachineIsPush()) {
+    ++_profileListReqToken;
+    S.machineProfiles = [];
+    S.machineProfilesStale = false;
+    renderProfileList();
+    updateProfileDatalist();
+    return;
+  }
   const token = ++_profileListReqToken;
   const [data] = await Promise.all([_profileListRequest(), loadProfileTimeTargets(concreteActiveMachineId())]);
   if (!data) return;
   if (token !== _profileListReqToken) return;
   S.machineProfiles = Array.isArray(data.optionsRaw) ? data.optionsRaw : [];
   S.machineProfilesStale = !!data.stale;
+  _activeProfile = { current: data.current, currentId: data.currentId };
   renderProfileList();
   updateProfileDatalist();
 }
@@ -138,6 +156,8 @@ export function renderProfileList(): void {
     el.innerHTML = html`<div class="lib-empty">${tHtml(S.machineProfilesStale ? 'lib_profiles_offline' : 'lib_empty_profiles')}</div>`;
     return;
   }
+  // The profile dial-in adjusts fields only a Gaggiuino profile has.
+  const canDialIn = getActiveMachine()?.type !== 'gaggimate';
   // codeql[js/xss-through-dom] false positive: esc()/escapeHtml() already applied, see #760
   el.innerHTML = joinHtml(S.machineProfiles.map(p => html`<div class="lib-item${p.utility ? html` lib-item-utility` : html``}">
       <button type="button" class="lib-item-open" data-action="edit-profile" data-id="${esc(p.id as string | number)}">
@@ -151,7 +171,7 @@ export function renderProfileList(): void {
       <details class="lib-sheet-more">
         <summary aria-label="${tHtml('lib_sheet_more')}">⋯</summary>
         <div class="lib-sheet-menu-list">
-          <button type="button" class="lib-sheet-menu-item" data-action="start-profile-dialin" data-id="${esc(p.id as string | number)}">${TARGET_ICON_SVG} ${tHtml('profile_dialin_start')}</button>
+          ${canDialIn ? html`<button type="button" class="lib-sheet-menu-item" data-action="start-profile-dialin" data-id="${esc(p.id as string | number)}">${TARGET_ICON_SVG} ${tHtml('profile_dialin_start')}</button>` : html``}
           ${profileTimeTargetMenuItem(p)}
           <button type="button" class="lib-sheet-menu-item" data-action="duplicate-profile" data-id="${esc(p.id as string | number)}">${ICON_COPY} ${tHtml('profile_btn_duplicate')}</button>
           <span class="lib-sheet-menu-sep"></span>
@@ -172,7 +192,7 @@ export async function loadProfileForEditing(
   failedKey: string,
 ): Promise<MachineProfile | null> {
   const { profile, notStored } = await machinesApi.getMachineProfileResult(id, machineId);
-  if (!profile) window.showToast?.(t(notStored ? 'profile_not_stored_offline' : failedKey));
+  if (!profile) showToast(t(notStored ? 'profile_not_stored_offline' : failedKey));
   return profile;
 }
 
@@ -197,9 +217,12 @@ export async function duplicateProfile(id: string): Promise<void> {
 }
 
 export async function deleteMachineProfile(id: string): Promise<void> {
-  if (!await confirmDialog(t('profile_confirm_delete'), { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
+  const name = String(S.machineProfiles.find(p => String(p.id) === id)?.name ?? '');
+  const { current, currentId } = _activeProfile;
+  const active = currentId != null ? String(currentId) === id : !!name && name === current;
+  if (!await confirmDialog(t('profile_confirm_delete', name, active), { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
   const r = await machinesApi.deleteMachineProfile(id, S.activeMachineId ?? '');
-  if (!r.ok) { window.showToast?.(t('profile_send_error')); return; }
+  if (!r.ok) { showToast(t('profile_send_error')); return; }
   await loadMachineProfileList();
 }
 
@@ -207,6 +230,7 @@ export async function deleteMachineProfile(id: string): Promise<void> {
 export function openProfileForm(profile?: MachineProfile | null, beanId?: string | number | null): void {
   _draftToken++;
   _formMachineId      = concreteActiveMachineId();
+  _formGlobalStops    = { ...(profile?.globalStopConditions ?? {}) };
   S.profileEditId     = (profile?.id ?? null) as number | null;
   S.profileEditBeanId = (beanId ?? null) as number | null;
   (document.getElementById('profileFormName') as HTMLInputElement).value       = profile?.name ?? '';
@@ -220,14 +244,25 @@ export function openProfileForm(profile?: MachineProfile | null, beanId?: string
   (document.getElementById('profileEditorModal') as HTMLElement).classList.add('open');
   (document.getElementById('profileEditorModal') as HTMLElement).style.display = 'flex';
   renderProfilePreviewChart();
+  _openedAs = _formState();
   // #2154: the name row sits at the bottom of the phone sheet now; start
   // at the top, on the sheet's close button.
   _editorKeyboard?.release();
   _editorKeyboard = attachDialogKeyboard(
     document.getElementById('profileEditorModal'),
-    closeProfileForm,
+    () => { void requestCloseProfileForm(); },
     { initialFocus: document.getElementById('closeProfileFormBtn') },
   );
+}
+
+// #2625: the form as it was opened (or as the bean's draft filled it); closing
+// asks when it differs.
+let _openedAs = '';
+const _formState = (): string => JSON.stringify(_collectProfile());
+
+export async function requestCloseProfileForm(): Promise<void> {
+  if (_formState() !== _openedAs && !await confirmDiscard()) return;
+  closeProfileForm();
 }
 
 export function closeProfileForm(): void {
@@ -235,6 +270,7 @@ export function closeProfileForm(): void {
   _editorKeyboard?.release();
   _editorKeyboard = null;
   _formMachineId      = null;
+  _formGlobalStops    = {};
   _selectedPhase      = 0;
   S.profileEditId     = null;
   S.profileEditBeanId = null;
@@ -265,13 +301,15 @@ export function applyBeanSuggestion(): void {
 // Stale answers are dropped; a failure keeps the form as it is.
 async function _loadBeanDraft(beanId: number): Promise<void> {
   const token = ++_draftToken;
-  const draft = await getProfileDraft(beanId);
+  const draft = await getProfileDraft(beanId, S.currentLang);
   if (token !== _draftToken || S.profileEditBeanId !== beanId) return;
   if (draft == null) {
-    window.showToast?.(t('mbk_err_generic'));
+    showToast(t('mbk_err_generic'));
     return;
   }
+  const untouched = _formState() === _openedAs;
   _applySuggestion(draft);
+  if (untouched) _openedAs = _formState();
 }
 
 function _applySuggestion(suggestion: ProfileDraft): void {
@@ -439,14 +477,29 @@ function optionalKey<K extends string>(key: K, v: number | undefined): { [P in K
   return v === undefined ? {} : { [key]: v } as { [P in K]?: number };
 }
 
+// A blank target.start carries over the end of the previous phase when both
+// have the same type (PRESSURE/PRESSURE or FLOW/FLOW); the first phase, or one
+// after a type change, starts at 0. Skipped phases do not run, so they carry
+// nothing on. The machine reads a missing start as 0, so the number is sent.
+function _resolveStarts(phases: Phase[]): Phase[] {
+  let prev: Phase | null = null;
+  return phases.map(p => {
+    const carryOver: number = prev !== null && prev.type === p.type ? (prev.target?.end ?? 0) : 0;
+    const start = p.target?.start ?? carryOver;
+    const resolved: Phase = { ...p, target: { ...p.target, start, end: p.target?.end ?? start } };
+    if (!p.skip) prev = resolved;
+    return resolved;
+  });
+}
+
 // Exported for testing — reads phase rows from the DOM (module-level
 // document global), no separate JS state kept in sync.
 export function _collectPhases(): Phase[] {
-  return [...document.querySelectorAll<HTMLElement>('#profilePhaseList .pp-row')].map(row => ({
+  return _resolveStarts([...document.querySelectorAll<HTMLElement>('#profilePhaseList .pp-row')].map(row => ({
     name: row.querySelector<HTMLInputElement>('.pp-name')?.value.trim() || '',
     type: row.querySelector<HTMLSelectElement>('.pp-type')?.value || 'FLOW',
     target: {
-      start:  _num(row, '.pp-target-start'),
+      ...optionalKey('start', _optionalNumber(row, '.pp-target-start')),
       end:    _num(row, '.pp-target-end'),
       curve:  row.querySelector<HTMLSelectElement>('.pp-target-curve')?.value || 'LINEAR',
       time:   _num(row, '.pp-target-time'),
@@ -464,7 +517,7 @@ export function _collectPhases(): Phase[] {
       waterPumpedInPhase: _num(row, '.pp-stop-water-pumped'),
     },
     skip: !!row.querySelector<HTMLInputElement>('.pp-skip')?.checked,
-  }));
+  })));
 }
 
 function _collectProfile(): ProfileForm {
@@ -478,17 +531,30 @@ function _collectProfile(): ProfileForm {
       ratio:     parseFloat((document.getElementById('profileFormRatio') as HTMLInputElement).value) || 0,
     },
     globalStopConditions: {
+      ..._formGlobalStops,
       weight: parseFloat((document.getElementById('profileFormWeight') as HTMLInputElement).value) || 0,
     },
     phases: _collectPhases(),
   };
 }
 
+// Names the first field outside its own min/max, in a hidden phase too.
+function _markBadNumber(): boolean {
+  if (markOutOfRange(['profileFormWaterTemp', 'profileFormCoffeeIn', 'profileFormCoffeeOut', 'profileFormRatio', 'profileFormWeight'])) return true;
+  return [...document.querySelectorAll<HTMLElement>('#profilePhaseList .pp-row')].some((row, i) => {
+    const ids = [...(row.querySelectorAll?.<HTMLInputElement>('input[type=number]') ?? [])].map(el => el.id);
+    if (!markOutOfRange(ids)) return false;
+    selectProfilePhase(i);
+    return markOutOfRange(ids); // again, now that the field can take the focus
+  });
+}
+
 // ── "Send to machine" ───────────────────────────────────────────────
 export async function sendProfileToMachine(): Promise<void> {
   const profile = _collectProfile();
   if (!profile.name) { markFieldInvalid(document.getElementById('profileFormName')); return; }
-  if (!profile.phases.length) { window.showToast?.(t('profile_no_phases_error')); return; }
+  if (!profile.phases.length) { showToast(t('profile_no_phases_error')); return; }
+  if (_markBadNumber()) return;
   if (!await confirmDialog(t('profile_confirm_send'), { destructive: true })) return;
 
   // Target the machine the form was opened for, not whatever is active now
@@ -499,7 +565,7 @@ export async function sendProfileToMachine(): Promise<void> {
   if (!r.ok) {
     const body: unknown = await r.json().catch(() => null);
     const err = (body as { error?: string } | null)?.error;
-    window.showToast?.(t('profile_send_error') + (err ? `: ${err}` : ''));
+    showToast(t('profile_send_error') + (err ? `: ${err}` : ''));
     return;
   }
   // Same offline-editor contract as gaggimate-profile-editor.ts's
@@ -511,7 +577,7 @@ export async function sendProfileToMachine(): Promise<void> {
   await loadMachineProfileList();
   const syncStatus = (saved as { syncStatus?: string } | null)?.syncStatus;
   if (syncStatus && syncStatus !== 'synced') {
-    window.showToast?.(t('gm_toast_saved_offline'));
+    showToast(t('gm_toast_saved_offline'));
   }
 }
 
@@ -535,17 +601,10 @@ function _curveInterpolate(curve: string | number | undefined, frac: number): nu
 export function _synthesizeSeries(phases: Phase[]): SeriesPoint[] {
   const points: SeriesPoint[] = [];
   let tMs = 0;
-  let prevType: string | number | null | undefined = null;
-  let prevEnd: number | null = null;
-  for (const p of phases) {
+  for (const p of _resolveStarts(phases)) {
     if (p.skip) continue;
     const target = p.target || {};
-    // A blank target.start should carry over the previous phase's resolved
-    // end value when both phases share the same type (PRESSURE/PRESSURE or
-    // FLOW/FLOW) — otherwise a phase-type change or the first phase has no
-    // sensible carry-over and falls back to 0, as before.
-    const carryOver: number = prevType !== null && prevType === p.type ? (prevEnd ?? 0) : 0;
-    const start: number    = target.start ?? carryOver;
+    const start: number    = target.start ?? 0;
     const end: number      = target.end ?? start;
     const duration: number = _phaseMs(p);
     const steps: number    = Math.max(2, Math.round(duration / 250));
@@ -555,8 +614,6 @@ export function _synthesizeSeries(phases: Phase[]): SeriesPoint[] {
       points.push({ x: (tMs + frac * duration) / 1000, y: value, type: p.type });
     }
     tMs += duration;
-    prevType = p.type;
-    prevEnd  = end;
   }
   return points;
 }

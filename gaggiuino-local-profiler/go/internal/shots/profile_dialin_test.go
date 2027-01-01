@@ -346,3 +346,17 @@ func TestProfileDialinRouteUsesServerScores(t *testing.T) {
 		t.Fatalf("two high server scores must converge: %d %+v", rec.Code, out)
 	}
 }
+
+// The machine stops on the weight; a lower ratio alone would change nothing.
+func TestProfileDialinRatioMovesTheYield(t *testing.T) {
+	p := testDialinProfile()
+	p["globalStopConditions"] = map[string]any{"weight": 35.0, "time": 0.0}
+	dialinPhase(p, 2)["stopConditions"] = map[string]any{"weight": 36.0}
+	applyProfileDialinAdjustment(p, SuggestProfileAdjustment([]string{"watery"}, p, nil))
+	recipe := p["recipe"].(map[string]any)
+	global := p["globalStopConditions"].(map[string]any)["weight"]
+	last := dialinPhase(p, 2)["stopConditions"].(map[string]any)["weight"]
+	if recipe["ratio"] != 1.8 || recipe["coffeeOut"] != 32.4 || global != 31.5 || last != 32.4 {
+		t.Fatalf("recipe %v, global stop %v, last phase stop %v", recipe, global, last)
+	}
+}

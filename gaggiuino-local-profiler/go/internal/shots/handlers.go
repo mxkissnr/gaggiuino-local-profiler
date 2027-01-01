@@ -3,7 +3,6 @@ package shots
 import (
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"os"
@@ -125,7 +124,8 @@ func withScore(shot Shot, detail ScoreDetail) Shot {
 // noExtraction, whether nothing was extracted. noExtraction follows the same
 // ScoreDetail that produced the served score (#2330): it is true only when that
 // score is null and the no-extraction rule holds, so a score model that scores
-// such a shot never shows a score and "nothing extracted" together. Only GET
+// such a shot never shows a score and "nothing extracted" together. A shot of
+// a machine that measures no pressure (#2602) has no score but was extracted. Only GET
 // /api/shots/{id} and its previousShot carry them; /shots.json keeps its shape
 // for the HA integration.
 func withScoreHints(out Shot, detail ScoreDetail) Shot {
@@ -134,7 +134,7 @@ func withScoreHints(out Shot, detail ScoreDetail) Shot {
 	} else {
 		out["pressureNote"] = detail.PressureNote
 	}
-	out["noExtraction"] = detail.Score == nil && noExtraction(extractScoreSeries(out["datapoints"]))
+	out["noExtraction"] = detail.Score == nil && nothingExtracted(extractScoreSeries(out["datapoints"]))
 	return out
 }
 
@@ -167,6 +167,7 @@ func withMetrics(out Shot, m ShotMetrics) Shot {
 	if m.HasEY {
 		band = eyBand(m.EY)
 	}
+	energyCost, hasEnergyCost := ShotEnergyCost(out)
 	out["metrics"] = map[string]any{
 		"doseG":             opt(m.HasDose, m.DoseG),
 		"yieldG":            opt(m.HasYield, m.YieldG),
@@ -183,6 +184,8 @@ func withMetrics(out Shot, m ShotMetrics) Shot {
 		"targetPressureBar": opt(m.HasTargetPressure, m.TargetPressureBar),
 		"targetFlowMlS":     opt(m.HasTargetFlow, m.TargetFlowMlS),
 		"targetTempC":       opt(m.HasTargetTemp, m.TargetTempC),
+		"energyWh":          opt(m.HasEnergy, m.EnergyWh),
+		"energyCostEur":     opt(hasEnergyCost, energyCost),
 	}
 	return out
 }
@@ -214,14 +217,7 @@ func parseID(param string) (int64, bool) {
 // (entity too large), anything else that fails to parse becomes a 400. It
 // writes the error response itself and returns ok=false on either.
 func decodeJSONBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
-	body, ok := httputil.DecodeJSONBody[map[string]any](w, r, jsonBodyLimit)
-	if !ok {
-		return nil, false
-	}
-	if body == nil {
-		body = map[string]any{}
-	}
-	return body, true
+	return httputil.DecodeJSONObject(w, r, jsonBodyLimit)
 }
 
 // ── handlers ────────────────────────────────────────────────────────────
@@ -262,6 +258,11 @@ func (h *Handlers) listShots(w http.ResponseWriter, r *http.Request) {
 		out = make([]Shot, len(rows))
 		for i, row := range rows {
 			out[i] = withScore(row.Shot, ScoreDetail{Score: row.Score, UsedBeanTarget: row.UsedBeanTarget})
+			// The integration's pressure sensor shows the app's figure (the
+			// extraction's mean), not a mean over pre-infusion and tail.
+			if p, ok := extractionPressure(divAll(extractScoreSeries(row.Shot["datapoints"]).pressure, 10)); ok {
+				out[i]["avgPressureBar"] = p
+			}
 		}
 	}
 	today, err := h.service.CountToday(time.Now())
@@ -357,7 +358,7 @@ func (h *Handlers) listShotsPage(w http.ResponseWriter, r *http.Request) {
 		s := EncodeCursor(page.NextCursor)
 		nextCursor = &s
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSONGzip(w, r, http.StatusOK, map[string]any{
 		"shots":      shotsOut,
 		"nextCursor": nextCursor,
 		"hasMore":    page.HasMore,
@@ -383,7 +384,7 @@ func (h *Handlers) lastShot(w http.ResponseWriter, r *http.Request) {
 
 // getDefaults serves GET /api/shots/defaults (#654).
 func (h *Handlers) getDefaults(w http.ResponseWriter, r *http.Request) {
-	defaults, err := h.repo.GetShotDefaults()
+	defaults, err := h.repo.resolvedShotDefaults()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Internal server error")
 		return
@@ -435,12 +436,11 @@ func (h *Handlers) postDefaults(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, defaults)
 }
 
-// getShot serves GET /api/shots/{id}. Note this returns 200 null for both an
-// invalid id AND a valid-but-nonexistent one — never a 400/404.
+// getShot serves GET /api/shots/{id}; an id that names no shot is a 404 (#2632).
 func (h *Handlers) getShot(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseID(r.PathValue("id"))
 	if !ok {
-		writeJSON(w, http.StatusOK, nil)
+		writeError(w, http.StatusNotFound, "Shot not found")
 		return
 	}
 	shot, err := h.service.GetByID(id)
@@ -449,7 +449,7 @@ func (h *Handlers) getShot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if shot == nil {
-		writeJSON(w, http.StatusOK, nil)
+		writeError(w, http.StatusNotFound, "Shot not found")
 		return
 	}
 
@@ -499,7 +499,7 @@ func (h *Handlers) getAdvice(w http.ResponseWriter, r *http.Request) {
 	lang := r.URL.Query().Get("lang")
 	resp := map[string]any{"verdict": nil, "comparative": nil, "compare": nil}
 	detail := h.service.DetailScorer()
-	if a := ShotGrindAdvice(shot, detail(shot).TimeTarget, lang); a != nil {
+	if a := ShotGrindAdvice(shot, detail(shot).Targets(), lang); a != nil {
 		resp["verdict"] = map[string]any{"type": a.Type, "icon": a.Icon, "text": a.Text}
 	}
 	// #2327: the earlier shot the page compares this one with (ghost curve,
@@ -583,7 +583,7 @@ func (h *Handlers) getCard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
-	verdict := shotCardVerdict(shot, shotDetail.TimeTarget, lang, cmp)
+	verdict := shotCardVerdict(shot, shotDetail.Targets(), lang, cmp)
 
 	png, err := renderShareCard(shot, shotDetail.Score, format, accent, theme, lang, verdict, h.card)
 	if err != nil {
@@ -673,11 +673,7 @@ func SetAnnotationSavedHook(fn func(shotID int64)) {
 // callers. A failed score lookup leaves the saved annotation in place and must
 // not turn the response into a 500.
 //
-// The write itself has no existence check, but annotations.shot_id REFERENCES
-// shots(id) with foreign_keys=ON, so annotating an id that isn't an actual shot
-// row still fails — as a foreign-key constraint error, mapped to a generic 500
-// by the error handling, not a 4xx — see handlers_test.go's
-// TestAnnotate_NonexistentShotFailsOnForeignKey.
+// Annotating an id that isn't a stored shot is a 404.
 //
 // The fire-and-forget low-stock notification runs through the installed
 // annotation-saved hook (SetAnnotationSavedHook, #1671): once the save above
@@ -704,6 +700,10 @@ func (h *Handlers) annotate(w http.ResponseWriter, r *http.Request) {
 		var verr *AnnotationValidationError
 		if errors.As(err, &verr) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Validation failed", "issues": verr.Issues})
+			return
+		}
+		if errors.Is(err, ErrShotNotFound) {
+			writeError(w, http.StatusNotFound, "Shot not found")
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "Internal server error")
@@ -915,7 +915,7 @@ func (h *Handlers) postImage(w http.ResponseWriter, r *http.Request) {
 // previous crop and the previous uncropped original (both describe the picture
 // being replaced).
 func (h *Handlers) replaceImage(w http.ResponseWriter, r *http.Request, id int64, shot Shot) {
-	data, contentType, ok := readShotImageBody(w, r)
+	data, contentType, ok := img.ReadUpload(w, r)
 	if !ok {
 		return
 	}
@@ -947,7 +947,7 @@ func (h *Handlers) replaceImage(w http.ResponseWriter, r *http.Request, id int64
 // upload body is ignored: a re-crop is a pure server-side operation on bytes
 // that are already on disk.
 func (h *Handlers) recropImage(w http.ResponseWriter, id int64, shot Shot, raw string) {
-	crop, ok := parseCropParam(raw)
+	crop, ok := img.ParseCropParam(raw)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid crop")
 		return
@@ -995,7 +995,7 @@ func (h *Handlers) recropImage(w http.ResponseWriter, id int64, shot Shot, raw s
 // current photo and records the crop that produced that photo. The main image
 // is untouched.
 func (h *Handlers) storeOriginal(w http.ResponseWriter, r *http.Request, id int64, shot Shot, raw string) {
-	crop, ok := parseCropParam(raw)
+	crop, ok := img.ParseCropParam(raw)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid crop")
 		return
@@ -1004,7 +1004,7 @@ func (h *Handlers) storeOriginal(w http.ResponseWriter, r *http.Request, id int6
 		writeError(w, http.StatusConflict, "no image")
 		return
 	}
-	data, _, ok := readShotImageBody(w, r)
+	data, _, ok := img.ReadUpload(w, r)
 	if !ok {
 		return
 	}
@@ -1024,28 +1024,6 @@ func (h *Handlers) storeOriginal(w http.ResponseWriter, r *http.Request, id int6
 		return
 	}
 	h.writeImageResponse(w, updated)
-}
-
-// readShotImageBody reads the raw upload the image routes accept: an
-// unrecognized Content-Type or an empty body is "no image data" (400), an
-// oversized body is rejected by MaxBytesReader before img's own size check.
-func readShotImageBody(w http.ResponseWriter, r *http.Request) (data []byte, contentType string, ok bool) {
-	contentType = r.Header.Get("Content-Type")
-	_, typeKnown := img.ContentTypeKnown(contentType)
-	r.Body = http.MaxBytesReader(w, r.Body, img.MaxBytes)
-	data, err := io.ReadAll(r.Body)
-	if err != nil {
-		writeError(w, http.StatusRequestEntityTooLarge, "request entity too large")
-		return nil, "", false
-	}
-	// An unrecognized content type reaches the same "no image data" branch an
-	// empty body does, distinctly from img.Save's own "unsupported image" check:
-	// the raw body is only accepted for a known content type.
-	if !typeKnown || len(data) == 0 {
-		writeError(w, http.StatusBadRequest, "no image data")
-		return nil, "", false
-	}
-	return data, contentType, true
 }
 
 // writeImageResponse answers an image write with the updated shot. Only

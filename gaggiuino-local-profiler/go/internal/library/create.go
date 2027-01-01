@@ -2,6 +2,7 @@ package library
 
 import (
 	"strings"
+	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/grindscale"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
@@ -91,7 +92,46 @@ var beanNumberRules = []struct {
 	{"price_eur", "price_range", func(v any) bool { return sanitizePrice(v) != nil }},
 	{"brewTempC", "brew_temp_range", func(v any) bool { return sanitizeBrewTemp(v) != nil }},
 	{"brewTimeS", "brew_time_range", func(v any) bool { return sanitizeBrewTime(v) != nil }},
+	{"roastDate", "roast_date_invalid", validPastDate},
+	{"stock_g", "stock_range", func(v any) bool { n, ok := jsParseFloat(v); return !ok || (n >= 0 && n <= maxBagStockG) }},
 	{"brewRatio", "brew_ratio_format", func(v any) bool { s, _ := v.(string); return shots.IsBrewRatio(s) }},
+}
+
+// validPastDate reports whether v is blank or a YYYY-MM-DD date that is not in
+// the future (one day of slack for browsers ahead of the server's time zone).
+func validPastDate(v any) bool {
+	text := trimMax(v, 10)
+	if text == "" {
+		return true
+	}
+	day, err := time.Parse("2006-01-02", text)
+	return err == nil && !day.After(time.Now().AddDate(0, 0, 1))
+}
+
+// amountRule is a library number with the range its form field shows.
+type amountRule struct {
+	key string
+	max float64
+}
+
+var (
+	recipeAmounts = []amountRule{
+		{"targetDose_g", 100}, {"targetYield_g", 2000}, {"targetTime_s", 3600},
+		{"waterTemp_c", 100}, {"water_g", 5000}, {"ice_g", 5000},
+	}
+	milkAmounts = []amountRule{{"stockMl", maxMilkStockMl}}
+)
+
+const maxMilkStockMl = 20000
+
+// amountError refuses a value outside 0 and the rule's maximum.
+func amountError(body Entity, rules []amountRule) error {
+	for _, rule := range rules {
+		if f, ok := jsParseFloat(body[rule.key]); ok && (f < 0 || f > rule.max) {
+			return &ValidationError{Message: "invalid " + rule.key}
+		}
+	}
+	return nil
 }
 
 // beanFieldError returns a *ValidationError for the first bean field in body
@@ -211,6 +251,9 @@ func CreateGrinder(repo *Repository, body Entity) (Entity, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !validPastDate(body["purchaseDate"]) {
+		return nil, &ValidationError{Message: "invalid purchaseDate"}
+	}
 	purchaseDate := trimMax(body["purchaseDate"], 10)
 	burrsResetAt := trimMax(body["burrsResetAt"], 10)
 	if burrsResetAt == "" {
@@ -300,6 +343,9 @@ func CreateMilk(repo *Repository, body Entity) (Entity, error) {
 	// `emoji?.trim() || '🥛'` with the shared milk-emoji rule (#1603): at
 	// most 8 runes and no markup metacharacters, so a multi-code-point
 	// flag/ZWJ emoji survives instead of being cut at a fixed width.
+	if err := amountError(body, milkAmounts); err != nil {
+		return nil, err
+	}
 	emoji := sanitizeMilkEmoji(body["emoji"])
 	milk := Entity{
 		"id": newID(), "name": trimMax(body["name"], 100),
@@ -319,6 +365,9 @@ func CreateMilk(repo *Repository, body Entity) (Entity, error) {
 func CreateRecipe(repo *Repository, body Entity) (Entity, error) {
 	if trimMax(body["name"], 200) == "" {
 		return nil, &ValidationError{Message: "name required"}
+	}
+	if err := amountError(body, recipeAmounts); err != nil {
+		return nil, err
 	}
 	recipe := Entity{
 		"id": newID(), "name": trimMax(body["name"], 200),

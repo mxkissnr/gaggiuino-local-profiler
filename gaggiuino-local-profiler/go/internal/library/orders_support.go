@@ -3,7 +3,6 @@ package library
 import (
 	"errors"
 	"math"
-	"reflect"
 	"sort"
 	"time"
 
@@ -25,10 +24,10 @@ import (
 // reads directly, and the SSR/achievements/orders low-stock paths call it too.
 //
 // "Tracked bags" are every bag with a positive stock_g (falling back to
-// bean["stock_g"] for the last bag when it has none of its own, for bags
+// the bean's own stock for the last bag when it has none of its own, for bags
 // predating per-bag stock tracking) — not just the single last/active bag
 // a simpler model assumed. A dose is attributed to whichever bag was open at
-// the shot's timestamp (bagAtTime) and only counts against the total when
+// the shot's timestamp (Bean.BagAt) and only counts against the total when
 // that bag is itself tracked; there's no per-bag clamp, so a dose recorded
 // against one tracked bag's period can still draw down a later tracked bag's
 // stock in the running total (true FIFO).
@@ -37,98 +36,63 @@ import (
 // TestComputeBeanRemaining_SharedFixture here — add new behaviour there
 // first (#1122).
 func ComputeBeanRemaining(bean Entity, doseRows []shots.AnnotatedDose, allBeans []Entity) (int64, bool) {
-	bags := bagsOf(bean)
-	name := lowerOrEmpty(strOf(bean["name"]))
-	beanID, hasBeanID := idOf(bean, "id")
-
-	idExists := make(map[int64]bool, len(allBeans))
-	for _, b := range allBeans {
-		if bid, ok := idOf(b, "id"); ok {
-			idExists[bid] = true
-		}
-	}
-
-	if len(bags) == 0 {
-		stockG, hasStock := jsParseFloat(bean["stock_g"])
-		if !hasStock || !(stockG > 0) {
+	b := ReadBean(bean)
+	doses := dosesOf(b, doseRows, allBeans)
+	var consumed float64
+	if len(b.Bags) == 0 {
+		if !b.TracksStock() {
 			return 0, false
 		}
-		var consumed float64
-		for _, row := range doseRows {
-			if row.Dose == nil || *row.Dose == 0 {
-				continue
-			}
-			var matches bool
-			if row.BeanID != nil && idExists[*row.BeanID] {
-				matches = hasBeanID && *row.BeanID == beanID
-			} else {
-				matches = lowerOrEmpty(row.Coffee) == name
-			}
-			if matches {
-				consumed += *row.Dose
-			}
+		for _, row := range doses {
+			consumed += *row.Dose
 		}
-		return mathRoundInt(stockG - float64(mathRoundInt(consumed))), true
+		return mathRoundInt(*b.StockG - float64(mathRoundInt(consumed))), true
 	}
 
 	var totalStock float64
-	// Entity (map[string]any) isn't hashable, so "tracked-ness" is a slice
-	// checked via sameBag's pointer-identity comparison (matching bagAtTime's
-	// own convention) rather than a map keyed by the bag itself — bag counts
-	// are small (single digits in practice), so the linear scan below is fine.
-	var trackedBags []Entity
-	for i, raw := range bags {
-		bg, ok := raw.(Entity)
-		if !ok {
-			continue
-		}
-		s, hasStock := jsParseFloat(bg["stock_g"])
-		if !hasStock && i == len(bags)-1 {
-			s, hasStock = jsParseFloat(bean["stock_g"])
-		}
-		if hasStock && s > 0 {
-			totalStock += s
-			trackedBags = append(trackedBags, bg)
+	for _, bag := range b.Bags {
+		if bag.tracked() {
+			totalStock += *bag.StockG
 		}
 	}
-	if !(totalStock > 0) {
+	if totalStock == 0 {
 		return 0, false
 	}
-	isTracked := func(bg Entity) bool {
-		for _, tb := range trackedBags {
-			if sameBag(tb, bg) {
-				return true
-			}
+	for _, row := range doses {
+		if b.Bags[b.BagAt(row.Timestamp*1000)].tracked() {
+			consumed += *row.Dose
 		}
-		return false
 	}
+	// Two separate rounds, not one round of the difference: the consumption
+	// first, as the bags show it.
+	return max(mathRoundInt(totalStock-float64(mathRoundInt(consumed))), 0), true
+}
 
-	var consumed float64
+// dosesOf returns the doses drawn from bean: by bean id while the library
+// still holds that bean, else by the coffee name, ignoring case.
+func dosesOf(bean Bean, doseRows []shots.AnnotatedDose, allBeans []Entity) []shots.AnnotatedDose {
+	known := make(map[int64]bool, len(allBeans))
+	for _, b := range allBeans {
+		if id, ok := idOf(b, "id"); ok {
+			known[id] = true
+		}
+	}
+	name := lowerOrEmpty(bean.Name)
+	var out []shots.AnnotatedDose
 	for _, row := range doseRows {
 		if row.Dose == nil || *row.Dose == 0 {
 			continue
 		}
-		var matches bool
-		if row.BeanID != nil && idExists[*row.BeanID] {
-			matches = hasBeanID && *row.BeanID == beanID
-		} else {
-			matches = lowerOrEmpty(row.Coffee) == name
-		}
-		if !matches {
+		if row.BeanID != nil && known[*row.BeanID] {
+			if *row.BeanID != bean.ID {
+				continue
+			}
+		} else if lowerOrEmpty(row.Coffee) != name {
 			continue
 		}
-		bagAtShotTime := bagAtTime(bags, row.Timestamp*1000)
-		if isTracked(bagAtShotTime) {
-			consumed += *row.Dose
-		}
+		out = append(out, row)
 	}
-	// Two separate rounds, not one round of the difference:
-	// Math.round(Math.max(0, totalStock - Math.round(consumed))).
-	remaining := mathRoundInt(totalStock - float64(mathRoundInt(consumed)))
-	if remaining < 0 {
-		remaining = 0
-	}
-	return remaining, true
+	return out
 }
 
 // mathRoundInt implements JS's Math.round as an int64 result: round-half-up
@@ -143,52 +107,16 @@ func mathRoundInt(f float64) int64 {
 	return -int64(-f + 0.5)
 }
 
-// bagAtTime is the "which bag was active at this shot's time" resolution
-// duplicated in computeBeanRemaining: the most recently opened bag whose
-// openedAt is <= shotMs, falling back to the oldest bag on record (bags[0])
-// for a shot that predates every recorded bag.
-func bagAtTime(bags []any, shotMs int64) Entity {
-	var best Entity
-	var bestOpenedAt int64 = -1
-	for _, raw := range bags {
-		bag, ok := raw.(Entity)
-		if !ok {
-			continue
-		}
-		openedAt, _ := idOf(bag, "openedAt")
-		if openedAt <= shotMs && openedAt > bestOpenedAt {
-			best = bag
-			bestOpenedAt = openedAt
-		}
+// PricePerGram is the EUR price per gram of the bag that was in use at shotMs;
+// ok is false without a price or a bag weight.
+func PricePerGram(bean Entity, shotMs int64) (float64, bool) {
+	b := ReadBean(bean)
+	i := b.BagAt(shotMs)
+	if i == -1 {
+		return 0, false
 	}
-	if best != nil {
-		return best
-	}
-	if len(bags) > 0 {
-		if b, ok := bags[0].(Entity); ok {
-			return b
-		}
-	}
-	return nil
-}
-
-// sameBag is an object-reference identity check (`bag === activeBag`), NOT a
-// value comparison of the bags' fields. Comparing by openedAt value instead
-// (#901 code review) is wrong: two bags of the same bean that both predate
-// #456's openedAt tracking share the zero value for that field and would be
-// misidentified as the same bag, corrupting ComputeBeanRemaining's per-bag
-// dose matching. Entity is a map, so `==` isn't usable directly (maps aren't
-// comparable in Go); reflect.Pointer compares the two maps' underlying data
-// pointers instead, which is reference identity for exactly the same reason
-// JS's `===` is on two object bindings — every bag in a bean's `bags` slice
-// is a distinct map value (decoded from JSON, or built by a copying helper),
-// so this only ever reports true when a and b are literally the same bag,
-// never a same-shaped clone of it.
-func sameBag(a, b Entity) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return reflect.ValueOf(a).Pointer() == reflect.ValueOf(b).Pointer()
+	price := b.Bags[i].PricePerGram()
+	return price, price > 0
 }
 
 func strOf(v any) string {
@@ -267,6 +195,21 @@ func GetActiveMilks(lib Library) []Entity {
 	return out
 }
 
+// MilkIDByName returns the id of the named milk (case-insensitive), 0 when there
+// is none.
+func MilkIDByName(repo *Repository, name string) int64 {
+	lib, err := repo.GetLibrary()
+	if err != nil {
+		return 0
+	}
+	for _, m := range lib.Milks {
+		if lowerOrEmptyAny(m["name"]) == lowerOrEmpty(name) {
+			return annotationID(m["id"])
+		}
+	}
+	return 0
+}
+
 // DeductMilkByName deducts ml from the named milk: case-insensitive name
 // match, clamped at 0, no-op if no match or the deduction amount isn't
 // positive. Returns (Entity, true) for the updated milk on success.
@@ -331,67 +274,57 @@ type BagStatus struct {
 // capacity, so we can't say anything about their consumption or make them
 // current.
 //
+// A dose from a frozen portion is drawn from the portion's own bag, wherever
+// that is in the queue (#2607). Those doses go first, so the queue cannot use up
+// a bag its portions still need; only what the bag cannot cover joins the queue.
+//
 // frozenPortions is deliberately NOT subtracted from a bag's available
 // stock here: freezing only pauses a portion's freshness clock, so stock_g
 // stays the bag's total gram count regardless of how much of it is frozen.
 func SimulateBagQueue(bean Entity, doseRows []shots.AnnotatedDose, allBeans []Entity) []BagStatus {
-	bags := bagsOf(bean)
-	if len(bags) == 0 {
-		return nil
-	}
+	b := ReadBean(bean)
 	type qEntry struct {
 		id     int64
 		sort   int64
 		stockG float64
 	}
 	var queue []qEntry
-	for i, raw := range bags {
-		bg, ok := raw.(Entity)
-		if !ok {
-			continue
+	portionBag := map[int64]int64{}
+	for _, bag := range b.Bags {
+		for _, p := range bag.Portions {
+			portionBag[p.ID] = bag.ID
 		}
-		stockG, hasStock := jsParseFloat(bg["stock_g"])
-		if !hasStock && i == len(bags)-1 {
-			stockG, hasStock = jsParseFloat(bean["stock_g"])
+		if bag.StockG != nil && *bag.StockG >= 0 {
+			queue = append(queue, qEntry{bag.ID, bag.SortOrder, *bag.StockG})
 		}
-		if !hasStock || stockG < 0 {
-			continue
-		}
-		id, _ := idOf(bg, "id")
-		queue = append(queue, qEntry{id, effectiveSortOrder(bg), stockG})
 	}
 	if len(queue) == 0 {
 		return nil
 	}
-	sort.Slice(queue, func(i, j int) bool { return queue[i].sort < queue[j].sort })
+	sort.SliceStable(queue, func(i, j int) bool { return queue[i].sort < queue[j].sort })
 
-	name := lowerOrEmpty(strOf(bean["name"]))
-	beanID, hasBeanID := idOf(bean, "id")
-	idExists := make(map[int64]bool, len(allBeans))
-	for _, b := range allBeans {
-		if bid, ok := idOf(b, "id"); ok {
-			idExists[bid] = true
-		}
-	}
-	matches := func(row shots.AnnotatedDose) bool {
-		if row.BeanID != nil && idExists[*row.BeanID] {
-			return hasBeanID && *row.BeanID == beanID
-		}
-		return lowerOrEmpty(row.Coffee) == name
-	}
-	rows := make([]shots.AnnotatedDose, 0, len(doseRows))
-	for _, row := range doseRows {
-		if row.Dose == nil || *row.Dose == 0 || !matches(row) {
-			continue
-		}
-		rows = append(rows, row)
-	}
+	rows := dosesOf(b, doseRows, allBeans)
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Timestamp < rows[j].Timestamp })
 
 	consumed := make([]float64, len(queue))
 	head := 0
-	for _, row := range rows {
-		remainingDose := *row.Dose
+	left := make([]float64, len(rows))
+	for r, row := range rows {
+		left[r] = *row.Dose
+		bagID, ok := portionBag[row.FrozenPortionID]
+		if !ok || row.FrozenPortionID == 0 {
+			continue
+		}
+		for i := range queue {
+			if queue[i].id == bagID {
+				take := math.Min(left[r], queue[i].stockG-consumed[i])
+				consumed[i] += take
+				left[r] -= take
+				break
+			}
+		}
+	}
+	for _, remainingDose := range left {
 		for remainingDose > 0 && head < len(queue) {
 			avail := queue[head].stockG - consumed[head]
 			if avail < 0 {
@@ -461,7 +394,7 @@ func decorateBeanStatus(bean Entity, doseRows []shots.AnnotatedDose, allBeans []
 	if remaining, ok := ComputeBeanRemaining(bean, doseRows, allBeans); ok {
 		out["remainingG"] = remaining
 	}
-	if frozen := frozenGrams(bean); frozen > 0 {
+	if frozen := frozenGrams(ReadBean(bean)); frozen > 0 {
 		out["frozenG"] = frozen
 	}
 	statuses := SimulateBagQueue(bean, doseRows, allBeans)
@@ -499,36 +432,38 @@ func decorateBeanStatus(bean Entity, doseRows []shots.AnnotatedDose, allBeans []
 		newBags[i] = nb
 	}
 	out["bags"] = newBags
+	if loose, ok := looseGrams(ReadBean(bean), statusByID); ok {
+		out["looseG"] = loose
+	}
 	return out
 }
 
-// frozenGrams is the bean's stock still in the freezer (#2293): every frozen
-// portion that is not thawed, its remaining count (the portion count when no
-// count was recorded) times its weight, summed over all bags and rounded to
-// 0.1 g. A portion read straight from the database carries float64 numbers, one
-// a freeze handler just built carries int64 counts, so both are read.
-func frozenGrams(bean Entity) float64 {
+// looseGrams is what is left of the tracked bags outside the freezer (#2610),
+// rounded to 0.1 g; false when none of their stock is frozen. Freezing does not
+// take a portion out of the bag's stock, only the shot does. Counted per bag, so
+// portions of an empty bag do not shrink another one.
+func looseGrams(bean Bean, statusByID map[int64]BagStatus) (float64, bool) {
 	var total float64
-	for _, rawBag := range bagsOf(bean) {
-		bag, _ := rawBag.(Entity)
-		if bag == nil {
+	var anyFrozen bool
+	for _, bag := range bean.Bags {
+		status, tracked := statusByID[bag.ID]
+		if !tracked {
 			continue
 		}
-		portions, _ := bag["frozenPortions"].([]any)
-		for _, rawPortion := range portions {
-			portion, _ := rawPortion.(Entity)
-			if portion == nil || msOr0(portion, "thawedAt") != 0 {
-				continue
-			}
-			count, ok := msOf(portion, "remainingCount")
-			if !ok {
-				count = msOr0(portion, "portionCount")
-			}
-			weight, _ := jsParseFloat(portion["portionWeight_g"])
-			if count > 0 && weight > 0 {
-				total += float64(count) * weight
-			}
-		}
+		grams, _ := bag.Frozen()
+		anyFrozen = anyFrozen || grams > 0
+		total += max(0, float64(status.RemainingG)-grams)
+	}
+	return math.Round(total*10) / 10, anyFrozen
+}
+
+// frozenGrams is the bean's stock still in the freezer (#2293) over all bags,
+// rounded to 0.1 g.
+func frozenGrams(bean Bean) float64 {
+	var total float64
+	for _, bag := range bean.Bags {
+		grams, _ := bag.Frozen()
+		total += grams
 	}
 	return math.Round(total*10) / 10
 }

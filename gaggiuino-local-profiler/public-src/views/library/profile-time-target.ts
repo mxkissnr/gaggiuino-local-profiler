@@ -16,6 +16,7 @@ import { markFieldInvalid } from '../../components/field-error.js';
 import { CLOCK_ICON_SVG, CHECK_ICON_SVG } from '../../icons.js';
 import { getProfileTimeTargets, putProfileTimeTarget } from '../../api/shots.js';
 import type { ProfileTimeTarget } from '../../api/shots.js';
+import { showToast } from '../../components/toast.js';
 
 const MIN_S = 5;
 const MAX_S = 300;
@@ -145,7 +146,7 @@ export async function saveProfileTimeTargetFromSheet(): Promise<void> {
   const parsed = parseTimeWindowInputs(minInput?.value ?? '', maxInput?.value ?? '');
   if (!parsed) {
     markFieldInvalid(_firstInvalidField(minInput, maxInput));
-    window.showToast?.(t('profile_time_target_invalid'));
+    showToast(t('profile_time_target_invalid'));
     return;
   }
   const r = await putProfileTimeTarget({
@@ -157,12 +158,12 @@ export async function saveProfileTimeTargetFromSheet(): Promise<void> {
   if (r.ok) {
     _byMachine.set(sheet.machineId, (await r.json()) as ProfileTimeTarget[]);
     requestCloseDetailSheet();
-    window.showToast?.(t('profile_time_target_saved'));
+    showToast(t('profile_time_target_saved'));
     _onChange?.();
   } else if (r.status === 400) {
-    window.showToast?.(t('profile_time_target_invalid'));
+    showToast(t('profile_time_target_invalid'));
   } else {
-    window.showToast?.(t('error_generic', r.status));
+    showToast(t('error_generic', r.status));
   }
 }
 
@@ -176,7 +177,7 @@ export async function clearProfileTimeTarget(): Promise<void> {
     maxS: null,
   });
   if (!r.ok) {
-    window.showToast?.(t('error_generic', r.status));
+    showToast(t('error_generic', r.status));
     return;
   }
   _byMachine.set(sheet.machineId, (await r.json()) as ProfileTimeTarget[]);

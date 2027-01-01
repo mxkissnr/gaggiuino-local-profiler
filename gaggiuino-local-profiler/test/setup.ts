@@ -23,6 +23,15 @@ Object.defineProperty(globalThis, 'navigator', {
     writable: true,
 });
 
+// Languages are separate chunks loaded on demand in the app. Most tests switch
+// S.currentLang directly and read t() at once, so every dictionary is registered
+// up front, also after vi.resetModules().
+vi.mock('../public-src/constants.js', async importOriginal => {
+    const mod = await importOriginal<typeof import('../public-src/constants.js')>();
+    await Promise.all(Object.keys(mod.LOCALE_MAP).map(lang => mod.loadLanguage(lang)));
+    return mod;
+});
+
 // Several tests call vi.useFakeTimers() without a try/finally, so a failing
 // assertion there would otherwise leave the fake clock installed for the rest
 // of the file and make later tests flaky. Hand the real clock back between

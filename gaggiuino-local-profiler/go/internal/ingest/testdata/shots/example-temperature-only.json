@@ -1,0 +1,8 @@
+{
+  "shotId": "boot-7f3a-12",
+  "durationS": 26.0,
+  "samples": {
+    "timeS": [0, 6.5, 13, 19.5, 26],
+    "temperatureC": [92.4, null, 91.8, 92.1, 92.3]
+  }
+}

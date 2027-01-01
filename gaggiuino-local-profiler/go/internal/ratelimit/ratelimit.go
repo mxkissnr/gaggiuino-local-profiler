@@ -27,6 +27,9 @@ const (
 	// unbounded bucket map.
 	maxIngressUserIDLen  = 64
 	ingressUserKeyPrefix = "ingress-user:"
+
+	// maxBuckets is the size at which a Limiter starts dropping idle buckets.
+	maxBuckets = 4096
 )
 
 // ingressHeaderLogged makes the "is the per-user header forwarded?" check a
@@ -34,10 +37,8 @@ const (
 var ingressHeaderLogged sync.Once
 
 // Limiter holds one token bucket per client key, created lazily on first
-// use and never evicted — bounded in practice by the number of distinct
-// socket addresses and forwarded Ingress user ids (each capped at 64 printable
-// ASCII bytes) that ever reach this process, an unbounded-but-small-in-practice
-// memory profile.
+// use. Once maxBuckets keys exist, idle buckets are dropped before a new one is
+// added.
 type Limiter struct {
 	mu      sync.Mutex
 	buckets map[string]*rate.Limiter
@@ -67,10 +68,23 @@ func (l *Limiter) bucket(key string) *rate.Limiter {
 	defer l.mu.Unlock()
 	b, ok := l.buckets[key]
 	if !ok {
+		if len(l.buckets) >= maxBuckets {
+			l.dropIdle()
+		}
 		b = rate.NewLimiter(l.rate, l.burst)
 		l.buckets[key] = b
 	}
 	return b
+}
+
+// dropIdle removes every full bucket: it behaves exactly like a new one, so no
+// client gains a request from it. The caller holds l.mu.
+func (l *Limiter) dropIdle() {
+	for key, b := range l.buckets {
+		if b.Tokens() >= float64(l.burst) {
+			delete(l.buckets, key)
+		}
+	}
 }
 
 // Allow reports whether one more request for key is permitted right now,

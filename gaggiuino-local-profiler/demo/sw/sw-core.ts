@@ -48,9 +48,10 @@ export interface LiveFrame {
 
 export const GLPDemo = (() => {
     // Cache-buster query keys the SPA appends to force a fresh fetch; a static
-    // snapshot keys by the real resource, so both are dropped. Kept in sync
+    // snapshot keys by the real resource, so they are dropped, like
+    // thumb: the demo serves the full photo instead. Kept in sync
     // with CACHE_BUSTER_PARAMS in scripts/demo-fixtures.mts.
-    const CACHE_BUSTER_PARAMS = new Set(['t', '_']);
+    const CACHE_BUSTER_PARAMS = new Set(['t', '_', 'thumb']);
 
     /** True for a plain JSON object (not null, not an array). */
     function isJsonObject(value: unknown): value is Record<string, unknown> {

@@ -27,6 +27,7 @@ vi.mock('../public-src/api/analytics.js', () => ({
     },
     facts: [],
     worldMap: { countries: [], points: [] },
+    energy: null,
   } satisfies AnalyticsReport)),
 }));
 
@@ -34,10 +35,10 @@ vi.mock('../public-src/api/analytics.js', () => ({
 // views/library.ts (whose namespace isn't initialised yet when analytics
 // renders). Mock the loader so the behavioural test below can assert it is what
 // fills the shelf tiles.
-const imageMocks = vi.hoisted(() => ({ loadBeanImageBlobUrl: vi.fn(() => Promise.resolve('blob:fake')) }));
+const imageMocks = vi.hoisted(() => ({ loadBeanImageFor: vi.fn(() => Promise.resolve('blob:fake')) }));
 vi.mock('../public-src/bean-image.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../public-src/bean-image.js')>()),
-  loadBeanImageBlobUrl: imageMocks.loadBeanImageBlobUrl,
+  loadBeanImageFor: imageMocks.loadBeanImageFor,
 }));
 
 async function flushPromises(times = 10): Promise<void> {
@@ -45,8 +46,7 @@ async function flushPromises(times = 10): Promise<void> {
 }
 
 // Same harness as analytics-new-charts.test.ts: analytics.ts pulls in
-// state/index.ts/i18n.ts (localStorage/navigator at module load) and calls
-// window.calcShotScore at runtime, so stub a minimal scoring window.
+// state/index.ts/i18n.ts (localStorage/navigator at module load).
 type Analytics = typeof import('../public-src/views/analytics.js');
 let _sortBeanShelfRows: Analytics['_sortBeanShelfRows'];
 
@@ -62,10 +62,7 @@ beforeAll(async () => {
     configurable: true, writable: true,
   });
   Object.defineProperty(globalThis, 'window', {
-    value: {
-      calcShotScore: (shot: { score?: number | undefined }) => shot.score ?? null,
-      getShotData: () => ({}),
-    },
+    value: {},
     configurable: true, writable: true,
   });
   ({ _sortBeanShelfRows } = await import('../public-src/views/analytics.js'));
@@ -109,7 +106,7 @@ describe('bean shelf sort chips (#2093)', () => {
     // minimal stand-in for the render that setBeanShelfSort triggers.
     Object.defineProperty(globalThis, 'document', { value: undefined, configurable: true, writable: true });
     Object.defineProperty(globalThis, 'window', {
-      value: { calcShotScore: (s: { score?: number }) => s.score ?? null, getShotData: () => ({}) },
+      value: {},
       configurable: true, writable: true,
     });
     const { S } = await import('../public-src/state/index.js');
@@ -154,14 +151,14 @@ describe('bean shelf renders its own thumbnails (#1467)', () => {
     // module graph with no library import must still render the shelf and fill
     // its tiles from bean-image.
     vi.resetModules();
-    imageMocks.loadBeanImageBlobUrl.mockClear();
-    imageMocks.loadBeanImageBlobUrl.mockResolvedValue('blob:fake');
+    imageMocks.loadBeanImageFor.mockClear();
+    imageMocks.loadBeanImageFor.mockResolvedValue('blob:fake');
 
     const img = { dataset: { beanId: '7' }, src: '' };
     const beanShelf = { innerHTML: '' };
     const count = { textContent: '' };
     Object.defineProperty(globalThis, 'window', {
-      value: { calcShotScore: (s: { score?: number }) => s.score ?? null, getShotData: () => ({}) },
+      value: {},
       configurable: true, writable: true,
     });
 
@@ -197,7 +194,7 @@ describe('bean shelf renders its own thumbnails (#1467)', () => {
     expect(() => buildBeanShelf()).not.toThrow();
     await flushPromises();
 
-    expect(imageMocks.loadBeanImageBlobUrl).toHaveBeenCalledWith(7);
+    expect(imageMocks.loadBeanImageFor).toHaveBeenCalledWith(img, 7);
     expect(img.src).toBe('blob:fake');
     expect(beanShelf.innerHTML).toContain('analytics-shelf-tile');
   });
@@ -221,7 +218,7 @@ async function renderShelf(
   // document-level handler at load time. The render gets a stand-in below.
   Object.defineProperty(globalThis, 'document', { value: undefined, configurable: true, writable: true });
   Object.defineProperty(globalThis, 'window', {
-    value: { calcShotScore: (s: { score?: number }) => s.score ?? null, getShotData: () => ({}) },
+    value: {},
     configurable: true, writable: true,
   });
 

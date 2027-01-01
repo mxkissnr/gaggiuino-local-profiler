@@ -7,9 +7,12 @@ import { setLang } from '../i18n.js';
 import { onThemeChange, applyChartTheme } from '../utils.js';
 import { THEME_STORAGE_KEY, applyTheme, migrateLegacyAccent } from '../theme.js';
 import { applyActiveMachineAccentTheme, renderAccentSwatches, renderMachineSwitcher } from '../components/machines-settings.js';
+import { updateStatus } from '../components/status.js';
+import { renderSettingsVerdict } from '../components/topbar-machine-icon.js';
 import { renderShotDefaultsSettingsCard } from '../components/shot-defaults-settings.js';
 import { safeLocalStorage } from '../storage.js';
 import { renderHomeCountrySelect, wireHomeCountrySetting } from './home-country.js';
+import { wireEnergyPriceSetting } from './energy-price.js';
 import { renderBottomNavSettings } from '../components/bottom-nav.js';
 
 // Theme picker — called by the #themeToggleGroup wiring below.
@@ -31,7 +34,7 @@ export function wireAppearance(): void {
   onThemeChange(() => {
     for (const key of ['chart', 'pqChart', 'fsChart', 'liveChart', 'trendChart',
                        'profileBarChart', 'profilePreviewChart', 'doseDistChart',
-                       'ratioDistChart', 'timeOfDayChart', 'dialinProgressionChart'] as const) {
+                       'ratioDistChart', 'timeOfDayChart', 'energyChart', 'dialinProgressionChart'] as const) {
       applyChartTheme(S[key] as Parameters<typeof applyChartTheme>[0]);
     }
   });
@@ -67,14 +70,20 @@ export function wireAppearance(): void {
   // #2465: the topbar machine switcher ("All machines") and the shot logging
   // defaults dropdowns ("no default", also the Coffee row's value) are built
   // with t() as well.
+  // #2585: so are the accent swatches' names and the topbar's machine display.
   if (langSelect) {
     langSelect.addEventListener('change', () => {
-      setLang(langSelect.value);
-      renderHomeCountrySelect();
-      renderBottomNavSettings();
-      renderMachineSwitcher();
-      renderShotDefaultsSettingsCard();
+      setLang(langSelect.value, () => {
+        renderHomeCountrySelect();
+        renderBottomNavSettings();
+        renderMachineSwitcher();
+        renderShotDefaultsSettingsCard();
+        renderAccentSwatches();
+        renderSettingsVerdict();
+        void updateStatus();
+      });
     });
   }
   wireHomeCountrySetting();
+  wireEnergyPriceSetting();
 }

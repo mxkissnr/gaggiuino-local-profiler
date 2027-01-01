@@ -41,6 +41,7 @@ vi.mock('../public-src/components/toast.js', () => ({ showToast: toast.show }));
 
 const { S } = await import('../public-src/state/index.js');
 const { describeChange, humanizeKey, openMachineBackups } = await import('../public-src/components/machine-backups.js');
+const { diffMachineBackups } = await import('../public-src/shared/machine-backup-diff.js');
 const en = (await import('../public-src/i18n/en.js')).default;
 const de = (await import('../public-src/i18n/de.js')).default;
 const LANGS: Record<string, typeof en> = {
@@ -49,7 +50,7 @@ const LANGS: Record<string, typeof en> = {
   nl: (await import('../public-src/i18n/nl.js')).default,
 };
 const entry = (over: Partial<MachineBackup> = {}): MachineBackup => ({
-  id: 5, machineId: 1, createdAt: Date.parse('2026-11-06T09:00:00Z'), kind: 'scheduled', firmwareCore: '8aaf6f0',
+  id: 5, machineId: 1, machineType: 'gaggiuino', createdAt: Date.parse('2026-11-06T09:00:00Z'), kind: 'scheduled', firmwareCore: '8aaf6f0',
   firmwareFrontend: '8aaf6f0', profileCount: 10, sizeBytes: 36 * 1024, contentHash: 'h5', note: '', ...over,
 });
 const failure = (over: Partial<MachineBackupFailure> = {}): MachineBackupFailure =>
@@ -334,5 +335,21 @@ describe('machine backup compare (#1878)', () => {
     expect(formatter(en.mbk_cmp_count)(1)).toBe('1 change');
     expect(formatter(de.mbk_cmp_count)(2)).toBe('2 Änderungen');
     expect(formatter(en.mbk_cmp_added)('Idle power', '')).toBe('Idle power added');
+  });
+
+  it('describes the changes of a GaggiMate in plain words (#2600)', () => {
+    const doc = (steam: number, label: string, temperature: number, display: string) => ({
+      format: 'gaggimate-settings', version: 1, firmware: { display, controller: 'v1.9.0' },
+      settings: { targetSteamTemp: steam, homekit: false, wifiPassword: `pw-${steam}` },
+      profiles: [{ id: 'a1', label, temperature, phases: [] }],
+    });
+    S.currentLang = 'en';
+    const changes = diffMachineBackups(doc(145, 'Lever', 92, 'v1.9.0'), doc(150, 'Lever 2', 93, 'v1.10.0')).map(describeChange);
+    expect(changes).toEqual([
+      expect.stringContaining('v1.9.0 → v1.10.0'),
+      'Steam temperature: 145 °C → 150 °C',
+      'Profile “Lever” renamed to “Lever 2”',
+      'Profile “Lever 2” · Water temperature: 92 °C → 93 °C',
+    ]);
   });
 });

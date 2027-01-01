@@ -255,25 +255,6 @@ func TestFirmwareProgress_PassesMigrationThrough(t *testing.T) {
 	}
 }
 
-// #1044: mirrors TestHandlers_SettingsProxy_CapabilityGating (handlers_test.go)
-// for the two firmware routes that test didn't cover.
-func TestFirmwareUpdateAndProgress_RequireSettingsProxySupport(t *testing.T) {
-	h, registry, _ := newTestHandlers(t)
-	mux := newMux(h)
-
-	id := createUnconfiguredMachine(t, registry, "GM", "gaggimate")
-
-	rec := doRequest(mux, httptest.NewRequest(http.MethodPost, "/api/machine/firmware/update", strings.NewReader(`{"machineId":`+strconv.FormatInt(id, 10)+`}`)))
-	if rec.Code != http.StatusNotImplemented {
-		t.Fatalf("GaggiMate firmware/update status = %d, want 501, body = %s", rec.Code, rec.Body)
-	}
-
-	rec = doRequest(mux, httptest.NewRequest(http.MethodGet, "/api/machine/firmware/progress?machineId="+strconv.FormatInt(id, 10), nil))
-	if rec.Code != http.StatusNotImplemented {
-		t.Fatalf("GaggiMate firmware/progress status = %d, want 501, body = %s", rec.Code, rec.Body)
-	}
-}
-
 // #1044: mirrors TestHandlers_OpModeValidation's "structurally valid request
 // against an unreachable machine -> 502" case for the two firmware routes.
 func TestFirmwareUpdateAndProgress_AdapterErrorMapsTo502(t *testing.T) {

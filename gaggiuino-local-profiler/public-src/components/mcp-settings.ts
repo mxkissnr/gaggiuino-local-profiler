@@ -7,11 +7,10 @@
 // stays hidden (and its value stays false) everywhere else.
 import { getMcpSettings, postMcpSettings } from '../api/mcp.js';
 import type { McpSettingsInput } from '../api/types.js';
-import { t, tHtml } from '../i18n.js';
-import { html } from '../utils.js';
-import { CHECK_ICON_SVG } from '../icons.js';
+import { t } from '../i18n.js';
+import { showToast } from './toast.js';
 
-// Remembered from the last GET so the disable logic and save() agree on
+// Remembered from the last GET so the disable logic and the save agree on
 // whether the developer tools are part of this build at all.
 let _developerToolsAvailable = false;
 
@@ -35,22 +34,42 @@ export function renderMcpSettingsCard(): void {
   if (dev) dev.disabled = !on;
 }
 
+// What the server holds, to put the switches back after a failed save.
+let _stored: McpSettingsInput = { enabled: false, allowWrite: false, allowDeveloperTools: false };
+
+function _show(list: HTMLElement, values: McpSettingsInput): void {
+  for (const key of ['enabled', 'allowWrite', 'allowDeveloperTools'] as const) {
+    const input = box(list, key);
+    if (input) input.checked = values[key] === true;
+  }
+  renderMcpSettingsCard();
+}
+
 export async function loadMcpSettingsCard(): Promise<void> {
   const list = document.getElementById('mcpSettingsList');
   if (!list) return;
   const settings = await getMcpSettings().catch(() => null);
   if (!settings) return;
   _developerToolsAvailable = settings.developerToolsAvailable === true;
-  const enabled = box(list, 'enabled');
-  const write = box(list, 'allowWrite');
-  const dev = box(list, 'allowDeveloperTools');
-  if (enabled) enabled.checked = settings.enabled === true;
-  if (write) write.checked = settings.allowWrite === true;
-  if (dev) dev.checked = _developerToolsAvailable && settings.allowDeveloperTools === true;
-  renderMcpSettingsCard();
+  _stored = {
+    enabled: settings.enabled === true,
+    allowWrite: settings.allowWrite === true,
+    allowDeveloperTools: _developerToolsAvailable && settings.allowDeveloperTools === true,
+  };
+  _show(list, _stored);
 }
 
-export async function saveMcpSettings(): Promise<void> {
+// #2632: each switch saves at once, like the other settings pages. One save
+// runs at a time, and a failed one puts the switches back.
+let _saving: Promise<void> = Promise.resolve();
+
+export function saveMcpSettings(): Promise<void> {
+  renderMcpSettingsCard();
+  _saving = _saving.then(_save);
+  return _saving;
+}
+
+async function _save(): Promise<void> {
   const list = document.getElementById('mcpSettingsList');
   if (!list) return;
   const body: McpSettingsInput = {
@@ -59,14 +78,8 @@ export async function saveMcpSettings(): Promise<void> {
     // the row is hidden unless the build offers the tools, and hidden means off
     allowDeveloperTools: _developerToolsAvailable && (box(list, 'allowDeveloperTools')?.checked ?? false),
   };
-  const r = await postMcpSettings(body);
-  if (!r.ok) {
-    if (window.showToast) window.showToast(t('error_generic', r.status));
-    return;
-  }
-  const btn = document.getElementById('mcpSettingsSaveBtn');
-  if (btn) {
-    btn.innerHTML = html`${CHECK_ICON_SVG} ${tHtml('orders_types_saved')}`;
-    setTimeout(() => { btn.textContent = t('orders_types_save'); }, 2000);
-  }
+  const r = await postMcpSettings(body).catch(() => null);
+  if (r?.ok) { _stored = body; return; }
+  _show(list, _stored);
+  showToast(r ? t('error_generic', r.status) : t('gm_toast_save_error'));
 }

@@ -3,6 +3,7 @@ package machines
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -119,6 +120,10 @@ type Adapter interface {
 	GetLiveSystemState(ctx context.Context, m *Machine) (*proto.SystemStateDto, error)
 }
 
+// ErrNoConnection is GetAdapter's answer for a machine GLP never connects to
+// (TypeOther, #2602).
+var ErrNoConnection = errors.New("this machine sends its shots to GLP; GLP has no connection to it")
+
 // GetAdapter returns the adapter for a machine record's type.
 func (h *Handlers) GetAdapter(m *Machine) (Adapter, error) {
 	if m == nil || m.Type == "" {
@@ -129,6 +134,8 @@ func (h *Handlers) GetAdapter(m *Machine) (Adapter, error) {
 		return h.gaggiuino, nil
 	case "gaggimate":
 		return h.gaggimate, nil
+	case TypeOther:
+		return nil, ErrNoConnection
 	default:
 		return nil, fmt.Errorf("unknown machine type: %s", m.Type)
 	}

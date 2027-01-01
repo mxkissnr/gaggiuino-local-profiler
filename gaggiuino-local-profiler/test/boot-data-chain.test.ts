@@ -4,7 +4,7 @@ import { installBootStubs } from './helpers/boot-stub-dom.js';
 // #1615: the real data boot chain (boot/data.ts) with one step failing. A
 // drink menu answer that is not a list makes the shot-defaults card throw
 // inside the settings step. Before, that rejection silently skipped the whole
-// rest of the chain; now only what needs the settings (library -> shots) is
+// rest of the chain; now only what needs the settings (the shots) is
 // skipped and logged, while the independent branches -- machines, the status
 // poll, the update check and the setup wizard check -- still run.
 
@@ -26,13 +26,13 @@ describe('data boot chain with a failing step (#1615)', () => {
     // The update check is the chain's last request, after the status poll.
     await vi.waitFor(() => expect(requested).toContain('api/version'), { timeout: 20000 });
     await vi.waitFor(() => expect(errorSpy).toHaveBeenCalledWith(
-      '[GLP] boot step "shots" skipped: "library" did not complete'), { timeout: 20000 });
+      '[GLP] boot step "shots" skipped: "settings" did not complete'), { timeout: 20000 });
     expect(errorSpy).toHaveBeenCalledWith('[GLP] boot step "settings" failed:', expect.any(TypeError));
-    expect(errorSpy).toHaveBeenCalledWith('[GLP] boot step "library" skipped: "settings" did not complete');
     expect(requested).toContain('api/machines');
     expect(requested).toContain('api/status');
-    // The skipped library load never went out.
-    expect(requested).not.toContain('api/library');
+    expect(requested).toContain('api/library');
+    // The skipped shot list load never went out.
+    expect(requested).not.toContain('api/shots');
     errorSpy.mockRestore();
   }, 30_000); // importing the whole main.ts module graph is slow under a parallel suite run
 });

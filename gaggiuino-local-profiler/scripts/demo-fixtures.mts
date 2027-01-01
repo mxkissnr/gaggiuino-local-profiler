@@ -32,7 +32,7 @@ import { appRoot, bootServer, restoreBackup, stopServer } from './e2e-harness.mt
 
 // Cache-buster query keys the SPA may append to force a fresh fetch; a static
 // snapshot must key by the real resource, so both are dropped from fixtureKey.
-const CACHE_BUSTER_PARAMS = new Set(['t', '_']);
+const CACHE_BUSTER_PARAMS = new Set(['t', '_', 'thumb']);
 
 // Per-request ceiling for phase B. Some machine-facing endpoints block until
 // the machine answers, which never happens in the throwaway instance.

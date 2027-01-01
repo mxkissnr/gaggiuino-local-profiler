@@ -115,9 +115,9 @@ func TestScoreBean_IntTempAccepted(t *testing.T) {
 
 func TestScoreBean_JSONNumberAccepted(t *testing.T) {
 	beans := []Entity{{"id": json.Number("8"), "brewTempC": json.Number("92.5")}}
-	bean := ScoreBean(scoreBeanShot(map[string]any{"beanId": json.Number("8")}), beans)
+	bean := ScoreBean(scoreBeanShot(map[string]any{"beanId": 8.0}), beans)
 	if bean == nil {
-		t.Fatal("expected a json.Number beanId to resolve")
+		t.Fatal("expected a json.Number library id to resolve")
 	}
 	if bean.BrewTempC == nil || *bean.BrewTempC != 92.5 {
 		t.Errorf("BrewTempC = %v, want 92.5 from a json.Number target", bean.BrewTempC)

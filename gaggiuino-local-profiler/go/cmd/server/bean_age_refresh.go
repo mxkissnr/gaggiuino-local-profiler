@@ -22,7 +22,7 @@ const beanAgeRefreshWait = 2 * time.Second
 // startBeanAgeRefresher runs the pass after each burst of `library` (or
 // `all`) data changes published on hub. The returned stop ends it.
 func startBeanAgeRefresher(hub *sse.Hub, changes *sse.DataChanges, repo *shots.Repository,
-	load func() (func(map[string]any, int64) (int, bool), error), wait time.Duration) (stop func()) {
+	load func() (func(shots.Annotation, int64) (int, bool), error), wait time.Duration) (stop func()) {
 	events, unsubscribe := hub.Subscribe()
 	httputil.SafeGo("bean ages: refresher", func() {
 		var timer *time.Timer
@@ -58,7 +58,7 @@ func isLibraryChange(ev sse.Event) bool {
 // re-derive the stored ages, publish `shots` when any row changed. Errors are
 // logged; the next library change tries again.
 func refreshStoredBeanAges(changes *sse.DataChanges, repo *shots.Repository,
-	load func() (func(map[string]any, int64) (int, bool), error)) {
+	load func() (func(shots.Annotation, int64) (int, bool), error)) {
 	fn, err := load()
 	if err != nil {
 		log.Printf("bean ages: library unavailable, stored ages stay until the next library change: %v", err)

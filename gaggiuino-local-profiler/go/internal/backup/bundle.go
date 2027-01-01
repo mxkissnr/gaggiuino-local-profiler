@@ -21,11 +21,12 @@ import (
 // `version:` is canonical; this const must match it and is bumped alongside
 // it at release time (CLAUDE.md's Versioning section). Enforced by
 // test/version-sync.test.ts and scripts/release-check.mts.
-const glpVersion = "3.12.0"
+const glpVersion = "3.13.0"
 
 // gatherSmallSections collects every bundle section that is small
-// regardless of shot/image count: coffee_library, blocklist, trash (via
-// the lightweight TrashMap, not FindTrashed), maintenance, maintenance_log,
+// regardless of shot/image count: coffee_library, blocklist, ingest_shots,
+// trash (via the lightweight TrashMap, not FindTrashed), maintenance,
+// maintenance_log,
 // orders, machines, machine_backups (the machine settings backups, #1878),
 // kv (including their per-machine machine_backup_settings, #1878, and the
 // per-profile target time windows, #1504), and —
@@ -34,12 +35,16 @@ const glpVersion = "3.12.0"
 // images are added by writeBundleJSON. The returned map's values are
 // marshalled straight into the bundle JSON, so this stays the single
 // source of truth for those sections' shapes.
-func (d Dependencies) gatherSmallSections(passphrase string) (map[string]any, error) {
+func (d Dependencies) gatherSmallSections(passphrase string, includeMqttLogin bool) (map[string]any, error) {
 	lib, err := d.LibRepo.GetLibrary()
 	if err != nil {
 		return nil, err
 	}
 	blocklist, err := d.ShotsRepo.GetBlocklist()
+	if err != nil {
+		return nil, err
+	}
+	ingestIDs, err := d.ShotsRepo.IngestIDs()
 	if err != nil {
 		return nil, err
 	}
@@ -115,6 +120,7 @@ func (d Dependencies) gatherSmallSections(passphrase string) (map[string]any, er
 	out := map[string]any{
 		"coffee_library":  lib,
 		"blocklist":       blocklist,
+		"ingest_shots":    ingestIDs,
 		"trash":           trashObj,
 		"maintenance":     maintRaw,
 		"maintenance_log": maintLogRaw,
@@ -142,7 +148,7 @@ func (d Dependencies) gatherSmallSections(passphrase string) (map[string]any, er
 		}
 		username, _ := rawMqtt["username"].(string)
 		password, _ := rawMqtt["password"].(string)
-		if username != "" || password != "" {
+		if includeMqttLogin && (username != "" || password != "") {
 			secretPayload["mqtt"] = map[string]any{"username": username, "password": password}
 		}
 		if len(secretPayload) > 0 {

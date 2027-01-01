@@ -24,6 +24,7 @@
 //    kept for the tab session and used when the address carries none.
 // Views and shots are switched through the window globals main.ts already
 // sets, so this module stays off the view graph (same as mode.ts).
+import { confirmDialogOpen } from './confirm-dialog.js';
 import { S } from '../state/index.js';
 import { safeSessionStorage } from '../storage.js';
 import { t } from '../i18n.js';
@@ -222,6 +223,33 @@ export function syncRoute(): void {
   }
 }
 
+// #2617: true while the last navigation was a step through the history (Back,
+// Forward). popstate fires for a followed link as well; only the browser's
+// Navigation API tells the two apart. Without it every step counts as Back.
+let _traversed = true;
+
+function _watchNavigation(): void {
+  const nav = (window as { navigation?: { addEventListener?: (type: 'navigate', fn: (e: { navigationType: string }) => void) => void } }).navigation;
+  nav?.addEventListener?.('navigate', e => { _traversed = e.navigationType === 'traverse'; });
+}
+
+// Longer than a sheet takes to slide out (sheet-swipe.ts).
+const OVERLAY_CLOSE_MS = 300;
+
+// A link opened over a sheet or dialog: close what is open, then follow it. A
+// form that asks about unsaved changes keeps the page instead.
+async function _followLink(route: Route | null): Promise<void> {
+  while (_closeTopOverlay()) {
+    if (confirmDialogOpen()) {
+      history.replaceState(null, '', _lastHash);
+      return;
+    }
+    await new Promise(resolve => { setTimeout(resolve, OVERLAY_CLOSE_MS); });
+  }
+  _applyRoute(route);
+  syncRoute();
+}
+
 function _onPopState(): void {
   // Our own history.back() that ended a comparison: the state is already right.
   if (_ownBack) {
@@ -230,14 +258,31 @@ function _onPopState(): void {
     return;
   }
   _compareEntry = false;
+  const route = parseRoute(location.hash);
+  if (!_traversed && route) { void _followLink(route); return; }
   // Back with a sheet or dialog open closes it and puts the left address back.
   if (_closeTopOverlay()) {
     history.pushState(null, '', _lastHash);
     _compareEntry = parseRoute(_lastHash)?.compareId != null;
     return;
   }
-  _applyRoute(parseRoute(location.hash));
+  _applyRoute(route);
   syncRoute();
+}
+
+// The view and shot this page load opens, null for the default.
+export function bootRoute(): Route | null {
+  if (!_hasHistory()) return null;
+  return parseRoute(location.hash) ?? parseRoute(safeSessionStorage.getItem(ROUTE_STORAGE_KEY) ?? '');
+}
+
+// #2623: the first paint shows Shots until startRouting() runs. A page load
+// that goes to another view keeps the desktop shot list out until then
+// (style.css), or the content would jump sideways when the list goes. main.ts
+// calls this before it takes `booting` off the body, which shows the page.
+export function markPendingRoute(): void {
+  const route = bootRoute();
+  if (route && route.mode !== 'shots') document.body.classList.add('route-pending');
 }
 
 // Boot step, once the shot list and the status (orders feature) are known.
@@ -254,10 +299,12 @@ export function startRouting(
   _closeTopOverlay = closeTopOverlay;
   _showMachine = showMachine;
   _showCompare = showCompare;
-  const route = parseRoute(location.hash) ?? parseRoute(safeSessionStorage.getItem(ROUTE_STORAGE_KEY) ?? '');
+  const route = bootRoute();
   if (route) _applyRoute(route);
+  if (typeof document !== 'undefined') document.body.classList.remove('route-pending');
   _started = true;
   window.addEventListener('popstate', _onPopState);
+  _watchNavigation();
   // The page's own entry takes the address. A shot list that is still loading
   // fills in its shot later through syncRoute (same entry).
   const want = _wantedHash();

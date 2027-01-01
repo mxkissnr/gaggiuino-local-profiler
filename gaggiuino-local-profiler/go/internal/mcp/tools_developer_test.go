@@ -160,6 +160,7 @@ func TestGetShotRawFullResolution(t *testing.T) {
 		"pressure":   []any{90.0, 91.0, 92.0},
 		"weightFlow": []any{4.0, 5.0, 6.0},
 		"mystery":    []any{11.0, 12.0, 13.0},
+		"phaseIndex": []any{0.0, 1.0, 2.0},
 	}}, map[string]any{"coffee": "Alpha"})
 	session := connect(t, ts.URL+Path)
 	out := structured(t, call(t, session, "get_shot_raw", map[string]any{"id": 31}))
@@ -178,8 +179,8 @@ func TestGetShotRawFullResolution(t *testing.T) {
 	}
 
 	series := rawSeriesByKey(t, out)
-	if len(series) != 3 {
-		t.Fatalf("series count = %d, want 3", len(series))
+	if len(series) != 4 {
+		t.Fatalf("series count = %d, want 4", len(series))
 	}
 	keys := make([]string, 0, len(series))
 	for _, raw := range objects(out, "series") {
@@ -187,7 +188,7 @@ func TestGetShotRawFullResolution(t *testing.T) {
 		key, _ := s["key"].(string)
 		keys = append(keys, key)
 	}
-	if got := strings.Join(keys, ","); got != "mystery,pressure,weightFlow" {
+	if got := strings.Join(keys, ","); got != "mystery,phaseIndex,pressure,weightFlow" {
 		t.Fatalf("series keys = %v, want them sorted", keys)
 	}
 	if got := series["pressure"]["unit"]; got != "bar" {
@@ -201,6 +202,9 @@ func TestGetShotRawFullResolution(t *testing.T) {
 	}
 	if got := floatList(series["pressure"], "values"); !equalFloats(got, []float64{9, 9.1, 9.2}) {
 		t.Fatalf("pressure values = %v, want [9 9.1 9.2] (tenths scaled)", got)
+	}
+	if got := floatList(series["phaseIndex"], "values"); !equalFloats(got, []float64{0, 1, 2}) {
+		t.Fatalf("phaseIndex values = %v, want whole phase numbers", got)
 	}
 	if got := floatList(series["mystery"], "values"); !equalFloats(got, []float64{1.1, 1.2, 1.3}) {
 		t.Fatalf("unknown-key values = %v, want [1.1 1.2 1.3] (tenths scaled)", got)

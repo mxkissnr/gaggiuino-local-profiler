@@ -1,10 +1,10 @@
 import './tokens.css';
 import './kiosk.css';
 
-import { apiFetch } from './api/fetch.js';
-import { getMenu, getQueueEta, listOrders, placeOrder } from './api/orders.js';
+import { fetchOrdersSettings, getMenu, getQueueEta, listOrders, placeOrder } from './api/orders.js';
 import type { MenuItem, Order, OrdersSettings, QueueEta } from './api/types.js';
 import { CHECK_ICON_SVG, COFFEE_ICON_SVG } from './icons.js';
+import { loadLanguage } from './constants.js';
 import { t } from './i18n.js';
 import { S } from './state/index.js';
 import { THEME_STORAGE_KEY, applyTheme, watchSystemTheme } from './theme.js';
@@ -12,7 +12,7 @@ import { esc, html, joinHtml } from './utils.js';
 import type { Html } from './utils.js';
 import { initToken } from './api/transport.js';
 import {
-  adoptKioskKey, etaText, isEinkMode, startKioskAuth, toggleVariantSelection, variantOrderField,
+  adoptKioskKey, etaText, inQueueOrder, isEinkMode, startKioskAuth, toggleVariantSelection, variantOrderField,
 } from './kiosk-helpers.js';
 import { safeLocalStorage } from './storage.js';
 
@@ -47,6 +47,8 @@ interface KioskState {
   guestName: string;
   selectedDrink: MenuItem | null;
   selectedVariants: string[];
+  // An order is on its way: the menu reload must not free the button again.
+  submitting: boolean;
   menu: MenuItem[];
   resetTimer: ReturnType<typeof setTimeout> | null;
 }
@@ -55,6 +57,7 @@ const state: KioskState = {
   guestName: '',
   selectedDrink: null,
   selectedVariants: [],
+  submitting: false,
   menu: [],
   resetTimer: null,
 };
@@ -148,7 +151,7 @@ function renderSelection(): void {
     btn.classList.toggle('selected', selectedId !== null && btn.dataset.id === selectedId);
   });
   renderVariants();
-  byId<HTMLButtonElement>('placeOrder').disabled = state.selectedDrink === null;
+  byId<HTMLButtonElement>('placeOrder').disabled = state.selectedDrink === null || state.submitting;
 }
 
 function renderVariants(): void {
@@ -184,12 +187,15 @@ function goToMenu(): void {
   showStep('menu');
 }
 
-function changeName(): void {
+// Exported for testing.
+export function changeName(): void {
   state.guestName = '';
   state.selectedDrink = null;
   state.selectedVariants = [];
   const input = byId<HTMLInputElement>('nameInput');
   input.value = '';
+  byId<HTMLInputElement>('noteInput').value = '';
+  byId('orderError').textContent = '';
   byId<HTMLButtonElement>('nameNext').disabled = true;
   renderSelection();
   showStep('name');
@@ -203,6 +209,8 @@ async function submitOrder(): Promise<void> {
   if (!drink) return;
   const placeBtn = byId<HTMLButtonElement>('placeOrder');
   const errorEl = byId('orderError');
+  if (state.submitting) return;
+  state.submitting = true;
   placeBtn.disabled = true;
   errorEl.textContent = '';
   try {
@@ -219,13 +227,14 @@ async function submitOrder(): Promise<void> {
         : res.status === 401
           ? kioskKeyError(body?.error ?? t('kiosk_order_failed'))
           : (body?.error ?? t('kiosk_order_failed'));
-      placeBtn.disabled = false;
       return;
     }
     onOrderPlaced((await res.json()) as Order);
   } catch {
     errorEl.textContent = t('kiosk_connection_failed');
-    placeBtn.disabled = false;
+  } finally {
+    state.submitting = false;
+    placeBtn.disabled = state.selectedDrink === null;
   }
 }
 
@@ -264,6 +273,8 @@ function resetToName(): void {
   state.selectedVariants = [];
   const input = byId<HTMLInputElement>('nameInput');
   input.value = '';
+  byId<HTMLInputElement>('noteInput').value = '';
+  byId('orderError').textContent = '';
   byId<HTMLButtonElement>('nameNext').disabled = true;
   renderSelection();
   showStep('name');
@@ -273,7 +284,7 @@ function resetToName(): void {
 // ── Queue panel ─────────────────────────────────────────────────────────
 
 function renderQueue(orders: Order[], eta: QueueEta | null): void {
-  const active = orders.filter(o => o.status === 'pending' || o.status === 'accepted');
+  const active = inQueueOrder(orders);
   byId('queueList').innerHTML = joinHtml(active.map(o => {
     const item = state.menu.find(m => m.name === o.item);
     const icon: Html = item?.emoji ? esc(item.emoji) : COFFEE_ICON_SVG;
@@ -292,7 +303,9 @@ function renderQueue(orders: Order[], eta: QueueEta | null): void {
 }
 
 async function refreshQueue(): Promise<void> {
-  const orders = await listOrders().catch(() => [] as Order[]);
+  // Without an answer the last list stays; "no orders" would be wrong.
+  const orders = await listOrders().catch(() => null);
+  if (!orders) return;
   const eta = await getQueueEta().catch(() => null);
   renderQueue(orders, eta);
 }
@@ -304,10 +317,9 @@ type SettingsProbe =
   | { kind: 'disabled' }
   | { kind: 'error'; status: number };
 
-// apiFetchJson cannot tell the kiosk's "feature disabled" 404 apart from a
-// real failure, so this one probe stays on apiFetch to read the status.
+// A 404 means the orders feature is off, anything else not ok is a failure.
 async function probeSettings(): Promise<SettingsProbe> {
-  const r = await apiFetch('api/orders/settings');
+  const r = await fetchOrdersSettings();
   if (r.status === 404) return { kind: 'disabled' };
   if (!r.ok) return { kind: 'error', status: r.status };
   return { kind: 'ok', settings: (await r.json()) as OrdersSettings };
@@ -360,6 +372,7 @@ async function bootstrap(): Promise<void> {
 
   if (isEinkMode(location.search)) document.documentElement.classList.add('eink');
   document.documentElement.lang = S.currentLang;
+  await loadLanguage(S.currentLang);
 
   buildShell(root);
   wireStaticControls();

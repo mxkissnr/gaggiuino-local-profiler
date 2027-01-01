@@ -20,12 +20,13 @@ const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
 
 const SERVER_TEXT = 'brew is running, nothing was sent';
 const NO_BODY = Symbol('no body');
-const DEFAULT_NAME = 'gaggiuino-backup.json';
+const DEFAULT_NAME = 'machine-backup.json';
 const GOOD_NAME = 'gaggiuino-backup-m3-2026-11-05_0930.json';
 
 const entry: MachineBackup = {
   id: 5,
   machineId: 3,
+  machineType: 'gaggiuino',
   createdAt: 1762336200000,
   kind: 'manual',
   firmwareCore: '8aaf6f0',

@@ -67,4 +67,12 @@ describe('_renderBeanSelect — match by beanId, not just name (#654/#668 review
     expect(opt.value).toBe('Deleted Bean');
     expect(opt.dataset.beanId).toBeUndefined();
   });
+
+  it('marks only the bean with the given id when two beans share a name', () => {
+    S.coffeeLibrary = { beans: [{ id: 7, name: 'House' }, { id: 8, name: 'House' }] } as unknown as typeof S.coffeeLibrary;
+    _renderBeanSelect('House', 7);
+    expect(optionsOf(selectEl).filter(o => o.selected).map(o => o.dataset.beanId)).toEqual([7]);
+    _renderBeanSelect('House', 8);
+    expect(optionsOf(selectEl).filter(o => o.selected).map(o => o.dataset.beanId)).toEqual([8]);
+  });
 });

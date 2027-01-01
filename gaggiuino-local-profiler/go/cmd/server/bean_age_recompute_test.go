@@ -100,7 +100,7 @@ func TestRecomputeStoredBeanAgesOnce_FrozenPortion(t *testing.T) {
 	// the shape a stored row decodes to (JSON numbers are float64).
 	shotSec := time.Date(2026, 6, 24, 12, 0, 0, 0, time.UTC).Unix()
 	wantAnn := map[string]any{"beanId": float64(1), "coffee": "Alpha", "frozenPortionId": float64(7)}
-	want, ok := library.BeanAgeForAnnotation(lib.Beans, wantAnn, shotSec)
+	want, ok := library.BeanAgeForAnnotation(lib.Beans, shots.ReadAnnotation(wantAnn), shotSec)
 	if !ok {
 		t.Fatal("the frozen portion's age does not resolve; the fixture is wrong")
 	}
@@ -152,7 +152,7 @@ func TestRecomputeStoredBeanAgesOnce_RunsOnlyOnce(t *testing.T) {
 		t.Fatalf("writing 115 back: %v", err)
 	}
 
-	failing := func() (func(map[string]any, int64) (int, bool), error) {
+	failing := func() (func(shots.Annotation, int64) (int, bool), error) {
 		t.Fatal("the loader was called although the kv flag is set")
 		return nil, nil
 	}
@@ -185,7 +185,7 @@ func TestRecomputeStoredBeanAgesOnce_FailedLoadRetries(t *testing.T) {
 	sqlDB, _ := newBeanAgeRecomputeApp(t)
 	seedShot(t, sqlDB, 1, map[string]any{"beanId": 1, "coffee": "Alpha", "frozenPortionId": 7, "beanAgeDays": float64(115)})
 
-	failing := func() (func(map[string]any, int64) (int, bool), error) {
+	failing := func() (func(shots.Annotation, int64) (int, bool), error) {
 		return nil, errors.New("library unavailable")
 	}
 	recomputeStoredBeanAgesOnce(sqlDB, shots.NewRepository(sqlDB), failing)

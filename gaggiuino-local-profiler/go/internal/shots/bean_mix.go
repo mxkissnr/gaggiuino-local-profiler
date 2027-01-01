@@ -25,28 +25,17 @@ const (
 	maxBeanMixParts = 4
 )
 
-// BeanMix returns the annotation's bean-mix parts, or nil when it carries no
-// usable mix: absent, not an array, or fewer than two well-formed parts (a
-// single-bean shot never has one).
-func BeanMix(ann map[string]any) []BeanMixPart {
-	return beanMixParts(ann["beanMix"])
-}
-
-// IsBeanMix reports whether the annotation describes a mixed shot.
-func IsBeanMix(ann map[string]any) bool {
-	return len(BeanMix(ann)) >= minBeanMixParts
-}
+// IsMix reports whether the annotation describes a mixed shot.
+func (a Annotation) IsMix() bool { return len(a.Mix) > 0 }
 
 // BeanLabel returns the annotation's bean label: "A + B" for a mixed shot, the
 // single coffee name otherwise.
-func BeanLabel(ann map[string]any) string {
-	parts := BeanMix(ann)
-	if len(parts) == 0 {
-		s, _ := ann["coffee"].(string)
-		return s
+func (a Annotation) BeanLabel() string {
+	if !a.IsMix() {
+		return a.Coffee
 	}
-	names := make([]string, len(parts))
-	for i, part := range parts {
+	names := make([]string, len(a.Mix))
+	for i, part := range a.Mix {
 		names[i] = part.Coffee
 	}
 	return strings.Join(names, " + ")

@@ -42,6 +42,19 @@ func (t *Transport) DisconnectAll() {
 	t.client.DisconnectAll()
 }
 
+// ConnectionState reports the default machine's MQTT connection state: "off"
+// when MQTT is not the chosen way or no host is set, else the client's state.
+func (t *Transport) ConnectionState() string {
+	if t == nil || t.client == nil {
+		return "off"
+	}
+	s := t.repo.GetSettings()
+	if s.Transport != TransportMQTT || s.Host == "" {
+		return "off"
+	}
+	return t.client.ConnectionState(Conn{Host: s.Host, Port: s.Port, Username: s.Username, Password: s.Password, Prefix: s.Prefix, TLS: s.TLS})
+}
+
 // eligible reports whether MQTT should serve the given machine's live data.
 func (t *Transport) eligible(isDefaultMachine bool) (Conn, bool) {
 	if !isDefaultMachine {
@@ -51,7 +64,7 @@ func (t *Transport) eligible(isDefaultMachine bool) (Conn, bool) {
 	if s.Transport != TransportMQTT || s.Host == "" {
 		return Conn{}, false
 	}
-	return Conn{Host: s.Host, Port: s.Port, Username: s.Username, Password: s.Password, Prefix: s.Prefix}, true
+	return Conn{Host: s.Host, Port: s.Port, Username: s.Username, Password: s.Password, Prefix: s.Prefix, TLS: s.TLS}, true
 }
 
 // logTransportChange logs the active transport once, on change (#611).

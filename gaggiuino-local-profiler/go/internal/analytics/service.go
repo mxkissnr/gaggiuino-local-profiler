@@ -7,7 +7,6 @@ package analytics
 
 import (
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 
@@ -32,6 +31,8 @@ type LibrarySource interface {
 type Service struct {
 	shots   ShotSource
 	library LibrarySource
+	energy  EnergySource  // nil: no energy section, see WithEnergy
+	cache   *samplesCache // nil: no samples cache, see WithCache
 }
 
 // NewService returns a Service reading shotSource and lib (lib may be nil).
@@ -90,13 +91,35 @@ type Sample struct {
 // Samples returns one Sample per counted shot of machineID (0 = every
 // machine), oldest first. keep, when non-nil, sees the raw shot and the
 // library beans and drops the shot when it returns false.
+//
+// With a cache (see WithCache) and no keep filter, the samples of the last
+// pass are reused while the database version stays the same. The cached pass
+// covers every machine, so the grinder spelling shown is picked among all
+// machines' shots rather than only the selected machine's; the answers are
+// the same otherwise.
 func (s *Service) Samples(machineID int64, keep func(shot shots.Shot, beans []library.Entity) bool) ([]Sample, error) {
+	if s.cache != nil && keep == nil {
+		return s.cache.get(func() ([]Sample, error) {
+			return s.pass(0, nil)
+		}, machineID)
+	}
+	return s.pass(machineID, keep)
+}
+
+// pass runs the streamed read of the shots and builds their samples.
+func (s *Service) pass(machineID int64, keep func(shot shots.Shot, beans []library.Entity) bool) ([]Sample, error) {
 	lib, err := s.readLibrary()
 	if err != nil {
 		return nil, err
 	}
 	beans := lib.Beans
 	samples := []Sample{}
+	spelling := map[string]string{} // lower-case grinder name -> name shown
+	for _, g := range lib.Grinders {
+		if name, _ := g["name"].(string); strings.TrimSpace(name) != "" {
+			spelling[strings.ToLower(strings.TrimSpace(name))] = strings.TrimSpace(name)
+		}
+	}
 	err = s.shots.EachScoredExcludingTrash(
 		func(shot shots.Shot) *shots.Bean { return library.ScoreBean(shot, beans) },
 		func(shot shots.Shot, score *int) error {
@@ -109,7 +132,14 @@ func (s *Service) Samples(machineID int64, keep func(shot shots.Shot, beans []li
 			if keep != nil && !keep(shot, beans) {
 				return nil
 			}
-			samples = append(samples, sampleOf(shot, score, lib))
+			sample := sampleOf(shot, score, lib)
+			// One grinder in different spellings is one grinder.
+			key := strings.ToLower(sample.Grinder)
+			if _, known := spelling[key]; !known {
+				spelling[key] = sample.Grinder
+			}
+			sample.Grinder = spelling[key]
+			samples = append(samples, sample)
 			return nil
 		})
 	if err != nil {
@@ -121,22 +151,22 @@ func (s *Service) Samples(machineID int64, keep func(shot shots.Shot, beans []li
 // sampleOf copies what the statistics need out of shot, which is only valid
 // during the EachScoredExcludingTrash callback.
 func sampleOf(shot shots.Shot, score *int, lib library.Library) Sample {
-	coffee, _ := annotationOf(shot)["coffee"].(string)
+	ann := shot.Annotation()
 	s := Sample{
 		ID:        int64Of(shot["id"]),
 		Timestamp: int64Of(shot["timestamp"]),
 		MachineID: machineOf(shot),
 		Profile:   profileOf(shot),
-		Coffee:    coffee,
+		Coffee:    ann.Coffee,
 	}
 	if score != nil {
 		v := *score
 		s.Score = &v
 	}
-	if r, ok := RatingValue(annotationOf(shot)["rating"]); ok {
-		s.Rating = &r
+	if ann.Rating != 0 {
+		s.Rating = &ann.Rating
 	}
-	s.TasteTag = shots.TasteTagOf(annotationOf(shot))
+	s.TasteTag = ann.TasteTag
 	m := shots.ComputeShotMetrics(shot)
 	if m.HasDose {
 		v := m.DoseG
@@ -154,12 +184,11 @@ func sampleOf(shot shots.Shot, score *int, lib library.Library) Sample {
 		v := m.DurationSecs
 		s.DurationS = &v
 	}
-	ann := annotationOf(shot)
-	s.Grind, s.GrindNum = grindOf(ann["grindSetting"])
+	s.Grind, s.GrindNum = grindOf(ann.GrindSetting)
 	s.BeanKey, s.BeanName, s.BeanID = BeanGroup(shot, lib.Beans)
-	s.Grinder, _ = ann["grinder"].(string)
-	s.BasketKey, s.BasketName = equipmentLabelOf(ann["basketId"], lib.Baskets)
-	s.PuckScreenKey, s.PuckScreenName = equipmentLabelOf(ann["puckScreenId"], lib.PuckScreens)
+	s.Grinder = strings.TrimSpace(ann.Grinder)
+	s.BasketKey, s.BasketName = equipmentLabelOf(ann.BasketID, lib.Baskets)
+	s.PuckScreenKey, s.PuckScreenName = equipmentLabelOf(ann.PuckScreenID, lib.PuckScreens)
 	s.TempStability = shots.TempStabilityDev(shot)
 	return s
 }
@@ -167,8 +196,7 @@ func sampleOf(shot shots.Shot, score *int, lib library.Library) Sample {
 // equipmentLabelOf resolves an annotation's equipment id to its group key (the id
 // as decimal text, "" when unset) and current library name ("" when the entry
 // is gone or unnamed), mirroring _equipmentName from the shots view.
-func equipmentLabelOf(v any, list []library.Entity) (key, name string) {
-	id := int64Of(v)
+func equipmentLabelOf(id int64, list []library.Entity) (key, name string) {
 	if id <= 0 {
 		return "", ""
 	}
@@ -186,32 +214,12 @@ func equipmentLabelOf(v any, list []library.Entity) (key, name string) {
 // without a scale (the browser's _parseGrindNum): a number is its own
 // position, and any other text is read for a number, so "Setting 13,5" gives
 // 13.5. No setting gives "", nil; text without a number gives the text alone.
-func grindOf(v any) (string, *float64) {
-	var text string
-	var n float64
-	switch g := v.(type) {
-	case nil:
-		return "", nil
-	case float64:
-		text, n = strconv.FormatFloat(g, 'f', -1, 64), g
-	case int:
-		text, n = strconv.FormatFloat(float64(g), 'f', -1, 64), float64(g)
-	case int64:
-		text, n = strconv.FormatFloat(float64(g), 'f', -1, 64), float64(g)
-	case string:
-		if g == "" {
-			return "", nil
-		}
-		text = g
-		pos, ok := grindscale.Position(nil, g)
-		if !ok {
-			return text, nil
-		}
-		n = pos
-	default:
-		return "", nil
+func grindOf(setting string) (string, *float64) {
+	pos, ok := grindscale.Position(nil, setting)
+	if !ok {
+		return setting, nil
 	}
-	return text, &n
+	return setting, &pos
 }
 
 // BeanGroup is the group a shot's bean counts under (#1625, #2319): the
@@ -219,11 +227,11 @@ func grindOf(v any) (string, *float64) {
 // lower-cased name on the shot. A mixed shot names several beans, so it
 // belongs to no bean row (#1837); a shot without a bean neither.
 func BeanGroup(shot shots.Shot, beans []library.Entity) (key, name string, id *int64) {
-	ann := annotationOf(shot)
-	if shots.IsBeanMix(ann) {
+	ann := shot.Annotation()
+	if ann.IsMix() {
 		return "", "", nil
 	}
-	coffee, _ := ann["coffee"].(string)
+	coffee := ann.Coffee
 	if bean := library.ResolveBeanForShot(shot, beans); bean != nil {
 		bid := int64Of(bean["id"])
 		name, _ = bean["name"].(string)
@@ -250,11 +258,6 @@ func profileOf(shot shots.Shot) string {
 	return n
 }
 
-func annotationOf(shot shots.Shot) map[string]any {
-	m, _ := shot["annotation"].(map[string]any)
-	return m
-}
-
 // machineOf is the shot's machine id; a shot without one belongs to
 // machine 1, as everywhere else in the app.
 func machineOf(shot shots.Shot) int64 {
@@ -276,28 +279,4 @@ func int64Of(v any) int64 {
 		return int64(n)
 	}
 	return 0
-}
-
-// RatingValue parses a stored annotation rating as an integer in 1..5, the one
-// rating parser, also used by the MCP tools (fractional and out-of-range
-// values are no rating).
-func RatingValue(v any) (int, bool) {
-	switch n := v.(type) {
-	case float64:
-		if !(n >= 1 && n <= 5) || n != math.Trunc(n) {
-			return 0, false
-		}
-		return int(n), true
-	case int:
-		if n < 1 || n > 5 {
-			return 0, false
-		}
-		return n, true
-	case int64:
-		if n < 1 || n > 5 {
-			return 0, false
-		}
-		return int(n), true
-	}
-	return 0, false
 }

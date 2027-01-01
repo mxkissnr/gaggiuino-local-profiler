@@ -1,3 +1,4 @@
+import { activeMachineIsPush } from '../shared/push-machine.js';
 import { S } from '../state/index.js';
 import { t } from '../i18n.js';
 import { localeFor } from '../constants.js';
@@ -306,7 +307,7 @@ export async function exportDevDb(): Promise<void> {
         ? t('backup_progress_download', Math.floor((received / total) * 100))
         : t('backup_progress_preparing')));
       if (!res.ok) {
-        if (window.showToast) window.showToast(t('settings_devtools_export_db_failed'));
+        showToast(t('settings_devtools_export_db_failed'));
         return;
       }
       const d = new Date();
@@ -314,10 +315,10 @@ export async function exportDevDb(): Promise<void> {
       const filename = `glp-db-export-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_` +
         `${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}.db`;
       await shareOrDownloadBlob(res.blob, filename, { title: filename });
-      if (window.showToast) window.showToast(t('backup_progress_done'));
+      showToast(t('backup_progress_done'));
     });
   } catch {
-    if (window.showToast) window.showToast(t('settings_devtools_export_db_failed'));
+    showToast(t('settings_devtools_export_db_failed'));
   }
 }
 
@@ -359,15 +360,10 @@ const POWER_BTN_CLASS = 'btn btn--quiet btn--icon';
 
 export function updatePowerButton(sw: SwitchPayload): void {
   const btn = document.getElementById('powerBtn') as HTMLButtonElement;
-  const liveBtn = document.getElementById('btnLive') as HTMLButtonElement;
-  const bnLive  = document.getElementById('bnLive');
   if (!sw.configured) {
     btn.style.display = 'none';
     S.machinePowerState = null;
-    liveBtn.style.display = '';
-    liveBtn.disabled = false;
-    liveBtn.title = '';
-    if (bnLive) bnLive.style.display = '';
+    showLiveNav(!activeMachineIsPush());
     return;
   }
   btn.style.display = '';
@@ -378,13 +374,20 @@ export function updatePowerButton(sw: SwitchPayload): void {
             : sw.state === false ? t('power_btn_off_title')
             : t('power_btn_unknown_title');
 
-  const machineOff = sw.state === false;
-  liveBtn.style.display = machineOff ? 'none' : '';
+  showLiveNav(sw.state !== false && !activeMachineIsPush());
+}
+
+// Live is offered only while there can be live data: not for a machine that is
+// switched off, nor for one that only sends finished shots (#2602). Bottom nav
+// (#403, mobile) mirrors the topbar.
+function showLiveNav(on: boolean): void {
+  const liveBtn = document.getElementById('btnLive') as HTMLButtonElement;
+  const bnLive  = document.getElementById('bnLive');
+  liveBtn.style.display = on ? '' : 'none';
   liveBtn.disabled = false;
   liveBtn.title = '';
-  // Bottom nav (#403, mobile) mirrors the same capability gate.
-  if (bnLive) bnLive.style.display = machineOff ? 'none' : '';
-  if (machineOff && S.currentMode === 'live') {
+  if (bnLive) bnLive.style.display = on ? '' : 'none';
+  if (!on && S.currentMode === 'live') {
     if (window.switchMode) window.switchMode('shots');
   }
 }
@@ -405,8 +408,8 @@ export async function toggleMachinePower(): Promise<void> {
         const sr = await getSwitch(machineId).catch(() => null);
         if (sr?.ok && S.activeMachineId === machineId) updatePowerButton(await sr.json() as SwitchPayload);
       })(); }, 2000);
-    }
-  } catch (e) { console.error('Power toggle Fehler:', e); }
+    } else showToast(t('error_generic', r.status));
+  } catch (e) { showToast(t('error_generic', (e as Error).message)); }
   finally {
     btn.disabled = false;
   }
@@ -429,9 +432,12 @@ export async function triggerSync(): Promise<void> {
       setTimeout(() => { btn.textContent = t('btn_sync'); btn.disabled = false; }, 3000);
       return;
     }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     await new Promise(res => setTimeout(res, 2500));
     if (window.loadData) await window.loadData();
     await updateStatus();
+  } catch (e) {
+    showToast(t('error_generic', (e as Error).message));
   } finally {
     if (!rateLimited) {
       btn.disabled = false;

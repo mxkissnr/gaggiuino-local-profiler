@@ -2,13 +2,15 @@ package orders
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/auth"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/ha"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 )
@@ -100,7 +102,7 @@ func (h *Handlers) activeMilks(w http.ResponseWriter, r *http.Request) {
 
 // notifyToggleKeys are the settings keys that toggle a notification (#603).
 var notifyToggleKeys = []string{
-	"notify_preheat_ready", "notify_low_stock", "notify_shop_state",
+	"notify_preheat_ready", "notify_low_stock", "notify_maintenance_due", "notify_shop_state",
 	"notify_new_order", "notify_order_status",
 }
 
@@ -109,6 +111,11 @@ func (h *Handlers) getSettings(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		internalError(w, err)
 		return
+	}
+	// #2627: the guest tablet only needs to know whether orders are open; the
+	// notification targets can name people's devices.
+	if auth.IsKioskRequest(r) {
+		s = Settings{"enabled": s["enabled"]}
 	}
 	writeJSON(w, http.StatusOK, s)
 }
@@ -166,10 +173,10 @@ func (h *Handlers) postSettings(w http.ResponseWriter, r *http.Request) {
 
 // ── Notification settings (#2359) ──────────────────────────────────────
 
-// notifyCardToggleKeys are the two notifications that fire whether or not the
-// orders feature is on: the machine finishing its preheat and a bean running
-// low. Settings -> Notifications owns them.
-var notifyCardToggleKeys = []string{"notify_preheat_ready", "notify_low_stock"}
+// notifyCardToggleKeys are the three notifications that fire whether or not the
+// orders feature is on: the machine finishing its preheat, a bean running low
+// and a maintenance task becoming due (#2587). Settings -> Notifications owns them.
+var notifyCardToggleKeys = []string{"notify_preheat_ready", "notify_low_stock", "notify_maintenance_due"}
 
 // notifySettingsView reduces the stored orders_settings blob to the values
 // GET/PUT /api/notify/settings serve. An absent toggle counts as on (the rule
@@ -196,7 +203,7 @@ func (h *Handlers) getNotifySettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // putNotifySettings serves PUT /api/notify/settings: a partial update of the
-// two toggles, merged into the same orders_settings blob POST
+// three toggles, merged into the same orders_settings blob POST
 // /api/orders/settings writes (no second copy, no migration). The notify
 // device is read-only here; it is chosen in the Orders panel. Unlike the
 // orders route, which drops a bad value silently, any other key (the device
@@ -209,14 +216,12 @@ func (h *Handlers) putNotifySettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for key, v := range body {
-		switch key {
-		case "notify_preheat_ready", "notify_low_stock":
-			if _, isBool := v.(bool); !isBool {
-				writeError(w, http.StatusBadRequest, key+" must be a boolean")
-				return
-			}
-		default:
-			writeError(w, http.StatusBadRequest, "only notify_preheat_ready and notify_low_stock can be set")
+		if !slices.Contains(notifyCardToggleKeys, key) {
+			writeError(w, http.StatusBadRequest, "only "+strings.Join(notifyCardToggleKeys, ", ")+" can be set")
+			return
+		}
+		if _, isBool := v.(bool); !isBool {
+			writeError(w, http.StatusBadRequest, key+" must be a boolean")
 			return
 		}
 	}
@@ -292,24 +297,26 @@ func (h *Handlers) broadcastShopState(ctx context.Context, s, prev Settings, rec
 		return
 	}
 
+	lang := h.ha.GetHaLanguage(ctx)
 	if opened {
 		ready, remainingMin := false, 20
 		if h.preheatInfo != nil {
 			ready, remainingMin = h.preheatInfo()
 		}
-		title := "⏳ Kaffee öffnet bald!"
-		body := fmt.Sprintf("Die Maschine heizt noch auf. Kaffee öffnet in ca. %d Min. — Bestellungen über das Menü Kaffeebar.", remainingMin)
+		title := ha.NotifyText(lang, "shop_soon_title")
+		body := ha.NotifyText(lang, "shop_soon_body", remainingMin)
 		if ready {
-			title = "☕ Kaffee ist jetzt geöffnet!"
-			body = "Die Maschine ist bereit — Bestellungen über das Menü Kaffeebar aufgeben."
+			title = ha.NotifyText(lang, "shop_open_title")
+			body = ha.NotifyText(lang, "shop_open_body")
 		}
 		for _, svc := range filtered {
 			_ = h.ha.SendNotify(ctx, svc, title, body, "glp_shop_open")
 		}
 		log.Printf("orders: shop-open broadcast sent to %d/%d device(s) (home filter)", len(filtered), len(recipients))
 	} else {
+		title, body := ha.NotifyText(lang, "shop_closed_title"), ha.NotifyText(lang, "shop_closed_body")
 		for _, svc := range filtered {
-			_ = h.ha.SendNotify(ctx, svc, "🚫 Kaffeebar geschlossen", "Die Bestellannahme wurde beendet.", "glp_shop_closed")
+			_ = h.ha.SendNotify(ctx, svc, title, body, "glp_shop_closed")
 		}
 		log.Printf("orders: shop-closed broadcast sent to %d/%d device(s) (home filter)", len(filtered), len(recipients))
 	}
@@ -344,7 +351,7 @@ func (h *Handlers) notifyServices(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) getNotifyMapping(w http.ResponseWriter, r *http.Request) {
-	orders, err := h.repo.FindActive()
+	orders, err := h.repo.FindAll()
 	if err != nil {
 		internalError(w, err)
 		return
@@ -371,6 +378,9 @@ func (h *Handlers) getNotifyMapping(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"mapping": mapping, "customers": customers})
 }
 
+// maxNotifyMappings bounds the stored user -> notify service map.
+const maxNotifyMappings = 500
+
 func (h *Handlers) postNotifyMapping(w http.ResponseWriter, r *http.Request) {
 	body, ok := decodeJSONBody(w, r)
 	if !ok {
@@ -388,8 +398,10 @@ func (h *Handlers) postNotifyMapping(w http.ResponseWriter, r *http.Request) {
 		}
 		if svc == "" {
 			delete(mapping, haUserID)
-		} else if strings.HasPrefix(svc, "notify.") {
-			mapping[haUserID] = svc
+		} else if valid, ok := NormalizeNotifyService(svc).(string); ok && len(haUserID) <= 100 {
+			if _, exists := mapping[haUserID]; exists || len(mapping) < maxNotifyMappings {
+				mapping[haUserID] = valid
+			}
 		}
 	}
 	if err := h.repo.SaveNotifyMapping(mapping); err != nil {

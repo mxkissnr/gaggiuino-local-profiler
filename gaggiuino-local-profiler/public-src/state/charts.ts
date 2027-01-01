@@ -19,6 +19,7 @@ export type ChartName =
   | 'profileBarChart'
   | 'doseDistChart'
   | 'ratioDistChart'
+  | 'energyChart'
   | 'timeOfDayChart'
   | 'dialinProgressionChart'
   | 'profilePreviewChart';

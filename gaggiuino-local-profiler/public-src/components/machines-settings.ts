@@ -5,6 +5,7 @@
 // filterShotsByMachine() (state/index.ts) and applyActiveMachineChange() below
 // use to keep the Shots list / Analytics / Live view scoped to the
 // selected machine.
+import { activeMachineIsPush, isPushMachine } from '../shared/push-machine.js';
 import { S, setState, filterShotsByMachine } from '../state/index.js';
 import * as machinesApi from '../api/machines.js';
 import { getUiPref, setUiPref } from '../ui-prefs.js';
@@ -16,16 +17,17 @@ import { THEME_PRESETS, getThemePreset, resolveTheme } from '../shared/theme-pre
 import { migrateLegacyAccent } from '../theme.js';
 import { machineIconSvg, machineIconMiniSvg } from '../machine-icon.js';
 import { renderTopbarMachineIcon } from './topbar-machine-icon.js';
-import { confirmDialog } from './confirm-dialog.js';
+import { confirmDialog, confirmDiscard } from './confirm-dialog.js';
 import { clearFieldInvalid, markFieldInvalid } from './field-error.js';
 import { confirmUpdateWithoutBackup, machineBackupsButtonHtml, openMachineBackups } from './machine-backups.js';
-import { openDetailSheet, requestCloseDetailSheet } from './detail-sheet.js';
+import { detailSheetDirty, openDetailSheet, requestCloseDetailSheet } from './detail-sheet.js';
 import { esc as escapeHtml, html, joinHtml, safeHttpUrl } from '../utils.js';
 import type { Html } from '../utils.js';
 import type { MachineRecord } from '../state/index.js';
 import type { FirmwareProgress, FirmwareVersion, MachineDeletePreview, MachineSaveInput } from '../api/types.js';
 import { safeLocalStorage } from '../storage.js';
 import { applySyncStallNotice } from './sync-stall.js';
+import { showToast } from './toast.js';
 
 // The edit form's theme selection (a preset key, or custom {a,b} stops), the
 // theme preset shape resolveTheme()/getThemePreset() hand back, and the
@@ -70,10 +72,8 @@ let _formInSheet = false;
 
 // #1044: the currently-editing gaggiuino machine's full 'system' settings
 // category, as last fetched by loadReleaseChannel() -- kept so
-// _saveReleaseChannel() can post the whole object back with only
-// releaseChannel changed (see that function's own comment for why a full
-// round trip, not a bare {releaseChannel} partial). Null while a fetch is in
-// flight or after a failed one.
+// _saveReleaseChannel() can tell whether the channel changed. Null while a
+// fetch is in flight or after a failed one.
 let _machineSystemSettings: Record<string, unknown> | null = null;
 // The machine id those settings belong to. _saveReleaseChannel() refuses to
 // post when it does not match the machine being saved (or is null), so a fast
@@ -82,6 +82,8 @@ let _machineSystemSettingsMachineId: number | null = null;
 // Bumped on every loadReleaseChannel() call so an in-flight response for a
 // machine the form no longer shows is dropped instead of filling its fields.
 let _releaseChannelReqSeq = 0;
+// #2598: the release channel the edited GaggiMate reported when the form opened.
+let _otaChannel: { machineId: number; channel: string } | null = null;
 
 (function restoreActiveMachine() {
   // #1375: the selection now lives in the shared ui_prefs store (key
@@ -391,6 +393,16 @@ export function applyActiveMachineChange(): void {
     if (last) S.primaryShotId = last.id;
     S.compareShotId = null;
   }
+  // A machine without shots shows the empty state, not the other machine's
+  // shot. Before the first load there is nothing to decide yet.
+  if (S.allShots?.length) {
+    const hasShots = S.shots.length > 0;
+    if (!hasShots) S.primaryShotId = S.compareShotId = null;
+    const empty = document.getElementById('empty-state');
+    const chartArea = document.getElementById('chart-area');
+    if (empty) empty.style.display = hasShots ? 'none' : 'flex';
+    if (chartArea) chartArea.style.display = hasShots ? 'flex' : 'none';
+  }
   // #2451: the sidebar render ends in syncRoute, so it runs once the shown
   // shot is chosen; before, the address kept the previous machine's shot.
   if (window.renderSidebar) window.renderSidebar();
@@ -409,6 +421,7 @@ export function applyActiveMachineChange(): void {
     if (window.renderBeanList) window.renderBeanList();
     if (window.renderGrinderList) window.renderGrinderList();
   }
+  syncProfilesTab();
   // #340: the Library "Profiles" tab shows the active machine's own live
   // profile list — refetch on switch so it doesn't keep showing whichever
   // machine was active when the tab was first opened. Fire-and-forget, but
@@ -419,6 +432,15 @@ export function applyActiveMachineChange(): void {
   // used to keep showing the default machine's state until the next 30s
   // poll — refresh immediately, scoped to the newly active machine.
   void updateStatus(S.activeMachineId);
+}
+
+// #2602: a machine that only sends its shots has no profiles in GLP.
+function syncProfilesTab(): void {
+  const tab = document.getElementById('libTabProfiles');
+  if (!tab) return;
+  const push = activeMachineIsPush();
+  tab.style.display = push ? 'none' : '';
+  if (push && tab.classList?.contains('active')) document.getElementById('libTabBeans')?.click();
 }
 
 export function renderMachinesList(): void {
@@ -435,7 +457,6 @@ export function renderMachinesList(): void {
     // change needed. A shot with no machineId at all belongs to the default
     // machine, matching the backend's own convention.
     const shotCount = (S.allShots || []).filter(s => (s.machineId ?? 1) === m.id).length;
-    const isGaggiuino = m.type === 'gaggiuino';
     const row = document.createElement('div');
     row.className = 'machine-row';
     row.dataset.machineId = String(m.id);
@@ -444,15 +465,14 @@ export function renderMachinesList(): void {
         <span class="machine-row-icon">${machineIconMiniSvg(m.theme, m.type)}</span>
         <span class="machine-row-text">
           <span class="machine-row-name">${escapeHtml(m.name)}</span>
-          <span class="machine-row-sub">${m.type === 'gaggimate' ? html`GaggiMate` : html`Gaggiuino`}${m.isDefault ? html` · ${tHtml('settings_machine_default')}` : html``} · ${tHtml('settings_machine_shot_count', shotCount)}</span>
+          <span class="machine-row-sub">${m.type === 'gaggimate' ? html`GaggiMate` : isPushMachine(m) ? tHtml('settings_machine_type_other') : html`Gaggiuino`}${m.isDefault ? html` · ${tHtml('settings_machine_default')}` : html``} · ${tHtml('settings_machine_shot_count', shotCount)}</span>
         </span>
       </button>
-      ${isGaggiuino ? html`<span class="badge machine-row-firmware-status">${escapeHtml(t('settings_machine_firmware_checking'))}</span><button type="button" class="btn btn--tonal machine-row-firmware-update" aria-expanded="false" style="display:none"></button>` : html``}`;
+      <span class="badge machine-row-firmware-status">${escapeHtml(t('settings_machine_firmware_checking'))}</span><button type="button" class="btn btn--tonal machine-row-firmware-update" aria-expanded="false" style="display:none"></button>`;
     row.querySelector('.machine-row-main')?.addEventListener('click', () => openMachineForm(m));
-    if (isGaggiuino) {
-      row.querySelector<HTMLElement>('.machine-row-firmware-update')?.addEventListener('click', () => toggleMachineFirmwarePanel(row));
-      void loadFirmwareStatus(m.id, row, m.host ?? '');
-    }
+    row.querySelector<HTMLElement>('.machine-row-firmware-update')?.addEventListener('click', () => toggleMachineFirmwarePanel(row));
+    if (isPushMachine(m)) row.querySelector('.machine-row-firmware-status')?.remove(); // #2602: no connection to ask
+    else void loadFirmwareStatus(m.id, row, m.host ?? '');
     // #2351: a re-render keeps the stalled-sync notice the last status poll asked for.
     applySyncStallNotice(row, m.id);
     list.appendChild(row);
@@ -577,6 +597,31 @@ function syncGaggiuinoOnlyRowsVisibility(): void {
   const show = type === 'gaggiuino' && !!id;
   const channelRow = document.getElementById('machineReleaseChannelRow');
   if (channelRow) channelRow.style.display = show ? '' : 'none';
+  // #2598: the GaggiMate row only shows once its channel is known.
+  const otaRow = document.getElementById('machineOtaChannelRow');
+  if (otaRow) otaRow.style.display = type === 'gaggimate' && _otaChannel && String(_otaChannel.machineId) === id ? '' : 'none';
+}
+
+// #2598: a GaggiMate reports its release channel with the firmware version.
+// Unlike the Gaggiuino channel it is not part of a settings block.
+async function loadOtaChannel(machineId: number): Promise<void> {
+  const seq = ++_releaseChannelReqSeq;
+  const channel = (await machinesApi.getFirmwareVersion(machineId).catch(() => null))?.channel;
+  const select = document.getElementById('machineFormOtaChannel') as HTMLSelectElement | null;
+  if (seq !== _releaseChannelReqSeq || !channel || !select) return;
+  _otaChannel = { machineId, channel };
+  select.value = channel;
+  syncGaggiuinoOnlyRowsVisibility();
+}
+
+async function saveOtaChannel(machineId: number): Promise<void> {
+  const row = document.getElementById('machineOtaChannelRow');
+  const select = document.getElementById('machineFormOtaChannel') as HTMLSelectElement | null;
+  if (!row || !select || row.style.display === 'none') return;
+  if (_otaChannel?.machineId !== machineId || select.value === _otaChannel.channel) return;
+  const r = await machinesApi.setFirmwareChannel(machineId, select.value).catch(() => null);
+  if (!r?.ok) { showToast(t('settings_machine_save_error', r?.status ?? '')); return; }
+  _firmwareFetches.delete(machineId); // the next list render asks again
 }
 
 // #2280: the label the type select shows for a type ("Gaggiuino",
@@ -605,13 +650,79 @@ export function onMachineTypeChange(): void {
   syncNameWithType();
   syncWaterSensorRowVisibility();
   syncGaggiuinoOnlyRowsVisibility();
+  syncPushMachineRows();
+}
+
+// #2602: a machine of type "other" has no address and no connection to test;
+// it has a token instead, which its firmware sends with every shot.
+function syncPushMachineRows(): void {
+  const push = (document.getElementById('machineFormType') as HTMLSelectElement | null)?.value === 'other';
+  for (const [id, shown] of [['machineHostRow', !push], ['machineFormTestBtn', !push], ['machineIngestRow', push]] as const) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = shown ? '' : 'none';
+  }
+}
+
+// Whether the machine in the form already has a token.
+let _ingestTokenExists = false;
+
+// The token itself is shown only right after it was created.
+function renderIngestToken(token: string, exists: boolean): void {
+  const input = document.getElementById('machineIngestToken') as HTMLInputElement | null;
+  const result = document.getElementById('machineIngestTokenResult');
+  const btn = document.getElementById('machineIngestTokenBtn') as HTMLButtonElement | null;
+  if (input) input.value = token;
+  if (result) result.style.display = token ? '' : 'none';
+  if (btn) btn.textContent = t(exists ? 'settings_machine_ingest_renew' : 'settings_machine_ingest_create');
+  _ingestTokenExists = exists;
+}
+
+async function loadIngestToken(id: string | number): Promise<void> {
+  const createdAt = await machinesApi.getIngestTokenCreatedAt(id).catch(() => null);
+  if (String((document.getElementById('machineFormId') as HTMLInputElement).value) !== String(id)) return;
+  if ((document.getElementById('machineIngestToken') as HTMLInputElement | null)?.value) return;
+  renderIngestToken('', createdAt !== null);
+}
+
+// Saves the form first, like the connection test, so a new machine gets its
+// token without a second visit.
+export async function createMachineIngestToken(): Promise<void> {
+  const btn = document.getElementById('machineIngestTokenBtn') as HTMLButtonElement | null;
+  if (!btn || btn.disabled) return;
+  if (_ingestTokenExists && !await confirmDialog(t('settings_machine_ingest_renew_confirm'))) return;
+  btn.disabled = true;
+  try {
+    const id = await _saveMachine();
+    if (id === null) return;
+    const idInput = document.getElementById('machineFormId') as HTMLInputElement;
+    idInput.value = String(id);
+    const token = await machinesApi.createIngestToken(id);
+    if (idInput.value !== String(id)) return;
+    if (token) renderIngestToken(token, true);
+    else showToast(t('settings_machine_ingest_failed'));
+    void loadMachines();
+  } catch {
+    showToast(t('settings_machine_ingest_failed'));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+export function copyMachineIngestToken(): void {
+  const input = document.getElementById('machineIngestToken') as HTMLInputElement | null;
+  if (!input?.value) return;
+  // Without HTTPS the browser has no clipboard; the selected text can be copied by hand.
+  input.select();
+  navigator.clipboard?.writeText(input.value)
+    .then(() => showToast(t('settings_machine_ingest_copied')))
+    .catch(() => {});
 }
 
 // #1044: GET api/machine/settings?category=system -- the settings-proxy
 // route, consumed here for the one field this form edits (releaseChannel).
 // Keeps the whole
 // fetched object in _machineSystemSettings so _saveReleaseChannel() below
-// can post it back with only releaseChannel changed.
+// knows the channel the form started with.
 async function loadReleaseChannel(machineId: number): Promise<void> {
   const select = document.getElementById('machineFormReleaseChannel') as HTMLSelectElement | null;
   if (!select) return;
@@ -657,9 +768,13 @@ async function _saveReleaseChannel(machineId: string | number): Promise<void> {
   // machine, and posting it would overwrite that machine's channel here.
   if (!_machineSystemSettings || _machineSystemSettingsMachineId !== Number(machineId)) return;
   const channel = parseInt(select.value, 10);
-  const payload = { ..._machineSystemSettings, machineId: Number(machineId), releaseChannel: channel };
+  if (channel === Number(_machineSystemSettings.releaseChannel)) return;
   try {
-    await machinesApi.saveMachineSettings('system', payload);
+    // The machine takes the whole block, so read it again: the copy from when
+    // the form opened would undo settings changed since.
+    const current = await machinesApi.getMachineSettings(Number(machineId), 'system');
+    if (!current) return;
+    await machinesApi.saveMachineSettings('system', { ...current, machineId: Number(machineId), releaseChannel: channel });
   } catch { /* best-effort -- the main machine record already saved either way */ }
 }
 
@@ -847,7 +962,7 @@ export function renderFirmwareRow(machineId: number, row: HTMLElement, data: Fir
     update.style.display = 'none';
     panel?.remove();
   } else {
-    showFirmwareStatus(status, update, t('settings_machine_firmware_badge_current', data.installed), true);
+    showFirmwareStatus(status, update, t('settings_machine_firmware_badge_current', data.installed), !!data.latest);
     status.title = t('settings_machine_firmware_installed', data.installed);
     panel?.remove();
   }
@@ -924,13 +1039,13 @@ export async function triggerMachineFirmwareUpdate(machineId: number, row: HTMLE
         if (await confirmUpdateWithoutBackup()) await triggerMachineFirmwareUpdate(machineId, row, true);
         return;
       }
-      if (window.showToast) window.showToast(t('settings_machine_firmware_trigger_failed', data.error || r.status));
+      showToast(t('settings_machine_firmware_trigger_failed', data.error || r.status));
       setFirmwareUpdateBusy(row, false);
       return;
     }
     startFirmwarePolling(machineId, row);
   } catch {
-    if (window.showToast) window.showToast(t('settings_machine_firmware_trigger_failed', ''));
+    showToast(t('settings_machine_firmware_trigger_failed', ''));
     setFirmwareUpdateBusy(row, false);
   }
 }
@@ -982,7 +1097,7 @@ function finishFirmwarePolling(
   stopFirmwarePolling(machineId);
   renderFirmwareProgressBar(row, null);
   if (result === 'success') {
-    if (window.showToast) window.showToast(t('settings_machine_firmware_update_success_toast'));
+    showToast(t('settings_machine_firmware_update_success_toast'));
     row.querySelector<HTMLElement>('.machine-row-firmware-panel')?.remove();
     const status = row.querySelector<HTMLElement>('.machine-row-firmware-status');
     const update = row.querySelector<HTMLElement>('.machine-row-firmware-update');
@@ -997,18 +1112,18 @@ function finishFirmwarePolling(
   }
   setFirmwareUpdateBusy(row, false);
   if (result === 'failed') {
-    if (window.showToast) window.showToast(t('settings_machine_firmware_update_failed_toast'));
+    showToast(t('settings_machine_firmware_update_failed_toast'));
   } else if (result === 'error') {
     // #2229: name the failed stage when the machine sends no error text, and
     // keep the message in the row, where the banner is visible again.
     let message = t('settings_machine_firmware_update_failed_toast');
     if (detail) message = t('settings_machine_firmware_migration_failed_toast', detail);
     else if (stage) message = t('settings_machine_firmware_stage_failed_toast', t(stage));
-    if (window.showToast) window.showToast(message);
+    showToast(message);
     const msgEl = row.querySelector('.machine-firmware-update-msg');
     if (msgEl) msgEl.textContent = message;
   } else {
-    if (window.showToast) window.showToast(t('settings_machine_firmware_update_timeout_toast'));
+    showToast(t('settings_machine_firmware_update_timeout_toast'));
   }
 }
 
@@ -1022,6 +1137,7 @@ const FIRMWARE_STAGE_KEYS: Record<string, string> = {
   C_FW: 'settings_machine_firmware_stage_c_fw',
   F_FW: 'settings_machine_firmware_stage_f_fw',
   F_FS: 'settings_machine_firmware_stage_f_fs',
+  D_FW: 'settings_machine_firmware_stage_d_fw', // GaggiMate (#2598)
 };
 
 // #2229: the stage label key of the step that was running when the machine
@@ -1106,7 +1222,7 @@ export function machineDialogActionsHtml(m: MachineView): Html {
   return html`<details class="lib-sheet-more machine-dialog-more">
   <summary aria-label="${tHtml('lib_sheet_more')}">⋯</summary>
   <div class="lib-sheet-menu-list">
-    ${m.type === 'gaggiuino' ? machineBackupsButtonHtml() : html``}
+    ${m.type === 'gaggiuino' || m.type === 'gaggimate' ? machineBackupsButtonHtml() : html``}
     ${!m.isDefault ? html`<button type="button" class="lib-sheet-menu-item machine-set-default-btn">${STAR_ICON_SVG} ${tHtml('settings_machine_set_default')}</button>` : html``}
     ${entriesAbove ? html`<span class="lib-sheet-menu-sep"></span>` : html``}
     <button type="button" class="lib-sheet-menu-item del machine-delete-btn">${ICON_TRASH} ${tHtml('settings_machine_delete')}</button>
@@ -1129,7 +1245,9 @@ export function wireMachineDialogActions(root: HTMLElement, m: MachineView): voi
   const backups = root.querySelector<HTMLElement>('.machine-backups-btn');
   backups?.addEventListener('click', () => {
     foldMenu();
-    void openMachineBackups(m.id, _machineRow(m.id));
+    const open = (): void => { void openMachineBackups(m.id, _machineRow(m.id)); };
+    if (!detailSheetDirty()) { open(); return; }
+    void confirmDiscard().then(discard => { if (discard) open(); });
   });
   const makeDefault = root.querySelector<HTMLButtonElement>('.machine-set-default-btn');
   makeDefault?.addEventListener('click', () => {
@@ -1168,13 +1286,21 @@ export function openMachineForm(machine?: MachineView | null, opts: { inline?: b
   _selectedTheme = machine?.theme || null;
   syncThemeFormUI();
   syncWaterSensorRowVisibility();
+  _otaChannel = null;
+  _releaseChannelReqSeq++; // drop an answer still on its way for another machine
   syncGaggiuinoOnlyRowsVisibility();
+  syncPushMachineRows();
+  renderIngestToken('', false);
+  if (machine?.id && isPushMachine(machine)) void loadIngestToken(machine.id);
   _machineSystemSettings = null;
   // #2422: a machine without host (the seeded default of a fresh install)
   // cannot answer its settings; asking would only log a 502.
   if (machine?.id && machine.type === 'gaggiuino' && machine.host) {
     void loadReleaseChannel(machine.id);
+  } else if (machine?.id && machine.type === 'gaggimate' && machine.host) {
+    void loadOtaChannel(machine.id);
   }
+  _formSaved = JSON.stringify(_formPayload());
   if (!opts.inline) {
     openDetailSheet({
       title: machine?.name || t('settings_machines_add'),
@@ -1182,6 +1308,7 @@ export function openMachineForm(machine?: MachineView | null, opts: { inline?: b
       body: html``,
       content: card,
       ...(machine?.id ? { actions: machineDialogActionsHtml(machine) } : {}),
+      dirty: () => _formInSheet && _formDirty(),
       onClose: () => {
         _formInSheet = false;
         card.style.display = 'none';
@@ -1235,6 +1362,31 @@ const MACHINE_FIELD_ERRORS: Record<string, { field: string; key: string }> = {
   host_required: { field: 'machineFormHost', key: 'settings_machine_host_required' },
 };
 
+function _formPayload(): MachineSaveInput {
+  const type = (document.getElementById('machineFormType') as HTMLSelectElement).value as NonNullable<MachineSaveInput['type']>;
+  return {
+    name: (document.getElementById('machineFormName') as HTMLInputElement).value.trim(),
+    type,
+    host: (document.getElementById('machineFormHost') as HTMLInputElement).value.trim(),
+    switchEntity: (document.getElementById('machineFormSwitch') as HTMLInputElement).value.trim() || null,
+    theme: themeForSave(_selectedTheme),
+    hasWaterSensor: type === 'gaggimate' ? ((document.getElementById('machineFormWaterSensor') as HTMLInputElement | null)?.checked || false) : false,
+  };
+}
+
+// #2625: what the form would save, to tell whether something was changed. The
+// release channel loads after the form opened, so it counts against the
+// channel the machine reported.
+let _formSaved = '';
+function _formDirty(): boolean {
+  if (JSON.stringify(_formPayload()) !== _formSaved) return true;
+  const id = Number((document.getElementById('machineFormId') as HTMLInputElement).value);
+  const picked = (field: string): string => (document.getElementById(field) as HTMLSelectElement | null)?.value ?? '';
+  if (_otaChannel?.machineId === id) return picked('machineFormOtaChannel') !== _otaChannel.channel;
+  if (!_machineSystemSettings || _machineSystemSettingsMachineId !== id) return false;
+  return Number(picked('machineFormReleaseChannel')) !== (Number(_machineSystemSettings.releaseChannel) || 0);
+}
+
 // #727: shared by saveMachineForm() and testMachineForm() so the
 // payload-building/fetch logic (and the SSRF-guard error surfacing from
 // #336) lives in exactly one place. Returns the saved machine's id on
@@ -1246,19 +1398,12 @@ const MACHINE_FIELD_ERRORS: Record<string, { field: string; key: string }> = {
 // sync picks the machine up -- so both callers save the same way.
 async function _saveMachine(): Promise<string | number | null> {
   const id = (document.getElementById('machineFormId') as HTMLInputElement).value;
-  const type = (document.getElementById('machineFormType') as HTMLSelectElement).value as 'gaggiuino' | 'gaggimate';
-  const payload: MachineSaveInput = {
-    name: (document.getElementById('machineFormName') as HTMLInputElement).value.trim(),
-    type,
-    host: (document.getElementById('machineFormHost') as HTMLInputElement).value.trim(),
-    switchEntity: (document.getElementById('machineFormSwitch') as HTMLInputElement).value.trim() || null,
-    theme: themeForSave(_selectedTheme),
-    hasWaterSensor: type === 'gaggimate' ? ((document.getElementById('machineFormWaterSensor') as HTMLInputElement | null)?.checked || false) : false,
-  };
+  const payload = _formPayload();
+  const sent = JSON.stringify(payload);
   const resultEl = document.getElementById('machineFormTestResult');
   // #2448: a blank name or host is refused by Go anyway (#2279), so the form
   // marks the field at once instead of sending a request known to fail.
-  const missing = !payload.name ? MACHINE_FIELD_ERRORS.name_required : !payload.host ? MACHINE_FIELD_ERRORS.host_required : undefined;
+  const missing = !payload.name ? MACHINE_FIELD_ERRORS.name_required : !payload.host && !isPushMachine(payload) ? MACHINE_FIELD_ERRORS.host_required : undefined;
   if (missing) {
     if (resultEl) resultEl.textContent = '';
     markFieldInvalid(document.getElementById(missing.field), t(missing.key));
@@ -1266,6 +1411,7 @@ async function _saveMachine(): Promise<string | number | null> {
   }
   const r = await machinesApi.saveMachine(id || null, payload);
   if (r.ok) {
+    _formSaved = sent;
     const data = await r.json().catch(() => ({})) as { error?: string; id?: number; reachable?: boolean };
     return id || data?.id || null;
   }
@@ -1279,7 +1425,7 @@ async function _saveMachine(): Promise<string | number | null> {
     markFieldInvalid(document.getElementById(fieldError.field), t(fieldError.key));
     return null;
   }
-  if (resultEl) resultEl.textContent = t('settings_machine_save_error', data.error || r.status);
+  if (resultEl) resultEl.textContent = data.code === 'type_has_shots' ? t('settings_machine_type_has_shots') : t('settings_machine_save_error', data.error || r.status);
   return null;
 }
 
@@ -1328,6 +1474,7 @@ export async function saveMachineForm(): Promise<void> {
     // #1044: a no-op unless the release-channel row is actually shown (see
     // syncGaggiuinoOnlyRowsVisibility()) -- safe to call unconditionally.
     await _saveReleaseChannel(id);
+    await saveOtaChannel(Number(id));
     closeMachineForm();
     void loadMachines();
     // #748: dedicated signal for an *explicit* save, separate from the
@@ -1342,8 +1489,13 @@ export async function saveMachineForm(): Promise<void> {
 // badge/actions and getDefaultMachineId() consumers (views/live.ts,
 // applyDefaultMachineAccentTheme() below) pick up the change.
 export async function setDefaultMachine(id: number): Promise<void> {
-  const r = await machinesApi.setDefaultMachine(id);
-  if (r.ok) void loadMachines();
+  try {
+    const r = await machinesApi.setDefaultMachine(id);
+    if (r.ok) void loadMachines();
+    else showToast(t('error_generic', r.status));
+  } catch (e) {
+    showToast(t('error_generic', (e as Error).message));
+  }
 }
 
 // #753/#2316: a machine delete removes the machine's data, so the confirm
@@ -1360,7 +1512,7 @@ const DELETE_REFUSED_KEYS: Record<string, string> = {
 async function showDeleteRefusal(r: Response): Promise<void> {
   const body = await r.json().catch(() => ({})) as { code?: string };
   const key = (body.code && DELETE_REFUSED_KEYS[body.code]) || 'settings_machine_delete_failed';
-  if (window.showToast) window.showToast(t(key));
+  showToast(t(key));
 }
 
 // #2316: deleting a machine deletes all of its data. The server counts what

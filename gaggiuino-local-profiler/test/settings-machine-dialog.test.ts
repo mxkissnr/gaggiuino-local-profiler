@@ -4,6 +4,11 @@
 // row actions in the sheet bar's ⋯ menu.
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 
+// The tests watch toasts on their window stub.
+vi.mock('../public-src/components/toast.js', () => ({
+  showToast: (...args: unknown[]) => { (globalThis as unknown as { window?: { showToast?: (...a: unknown[]) => void } }).window?.showToast?.(...args); },
+}));
+
 // vitest's node environment has no browser globals; stub them through a loose
 // view of globalThis (the same bridge the other component tests use).
 const g = globalThis as unknown as Record<string, unknown>;
@@ -13,10 +18,16 @@ g.window ??= globalThis;
 
 const dialogs = vi.hoisted(() => ({
   confirmDialog: vi.fn<(message: string, opts?: { confirmLabel?: string; destructive?: boolean }) => Promise<boolean>>(),
+  confirmDiscard: vi.fn<() => Promise<boolean>>(),
   showToast: vi.fn<(message: string) => void>(),
+  openMachineBackups: vi.fn<(id: number, anchor: HTMLElement | null) => Promise<void>>(),
 }));
 
-vi.mock('../public-src/components/confirm-dialog.js', () => ({ confirmDialog: dialogs.confirmDialog }));
+vi.mock('../public-src/components/confirm-dialog.js', () => ({ confirmDialog: dialogs.confirmDialog, confirmDiscard: dialogs.confirmDiscard }));
+vi.mock('../public-src/components/machine-backups.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../public-src/components/machine-backups.js')>()),
+  openMachineBackups: dialogs.openMachineBackups,
+}));
 
 // #2316: the delete flow reads the preview and sends DELETE through the
 // machines API, so both calls are faked per case.
@@ -238,6 +249,29 @@ describe('the machine dialog (#2038)', () => {
     expect(fakeElement('machineFormCard').style.display).toBe('none');
   });
 
+  it('asks before the backups replace a form with unsaved changes (#2644)', async () => {
+    const root = fake();
+    wireMachineDialogActions(root as unknown as HTMLElement, saved);
+    const openBackups = (): void => root.querySelector('.machine-backups-btn').handlers.click?.();
+    let dirty = true;
+    openDetailSheet({ title: 'form', body: html``, dirty: () => dirty });
+
+    dialogs.confirmDiscard.mockResolvedValueOnce(false);
+    openBackups();
+    await dialogs.confirmDiscard.mock.results[0]?.value;
+    expect(dialogs.openMachineBackups).not.toHaveBeenCalled();
+
+    dialogs.confirmDiscard.mockResolvedValueOnce(true);
+    openBackups();
+    await vi.waitFor(() => expect(dialogs.openMachineBackups).toHaveBeenCalledTimes(1));
+
+    dirty = false;
+    openBackups();
+    expect(dialogs.openMachineBackups).toHaveBeenCalledTimes(2);
+    expect(dialogs.confirmDiscard).toHaveBeenCalledTimes(2);
+    closeDetailSheet();
+  });
+
   it('folds the menu and confirms before deleting', async () => {
     const root = fake();
     wireMachineDialogActions(root as unknown as HTMLElement, saved);
@@ -334,6 +368,7 @@ describe('the machine dialog (#2038)', () => {
     expect(first.innerHTML).not.toContain('machine-row-badge');
     expect(first.innerHTML).toContain('<span class="badge machine-row-firmware-status">');
     expect(first.innerHTML).toContain('<button type="button" class="btn btn--tonal machine-row-firmware-update" aria-expanded="false" style="display:none">');
-    expect(second.innerHTML).not.toContain('machine-row-firmware');
+    // #2595: a GaggiMate row carries the badge as well.
+    expect(second.innerHTML).toContain('<span class="badge machine-row-firmware-status">');
   });
 });

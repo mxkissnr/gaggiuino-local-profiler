@@ -14,7 +14,6 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/analytics"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
@@ -78,6 +77,8 @@ type shotMetrics struct {
 	ExtractionS        *float64 `json:"extraction_s,omitempty" jsonschema:"extraction duration, seconds"`
 	Channeling         bool     `json:"channeling" jsonschema:"whether the pressure trace shows channeling"`
 	AvgPressureBar     *float64 `json:"avg_pressure_bar,omitempty" jsonschema:"mean active pressure, bar"`
+	EnergyWh           *float64 `json:"energy_wh,omitempty" jsonschema:"energy the machine's own meter counted during the brew, Wh"`
+	EnergyCostEUR      *float64 `json:"energy_cost_eur,omitempty" jsonschema:"cost of that energy, EUR (needs an electricity price)"`
 }
 
 type comparativeAdvice struct {
@@ -402,11 +403,11 @@ func getShot(svc *shots.Service, in getShotInput) (getShotOutput, error) {
 		MachineID:      machineIDOf(shot),
 		ProfileName:    profileNameOf(shot),
 		Bean:           shotBeanLabel(shot),
-		GrindSetting:   annotationString(shot, "grindSetting"),
+		GrindSetting:   shot.Annotation().GrindSetting,
 		UsedBeanTarget: detail.UsedBeanTarget,
 	}
 	out.BeanComponents = beanComponents(shot)
-	out.Notes = truncate(annotationString(shot, "notes"), 200)
+	out.Notes = truncate(shot.Annotation().Notes, 200)
 	if score != nil {
 		s := *score
 		out.Score = &s
@@ -432,7 +433,7 @@ func getShot(svc *shots.Service, in getShotInput) (getShotOutput, error) {
 			BestScore:        advice.BestScore,
 		}
 	}
-	if advice := shots.ShotGrindAdvice(shot, detail.TimeTarget, "en"); advice != nil {
+	if advice := shots.ShotGrindAdvice(shot, detail.Targets(), "en"); advice != nil {
 		out.GrindAdvice = &grindAdvice{Type: advice.Type, Text: advice.Text}
 	}
 	if in.IncludeCurve {
@@ -538,7 +539,7 @@ func toCompareShot(shot shots.Shot, score *int) compareShot {
 		ID:           intField(shot, "id"),
 		ProfileName:  profileNameOf(shot),
 		Bean:         shotBeanLabel(shot),
-		GrindSetting: annotationString(shot, "grindSetting"),
+		GrindSetting: shot.Annotation().GrindSetting,
 	}
 	if score != nil {
 		s := *score
@@ -562,9 +563,9 @@ func toShotSummary(shot shots.Shot, score *int) shotSummary {
 		MachineID:    machineIDOf(shot),
 		ProfileName:  profileNameOf(shot),
 		Bean:         shotBeanLabel(shot),
-		GrindSetting: annotationString(shot, "grindSetting"),
+		GrindSetting: shot.Annotation().GrindSetting,
 	}
-	out.Notes = truncate(annotationString(shot, "notes"), 200)
+	out.Notes = truncate(shot.Annotation().Notes, 200)
 	if score != nil {
 		s := *score
 		out.Score = &s
@@ -595,6 +596,9 @@ func buildMetrics(shot shots.Shot) *shotMetrics {
 		out.ExtractionS = optionalFloat(true, m.ExtractionSecs)
 	}
 	out.AvgPressureBar = optionalFloat(m.HasAvgPressure, m.AvgPressureBar)
+	out.EnergyWh = optionalFloat(m.HasEnergy, m.EnergyWh)
+	cost, hasCost := shots.ShotEnergyCost(shot)
+	out.EnergyCostEUR = optionalFloat(hasCost, cost)
 	return out
 }
 
@@ -618,9 +622,10 @@ func buildCurve(shot shots.Shot, points int) *shotCurve {
 	add("target_pressure", "bar", toFloats(d["targetPressure"]))
 	add("target_flow", "ml/s", toFloats(d["targetPumpFlow"]))
 	add("target_temperature", "C", toFloats(d["targetTemperature"]))
+	times := downsample(scaleTenths(toFloats(d["timeInShot"])), points)
 	return &shotCurve{
-		Points: points,
-		TimeS:  downsample(scaleTenths(toFloats(d["timeInShot"])), points),
+		Points: len(times), // a short shot has fewer samples than asked for
+		TimeS:  times,
 		Series: series,
 	}
 }
@@ -628,7 +633,7 @@ func buildCurve(shot shots.Shot, points int) *shotCurve {
 // shotBeanLabel is the bean name the read tools report: "A + B" for a mixed
 // shot, its single coffee name otherwise.
 func shotBeanLabel(shot shots.Shot) string {
-	return shots.BeanLabel(annotationMap(shot))
+	return shot.Annotation().BeanLabel()
 }
 
 // shotBeanMatches reports whether the (already lowercased) bean filter needle
@@ -638,10 +643,10 @@ func shotBeanMatches(shot shots.Shot, bean string) bool {
 	if bean == "" {
 		return true
 	}
-	if strings.Contains(strings.ToLower(annotationString(shot, "coffee")), bean) {
+	if strings.Contains(strings.ToLower(shot.Annotation().Coffee), bean) {
 		return true
 	}
-	for _, part := range shots.BeanMix(annotationMap(shot)) {
+	for _, part := range shot.Annotation().Mix {
 		if strings.Contains(strings.ToLower(part.Coffee), bean) {
 			return true
 		}
@@ -652,7 +657,7 @@ func shotBeanMatches(shot shots.Shot, bean string) bool {
 // beanComponents lists a mixed shot's parts in dose order; nil (and so omitted
 // from the JSON) for a single-bean shot.
 func beanComponents(shot shots.Shot) []beanComponent {
-	parts := shots.BeanMix(annotationMap(shot))
+	parts := shot.Annotation().Mix
 	if len(parts) == 0 {
 		return nil
 	}
@@ -741,21 +746,10 @@ func annotationMap(shot shots.Shot) map[string]any {
 	return m
 }
 
-func annotationString(shot shots.Shot, key string) string {
-	v, _ := annotationMap(shot)[key].(string)
-	return v
-}
-
-// ratingValue parses a stored annotation rating as an integer in 1..5; the
-// rule lives in the analytics package, so the MCP tools and the statistics
-// share the one parser.
-func ratingValue(v any) (int, bool) {
-	return analytics.RatingValue(v)
-}
-
-// ratingOf reads shot's annotation rating through ratingValue.
+// ratingOf is the shot's rating from 1 to 5; ok is false without one.
 func ratingOf(shot shots.Shot) (int, bool) {
-	return ratingValue(annotationMap(shot)["rating"])
+	r := shot.Annotation().Rating
+	return r, r != 0
 }
 
 func optionalFloat(ok bool, v float64) *float64 {

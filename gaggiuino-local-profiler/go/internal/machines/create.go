@@ -28,6 +28,9 @@ type ValidationError = httputil.ValidationError
 // comes back as a *ValidationError, mirroring createMachine's own
 // "always a 400" mapping for both validate() and the SSRF guard.
 func CreateMachineChecked(ctx context.Context, registry *Registry, in MachineInput) (*Machine, error) {
+	if in.Type != nil && *in.Type == TypeOther {
+		in.Host = new(string)
+	}
 	if err := requireNameAndHost(in); err != nil {
 		return nil, err
 	}
@@ -59,7 +62,7 @@ func requireNameAndHost(in MachineInput) error {
 	if in.Name != nil && strings.TrimSpace(*in.Name) == "" {
 		return &ValidationError{Message: "name is required", Code: "name_required"}
 	}
-	if in.Host != nil && strings.TrimSpace(*in.Host) == "" {
+	if in.Host != nil && strings.TrimSpace(*in.Host) == "" && (in.Type == nil || *in.Type != TypeOther) {
 		return &ValidationError{Message: "host is required", Code: "host_required"}
 	}
 	return nil

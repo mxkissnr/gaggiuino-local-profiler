@@ -1,5 +1,5 @@
-// Package machinebackups keeps a versioned list of Gaggiuino machine settings
-// backups (#1878). The machine's secrets are removed before anything is stored
+// Package machinebackups keeps a versioned list of machine settings backups of
+// Gaggiuino (#1878) and GaggiMate machines (#2600, gaggimate.go). The machine's secrets are removed before anything is stored
 // (see secretPaths), so no Wi-Fi, MQTT or visualizer credential ever reaches the
 // database; entries live in the machine_backups table keyed by machine id.
 //
@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -75,7 +76,7 @@ var secretPaths = [][]string{
 // ErrInvalidDocument reports a document GLP cannot store. Every rejection wraps
 // it with a fixed reason string; the underlying json error is never wrapped,
 // because its text can quote the input.
-var ErrInvalidDocument = errors.New("not a Gaggiuino settings backup GLP can store")
+var ErrInvalidDocument = errors.New("not a settings backup GLP can store")
 
 // parseDocument decodes raw and checks it is a settings backup whose secret
 // paths are structurally sane.
@@ -95,6 +96,9 @@ func parseDocument(raw []byte) (map[string]any, error) {
 	doc, ok := value.(map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("%w: not a JSON object", ErrInvalidDocument)
+	}
+	if isGaggiMate(doc) {
+		return doc, checkGaggiMate(doc)
 	}
 	if format, ok := doc["format"].(string); !ok || format != documentFormat {
 		return nil, fmt.Errorf("%w: unknown format", ErrInvalidDocument)
@@ -183,8 +187,15 @@ func parentsAreObjects(doc map[string]any, path []string) bool {
 }
 
 // stripSecrets deletes every secret path and every per-user Cafe Mode token
-// from doc; missing paths are fine.
-func stripSecrets(doc map[string]any) {
+// from doc; missing paths are fine. It fails only for a GaggiMate document with
+// an unknown field that looks like a credential.
+func stripSecrets(doc map[string]any) error {
+	if isGaggiMate(doc) {
+		if err := machines.StripGaggiMateBackup(doc); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalidDocument, err)
+		}
+		return nil
+	}
 	for _, path := range secretPaths {
 		parent := doc
 		found := true
@@ -203,6 +214,7 @@ func stripSecrets(doc map[string]any) {
 	if display, ok := displaySettings(doc); ok {
 		machines.StripHomeUserTokens(display)
 	}
+	return nil
 }
 
 // mergeSecrets copies every secret path that exists in current, a fresh
@@ -294,6 +306,7 @@ func encodeCanonical(doc map[string]any) ([]byte, error) {
 // prepared is a document ready to be stored: secret-free canonical bytes plus
 // the columns derived from them.
 type prepared struct {
+	MachineType      string
 	Data             []byte
 	Hash             string
 	FirmwareCore     string
@@ -302,14 +315,16 @@ type prepared struct {
 }
 
 // prepare turns a raw machine document into its stored form. Every write path
-// must go through it. The hash covers the whole secret-free document; no
-// volatile fields are known (PLAN-1878.md open question 3).
+// must go through it. The hash covers the whole secret-free document except a
+// GaggiMate's maintenance counters (contentHash).
 func prepare(raw []byte) (prepared, error) {
 	doc, err := parseDocument(raw)
 	if err != nil {
 		return prepared{}, err
 	}
-	stripSecrets(doc)
+	if err := stripSecrets(doc); err != nil {
+		return prepared{}, err
+	}
 	data, err := encodeCanonical(doc)
 	if err != nil {
 		return prepared{}, err
@@ -320,8 +335,11 @@ func prepare(raw []byte) (prepared, error) {
 	if len(data) > machines.MaxSettingsBackupBytes {
 		return prepared{}, fmt.Errorf("%w: empty or larger than 256 KiB", ErrInvalidDocument)
 	}
-	sum := sha256.Sum256(data)
-	p := prepared{Data: data, Hash: hex.EncodeToString(sum[:])}
+	hash, err := contentHash(doc, data)
+	if err != nil {
+		return prepared{}, err
+	}
+	p := prepared{Data: data, Hash: hash, MachineType: machineTypeOf(doc["format"])}
 	p.FirmwareCore, p.FirmwareFrontend = firmwareVersions(doc)
 	if profiles, ok := doc["profiles"].([]any); ok {
 		p.ProfileCount = len(profiles)
@@ -329,12 +347,34 @@ func prepare(raw []byte) (prepared, error) {
 	return p, nil
 }
 
-// firmwareVersions reads firmware.core and firmware.frontend, trimmed and cut
-// to 64 runes; anything that is not a string becomes "".
+// contentHash hashes the canonical document. A GaggiMate's counters are left
+// out, see machines.GaggiMateCounters.
+func contentHash(doc map[string]any, data []byte) (string, error) {
+	if settings, ok := doc["settings"].(map[string]any); ok && isGaggiMate(doc) {
+		doc, settings = maps.Clone(doc), maps.Clone(settings)
+		for _, key := range machines.GaggiMateCounters {
+			delete(settings, key)
+		}
+		doc["settings"] = settings
+		var err error
+		if data, err = encodeCanonical(doc); err != nil {
+			return "", err
+		}
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// firmwareVersions reads firmware.core and firmware.frontend, or display and
+// controller of a GaggiMate, trimmed and cut to 64 runes; anything that is not
+// a string becomes "".
 func firmwareVersions(doc map[string]any) (core, frontend string) {
 	firmware, ok := doc["firmware"].(map[string]any)
 	if !ok {
 		return "", ""
+	}
+	if isGaggiMate(doc) {
+		return shortString(firmware["display"]), shortString(firmware["controller"])
 	}
 	return shortString(firmware["core"]), shortString(firmware["frontend"])
 }
@@ -384,7 +424,8 @@ func (r *Repository) machineLock(machineID int64) *sync.Mutex {
 type Entry struct {
 	ID               int64  `json:"id"`
 	MachineID        int64  `json:"machineId"`
-	CreatedAt        int64  `json:"createdAt"` // Unix ms in the API, stored as Unix seconds
+	MachineType      string `json:"machineType"` // what the document is for, also when the machine is gone
+	CreatedAt        int64  `json:"createdAt"`   // Unix ms in the API, stored as Unix seconds
 	Kind             string `json:"kind"`
 	FirmwareCore     string `json:"firmwareCore"`
 	FirmwareFrontend string `json:"firmwareFrontend"`
@@ -413,6 +454,7 @@ func (r *Repository) insert(machineID int64, kind, note string, p prepared, at t
 	return Entry{
 		ID:               id,
 		MachineID:        machineID,
+		MachineType:      p.MachineType,
 		CreatedAt:        at.Unix() * 1000,
 		Kind:             kind,
 		FirmwareCore:     p.FirmwareCore,
@@ -429,7 +471,7 @@ func (r *Repository) insert(machineID int64, kind, note string, p prepared, at t
 // stay listable.
 func (r *Repository) list(machineID int64) ([]Entry, error) {
 	rows, err := r.db.Query(`SELECT id, machine_id, created_at, kind, firmware_core,
-		firmware_frontend, profile_count, size_bytes, content_hash, note
+		firmware_frontend, profile_count, size_bytes, content_hash, note, `+formatColumn+`
 		FROM machine_backups WHERE (? = 0 OR machine_id = ?)
 		ORDER BY created_at DESC, id DESC`, machineID, machineID)
 	if err != nil {
@@ -439,10 +481,12 @@ func (r *Repository) list(machineID int64) ([]Entry, error) {
 	out := []Entry{}
 	for rows.Next() {
 		var e Entry
+		var format string
 		if err := rows.Scan(&e.ID, &e.MachineID, &e.CreatedAt, &e.Kind, &e.FirmwareCore,
-			&e.FirmwareFrontend, &e.ProfileCount, &e.SizeBytes, &e.ContentHash, &e.Note); err != nil {
+			&e.FirmwareFrontend, &e.ProfileCount, &e.SizeBytes, &e.ContentHash, &e.Note, &format); err != nil {
 			return nil, fmt.Errorf("machinebackups: listing backups: %w", err)
 		}
+		e.MachineType = machineTypeOf(format)
 		e.CreatedAt *= 1000
 		out = append(out, e)
 	}
@@ -456,10 +500,11 @@ func (r *Repository) list(machineID int64) ([]Entry, error) {
 // row has that id. The document is secret-free by construction (every write goes
 // through prepare).
 func (r *Repository) get(id int64) (e Entry, data string, found bool, err error) {
+	var format string
 	err = r.db.QueryRow(`SELECT id, machine_id, created_at, kind, firmware_core,
-		firmware_frontend, profile_count, size_bytes, content_hash, note, data
+		firmware_frontend, profile_count, size_bytes, content_hash, note, `+formatColumn+`, data
 		FROM machine_backups WHERE id = ?`, id).Scan(&e.ID, &e.MachineID, &e.CreatedAt, &e.Kind,
-		&e.FirmwareCore, &e.FirmwareFrontend, &e.ProfileCount, &e.SizeBytes, &e.ContentHash, &e.Note, &data)
+		&e.FirmwareCore, &e.FirmwareFrontend, &e.ProfileCount, &e.SizeBytes, &e.ContentHash, &e.Note, &format, &data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Entry{}, "", false, nil
 	}
@@ -467,6 +512,7 @@ func (r *Repository) get(id int64) (e Entry, data string, found bool, err error)
 		return Entry{}, "", false, fmt.Errorf("machinebackups: reading backup %d: %w", id, err)
 	}
 	e.CreatedAt *= 1000
+	e.MachineType = machineTypeOf(format)
 	return e, data, true, nil
 }
 
@@ -529,7 +575,10 @@ type Client interface {
 	GetSettingsBackup(ctx context.Context, m *machines.Machine) ([]byte, error)
 }
 
-var _ Client = (*machines.GaggiuinoAdapter)(nil)
+var (
+	_ Client = (*machines.GaggiuinoAdapter)(nil)
+	_ Client = (*machines.GaggiMateAdapter)(nil)
+)
 
 // AdapterProvider is the machine handler surface that resolves an adapter for a
 // machine (machines.Handlers.GetAdapter).
@@ -538,10 +587,10 @@ type AdapterProvider interface {
 }
 
 // ClientFor turns p into the scheduler's per-machine client lookup. Only a
-// Gaggiuino machine whose adapter implements Client gets one.
+// machine of a supported type whose adapter implements Client gets one.
 func ClientFor(p AdapterProvider) func(m *machines.Machine) (Client, bool) {
 	return func(m *machines.Machine) (Client, bool) {
-		if p == nil || m == nil || m.Type != "gaggiuino" {
+		if p == nil || m == nil || !Supported(m.Type) {
 			return nil, false
 		}
 		adapter, err := p.GetAdapter(m)
@@ -667,7 +716,7 @@ func (s *Scheduler) tick(ctx context.Context) {
 }
 
 func (s *Scheduler) backupIfDue(ctx context.Context, m *machines.Machine, set Settings) {
-	if m == nil || !m.Enabled || m.Type != "gaggiuino" || strings.TrimSpace(m.Host) == "" {
+	if m == nil || !m.Enabled || !Supported(m.Type) || strings.TrimSpace(m.Host) == "" {
 		return
 	}
 	if set.Schedule == ScheduleOff {
@@ -702,7 +751,7 @@ func (s *Scheduler) backupIfDue(ctx context.Context, m *machines.Machine, set Se
 		s.checked[m.ID] = now
 		if !s.unsupportedLogged[m.ID] {
 			s.unsupportedLogged[m.ID] = true
-			log.Printf("machinebackups: machine %d firmware has no settings backup (needs Gaggiuino main-8aaf6f0 or later)", m.ID)
+			log.Printf("machinebackups: machine %d firmware has no settings backup (needs %s)", m.ID, minFirmware(m.Type))
 		}
 		return
 	case errors.Is(err, ErrInvalidDocument):

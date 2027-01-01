@@ -1,10 +1,10 @@
 import { S } from '../state/index.js';
 import { t, tHtml } from '../i18n.js';
 import { localeFor } from '../constants.js';
-import { esc, html, joinHtml, scoreClass, formatTimeLabel, groupShotsByDay } from '../utils.js';
-import type { Html } from '../utils.js';
+import { esc, html, joinHtml, scoreClass, formatTimeLabel, groupShotsByDay, formatDecimal } from '../utils.js';
+import type { Html, ShotGroup } from '../utils.js';
 import { STAR_ICON_SVG , SNOWFLAKE_ICON_SVG, CLOSE_ICON_SVG} from '../icons.js';
-import { resolveBeanForAnnotation } from '../views/shots/utils.js';
+import { calcShotScore, resolveBeanForAnnotation } from '../views/shots/utils.js';
 import { beanLabel, beanMix } from '../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../shared/bean-mix.js';
 import type { ShotMeta } from '../state/index.js';
@@ -42,13 +42,25 @@ interface SidebarShot extends ShotMeta {
 // These are imported lazily via window to avoid circular dependencies
 // updateView is on window, calcShotScore/getShotData are set from shots.ts
 
-// #969: collapsed month groups render lazily — instead of building (and
-// running window.calcShotScore for) every wrapper in a multi-year history up
-// front, a collapsed group appends an empty body and stashes its shot list
-// here. toggleMonthGroup() drains its entry on first expand; an active search
-// in filterShots() drains the whole map. Module-level rather than on the DOM
-// node because a dataset can't hold objects.
+// #969: a collapsed month group appends an empty body and stashes its shot
+// list here; toggleMonthGroup() drains its entry on first expand.
+// Module-level rather than on the DOM node because a dataset can't hold
+// objects.
 const _pendingMonthShots = new Map<string, SidebarShot[]>();
+
+// #2656: the list is built from the shots that match the current search and
+// bean filter, at most CHUNK_SIZE rows at a time. `_rowsToCome` holds the ids
+// of the rows still to build, so buildShotRow() can tell whether a shot is in
+// the current list and can be reached without building a collapsed month.
+const CHUNK_SIZE = 100;
+let _listEl: HTMLElement | null = null;
+let _listIterator: Generator<number, void, void> | null = null;
+let _listObserver: IntersectionObserver | null = null;
+let _listSentinel: HTMLElement | null = null;
+const _rowsToCome = new Set<number>();
+let _monthKeyByShotId = new Map<number, string>();
+let _reachedMonths = new Set<string>();
+let _builtRowCount = 0;
 
 function starRepeat(n: number): Html {
   return joinHtml(Array.from({ length: n }, () => STAR_ICON_SVG));
@@ -60,8 +72,9 @@ function starRepeat(n: number): Html {
 let _quickRateShotId: number | null = null;
 
 // #2152: a day group is headed by the shared section title with a counter of
-// its shots; filterShots() keeps the counter on the shots a search leaves
-// visible. #2278 heads the date-unknown shots the same way.
+// its shots; a search builds the groups from matching shots only, so the
+// counter is the size of the day group. #2278 heads the date-unknown shots
+// the same way.
 function _daySeparator(key: string, label: string, count: number): HTMLElement {
   const sep = document.createElement('div');
   sep.className = 'section-title day-sep';
@@ -74,19 +87,161 @@ function _daySeparator(key: string, label: string, count: number): HTMLElement {
   return sep;
 }
 
-export function renderSidebar(): void {
-  const el = document.getElementById('shots') as HTMLElement;
-  el.innerHTML = html``;
-  _pendingMonthShots.clear(); // #969: repopulated below for whatever stays collapsed this render
-  updateFlapCounter(S.shots.length);
-  _quickRateShotId = newestUnratedShotId(S.shots);
+function _stopList(): void {
+  _listObserver?.disconnect();
+  _listObserver = null;
+  _listSentinel?.remove();
+  _listSentinel = null;
+  _listIterator = null;
+  _rowsToCome.clear();
+}
 
-  const shots = sortedShots();
-  // #412: day-separator groups only make sense in chronological order —
-  // score/rating/duration sort would scatter unrelated days under
-  // confusing headers, same reasoning the old month-grouping used.
+function _finishList(): void {
+  if (_listObserver && _listSentinel) _listObserver.unobserve(_listSentinel);
+  _listObserver?.disconnect();
+  _listObserver = null;
+  _listSentinel?.remove();
+  _listSentinel = null;
+  _listIterator = null;
+  _rowsToCome.clear();
+}
+
+function _advanceChunk(limit: number): void {
+  if (!_listIterator) return;
+  const observer = _listObserver;
+  const sentinel = _listSentinel;
+  const el = _listEl;
+  if (sentinel) {
+    observer?.unobserve(sentinel);
+    sentinel.remove();
+  }
+  for (let i = 0; i < limit; i++) {
+    if (!_listIterator) break;
+    const next = _listIterator.next();
+    if (next.done) { _listIterator = null; break; }
+    _rowsToCome.delete(next.value);
+    _builtRowCount++;
+  }
+  if (!_listIterator) { _finishList(); return; }
+  if (observer && sentinel && el) {
+    el.appendChild(sentinel);
+    observer.observe(sentinel);
+  }
+}
+
+function _startObserver(): void {
+  if (!_listEl || !_listIterator) return;
+  if (typeof IntersectionObserver === 'undefined') {
+    while (_listIterator) _advanceChunk(CHUNK_SIZE);
+    return;
+  }
+  const sentinel = document.createElement('div');
+  sentinel.setAttribute('aria-hidden', 'true');
+  sentinel.style.height = '1px';
+  _listEl.appendChild(sentinel);
+  const observer = new IntersectionObserver(entries => {
+    if (observer !== _listObserver) return;
+    if (!entries.some(e => e.isIntersecting)) return;
+    _advanceChunk(CHUNK_SIZE);
+  });
+  _listObserver = observer;
+  _listSentinel = sentinel;
+  observer.observe(sentinel);
+}
+
+function* _walkShotList(
+  el: HTMLElement,
+  flatShots: SidebarShot[] | null,
+  groups: ShotGroup<SidebarShot>[] | null,
+  undated: SidebarShot[],
+  filtering: boolean,
+): Generator<number, void, void> {
+  if (groups === null) {
+    for (const shot of flatShots ?? []) {
+      el.appendChild(_buildShotWrapper(shot));
+      yield shot.id;
+    }
+    return;
+  }
+  for (const group of groups) {
+    if (group.tier === 'month') {
+      // #439: month-tier groups collapse behind a clickable header,
+      // restoring the pre-#399 accordion — collapsed by default unless this
+      // session already expanded it (S._expandedMonths survives re-renders
+      // but resets on a fresh page load). While a search or bean filter is
+      // active every month group is open.
+      const expanded = filtering || S._expandedMonths.has(group.key);
+      const header = document.createElement('button');
+      header.type = 'button';
+      header.className = 'sidebar-month-header';
+      header.dataset.action = 'toggle-month-group';
+      header.dataset.id = group.key;
+      header.textContent = `${expanded ? '▾' : '▸'} ${group.label}`;
+      el.appendChild(header);
+
+      const body = document.createElement('div');
+      body.className = 'sidebar-month-body';
+      body.id = `monthGroup-${group.key}`;
+      body.style.display = expanded ? '' : 'none';
+      el.appendChild(body);
+      _reachedMonths.add(group.key);
+      // #969: only an expanded month builds its rows — a collapsed one appends
+      // an empty body and stashes its shots, then builds on first expand, so a
+      // long history never builds wrappers it isn't showing.
+      if (expanded) {
+        for (const shot of group.shots) {
+          body.appendChild(_buildShotWrapper(shot));
+          yield shot.id;
+        }
+      } else {
+        _pendingMonthShots.set(group.key, group.shots);
+      }
+    } else {
+      el.appendChild(_daySeparator(group.key, group.label, group.shots.length));
+      for (const shot of group.shots) {
+        el.appendChild(_buildShotWrapper(shot));
+        yield shot.id;
+      }
+    }
+  }
+  if (undated.length) {
+    el.appendChild(_daySeparator('unknown', t('shot_date_unknown'), undated.length));
+    for (const shot of undated) {
+      el.appendChild(_buildShotWrapper(shot));
+      yield shot.id;
+    }
+  }
+}
+
+function _renderShotList(reset: boolean): void {
+  const previousBuilt = _builtRowCount;
+  _stopList();
+  const el = document.getElementById('shots');
+  if (!el) return;
+  _pendingMonthShots.clear();
+  _reachedMonths = new Set();
+  _monthKeyByShotId = new Map();
+  _builtRowCount = 0;
+  _listEl = el;
+  el.innerHTML = html``;
+  if (reset) el.scrollTop = 0;
+
+  const q = S.currentFilter.trim().toLowerCase();
+  const shots = sortedShots().filter(shot => shotMatchesFilter(shot, q));
+  const filtering = !!q || !!S.beanFilter;
+
+  // #2675: say why the list is empty instead of leaving it blank.
+  if (filtering && !shots.length && S.shots.length) {
+    el.innerHTML = html`<div class="shots-no-match"><p class="empty-note">${tHtml('shots_no_match')}</p><button type="button" class="btn btn--quiet" data-action="clear-shot-filter">${tHtml('bean_filter_clear')}</button></div>`;
+    return;
+  }
+
+  let flatShots: SidebarShot[] | null = null;
+  let groups: ShotGroup<SidebarShot>[] | null = null;
+  let undated: SidebarShot[] = [];
   if (S.currentSort !== 'newest') {
-    shots.forEach(shot => el.appendChild(_buildShotWrapper(shot)));
+    flatShots = shots;
+    for (const shot of shots) _rowsToCome.add(shot.id);
   } else {
     const locale = localeFor(S.currentLang);
     const formatRecent = (d: Date): string => d.toLocaleDateString(locale, { weekday: 'long', day: '2-digit', month: '2-digit' });
@@ -94,58 +249,43 @@ export function renderSidebar(): void {
     // #2278: a shot the server marks dateUnknown (machine clock not set) has
     // no real day; it goes under its own header after every dated group
     // instead of into a "January 1970" month.
-    const undated = shots.filter(shot => shot.dateUnknown === true);
+    undated = shots.filter(shot => shot.dateUnknown === true);
     const dated = undated.length ? shots.filter(shot => shot.dateUnknown !== true) : shots;
-    const groups = groupShotsByDay(dated, new Date(), t('day_today'), t('day_yesterday'), formatRecent, formatOlder);
-    groups.forEach(group => {
+    groups = groupShotsByDay(dated, new Date(), t('day_today'), t('day_yesterday'), formatRecent, formatOlder);
+    for (const group of groups) {
       if (group.tier === 'month') {
-        // #439: month-tier groups collapse behind a clickable header,
-        // restoring the pre-#399 accordion — collapsed by default unless
-        // this session already expanded it (S._expandedMonths survives
-        // re-renders but resets on a fresh page load).
-        const expanded = S._expandedMonths.has(group.key);
-        const header = document.createElement('button');
-        header.type = 'button';
-        header.className = 'sidebar-month-header';
-        header.dataset.action = 'toggle-month-group';
-        header.dataset.id = group.key;
-        header.textContent = `${expanded ? '▾' : '▸'} ${group.label}`;
-        el.appendChild(header);
-
-        const body = document.createElement('div');
-        body.className = 'sidebar-month-body';
-        body.id = `monthGroup-${group.key}`;
-        body.style.display = expanded ? '' : 'none';
-        // #969: only an expanded month builds its rows now — a collapsed one
-        // (display:none) appends an empty body and stashes its shots, then
-        // builds on first expand, so a long history never builds wrappers it
-        // isn't showing.
-        if (expanded) {
-          group.shots.forEach(shot => body.appendChild(_buildShotWrapper(shot)));
-        } else {
-          _pendingMonthShots.set(group.key, group.shots);
+        const expanded = filtering || S._expandedMonths.has(group.key);
+        for (const shot of group.shots) {
+          _monthKeyByShotId.set(shot.id, group.key);
+          if (expanded) _rowsToCome.add(shot.id);
         }
-        el.appendChild(body);
       } else {
-        el.appendChild(_daySeparator(group.key, group.label, group.shots.length));
-        group.shots.forEach(shot => el.appendChild(_buildShotWrapper(shot)));
+        for (const shot of group.shots) _rowsToCome.add(shot.id);
       }
-    });
-    if (undated.length) {
-      el.appendChild(_daySeparator('unknown', t('shot_date_unknown'), undated.length));
-      undated.forEach(shot => el.appendChild(_buildShotWrapper(shot)));
     }
+    for (const shot of undated) _rowsToCome.add(shot.id);
   }
 
+  _listIterator = _walkShotList(el, flatShots, groups, undated, filtering);
+  const target = reset ? CHUNK_SIZE : Math.max(CHUNK_SIZE, previousBuilt);
+  while (_listIterator && _builtRowCount < target) _advanceChunk(CHUNK_SIZE);
+  if (_listIterator) _startObserver();
+}
+
+export function renderSidebar(reset = false): void {
+  updateFlapCounter(S.shots.length);
+  _quickRateShotId = newestUnratedShotId(S.shots);
+  _renderShotList(reset);
   updateSidebarHighlighting();
   updateBeanFilterIndicator();
-  if (S.currentFilter || S.beanFilter) filterShots(S.currentFilter);
 }
 
 function _buildShotWrapper(shot: SidebarShot): HTMLElement {
     const wrapper = document.createElement('div');
     wrapper.className = 'shot-wrapper';
     wrapper.id = `wrapper-${shot.id}`;
+    if (shot.id === S.primaryShotId) wrapper.classList.add('active');
+    if (shot.id === S.compareShotId) wrapper.classList.add('compare-active');
 
     const divShot = document.createElement('div');
     divShot.className = 'shot';
@@ -161,7 +301,7 @@ function _buildShotWrapper(shot: SidebarShot): HTMLElement {
     // (renderSidebar()), not per-row.
     // #957: the row badge uses the server-computed score straight off the
     // metadata row — no curve fetch, list rows never carry datapoints.
-    const sc   = window.calcShotScore ? window.calcShotScore(shot) : null;
+    const sc   = calcShotScore(shot);
     // #2272: an aborted shot has no score; the server marks it and the row
     // shows that mark in the score's place.
     const scoreHtml = sc !== null && sc !== undefined
@@ -174,7 +314,7 @@ function _buildShotWrapper(shot: SidebarShot): HTMLElement {
     const durLabel = shot.duration ? formatTimeLabel(shot.duration / 10) : null;
     // #1837: a mixed shot lists every bean it used ("A + B") instead of only
     // its primary one; a single-bean shot keeps its plain coffee name.
-    const line2 = [beanLabel(ann) || null, dose ? `${dose.toFixed(1)} g` : null].filter(Boolean).join(' · ') || durLabel || '';
+    const line2 = [beanLabel(ann) || null, dose ? `${formatDecimal(dose, 1)} g` : null].filter(Boolean).join(' · ') || durLabel || '';
     // #502: which frozen-portion batch (if any) this shot's dose came from —
     // an explicit annotation-panel choice, shown at a glance in the list too.
     const frozenBadge = ann.frozenPortionId ? html`<span class="shot-frozen-icon" title="${esc(t('ann_frozen_portion'))}">${SNOWFLAKE_ICON_SVG}</span>` : html``;
@@ -213,11 +353,11 @@ function _buildShotWrapper(shot: SidebarShot): HTMLElement {
       <div class="shot-row">
         <div class="shot-text">
           <div class="shot-line1">
-            <span class="shot-line1-name"><span class="profile-name-sidebar">${esc(profileName)}</span>${machineBadge}</span>
+            <span class="shot-line1-name"><span class="profile-name-sidebar">${esc(profileName)}</span></span>
             ${grindBadgeHtml}${scoreHtml}
           </div>
           <div class="shot-line2">${frozenBadge}${esc(line2)}</div>
-          <div class="shot-line3">${starsHtml}${timeHtml}</div>
+          <div class="shot-line3">${starsHtml}${machineBadge}${timeHtml}</div>
         </div>
       </div>
     `;
@@ -253,12 +393,12 @@ function _buildShotWrapper(shot: SidebarShot): HTMLElement {
 
     const btnCmp = document.createElement('button');
     btnCmp.type = 'button';
-    // #2095: compare stays on until it is switched off, so it is a chip;
-    // updateSidebarHighlighting() sets its aria-pressed.
+    // #2095: compare stays on until it is switched off, so it is a chip.
     btnCmp.className = 'chip shot-compare';
     btnCmp.dataset.shotId = String(shot.id);
     btnCmp.innerHTML = html`⇄`;
     btnCmp.title = t('btn_compare_tooltip');
+    btnCmp.setAttribute('aria-pressed', String(shot.id === S.compareShotId));
     // #2420: the glyph alone gave every row the same name; the label names the
     // shot by the number its detail page shows.
     btnCmp.ariaLabel = t('shot_compare_with', shot.nativeId ?? shot.id);
@@ -300,11 +440,32 @@ export function toggleMonthGroup(key: string): void {
   const pending = willExpand ? _pendingMonthShots.get(key) : undefined;
   if (pending) {
     pending.forEach(shot => body.appendChild(_buildShotWrapper(shot)));
+    _builtRowCount += pending.length;
     _pendingMonthShots.delete(key);
   }
   body.style.display = willExpand ? '' : 'none';
   if (btn) btn.textContent = `${willExpand ? '▾' : '▸'} ${btn.textContent.replace(/^[▾▸]\s*/, '')}`;
   if (willExpand) S._expandedMonths.add(key); else S._expandedMonths.delete(key);
+}
+
+function _advanceUntilMonth(key: string): void {
+  while (_listIterator && !_reachedMonths.has(key)) _advanceChunk(CHUNK_SIZE);
+}
+
+export function buildShotRow(id: number): void {
+  if (!_rowsToCome.has(id)) return;
+  while (_listIterator && _rowsToCome.has(id)) _advanceChunk(CHUNK_SIZE);
+}
+
+// #2621: opens the month the shot is in, so its row exists and can be seen.
+export function revealShotMonth(id: number | null): void {
+  if (id === null) return;
+  const key = _monthKeyByShotId.get(id);
+  if (key !== undefined) {
+    _advanceUntilMonth(key);
+    if (_pendingMonthShots.has(key)) { toggleMonthGroup(key); return; }
+  }
+  buildShotRow(id);
 }
 
 // Opens a comparison with shot B (null, or the open shot itself, ends it):
@@ -355,6 +516,14 @@ export function clearBeanFilter(): void {
   filterShots(S.currentFilter);
 }
 
+// #2675: the empty list's button clears the search text and the bean filter.
+export function clearShotFilter(): void {
+  const search = document.getElementById('shotSearch') as HTMLInputElement | null;
+  if (search) { search.value = ''; search.focus(); }
+  S.currentFilter = '';
+  clearBeanFilter();
+}
+
 function updateBeanFilterIndicator(): void {
   const el = document.getElementById('beanFilterIndicator');
   if (!el) return;
@@ -385,79 +554,32 @@ function shotMatchesBeanFilter(shot: SidebarShot): boolean {
   return (shot.annotation?.coffee || '').toLowerCase() === filter.name.toLowerCase();
 }
 
-// #969: build any month bodies still rendered lazily (collapsed = empty
-// until first expand). A search reads each body's children and force-opens
-// every group, so the deferred wrappers have to exist first — otherwise a
-// match nested in a never-expanded month is silently missed.
-function _buildPendingMonthBodies(): void {
-  if (!_pendingMonthShots.size) return;
-  for (const [key, shots] of _pendingMonthShots) {
-    const body = document.getElementById(`monthGroup-${key}`);
-    if (body) shots.forEach(shot => body.appendChild(_buildShotWrapper(shot)));
-  }
-  _pendingMonthShots.clear();
+function shotMatchesQuery(shot: SidebarShot, q: string): boolean {
+  if (!q) return true;
+  const ann = shot.annotation || {};
+  // #1837: a search matches any bean of a mixed shot, not just its primary one.
+  const partNames = (beanMix(ann) || []).map(p => p.coffee);
+  const haystack = [
+    shot.profile?.name || shot.profileName || '',
+    ann.coffee || '',
+    ...partNames,
+    ann.grinder || '',
+    ann.notes || ''
+  ].join(' ').toLowerCase();
+  return haystack.includes(q);
 }
 
+function shotMatchesFilter(shot: SidebarShot, q: string): boolean {
+  return shotMatchesQuery(shot, q) && shotMatchesBeanFilter(shot);
+}
+
+// #2656: a search or bean filter rebuilds the list from the matching shots,
+// starting with the first 100 rows at the top. With no shots loaded the list
+// is left alone, so a loading or error message stays.
 export function filterShots(query: string): void {
   S.currentFilter = query;
-  const q = query.trim().toLowerCase();
-  if (q) _buildPendingMonthBodies();
-  // #969: one id->shot lookup instead of a linear S.shots.find() per wrapper
-  // — the per-row find made filtering O(n^2) over the whole list on every
-  // keystroke.
-  const shotsById = new Map<number, SidebarShot>(S.shots.map(s => [s.id, s as SidebarShot]));
-  document.querySelectorAll<HTMLElement>('#shots .shot-wrapper').forEach(wrapper => {
-    const id = parseInt(wrapper.id.replace('wrapper-', ''));
-    const shot = shotsById.get(id);
-    if (!shot) { wrapper.style.display = 'none'; return; }
-    const ann = shot.annotation || {};
-    // #1837: a search matches any bean of a mixed shot, not just its primary one.
-    const partNames = (beanMix(ann) || []).map(p => p.coffee);
-    const haystack = [
-      shot.profile?.name || shot.profileName || '',
-      ann.coffee || '',
-      ...partNames,
-      ann.grinder || '',
-      ann.notes || ''
-    ].join(' ').toLowerCase();
-    const matches = (!q || haystack.includes(q)) && shotMatchesBeanFilter(shot);
-    wrapper.style.display = matches ? '' : 'none';
-  });
-  // #412: a day-separator header with every shot underneath it filtered out
-  // would otherwise sit there empty — hide it too, until the next visible
-  // shot-wrapper sibling (i.e. the next day-sep, month-header or the list's
-  // end). Month-tier siblings are skipped here (handled separately below)
-  // rather than counted as "visible", since their own display isn't a
-  // signal about this day-sep's shots.
-  document.querySelectorAll<HTMLElement>('#shots .day-sep').forEach(sep => {
-    let sib = sep.nextElementSibling as HTMLElement | null;
-    let visible = 0;
-    while (sib && !sib.classList.contains('day-sep') && !sib.classList.contains('sidebar-month-header')) {
-      if (sib.classList.contains('shot-wrapper') && sib.style.display !== 'none') visible++;
-      sib = sib.nextElementSibling as HTMLElement | null;
-    }
-    sep.style.display = visible > 0 ? '' : 'none';
-    // #2152: the counter names the day's shots the search leaves visible.
-    const count = sep.children[0] as HTMLElement | undefined;
-    if (count) count.textContent = String(visible);
-  });
-  // #439: while actively searching, force every month group open so matches
-  // nested inside a collapsed month are actually visible; hide the
-  // header+body pair entirely if none of its shots match, and restore the
-  // session's collapse state once the query is cleared (parity with the
-  // pre-#399 behavior).
-  document.querySelectorAll<HTMLElement>('#shots .sidebar-month-body').forEach(body => {
-    const key = body.id.replace('monthGroup-', '');
-    const header = document.querySelector(`[data-action="toggle-month-group"][data-id="${key}"]`);
-    if (q) {
-      const hasVisible = [...body.children].some(c => (c as HTMLElement).style.display !== 'none');
-      body.style.display = hasVisible ? '' : 'none';
-      if (header) (header as HTMLElement).style.display = hasVisible ? '' : 'none';
-    } else {
-      body.style.display = S._expandedMonths.has(key) ? '' : 'none';
-      if (header) (header as HTMLElement).style.display = '';
-    }
-  });
+  if (!S.shots.length) return;
+  _renderShotList(true);
 }
 
 export function setSortMode(mode: string): void {
@@ -477,7 +599,7 @@ export function setSortMode(mode: string): void {
   const domId = map[mode];
   const activeBtn = domId ? document.getElementById(domId) : null;
   if (activeBtn) activeBtn.innerHTML = html`${labels[mode] || esc(mode)}${esc(arrow)}`;
-  renderSidebar();
+  renderSidebar(true);
 }
 
 export function sortedShots(): SidebarShot[] {
@@ -487,13 +609,13 @@ export function sortedShots(): SidebarShot[] {
     return S.sortAsc ? list : list.reverse();
   if (S.currentSort === 'score')
     return list.sort((a, b) => dir * (
-      ((window.calcShotScore ? window.calcShotScore(b) : null) ?? -1) -
-      ((window.calcShotScore ? window.calcShotScore(a) : null) ?? -1)
+      (calcShotScore(a) ?? -1) -
+      (calcShotScore(b) ?? -1)
     ));
   if (S.currentSort === 'rating')
-    return list.sort((a, b) => dir * ((b.annotation?.rating || 0) - (a.annotation?.rating || 0)));
+    return list.sort((a, b) => dir * ((a.annotation?.rating || 0) - (b.annotation?.rating || 0)));
   if (S.currentSort === 'duration')
-    return list.sort((a, b) => dir * ((b.duration || 0) - (a.duration || 0)));
+    return list.sort((a, b) => dir * ((a.duration || 0) - (b.duration || 0)));
   return list.reverse();
 }
 
@@ -663,6 +785,7 @@ export function selectShot(id: number): void {
   S.compareShotId = null;
   safeLocalStorage.setItem('glp_primaryShotId', String(id));
   safeLocalStorage.removeItem('glp_compareShotId');
+  revealShotMonth(id);
   updateSidebarHighlighting();
   if (window.updateView) window.updateView();
 }

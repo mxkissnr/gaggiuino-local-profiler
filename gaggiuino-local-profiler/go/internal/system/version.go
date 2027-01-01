@@ -3,6 +3,7 @@ package system
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -29,7 +30,7 @@ const versionFailureBackoff = time.Minute
 // config.yaml's `version:` is canonical; this const must match it and is
 // bumped alongside it at release time (CLAUDE.md's Versioning section).
 // Enforced by test/version-sync.test.ts and scripts/release-check.mts.
-const glpVersion = "3.12.0"
+const glpVersion = "3.13.0"
 
 // Version returns the GLP version this binary reports from GET /api/version,
 // for callers that need the same value (the MCP server identity, #1196).
@@ -137,7 +138,7 @@ func (v *versionChecker) fetchLatestTag(ctx context.Context) (string, bool) {
 	var data struct {
 		TagName string `json:"tag_name"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&data); err != nil {
 		return "", false
 	}
 	tag := strings.TrimPrefix(data.TagName, "v")

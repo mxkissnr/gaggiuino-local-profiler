@@ -128,13 +128,13 @@ async function previewWithMachines(
 describe('restore preview pending machine profile changes (#2023 slice 2)', () => {
   it('warns that pending profile changes will be lost', async () => {
     const markup = await previewWithMachines({ machines: 1, pendingProfileChanges: 3 }, true);
-    expect(markup).toContain('machines');
+    expect(markup).toContain('1 machine');
     expect(markup).toContain('3 profile changes not yet sent to the machine will be lost');
   });
 
   it('does not warn when there is nothing pending', async () => {
     const markup = await previewWithMachines({ machines: 1, pendingProfileChanges: 0 }, true);
-    expect(markup).toContain('machines');
+    expect(markup).toContain('1 machine');
     expect(markup).not.toContain('profile change');
   });
 

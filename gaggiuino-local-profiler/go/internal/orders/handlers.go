@@ -4,8 +4,10 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/auth"
@@ -41,6 +43,9 @@ type PreheatInfoFunc func() (ready bool, remainingMin int)
 // Handlers wires Service (+ Repository, the machines registry, and the HA
 // client) into net/http handlers.
 type Handlers struct {
+	// menuMu serializes the menu's read-modify-write, so two edits at once
+	// cannot drop each other.
+	menuMu      sync.Mutex
 	service     *Service
 	repo        *Repository
 	registry    *machines.Registry
@@ -162,14 +167,7 @@ func internalError(w http.ResponseWriter, err error) {
 }
 
 func decodeJSONBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
-	body, ok := httputil.DecodeJSONBody[map[string]any](w, r, jsonBodyLimit)
-	if !ok {
-		return nil, false
-	}
-	if body == nil {
-		body = map[string]any{}
-	}
-	return body, true
+	return httputil.DecodeJSONObject(w, r, jsonBodyLimit)
 }
 
 // decodeOptionalJSONBody decodes a request body that's allowed to be
@@ -284,6 +282,18 @@ func (h *Handlers) getMenu(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, menu)
 }
 
+const menuNameTaken = "a drink with this name is already on the menu"
+
+// menuHasName reports whether a drink other than exceptID is already called
+// name, ignoring case (#2632): guests cannot tell two equal names apart.
+func menuHasName(menu []MenuItem, name any, exceptID string) bool {
+	want, _ := name.(string)
+	return slices.ContainsFunc(menu, func(m MenuItem) bool {
+		have, _ := m["name"].(string)
+		return m["id"] != exceptID && strings.EqualFold(strings.TrimSpace(have), want)
+	})
+}
+
 func (h *Handlers) postMenu(w http.ResponseWriter, r *http.Request) {
 	body, ok := decodeJSONBody(w, r)
 	if !ok {
@@ -294,15 +304,26 @@ func (h *Handlers) postMenu(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "name required")
 		return
 	}
+	h.menuMu.Lock()
+	defer h.menuMu.Unlock()
 	menu, err := h.repo.GetMenu()
 	if err != nil {
 		internalError(w, err)
 		return
 	}
+	if menuHasName(menu, item["name"], "") {
+		writeError(w, http.StatusConflict, menuNameTaken)
+		return
+	}
 	// The create path always stamps a fresh id/createdAt, as it did before
 	// NormalizeMenuItem existed.
-	item["id"] = "m_" + strconv.FormatInt(time.Now().UnixMilli(), 10)
-	item["createdAt"] = time.Now().UnixMilli()
+	now := time.Now().UnixMilli()
+	n := now
+	for slices.ContainsFunc(menu, func(m MenuItem) bool { return m["id"] == "m_"+strconv.FormatInt(n, 10) }) {
+		n++ // two items in the same millisecond
+	}
+	item["id"] = "m_" + strconv.FormatInt(n, 10)
+	item["createdAt"] = now
 	menu = append(menu, item)
 	if err := h.repo.SaveMenu(menu); err != nil {
 		internalError(w, err)
@@ -334,6 +355,8 @@ func (h *Handlers) putMenuItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	h.menuMu.Lock()
+	defer h.menuMu.Unlock()
 	menu, err := h.repo.GetMenu()
 	if err != nil {
 		internalError(w, err)
@@ -351,7 +374,11 @@ func (h *Handlers) putMenuItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item := menu[idx]
-	if v := trimMax(body["name"], 200); v != "" {
+	if v := trimMax(body["name"], 200); v != "" && v != item["name"] {
+		if menuHasName(menu, v, id) {
+			writeError(w, http.StatusConflict, menuNameTaken)
+			return
+		}
 		item["name"] = v
 	}
 	if v, ok := body["emoji"].(string); ok && strings.TrimSpace(v) != "" {
@@ -383,6 +410,8 @@ func (h *Handlers) putMenuItem(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handlers) deleteMenuItem(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	h.menuMu.Lock()
+	defer h.menuMu.Unlock()
 	menu, err := h.repo.GetMenu()
 	if err != nil {
 		internalError(w, err)

@@ -13,8 +13,7 @@ import (
 
 // This file holds the library methods the REST handlers actually call:
 // getBeansInfo, computeGrinderWearStats, upsertKnownGrindSetting, setBeanImage.
-// The remaining pieces (maintenance, migrate*, checkLowStockNotify,
-// resolveBeanForAnnotation/findBeanByName) are not implemented — see doc.go.
+// The low-stock notification lives in low_stock.go.
 // computeBeanRemaining/getActiveBeans/getActiveMilks/deductMilkByName live in
 // orders_support.go; geocoding lives in geo.go.
 
@@ -181,7 +180,9 @@ func UpsertKnownGrindSetting(lib *Library, beanID int64, grinder, grindSetting s
 		filtered := make([]any, 0, len(existing))
 		for _, e := range existing {
 			em, _ := e.(Entity)
-			if onGrinder(em, g, grinder) {
+			emID := annotationID(em["grinderId"])
+			emName, _ := em["grinder"].(string)
+			if onGrinder(emID, emName, g, grinder) {
 				continue
 			}
 			filtered = append(filtered, e)
@@ -247,6 +248,9 @@ func ToggleBeanActive(repo *Repository, id int64) (bean Entity, lib Library, fou
 // it) makes the call a no-op.
 var BeanImageHook func(beanID int64)
 
+// beanImageRetryDelay is a var so tests do not wait.
+var beanImageRetryDelay = 15 * time.Second
+
 // SetBeanImage runs fire-and-forget after a bean create with an `imageUrl`
 // field — it downloads the image into memory first, then records its extension
 // on a FRESH read of the library (not the `lib` object the create handler
@@ -258,6 +262,10 @@ var BeanImageHook func(beanID int64)
 // download was in flight must never be overwritten.
 func SetBeanImage(repo *Repository, imageDir string, beanID int64, imageURL string) {
 	data, contentType := downloadBeanImage(imageURL)
+	if data == nil && isAllowedImageURL(normalizeImageURL(imageURL)) {
+		time.Sleep(beanImageRetryDelay) // one more try: most failures are a short outage
+		data, contentType = downloadBeanImage(imageURL)
+	}
 	if data == nil {
 		return
 	}

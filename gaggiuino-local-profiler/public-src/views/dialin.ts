@@ -8,15 +8,17 @@
 import { S } from '../state/index.js';
 import { t, tHtml } from '../i18n.js';
 import { localeFor } from '../constants.js';
-import { esc, formatDate, formatDelta, formatTimeLabel, html, joinHtml, scoreClass } from '../utils.js';
+import { esc, formatDate, formatDelta, formatTimeLabel, html, joinHtml, scoreClass, formatDecimal, localDecimal } from '../utils.js';
 import type { Html } from '../utils.js';
 import { safeLocalStorage } from '../storage.js';
 import { openDetailSheet } from '../components/detail-sheet.js';
-import { getShotMetrics } from '../shot-curves.js';
+import { getShotMetrics, ensureCurves, getCachedShotData } from '../shot-curves.js';
 import { COFFEE_ICON_SVG } from '../icons.js';
 import { _miniShotChart } from './shots/grind.js';
 import { getDialinPage } from '../api/analytics.js';
 import type { DialinRow, DialinVerdict } from '../api/analytics.js';
+import { updateDialinStartButton } from './dialin-wizard.js';
+import type { DialinPrefill } from './dialin-wizard.js';
 
 // The bean choice lives in a module variable for the session only: no API and
 // no stored-data change (#1465).
@@ -62,13 +64,13 @@ export function _dialinRowHtml(row: DialinRow, score: number | null, extra: stri
 
   const when = formatDate(row.timestamp * 1000, locale, 'short', true);
   const title = row.dose != null && row.yield != null && row.ratio != null
-    ? `${String(row.dose)} → ${row.yield.toFixed(1)} g · 1:${row.ratio.toFixed(1)}`
-    : row.yield != null ? `${row.yield.toFixed(1)} g` : when;
+    ? `${localDecimal(row.dose)} → ${formatDecimal(row.yield, 1)} g · 1:${formatDecimal(row.ratio, 1)}`
+    : row.yield != null ? `${formatDecimal(row.yield, 1)} g` : when;
 
   const sub: string[] = row.yield != null ? [when] : [];
   if (row.durationS != null) sub.push(`${row.durationS.toFixed(0)} s`);
   const pressure = getShotMetrics(row.id)?.avgPressureBar ?? null; // #2312: served
-  if (pressure != null) sub.push(`${pressure.toFixed(1)} bar`);
+  if (pressure != null) sub.push(`${formatDecimal(pressure, 1)} bar`);
   sub.push(...extra);
 
   // #2295: the avatar is the grind setting, named on hover and for screen
@@ -104,7 +106,7 @@ function _dialinTicks(max: number, step: number): number[] {
 // is drawn last so it lies on top and gets the accent colour from CSS.
 export function _dialinCurvesHtml(shots: { id: number }[]): Html | null {
   const kept = shots
-    .map(s => (window.getShotDataById?.(s.id)?.pressure ?? [])
+    .map(s => (getCachedShotData(s.id)?.pressure ?? [])
       .filter(p => Number.isFinite(p.x) && Number.isFinite(p.y) && p.y > 0))
     .filter(points => points.length >= 3);
   if (!kept.length) return null;
@@ -149,6 +151,7 @@ export function _dialinCurvesHtml(shots: { id: number }[]): Html | null {
 let _renderToken = 0;
 
 export async function renderDialin(): Promise<void> {
+  updateDialinStartButton();
   const select = document.getElementById('dialinCount') as HTMLSelectElement | null;
   const saved  = safeLocalStorage.getItem('glp_dialin_count');
   if (select && saved && select.value !== saved) select.value = saved;
@@ -162,6 +165,10 @@ export async function renderDialin(): Promise<void> {
   const machine = id === null || id === 'all' ? null : id;
   const page = await getDialinPage({ bean: _chosenBean ?? '', n, machine }).catch(() => null);
   if (token !== _renderToken) return; // a newer render took over
+
+  const shown = page?.beans.find(b => b.key === page.bean);
+  const shownId = Number(shown?.key.match(/^id:(\d+)$/)?.[1]);
+  _shownBean = shown ? { beanName: shown.label, ...(shownId ? { beanId: shownId } : {}) } : {};
 
   const beanSelect = document.getElementById('dialinBeanSelect') as HTMLSelectElement | null;
   if (beanSelect) {
@@ -188,7 +195,7 @@ export async function renderDialin(): Promise<void> {
   const locale = localeFor(S.currentLang);
 
   // #957: curves are lazy per shot — fetch the handful this grid shows first.
-  if (window.ensureCurves) await window.ensureCurves(rows.map(r => r.id));
+  await ensureCurves(rows.map(r => r.id));
   if (token !== _renderToken) return;
 
   const scores = rows.map(r => r.score);
@@ -218,6 +225,13 @@ export async function renderDialin(): Promise<void> {
   if (curvesChart) curvesChart.innerHTML = curves ?? html``;
   const curvesSection = document.getElementById('dialinCurves');
   if (curvesSection) curvesSection.hidden = curves === null;
+}
+
+// The bean the page shows, as the wizard's prefill; nothing for all beans.
+let _shownBean: DialinPrefill = {};
+
+export function shownDialinBean(): DialinPrefill {
+  return _shownBean;
 }
 
 export function setDialinBean(key: string): void {

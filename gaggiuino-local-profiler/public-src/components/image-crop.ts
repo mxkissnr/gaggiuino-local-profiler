@@ -3,6 +3,7 @@
 // and pan (drag/touch) an image against a fixed crop guide, then exports a
 // JPEG blob plus the crop rectangle and the uncropped original (#1845).
 import { t } from '../i18n.js';
+import { showToast } from './toast.js';
 import { esc, html } from '../utils.js';
 import { CLOSE_ICON_SVG } from '../icons.js';
 import { attachDialogKeyboard } from './dialog-a11y.js';
@@ -195,11 +196,13 @@ export function openCropEditor(file: Blob, opts: CropEditorOptions = {}): Promis
   const shape = opts.shape ?? 'circle';
   const aspect = opts.aspect ?? 'square';
   return new Promise((resolve) => {
+    // E.g. an iPhone HEIC photo in a desktop browser.
+    const unreadable = (): void => { showToast(t('photo_unreadable')); resolve(null); };
     const reader = new FileReader();
-    reader.onerror = () => resolve(null);
+    reader.onerror = unreadable;
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => resolve(null);
+      img.onerror = unreadable;
       img.onload = () => _buildEditor(img, shape, aspect, opts, resolve);
       img.src = reader.result as string;
     };

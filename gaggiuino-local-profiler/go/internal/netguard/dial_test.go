@@ -114,3 +114,16 @@ func TestAssertHostResolved_StripsResolverAddress(t *testing.T) {
 		t.Fatalf("expected errors.As to still find a *net.DNSError, got %T: %v", err, err)
 	}
 }
+
+// #2632: an address without a host never reaches the resolver, whose error
+// would name nothing ("lookup : no such host").
+func TestAssertHostResolved_EmptyHost(t *testing.T) {
+	lookup := func(context.Context, string) ([]net.IPAddr, error) {
+		t.Fatal("an empty host was looked up")
+		return nil, nil
+	}
+	_, err := AssertHostResolved(context.Background(), "", func(net.IP) bool { return false }, lookup)
+	if err == nil || !strings.Contains(err.Error(), "no host name") {
+		t.Fatalf("err = %v, want it to say that the host name is missing", err)
+	}
+}

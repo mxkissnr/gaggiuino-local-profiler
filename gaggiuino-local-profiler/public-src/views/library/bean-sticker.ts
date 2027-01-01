@@ -3,7 +3,7 @@ import { t } from '../../i18n.js';
 import { showToast } from '../../components/toast.js';
 import * as libraryApi from '../../api/library.js';
 import { invalidateBeanImage } from '../../bean-image.js';
-import { apiFetch } from '../../api/transport.js';
+import { getPhoto, getPhotoOriginal } from '../../api/photos.js';
 import { openCropEditor, isValidCrop } from '../../components/image-crop.js';
 import { cropAndUploadPhoto, adjustPhoto, saveNewPhoto, savedPhotoRow } from '../../photo-upload.js';
 import type { NewPhoto, PhotoCropShape } from '../../photo-upload.js';
@@ -57,11 +57,16 @@ async function _storeBeanPhoto(id: number, r: Response): Promise<boolean> {
 export async function uploadBeanImage(id: number, input: HTMLInputElement): Promise<void> {
   const file = input.files?.[0];
   if (!file) return;
-  const r = await cropAndUploadPhoto(libraryApi.libraryImageUrl('bean', id), file, BEAN_PHOTO);
-  // eslint-disable-next-line require-atomic-updates -- `input` is a per-call function parameter (the DOM element passed in), not shared state
-  input.value = '';
-  if (!r) return;
-  await _storeBeanPhoto(id, r);
+  try {
+    const r = await cropAndUploadPhoto(libraryApi.libraryImageUrl('bean', id), file, BEAN_PHOTO);
+    // The edit form has no save button, so say that the photo is stored.
+    if (r && await _storeBeanPhoto(id, r)) showToast(t('autosave_saved'));
+  } catch (e) {
+    showToast(t('error_generic', (e as Error).message));
+  } finally {
+    // eslint-disable-next-line require-atomic-updates -- `input` is a per-call function parameter (the DOM element passed in), not shared state
+    input.value = '';
+  }
 }
 
 // The cut-out editor and its onnxruntime runtime are heavy, so the bean form
@@ -152,7 +157,7 @@ export async function adjustBeanImage(): Promise<void> {
     : undefined);
   if (!r) return;
   const stored = await _storeBeanPhoto(id, r);
-  if (stored && sticker) window.showToast?.(t('sticker_done'));
+  if (stored) showToast(t(sticker ? 'sticker_done' : 'autosave_saved'));
 }
 
 /**
@@ -169,7 +174,7 @@ export async function cutOutBeanSticker(): Promise<void> {
     const url = id != null ? libraryApi.libraryImageUrl('bean', id) : '';
     let photo: Blob | null;
     if (id != null) {
-      const r = await apiFetch(url);
+      const r = await getPhoto(url, false);
       if (!r.ok) {
         const err = (await r.json().catch(() => ({}))) as { error?: string };
         showToast(t('error_generic', err.error || r.statusText));
@@ -190,11 +195,11 @@ export async function cutOutBeanSticker(): Promise<void> {
       // re-saved with the existing crop, keeping a cropped sticker re-croppable.
       let original: Blob | null = null;
       if (crop) {
-        const stored = await apiFetch(`${url}?original=1`, { cache: 'no-cache' });
+        const stored = await getPhotoOriginal(url);
         if (stored.ok) original = await stored.blob();
       }
       const uploaded = await _storeBeanPhoto(id, await saveNewPhoto(url, { blob: png, crop, original, sticker: true }));
-      if (uploaded) window.showToast?.(t('sticker_done'));
+      if (uploaded) showToast(t('sticker_done'));
     } else {
       // Replace only the blob and mark it as a sticker: the crop and uncropped
       // original stay staged, so saveBeanInternal still posts the whole result.

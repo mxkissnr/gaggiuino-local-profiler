@@ -115,7 +115,9 @@ func parseJSONLd(htmlStr string) map[string]any {
 		offers = arr[0]
 	}
 	var price any
+	currency := ""
 	if om, ok := offers.(map[string]any); ok && om["price"] != nil {
+		currency = mstr(om, "priceCurrency")
 		if p, ok := jsParseFloat(om["price"]); ok {
 			price = p
 		}
@@ -132,7 +134,7 @@ func parseJSONLd(htmlStr string) map[string]any {
 	}
 	text := name + " " + description
 	originCodes := findCountriesInText(text, 0)
-	return map[string]any{
+	return dropForeignPrice(map[string]any{
 		"name":       name,
 		"roaster":    roaster,
 		"notes":      sliceRunes(description, 500),
@@ -142,7 +144,31 @@ func parseJSONLd(htmlStr string) map[string]any {
 		"imageUrl":   normalizeImageURL(image),
 		"price_eur":  price,
 		"importedAt": today(),
+	}, currency)
+}
+
+// dropForeignPrice keeps a price that is not in euros out of price_eur: GLP
+// stores euros and has no exchange rates. The shop's currency is reported as
+// priceCurrency instead, so the form can say so. No currency given counts as
+// euros, as before.
+func dropForeignPrice(bean map[string]any, currency string) map[string]any {
+	code := strings.ToUpper(strings.TrimSpace(currency))
+	if code == "" || code == "EUR" {
+		return bean
 	}
+	bean["price_eur"] = nil
+	bean["priceCurrency"] = sliceRunes(code, 3)
+	return bean
+}
+
+// openGraphCurrency is the page's price currency, "" when it names none.
+func openGraphCurrency(doc *goquery.Document) string {
+	for _, property := range []string{"og:price:currency", "product:price:currency"} {
+		if c, ok := metaContentRaw(doc, property); ok && strings.TrimSpace(c) != "" {
+			return c
+		}
+	}
+	return ""
 }
 
 // ── OpenGraph ───────────────────────────────────────────────────────────
@@ -223,7 +249,7 @@ func parseOpenGraph(htmlStr string) map[string]any {
 		}
 	}
 
-	return map[string]any{
+	return dropForeignPrice(map[string]any{
 		"name":       title,
 		"roaster":    strOrNil(siteName),
 		"notes":      sliceRunes(description, 500),
@@ -233,7 +259,7 @@ func parseOpenGraph(htmlStr string) map[string]any {
 		"imageUrl":   normalizeImageURL(image),
 		"price_eur":  priceEUR,
 		"importedAt": today(),
-	}
+	}, openGraphCurrency(doc))
 }
 
 // ── subtitle / additional-info / logo alt ───────────────────────────────
@@ -294,7 +320,8 @@ func enrichGenericBeanFromHTML(bean map[string]any, htmlStr, host string) map[st
 		return bean
 	}
 	doc := loadHTML(htmlStr)
-	out := cloneBean(bean)
+	// Shopify's product JSON has prices but no currency; the page names it.
+	out := dropForeignPrice(cloneBean(bean), openGraphCurrency(doc))
 
 	if subtitle := extractTastingNotesSubtitle(doc); subtitle != "" {
 		out["flavors"] = mergeUnique(beanStrings(bean, "flavors"), splitFlavors(subtitle), 8)

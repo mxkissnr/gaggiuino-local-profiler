@@ -20,7 +20,7 @@ g.navigator    ??= { language: 'en-US' };
 g.window       ??= {};
 
 const { S } = await import('../public-src/state/index.js');
-const { renderSidebar, toggleMonthGroup, filterShots } =
+const { renderSidebar, toggleMonthGroup, revealShotMonth, filterShots, clearShotFilter } =
   await import('../public-src/components/sidebar.js');
 
 // #969: renderSidebar()/_buildShotWrapper() build real DOM nodes, so this
@@ -54,6 +54,8 @@ interface FakeNode {
   };
   appendChild: (c: FakeNode) => FakeNode;
   ariaLabel: string | null;
+  setAttribute: (name: string, value: string) => void;
+  _attrs: Record<string, string>;
 }
 
 function makeNode(tag: string): FakeNode {
@@ -84,6 +86,8 @@ function makeNode(tag: string): FakeNode {
       return c;
     },
     ariaLabel: null,
+    _attrs: {},
+    setAttribute(name: string, value: string) { node._attrs[name] = value; },
   };
   return node;
 }
@@ -208,6 +212,18 @@ describe('sidebar lazy month groups (#969)', () => {
     vi.useRealTimers();
   });
 
+  it('opens only the month of the open shot (#2621)', () => {
+    seedShots();
+    renderSidebar();
+    revealShotMonth(5);
+    expect(collect(shotsEl, n => n.id === 'wrapper-5')).toHaveLength(1);
+    expect([...S._expandedMonths]).toEqual([KEY_B]);
+    revealShotMonth(5);
+    revealShotMonth(12);
+    revealShotMonth(null);
+    expect([...S._expandedMonths]).toEqual([KEY_B]);
+  });
+
   it('builds wrappers only for recent day-groups, not for collapsed months', () => {
     renderSidebar();
     // 3 recent shots rendered; the 9 shots across 3 collapsed months are not.
@@ -220,6 +236,17 @@ describe('sidebar lazy month groups (#969)', () => {
       expect(body.children.length).toBe(0);
       expect(body.style.display).toBe('none');
     }
+  });
+
+  it('a bean filter builds rows only for the months with matches', () => {
+    for (const s of S.shots) s.annotation = { coffee: s.id === 5 ? 'Guji' : 'Santos' };
+    S.beanFilter = { id: 99, name: 'Guji' };
+    renderSidebar();
+    const shown = collect(shotsEl, n => n.classList.contains('shot-wrapper')).map(n => n.id);
+    expect(shown).toEqual(['wrapper-5']);
+    expect(monthBody(KEY_B).style.display).toBe('');
+    expect(collect(shotsEl, n => n.id === `monthGroup-${KEY_A}`)).toHaveLength(0);
+    expect(collect(shotsEl, n => n.id === `monthGroup-${KEY_C}`)).toHaveLength(0);
   });
 
   it('toggleMonthGroup builds a collapsed month on first expand, and does not rebuild on later toggles', () => {
@@ -273,9 +300,9 @@ describe('sidebar lazy month groups (#969)', () => {
     filterShots('profile'); // builds all month bodies
     filterShots('');        // query cleared
 
-    // KEY_A was never in S._expandedMonths, so it collapses again even though
-    // its wrappers are now built.
-    expect(monthBody(KEY_A).children.length).toBe(3);
+    // KEY_A was never in S._expandedMonths, so it collapses again with an
+    // empty body (its rows were not built).
+    expect(monthBody(KEY_A).children.length).toBe(0);
     expect(monthBody(KEY_A).style.display).toBe('none');
   });
 
@@ -307,8 +334,9 @@ describe('sidebar lazy month groups (#969)', () => {
       expect(sep.children[0]?.textContent).toBe('1');
     }
     filterShots('Profile 12');
-    expect(seps.map(s => s.style.display)).toEqual(['', 'none', 'none']);
-    expect(seps.map(s => s.children[0]?.textContent)).toEqual(['1', '0', '0']);
+    const filteredSeps = collect(shotsEl, n => n.classList.contains('day-sep'));
+    expect(filteredSeps).toHaveLength(1);
+    expect(filteredSeps[0]?.children[0]?.textContent).toBe('1');
   });
 });
 
@@ -420,5 +448,24 @@ describe('date-unknown shots (#2278)', () => {
     expect(rowOf(2)).toContain('<span class="badge">Date unknown</span>');
     expect(rowOf(2)).not.toContain('shot-time');
     expect(rowOf(1)).not.toContain('Date unknown');
+  });
+});
+
+describe('search without a match (#2675)', () => {
+  it('says so, and its button brings the list back', () => {
+    vi.useFakeTimers({ now: FIXED_NOW });
+    installDocument();
+    S.beanFilter = null;
+    S.currentSort = 'newest';
+    seedShots();
+
+    filterShots('no such shot');
+    expect(countWrappers()).toBe(0);
+    expect(shotsEl.innerHTML).toContain('data-action="clear-shot-filter"');
+
+    clearShotFilter();
+    expect(S.currentFilter).toBe('');
+    expect(countWrappers()).toBeGreaterThan(0);
+    vi.useRealTimers();
   });
 });

@@ -1,3 +1,4 @@
+import { markOutOfRange } from '../../components/field-error.js';
 import { S }                              from '../../state/index.js';
 import type { LibraryRow, ShotMeta } from '../../state/index.js';
 import { t, tHtml }                       from '../../i18n.js';
@@ -17,9 +18,10 @@ import { failedQuickRating, setQuickRatingError } from '../../components/quick-r
 import { localeFor } from '../../constants.js';
 import type { BeanMixPartInput, BeanMixPartPayload } from '../../shared/bean-mix.js';
 import { getGrindFieldValue, renderGrindField } from './grind-field.js';
-import { initBeanMix, loadBeanMix, mixFields, mixParts, resetBeanMix } from './annotation-mix.js';
+import { initBeanMix, loadBeanMix, mixFields, mixParts, resetBeanMix, mixGramsIds } from './annotation-mix.js';
 import { cropAndUploadPhoto, adjustPhoto, savedPhotoRow } from '../../photo-upload.js';
 import type { PhotoCropShape } from '../../photo-upload.js';
+import { showToast } from '../../components/toast.js';
 
 // state/index.ts types shot rows as metadata-only ShotMeta (id/timestamp plus
 // an index signature) and the library rows as Record<string, unknown>; these
@@ -145,6 +147,11 @@ export function panelChoiceEdited(field: 'rating' | 'tasteTag'): void {
 // refresh (reconnect resync, a late updateView), not a newly opened shot.
 let _panelShotId: number | null = null;
 
+// #2614: the stored annotation the notes form was drawn from, plus what this
+// page has saved since. A save sends only the fields that differ from it, so a
+// page showing an old state never overwrites what another device saved.
+let _panelBase: AnnotationData & { roastDate?: string | null } = {};
+
 // True while this page has an annotation change that has not reached the
 // server yet: the 1 s autosave debounce is pending, or a save request is in
 // flight. The live-sync `shot` handler's canRun defers its refresh until this
@@ -223,6 +230,34 @@ function _buildAnnotationPayload(shot: AnnotationShot | undefined): AnnotationPa
   };
 }
 
+// Fields that mean something only together: the server drops a bean link when
+// the name comes without its id, and a mix carries its own dose.
+const LINKED_FIELDS: readonly (readonly (keyof AnnotationPayload)[])[] = [
+  ['coffee', 'beanId', 'beanMix'],
+  ['grinder', 'grindSetting'],
+];
+
+function _comparable(v: unknown): string {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'string') return v;
+  // Key order and empty members of a mix part do not make a difference.
+  return JSON.stringify(v, (_k, x: unknown) => x !== null && typeof x === 'object' && !Array.isArray(x)
+    ? Object.fromEntries(Object.entries(x).filter(([, y]) => y !== null && y !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)))
+    : x);
+}
+
+// #2614: the part of the form's values the user changed.
+function _changedFields(payload: AnnotationPayload): Partial<AnnotationPayload> {
+  if (_panelShotId !== S.primaryShotId) return payload;
+  const changed = new Set((Object.keys(payload) as (keyof AnnotationPayload)[])
+    .filter(k => _comparable(payload[k]) !== _comparable(_panelBase[k])));
+  for (const group of LINKED_FIELDS) {
+    if (group.some(k => changed.has(k))) group.forEach(k => changed.add(k));
+  }
+  if (payload.beanMix && changed.has('beanMix')) changed.add('dose');
+  return Object.fromEntries([...changed].map(k => [k, payload[k]]));
+}
+
 // #430: #autoSaveStatus is now the only save feedback (the explicit Save
 // button is gone) — it carries the full lifecycle: pending while a save is
 // in flight, a confirmation on success, hidden otherwise. 'idle' explicitly
@@ -282,7 +317,7 @@ function _clearSaveError(): void {
 // that is no longer open has nothing left to mark, so it gets a toast.
 function _panelSaveFailed(id: number, prev: AnnotationData | null | undefined, offline: boolean, payload: AnnotationPayload): void {
   const message = annotationSaveErrorText(offline);
-  if (S.primaryShotId !== id) { window.showToast?.(message); return; }
+  if (S.primaryShotId !== id) { showToast(message); return; }
   if (_autoSaveTimer === null) {
     _unsavedChoice = { rating: payload.rating ?? null, tasteTag: payload.tasteTag ?? null };
     const savedRating = Number(prev?.rating) || 0;
@@ -305,14 +340,28 @@ async function _performAnnotationSave(): Promise<void> {
     if ('rating' in _unsavedChoice) payload.rating = _unsavedChoice.rating ?? null;
     if ('tasteTag' in _unsavedChoice) payload.tasteTag = _unsavedChoice.tasteTag ?? null;
   }
+  const changed = _changedFields(payload);
+  if (!Object.keys(changed).length) {
+    if (_unsavedShotId === id) _clearSaveError();
+    _setAutoSaveStatus('saved');
+    return;
+  }
   _saveCount++;
   try {
     let r: Response;
-    try { r = await annotateShot(id, payload); }
+    try { r = await annotateShot(id, changed); }
     catch { _panelSaveFailed(id, prev, true, payload); return; }
     if (r.ok) {
       const saved = await r.json().catch(() => null) as AnnotateResult | null;
-      const next = (saved?.annotation ?? payload) as AnnotationData;
+      const next = (saved?.annotation ?? { ...prev, ...changed }) as AnnotationData;
+      // #2614: a field this save did not send came back with another value, so
+      // another device changed it; the form has to show that value.
+      let changedElsewhere = false;
+      if (_panelShotId === id) {
+        changedElsewhere = saved?.annotation != null && (Object.keys(payload) as (keyof AnnotationPayload)[])
+          .some(k => !(k in changed) && _comparable((next as typeof _panelBase)[k]) !== _comparable(_panelBase[k]));
+        _panelBase = { ..._panelBase, ...changed };
+      }
       let scoreChanged = false;
       const idx = S.shots.findIndex(s => s.id === id);
       if (idx !== -1) {
@@ -333,7 +382,7 @@ async function _performAnnotationSave(): Promise<void> {
       // re-renders this panel from the saved values, so never while an edit waits.
       // A new server score or bean-target hint changes the verdict header too (#2310).
       const tagChanged = (prev?.tasteTag ?? null) !== (next.tasteTag ?? null);
-      if ((tagChanged || scoreChanged) && _autoSaveTimer === null) window.updateView?.();
+      if ((tagChanged || scoreChanged || changedElsewhere) && _autoSaveTimer === null) window.updateView?.();
       renderSidebar();
       updateSidebarHighlighting();
       // #2463: the retry saved the kept stars or tag, which the form stopped
@@ -347,6 +396,8 @@ async function _performAnnotationSave(): Promise<void> {
       if (S.primaryShotId === id) _setAutoSaveStatus('saved');
     } else {
       _panelSaveFailed(id, prev, false, payload);
+      // #2622: name the allowed range at the field the server refused.
+      if (_panelShotId === id) markOutOfRange(['annDose', 'annTds', ...mixGramsIds()], false);
     }
   } finally { _saveCount--; }
 }
@@ -428,6 +479,7 @@ export async function quickRateShot(id: number, field: 'rating' | 'tasteTag', va
     catch { failed(true); return; }
     if (!r.ok) { failed(false); return; }
     const saved = await r.json().catch(() => null) as AnnotateResult | null;
+    if (_panelShotId === id) _panelBase = { ..._panelBase, ...patch };
     let scoreChanged = false;
     const entry = _shots().find(s => s.id === id);
     if (entry) {
@@ -560,17 +612,14 @@ export function selectTasteTag(id: string): void {
 
 // ── Frozen-portion pill (which pool of this bean's stock a shot used) ──────
 
-// Bags/portions active as of a given shot's timestamp — mirrors the
-// activeBag resolution in boot/annotation.ts's annCoffee change handler (openedAt <=
-// shotMs, most recent first), so the frozen-portion choices reflect what
-// was actually in the freezer at brew time, not just "now". Only portions
-// with remaining stock are offered (a fully-thawed one has nothing left to
-// pick).
+// The portions of every bag that existed at the shot's time: portions stay in
+// the freezer when a newer bag is added. Only portions with remaining stock are
+// offered (a fully-thawed one has nothing left to pick).
 function _activeFrozenPortionsForBean(bean: LibraryRow | null | undefined, shotMs: number): FrozenPortion[] {
   if (!bean) return [];
   const bags = Array.isArray(bean.bags) ? bean.bags as LibraryRow[] : [];
-  const activeBag = bags.filter(b => ((b.openedAt as number) || 0) <= shotMs).sort((a, b) => (b.openedAt as number) - (a.openedAt as number))[0];
-  const portions = Array.isArray(activeBag?.frozenPortions) ? activeBag.frozenPortions as FrozenPortion[] : [];
+  const portions = bags.filter(b => ((b.openedAt as number) || 0) <= shotMs)
+    .flatMap(b => Array.isArray(b.frozenPortions) ? b.frozenPortions as FrozenPortion[] : []);
   return portions.filter(p => (Number.isFinite(p.remainingCount) ? p.remainingCount as number : p.portionCount) > 0);
 }
 
@@ -754,8 +803,10 @@ export function _renderBeanSelect(selectedName: string | null, selectedBeanId: n
     const stale = allBeans.find(b => b.name === selectedName);
     options.push({ name: selectedName, id: stale ? stale.id as number : null, empty: false });
   }
-  const byId = selectedBeanId != null ? options.find(o => o.id === selectedBeanId) : null;
-  const selected = byId ? byId.name : selectedName;
+  // Two beans can share a name, so exactly one option is marked: the one with
+  // this id, else the first with this name.
+  const selected = (selectedBeanId != null ? options.find(o => o.id === selectedBeanId) : undefined)
+    ?? options.find(o => o.name === selectedName);
   // #946: built via the DOM API rather than an innerHTML string — every value
   // is already esc()'d, but the innerHTML sink makes CodeQL re-raise
   // js/xss-through-dom on every code move (#760, #93). textContent/value
@@ -764,7 +815,7 @@ export function _renderBeanSelect(selectedName: string | null, selectedBeanId: n
   frag.append(new Option('', ''));
   for (const o of options) {
     const label = o.name + (o.empty ? ` (${t('lib_milk_empty')})` : '');
-    const opt = new Option(label, o.name, false, o.name === selected);
+    const opt = new Option(label, o.name, false, o === selected);
     if (o.id != null) (opt.dataset as Record<string, unknown>).beanId = o.id;
     frag.append(opt);
   }
@@ -904,6 +955,25 @@ export async function updateDegassing(days: number | null | undefined, beanId?: 
 // Same crop as the shot photo always had: circle guide, square export.
 const SHOT_PHOTO: PhotoCropShape = { shape: 'circle' };
 
+// The photo as the verdict's round avatar; null hides it.
+export function renderHeroPhoto(shotId: number | null): void {
+  const el = document.getElementById('shotHeroPhoto') as HTMLImageElement | null;
+  if (!el) return;
+  if (shotId === null) {
+    el.classList.remove('has-photo');
+    el.removeAttribute('src');
+    el.onclick = null;
+    return;
+  }
+  el.onclick = () => { if (el.src) openLightbox(el.src); };
+  void loadShotImageBlobUrl(shotId).then(url => {
+    // Not the photo of a shot opened before this one, nor a ring without one.
+    if (S.primaryShotId !== shotId) return;
+    el.classList.toggle('has-photo', !!url);
+    if (url) el.src = url;
+  });
+}
+
 // Exported for the tests, same as the other underscore helpers here.
 export function _renderShotPhoto(shot: { id: number; image?: string | null | undefined }): void {
   const thumb  = document.getElementById('annPhotoThumb') as HTMLImageElement;
@@ -967,7 +1037,10 @@ async function _storeShotPhoto(id: number, r: Response): Promise<void> {
   }
   invalidateShotImage(id);
   // The open panel may show another shot by now.
-  if (S.primaryShotId === id) _renderShotPhoto({ id, image: saved.image });
+  if (S.primaryShotId === id) {
+    _renderShotPhoto({ id, image: saved.image });
+    if (S.compareShotId == null) renderHeroPhoto(saved.image ? id : null);
+  }
   renderSidebar();
   updateSidebarHighlighting();
 }
@@ -976,7 +1049,7 @@ export async function removeShotImage(): Promise<void> {
   if (!S.primaryShotId) return;
   const id = S.primaryShotId;
   const r = await deleteShotImage(id);
-  if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+  if (!r.ok) { showToast(t('error_generic', r.status)); return; }
   const idx = S.shots.findIndex(s => s.id === id);
   if (idx !== -1) {
     const entry = S.shots[idx];
@@ -985,6 +1058,7 @@ export async function removeShotImage(): Promise<void> {
   }
   invalidateShotImage(id);
   _renderShotPhoto({ id, image: null });
+  if (S.primaryShotId === id) renderHeroPhoto(null);
   renderSidebar();
   updateSidebarHighlighting();
 }
@@ -1022,6 +1096,7 @@ export function renderAnnotationPanel(shot: AnnotationShot): void {
     _setAutoSaveStatus('idle'); // #430: clear any leftover status from the previously viewed shot
   }
   _panelShotId = shot.id;
+  _panelBase = { ...shot.annotation };
   // #2152: who ordered the shot shows once, as a row of the page's Coffee
   // group (updateView), no longer as a second badge here.
 }

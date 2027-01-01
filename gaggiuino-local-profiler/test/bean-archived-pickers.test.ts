@@ -6,6 +6,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installFakeOptionDom } from './helpers/fake-option-dom.js';
 import type { FakeOption, FakeSelect } from './helpers/fake-option-dom.js';
 
+// The tests watch toasts on their window stub.
+vi.mock('../public-src/components/toast.js', () => ({
+  showToast: (...args: unknown[]) => { (globalThis as unknown as { window?: { showToast?: (...a: unknown[]) => void } }).window?.showToast?.(...args); },
+}));
+
 const g = globalThis as unknown as Record<string, unknown>;
 g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 g.navigator ??= { language: 'en-US' };

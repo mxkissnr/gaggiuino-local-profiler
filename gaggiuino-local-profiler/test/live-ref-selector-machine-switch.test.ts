@@ -75,3 +75,25 @@ describe('address follows a machine switch on a shot page (#2451)', () => {
     delete (globalThis as unknown as { renderSidebar?: () => void }).renderSidebar;
   });
 });
+
+describe('switching to a machine without shots', () => {
+  it('shows the empty state instead of the other machine\'s shot, and comes back', () => {
+    const els: Record<string, { style: { display: string } }> = {
+      'empty-state': { style: { display: 'none' } }, 'chart-area': { style: { display: 'flex' } },
+    };
+    g.document = { getElementById: (id: string) => els[id], querySelectorAll: () => [] };
+    S.currentMode = 'shots';
+    S.allShots = [{ id: 332, machineId: 1 }] as unknown as typeof S.allShots;
+    S.primaryShotId = 332;
+
+    S.activeMachineId = 2;
+    applyActiveMachineChange();
+    expect(S.primaryShotId).toBeNull();
+    expect([els['empty-state']!.style.display, els['chart-area']!.style.display]).toEqual(['flex', 'none']);
+
+    S.activeMachineId = 1;
+    applyActiveMachineChange();
+    expect(S.primaryShotId).toBe(332);
+    expect([els['empty-state']!.style.display, els['chart-area']!.style.display]).toEqual(['none', 'flex']);
+  });
+});

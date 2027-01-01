@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -122,20 +123,49 @@ func (a *GaggiuinoAdapter) CreateProfile(ctx context.Context, m *Machine, profil
 	if err != nil {
 		return ProfileSummary{}, err
 	}
-	body, err := gaggiuinoRESTProfileBody(profile)
-	if err == nil {
-		if raw, err := httpPostBytes(ctx, baseURL+"/api/profile", body, 5*time.Second); err == nil {
+	if body, err := gaggiuinoRESTProfileBody(profile); err == nil {
+		raw, err := httpPostBytes(ctx, baseURL+"/api/profile", body, 5*time.Second)
+		if err == nil {
 			var created ProfileSummary
-			if err := json.Unmarshal(raw, &created); err == nil {
+			if json.Unmarshal(raw, &created) == nil && created.ID != "" {
 				return created, nil
 			}
+			if json.Valid(raw) {
+				err = errors.New("the machine's answer names no profile id")
+			}
+			// Anything but JSON is a firmware without this route answering with
+			// a page: nothing was created.
+		}
+		if err != nil && !createNotStarted(err) {
+			return ProfileSummary{}, fmt.Errorf("%s: %w", CreateUnconfirmed, err)
 		}
 	}
-	saved, err := wsCreateProfile(ctx, baseURL, profile)
+	// The names the machine has now tell the new profile from an older one with
+	// the same name; without the list the highest id is taken.
+	before := map[string]bool{}
+	if existing, err := a.ListProfiles(ctx, m); err == nil {
+		for _, p := range existing {
+			before[p.ID] = true
+		}
+	}
+	saved, err := wsCreateProfile(ctx, baseURL, profile, before)
 	if err != nil {
 		return ProfileSummary{}, err
 	}
 	return ProfileSummary{ID: strconv.Itoa(int(saved.ID)), Name: saved.Name}, nil
+}
+
+// CreateUnconfirmed starts the error of a create whose request went out without
+// a usable answer: the machine may hold the profile. Sending it again could
+// leave a duplicate, so the profile sync looks for it on the machine first.
+const CreateUnconfirmed = "profile create not confirmed"
+
+// createNotStarted reports whether a failed REST create certainly left nothing
+// on the machine: it answered with an error status, or was never reached.
+func createNotStarted(err error) bool {
+	var status *machineHTTPError
+	var op *net.OpError
+	return errors.As(err, &status) || (errors.As(err, &op) && op.Op == "dial")
 }
 
 // gaggiuinoRESTProfileBody is the body for the firmware's REST

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { ShotMeta } from '../public-src/state/index.js';
@@ -16,6 +16,7 @@ class FakeHistory {
   index = 0;
   left = false;
   popListeners: Array<() => void> = [];
+  navListeners: Array<(e: { navigationType: string }) => void> = [];
   constructor(first: Entry) { this.entries = [first]; }
   get state(): unknown { return this.entries[this.index]?.state ?? null; }
   get hash(): string { return this.entries[this.index]?.hash ?? ''; }
@@ -30,6 +31,13 @@ class FakeHistory {
   back(): void {
     if (this.index === 0) { this.left = true; return; }
     this.index -= 1;
+    for (const listener of this.navListeners) listener({ navigationType: 'traverse' });
+    for (const listener of this.popListeners) listener();
+  }
+  // A followed link or a typed address.
+  follow(hash: string): void {
+    this.pushState(null, '', hash);
+    for (const listener of this.navListeners) listener({ navigationType: 'push' });
     for (const listener of this.popListeners) listener();
   }
 }
@@ -73,6 +81,7 @@ async function boot(hash = '', state: unknown = null) {
     addEventListener: (type: string, fn: () => void) => { if (type === 'popstate') h.popListeners.push(fn); },
     switchMode,
     selectShot,
+    navigation: { addEventListener: (_type: string, fn: (e: { navigationType: string }) => void) => { h.navListeners.push(fn); } },
   };
   const showCompare = vi.fn((id: number | null) => { S.compareShotId = id; route.syncRoute(); });
   return { h, S, route, switchMode, selectShot, showCompare, showToast };
@@ -120,6 +129,22 @@ describe('route parsing (#2275)', () => {
     expect(route.routeHash('shots', 42)).toBe('#/shots/42');
     expect(route.routeHash('analytics', 42)).toBe('#/analytics');
     expect(route.routeHash('shots', null)).toBe('#/shots');
+  });
+});
+
+describe('first paint of a routed page (#2623)', () => {
+  afterEach(() => { delete g.document; });
+
+  it('marks a route to another view until routing starts, and leaves Shots alone', async () => {
+    for (const [hash, marked] of [['#/analytics', true], ['#/shots/42', false], ['', false]] as const) {
+      const classes = new Set<string>();
+      g.document = { body: { classList: { add: (c: string) => classes.add(c), remove: (c: string) => classes.delete(c) } } };
+      const { route } = await boot(hash);
+      route.markPendingRoute();
+      expect(classes.has('route-pending')).toBe(marked);
+      route.startRouting(() => false);
+      expect(classes.has('route-pending')).toBe(false);
+    }
   });
 });
 
@@ -471,6 +496,46 @@ describe('routed shot outside the machine filter (#2408)', () => {
   });
 });
 
+describe('a link over an open sheet (#2617)', () => {
+  it('closes the sheet and opens the page; Back still only closes', async () => {
+    vi.useFakeTimers();
+    try {
+      const { h, S, route } = await boot('#/library');
+      let open = 0;
+      S.currentMode = 'library';
+      route.startRouting(() => (open > 0 ? (open -= 1, true) : false));
+
+      open = 2;
+      h.follow('#/analytics');
+      await vi.runAllTimersAsync();
+      expect(open).toBe(0);
+      expect(S.currentMode).toBe('analytics');
+      expect(h.hash).toBe('#/analytics');
+
+      open = 1;
+      h.back();
+      expect(S.currentMode).toBe('analytics');
+      expect(h.hash).toBe('#/analytics');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stays on the page while a form asks about unsaved changes', async () => {
+    vi.doMock('../public-src/components/confirm-dialog.js', () => ({ confirmDialogOpen: () => true }));
+    try {
+      const { h, S, route } = await boot('#/library');
+      S.currentMode = 'library';
+      route.startRouting(() => true);
+      h.follow('#/analytics');
+      expect(S.currentMode).toBe('library');
+      expect(h.hash).toBe('#/library');
+    } finally {
+      vi.doUnmock('../public-src/components/confirm-dialog.js');
+    }
+  });
+});
+
 describe('routing wiring (#2408)', () => {
   const readSource = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
@@ -488,7 +553,7 @@ describe('routing wiring (#2408)', () => {
 
   it('resolves a held shot route once the whole shot list is in', () => {
     const shots = readSource('../public-src/views/shots/index.ts');
-    expect(shots).toContain("import { resolveHeldRoute } from '../../components/route.js';");
+    expect(shots).toContain("import { bootRoute, resolveHeldRoute } from '../../components/route.js';");
     expect(shots).toMatch(/S\.allShotsLoaded = true;[\s\S]*?resolveHeldRoute\(\);/);
   });
 });

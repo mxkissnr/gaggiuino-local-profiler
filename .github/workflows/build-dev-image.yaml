@@ -93,7 +93,7 @@ jobs:
             ghcr.io/mxkissnr/gaggiuino-local-profiler/${{ inputs.arch }}:${{ inputs.version }}
             ghcr.io/mxkissnr/gaggiuino-local-profiler/${{ inputs.arch }}:dev
           labels: |
-            org.opencontainers.image.title=GLP DEV — Gaggiuino Local Profiler (unstable)
+            org.opencontainers.image.title=GLP DEV — Golden Layer Project (unstable)
             org.opencontainers.image.description=Unstable dev build of GLP — maintainer testing only
             org.opencontainers.image.source=https://github.com/mxkissnr/gaggiuino-local-profiler
             org.opencontainers.image.revision=${{ github.sha }}
@@ -102,7 +102,7 @@ jobs:
             io.hass.version=${{ inputs.version }}
             io.hass.type=addon
             io.hass.arch=${{ inputs.arch }}
-            io.hass.name=GLP DEV — Gaggiuino Local Profiler (unstable)
+            io.hass.name=GLP DEV — Golden Layer Project (unstable)
 
       - name: Wait out the registry rate limit
         if: steps.push.outcome == 'failure'
@@ -128,7 +128,7 @@ jobs:
             ghcr.io/mxkissnr/gaggiuino-local-profiler/${{ inputs.arch }}:${{ inputs.version }}
             ghcr.io/mxkissnr/gaggiuino-local-profiler/${{ inputs.arch }}:dev
           labels: |
-            org.opencontainers.image.title=GLP DEV — Gaggiuino Local Profiler (unstable)
+            org.opencontainers.image.title=GLP DEV — Golden Layer Project (unstable)
             org.opencontainers.image.description=Unstable dev build of GLP — maintainer testing only
             org.opencontainers.image.source=https://github.com/mxkissnr/gaggiuino-local-profiler
             org.opencontainers.image.revision=${{ github.sha }}
@@ -137,7 +137,7 @@ jobs:
             io.hass.version=${{ inputs.version }}
             io.hass.type=addon
             io.hass.arch=${{ inputs.arch }}
-            io.hass.name=GLP DEV — Gaggiuino Local Profiler (unstable)
+            io.hass.name=GLP DEV — Golden Layer Project (unstable)
 
       # #1829: attest whichever push succeeded. A failed first attempt has no
       # digest output, so the retry's digest takes over.

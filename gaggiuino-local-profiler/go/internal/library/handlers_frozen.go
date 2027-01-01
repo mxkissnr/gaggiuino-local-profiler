@@ -3,9 +3,11 @@ package library
 import (
 	"math"
 	"net/http"
+	"slices"
 )
 
 // freezePortions handles POST /api/library/bean/:id/freeze-portions (#472).
+// bagId names the bag the portions come from (#2607), default the current one.
 func (h *Handlers) freezePortions(w http.ResponseWriter, r *http.Request) {
 	id, noMatch := parseIDParam(r.PathValue("id"))
 	body, ok := decodeJSONBody(w, r)
@@ -50,11 +52,15 @@ func (h *Handlers) freezePortions(w http.ResponseWriter, r *http.Request) {
 		}
 		newPortion := portions[0]
 
-		// Attach to the queue's current bag — the one actually being drawn
+		// Without a chosen bag: attach to the queue's current bag — the one actually being drawn
 		// from — not the array-last bag (see #sortOrder rework; those can now
 		// differ once bags are manually reordered).
-		target := currentBag(bean, doseRows, lib.Beans)
-		if target == nil {
+		var target Entity
+		if v := body["bagId"]; v != nil {
+			if target = findBag(bean, v); target == nil {
+				return errBagNotFound
+			}
+		} else if target = currentBag(bean, doseRows, lib.Beans); target == nil {
 			target, _ = bags[len(bags)-1].(Entity)
 		}
 		fp, _ := target["frozenPortions"].([]any)
@@ -67,6 +73,52 @@ func (h *Handlers) freezePortions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.writeEnrichedBean(w, bean)
+}
+
+// findBag returns the bean's bag with the id a request sent, else nil.
+func findBag(bean Entity, rawID any) Entity {
+	bagID, ok := jsParseIntLoose(rawID)
+	if !ok {
+		return nil
+	}
+	for _, raw := range bagsOf(bean) {
+		if bag, _ := raw.(Entity); bag != nil {
+			if id, ok := idOf(bag, "id"); ok && id == bagID {
+				return bag
+			}
+		}
+	}
+	return nil
+}
+
+// movePortion takes the portion out of the bag it is in and adds it to target.
+// Its shots follow by themselves: they name the portion, not the bag.
+func movePortion(bean Entity, portionID int64, target Entity) {
+	for _, raw := range bagsOf(bean) {
+		bag, _ := raw.(Entity)
+		if bag == nil {
+			continue
+		}
+		portions, _ := bag["frozenPortions"].([]any)
+		for i, p := range portions {
+			portion, _ := p.(Entity)
+			if portion == nil {
+				continue
+			}
+			if id, ok := idOf(portion, "id"); !ok || id != portionID {
+				continue
+			}
+			if from, ok := idOf(bag, "id"); ok {
+				if to, _ := idOf(target, "id"); from == to {
+					return
+				}
+			}
+			bag["frozenPortions"] = slices.Delete(slices.Clone(portions), i, i+1)
+			moved, _ := target["frozenPortions"].([]any)
+			target["frozenPortions"] = append(moved, portion)
+			return
+		}
+	}
 }
 
 // findFrozenPortion locates a frozen portion by id across every bag. The
@@ -200,6 +252,13 @@ func (h *Handlers) adjustFrozenPortion(w http.ResponseWriter, r *http.Request) {
 			} else {
 				delete(portion, "thawedAt")
 			}
+		}
+		if v := body["bagId"]; v != nil {
+			target := findBag(bean, v)
+			if target == nil {
+				return errBagNotFound
+			}
+			movePortion(bean, portionID, target)
 		}
 
 		lib.Beans[idx] = bean

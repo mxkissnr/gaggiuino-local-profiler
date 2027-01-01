@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import type { AnalyticsReport } from '../public-src/api/analytics.js';
+import { localDecimal } from '../public-src/utils.js';
 
 // The fixture is typed against the generated schema, so a drift between
 // GET /api/analytics and AnalyticsReport fails the typecheck here.
@@ -31,6 +32,7 @@ vi.mock('../public-src/api/analytics.js', () => {
     },
     facts: [],
     worldMap: { countries: [], points: [] },
+    energy: null,
   } satisfies AnalyticsReport)) };
 });
 
@@ -49,8 +51,7 @@ const beanRow = (name: string, shots: number): AnalyticsReport['beans'][number] 
 });
 
 // Same headless harness as analytics-bean-shelf.test.ts / analytics-world-map-race.test.ts:
-// analytics.ts pulls in state/index.ts/i18n.ts (localStorage/navigator at module load) and
-// reads window.calcShotScore at runtime. vitest's node environment has no browser
+// analytics.ts pulls in state/index.ts/i18n.ts (localStorage/navigator at module load). vitest's node environment has no browser
 // globals, so stub the minimum through a loose view of globalThis.
 type Analytics = typeof import('../public-src/views/analytics.js');
 let buildBeanShelf: Analytics['buildBeanShelf'];
@@ -106,8 +107,6 @@ beforeAll(async () => {
   g.localStorage ??= { getItem: () => null, setItem: () => {} };
   g.navigator ??= { language: 'en-US' };
   g.window = {
-    calcShotScore: (s: ShotRow): number | null => s.score,
-    getShotData: () => ({}),
     addEventListener: () => {},
     removeEventListener: () => {},
   };
@@ -317,6 +316,11 @@ describe('analytics period counters (#1496)', () => {
     expect(els.recipeRows.innerHTML).toContain('18.0 g → 36.0 g · 1:2.0 (3 shots)');
     expect(els.recipeRows.innerHTML).toContain('27 s');
     expect(els.recipeRows.innerHTML).toContain('12–15');
+
+    recipeStub.value = { dose: 18, yield: 36, ratio: 2, ratioShots: 3, time: 27, grindMin: 8, grindMax: 8.4 };
+    await loadAnalyticsReport();
+    buildRecipeSummary();
+    expect(els.recipeRows.innerHTML).toContain(`8–${localDecimal(8.4)}`);
   });
 
   it('names how many shots the recipe ratio averages over (#2414)', async () => {
@@ -329,5 +333,37 @@ describe('analytics period counters (#1496)', () => {
     await loadAnalyticsReport();
     buildRecipeSummary();
     expect(els.recipeRows.innerHTML).toContain('18.6 g → 44.8 g · 1:5.2 (1 shot)');
+  });
+
+  it('shows a dose without a yield alone (#2651)', async () => {
+    els.recipeRows = fakeEl();
+    els.recipeCard = fakeEl();
+    els.recipeCount = fakeEl();
+    recipeStub.value = { dose: 18, yield: null, ratio: null, ratioShots: 0, time: null, grindMin: null, grindMax: null };
+
+    setAnalyticsFilter({ days: 30 });
+    await loadAnalyticsReport();
+    buildRecipeSummary();
+    expect(els.recipeCard.style.display).toBe('');
+    expect(els.recipeRows.innerHTML).toContain('Dose');
+    expect(els.recipeRows.innerHTML).toContain('18.0 g');
+    expect(els.recipeRows.innerHTML).not.toContain('→');
+    expect(els.recipeRows.innerHTML).not.toContain('1:');
+  });
+
+  it('shows a yield without a dose alone (#2651)', async () => {
+    els.recipeRows = fakeEl();
+    els.recipeCard = fakeEl();
+    els.recipeCount = fakeEl();
+    recipeStub.value = { dose: null, yield: 36, ratio: null, ratioShots: 0, time: null, grindMin: null, grindMax: null };
+
+    setAnalyticsFilter({ days: 30 });
+    await loadAnalyticsReport();
+    buildRecipeSummary();
+    expect(els.recipeCard.style.display).toBe('');
+    expect(els.recipeRows.innerHTML).toContain('Yield');
+    expect(els.recipeRows.innerHTML).toContain('36.0 g');
+    expect(els.recipeRows.innerHTML).not.toContain('→');
+    expect(els.recipeRows.innerHTML).not.toContain('1:');
   });
 });

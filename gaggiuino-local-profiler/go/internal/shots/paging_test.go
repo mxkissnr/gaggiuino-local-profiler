@@ -153,7 +153,7 @@ func TestFindPage_MachineFilterAndTrash(t *testing.T) {
 	if len(m2.Rows) != 1 || m2.Rows[0].Shot.id() != 2 {
 		t.Fatalf("machine-2 page = %v, want [2]", m2.Rows)
 	}
-	trash, _ := repo.FindTrashedPage(Cursor{}, 60, 0)
+	trash, _ := repo.findTrashedPage(Cursor{}, 60, 0, nil)
 	if len(trash.Rows) != 1 || trash.Rows[0].Shot.id() != 3 {
 		t.Fatalf("trash page = %v, want [3]", trash.Rows)
 	}

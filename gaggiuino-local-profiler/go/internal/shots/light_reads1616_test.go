@@ -2,6 +2,7 @@ package shots
 
 import (
 	"fmt"
+	"math"
 	"testing"
 )
 
@@ -47,16 +48,14 @@ func TestTimestamps_ReadTheColumn(t *testing.T) {
 		}
 	}
 	// #2318: the counts follow the same non-trashed rule as the timestamps.
-	if n, err := repo.CountExcludingTrash(); err != nil || n != 5 {
-		t.Errorf("CountExcludingTrash = %d, %v; want 5 (trashed shot 6 left out)", n, err)
-	}
-	for m, want := range map[int64]int{0: 0, 1: 3, 2: 2, 3: 0} {
-		n, err := repo.CountExcludingTrashByMachine(m)
+	// Machine 0 is every machine; trashed shot 6 is left out.
+	for m, want := range map[int64]int{0: 5, 1: 3, 2: 2, 3: 0} {
+		n, err := repo.CountExcludingTrash(m, math.MaxInt64)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if n != want {
-			t.Errorf("CountExcludingTrashByMachine(%d) = %d, want %d", m, n, want)
+			t.Errorf("CountExcludingTrash(%d) = %d, want %d", m, n, want)
 		}
 	}
 }

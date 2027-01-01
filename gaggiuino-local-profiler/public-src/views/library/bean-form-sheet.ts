@@ -1,6 +1,6 @@
 import { S } from '../../state/index.js';
 import { t } from '../../i18n.js';
-import { confirmDialog } from '../../components/confirm-dialog.js';
+import { confirmDialog, confirmDiscard } from '../../components/confirm-dialog.js';
 import { showToast } from '../../components/toast.js';
 import { html, toIsoDateInput, parseBestForUseDays } from '../../utils.js';
 import type { RoastLevel } from '../../utils.js';
@@ -439,7 +439,7 @@ async function _askDiscardBeanForm(): Promise<void> {
   if (_askingDiscard) return;
   _askingDiscard = true;
   try {
-    const discard = await confirmDialog(t('lib_form_discard_q'), { confirmLabel: t('lib_form_discard'), destructive: true });
+    const discard = await confirmDiscard();
     // Nothing to discard once the sheet has closed meanwhile.
     if (discard && _formSheetVisible()) discardBeanForm();
   } finally {
@@ -475,6 +475,7 @@ const BEAN_FIELD_ERRORS: Record<string, string> = {
   brew_temp_range: 'beanFormBrewTemp',
   brew_time_range: 'beanFormBrewTime',
   brew_ratio_format: 'beanFormBrewRatio',
+  roast_date_invalid: 'beanFormRoastDate',
 };
 
 // Marks the field a rejected save names; false when the error names none.
@@ -484,6 +485,7 @@ function _markBeanFieldError(e: unknown): boolean {
   const input = _field(id);
   const message = id === 'beanFormBrewRatio'
     ? t('bean_err_ratio')
+    : id === 'beanFormRoastDate' ? t('date_err_future')
     : t('bean_err_range', input.getAttribute('min') ?? '', input.getAttribute('max') ?? '');
   markFieldInvalid(input, message);
   return true;
@@ -603,7 +605,7 @@ async function _persistBean(reportIncomplete = false): Promise<Bean | null> {
     try {
       saved = await libraryApi.saveBean(editId, payload);
     } catch (e) {
-      if (!_markBeanFieldError(e)) window.showToast?.(t('error_generic', (e as Error).message));
+      if (!_markBeanFieldError(e)) showToast(t('error_generic', (e as Error).message));
       return null;
     }
     if (editId) {

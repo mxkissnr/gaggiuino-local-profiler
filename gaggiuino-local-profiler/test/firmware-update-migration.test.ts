@@ -7,6 +7,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { FirmwareProgress } from '../public-src/api/types.js';
 import type { TranslationValue } from '../public-src/i18n.js';
 
+// The tests watch toasts on their window stub.
+vi.mock('../public-src/components/toast.js', () => ({
+  showToast: (...args: unknown[]) => { (globalThis as unknown as { window?: { showToast?: (...a: unknown[]) => void } }).window?.showToast?.(...args); },
+}));
+
 // vitest's node environment has no browser globals; stub them through a loose
 // view of globalThis (same bridge as the #1085 label test).
 const g = globalThis as unknown as Record<string, unknown>;
@@ -588,6 +593,14 @@ describe('half-finished update (#2229)', () => {
     renderFirmwareRow(1, row, { installed: '7cb0a86', latest: '7cb0a86', updateAvailable: false, releaseUrl: null });
     expect(els['.machine-row-firmware-status']?.className).toBe('badge badge--ok machine-row-firmware-status');
     expect(els['.machine-row-firmware-status']?.textContent).toBe('FW 7cb0a86');
+    expect(els['.machine-row-firmware-update']?.style.display).toBe('none');
+  });
+
+  it('shows a neutral badge without a button when no latest release is known, as on a GaggiMate (#2595)', () => {
+    const { row, els } = fakeRow();
+    renderFirmwareRow(1, row, { installed: 'v1.10.0', latest: null, updateAvailable: false, releaseUrl: null });
+    expect(els['.machine-row-firmware-status']?.className).toBe('badge machine-row-firmware-status');
+    expect(els['.machine-row-firmware-status']?.textContent).toBe('FW v1.10.0');
     expect(els['.machine-row-firmware-update']?.style.display).toBe('none');
   });
 

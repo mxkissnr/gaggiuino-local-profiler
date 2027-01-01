@@ -8,14 +8,13 @@ import {
   BEAN_ICON_SVG, BELL_ICON_SVG, CLOCK_ICON_SVG, COFFEE_ICON_SVG,
   LINK_ICON_SVG, STAR_ICON_SVG, SUN_ICON_SVG,
 } from '../icons.js';
-import { esc, html, joinHtml } from '../utils.js';
+import { esc, html, joinHtml, localDecimal } from '../utils.js';
 import type { Html } from '../utils.js';
 import { isPhoneSheetWidth } from '../components/sheet-swipe.js';
 import { markWhatsNewRead, syncWhatsNewDot } from './popups.js';
 import { loadMqttSettings } from '../components/mqtt-settings.js';
 import { renderShotDefaultsSettingsCard } from '../components/shot-defaults-settings.js';
 import { renderBeanFreshnessSettings } from '../components/bean-freshness-settings.js';
-import { loadNotifySettingsCard } from '../components/notify-settings.js';
 import { loadMcpSettingsCard } from '../components/mcp-settings.js';
 import { openDetailSheet } from '../components/detail-sheet.js';
 import { openLicensesSheet } from '../components/licenses-sheet.js';
@@ -70,21 +69,13 @@ function _shotDefaultsValue(): string {
   if (!coffee) return '';
   const bean = coffee.selectedOptions?.[0]?.textContent?.trim() ?? '';
   const dose = (document.getElementById('sdDose') as HTMLInputElement | null)?.value.trim() ?? '';
-  return [bean, dose ? `${dose} g` : ''].filter(Boolean).join(' · ') || t('sd_none');
+  return [bean, dose ? `${localDecimal(dose)} g` : ''].filter(Boolean).join(' · ') || t('sd_none');
 }
 
 function _freshnessValue(): string {
   const from = (document.getElementById('bfPeakFrom') as HTMLInputElement | null)?.value.trim() ?? '';
   const until = (document.getElementById('bfPeakUntil') as HTMLInputElement | null)?.value.trim() ?? '';
   return from && until ? t('settings_value_days', from, until) : '';
-}
-
-function _notifyValue(): string {
-  const list = document.getElementById('notifySettingsList');
-  if (!list) return '';
-  const boxes = Array.from(list.querySelectorAll<HTMLInputElement>('[data-notify-key]'));
-  if (!boxes.length) return '';
-  return t('settings_value_n_on', boxes.filter(b => b.checked).length, boxes.length);
 }
 
 function _mcpValue(): string {
@@ -97,7 +88,6 @@ export const SETTINGS_DIALOG_ROWS: readonly SettingsDialogRow[] = [
   { id: 'live', group: 'machines', anchorId: 'mqttTransportToggle', titleKey: 'settings_mqtt_title', value: _checkedTransport, reload: loadMqttSettings },
   { id: 'shot-defaults', group: 'coffee', anchorId: 'sdDrinkType', titleKey: 'settings_shot_defaults_title', value: _shotDefaultsValue, reload: renderShotDefaultsSettingsCard },
   { id: 'freshness', group: 'coffee', anchorId: 'bfDegasUntil', titleKey: 'bf_title', value: _freshnessValue, reload: renderBeanFreshnessSettings },
-  { id: 'push', group: 'notifications', anchorId: 'notifySettingsList', titleKey: 'settings_push_title', value: _notifyValue, reload: loadNotifySettingsCard },
   { id: 'mcp', group: 'developer', anchorId: 'mcpSettingsList', titleKey: 'settings_mcp_title', value: _mcpValue, reload: loadMcpSettingsCard },
 ];
 

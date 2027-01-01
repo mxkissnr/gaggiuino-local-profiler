@@ -2,6 +2,7 @@ package machines
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -266,6 +267,29 @@ func readRawJSONBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 		body = []byte("{}")
 	}
 	return body, true
+}
+
+// takeMachineID reads GLP's own machineId out of a raw body that is forwarded
+// to the machine, and returns the body without it: the machine stores unknown
+// keys. A body that is no JSON object comes back unchanged for the caller's
+// own validation.
+func takeMachineID(raw []byte) (*int64, []byte) {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return nil, raw
+	}
+	value, ok := fields["machineId"]
+	if !ok {
+		return nil, raw
+	}
+	var id *int64
+	_ = json.Unmarshal(value, &id)
+	delete(fields, "machineId")
+	body, err := json.Marshal(fields)
+	if err != nil {
+		return id, raw
+	}
+	return id, body
 }
 
 // queryMachineID reads the machineId query parameter, the repeated read

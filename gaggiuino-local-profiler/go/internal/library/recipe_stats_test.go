@@ -13,6 +13,9 @@ import (
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 )
 
+// recipeShotTime is a real shot date: undated shots are not counted (#2547).
+const recipeShotTime = 1760000000
+
 func TestGetLibrary_RecipeStats(t *testing.T) {
 	h, repo, sqlDB := newTestHandlers(t)
 	recipe, err := CreateRecipe(repo, Entity{"name": "V60 Recipe"})
@@ -25,7 +28,7 @@ func TestGetLibrary_RecipeStats(t *testing.T) {
 	}
 	ann := `{"recipeId": ` + strconv.FormatInt(recipeID, 10) + `}`
 	seed := func(id, machineID int64, data, annotation string, trashed bool) {
-		if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (?, ?, 300, 'P', ?, ?)`, id, 1000+id, data, machineID); err != nil {
+		if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (?, ?, 300, 'P', ?, ?)`, id, recipeShotTime+id, data, machineID); err != nil {
 			t.Fatal(err)
 		}
 		if annotation != "" {
@@ -44,6 +47,14 @@ func TestGetLibrary_RecipeStats(t *testing.T) {
 	seed(3, 1, `{}`, ann, false)                // unscored, still counted
 	seed(4, 1, scorableShotData(), ann, true)   // trashed: skipped
 	seed(5, 1, scorableShotData(), `{}`, false) // no recipeId: skipped
+	seed(6, 1, scorableShotData(), ann, false)  // aborted (#2547): skipped
+	seed(7, 1, scorableShotData(), ann, false)  // no real date (#2547): skipped
+	if _, err := sqlDB.Exec(`UPDATE shots SET duration = 50 WHERE id = 6`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`UPDATE shots SET timestamp = 16 WHERE id = 7`); err != nil {
+		t.Fatal(err)
+	}
 
 	rec := doJSON(t, newMux(h), http.MethodGet, "/api/library", nil)
 	body := decodeBody(t, rec.Body.Bytes())
@@ -71,7 +82,7 @@ func TestGetLibrary_RecipeStatsNoScoredShot(t *testing.T) {
 		t.Fatal(err)
 	}
 	recipeID, _ := beanRefID(withShot["id"])
-	if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (1, 1001, 300, 'P', '{}', 1)`); err != nil {
+	if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (1, 1760000001, 300, 'P', '{}', 1)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqlDB.Exec(`INSERT INTO annotations (shot_id, data) VALUES (1, ?)`, `{"recipeId": `+strconv.FormatInt(recipeID, 10)+`}`); err != nil {
@@ -112,7 +123,7 @@ func TestRecipeStatsNotStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	recipeID, _ := beanRefID(recipe["id"])
-	if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (1, 1001, 300, 'P', ?, 1)`, scorableShotData()); err != nil {
+	if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (1, 1760000001, 300, 'P', ?, 1)`, scorableShotData()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqlDB.Exec(`INSERT INTO annotations (shot_id, data) VALUES (1, ?)`, `{"recipeId": `+strconv.FormatInt(recipeID, 10)+`}`); err != nil {
@@ -179,7 +190,7 @@ func TestGetLibrary_RecipeStatsLinkRule(t *testing.T) {
 		{scorableShotData(), `{"recipeId": 99}`}, // a recipe the library lost
 		{scorableShotData(), ``},
 	} {
-		if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (?, ?, 300, 'P', ?, 1)`, i+1, 1000+i, s.data); err != nil {
+		if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (?, ?, 300, 'P', ?, 1)`, i+1, recipeShotTime+i, s.data); err != nil {
 			t.Fatal(err)
 		}
 		if s.ann != "" {
@@ -242,7 +253,7 @@ func TestGetLibrary_ReadsEveryAnnotationOnce(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (1, 1001, 300, 'P', ?, 1)`, scorableShotData()); err != nil {
+	if _, err := sqlDB.Exec(`INSERT INTO shots (id, timestamp, duration, profile_name, data, machine_id) VALUES (1, 1760000001, 300, 'P', ?, 1)`, scorableShotData()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqlDB.Exec(`INSERT INTO annotations (shot_id, data) VALUES (1, '{"recipeId": 7}')`); err != nil {

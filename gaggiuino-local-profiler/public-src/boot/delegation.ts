@@ -2,10 +2,10 @@
 // data-action element in dynamically rendered content. Moved verbatim out of
 // main.ts's DOMContentLoaded handler; run through runStep() so a failure only
 // skips this step.
-import { toggleMonthGroup, clearBeanFilter } from '../components/sidebar.js';
+import { toggleMonthGroup, clearBeanFilter, clearShotFilter } from '../components/sidebar.js';
 import { switchMode, goToShot } from '../components/mode.js';
 import { loadData, restoreShot, permanentDeleteShot, selectDrinkType, selectMilkType, selectFrozenPortion, selectTasteTag, updateView } from '../views/shots.js';
-import { openCalendarDayDetail, setBeanShelfSort, expandBeanShelf, openBeanShelfDetail,
+import { openCalendarDayDetail, stepCalendarDay, setBeanShelfSort, expandBeanShelf, openBeanShelfDetail,
          setDialinProgressionBean, openFactDetail, shuffleFacts } from '../views/analytics.js';
 import { markMaintDone, saveMaintThreshold, setMaintMode, setMaintScope, deleteMaintLogEntry,
          openGuidedMaint, closeGuidedMaint, submitGuidedMaint, updateGuidedMaintDoneState,
@@ -18,7 +18,7 @@ import { closeDetailSheet } from '../components/detail-sheet.js';
 import { chooseShareFormat, pickCompareShot } from '../views/shots/detail-page.js';
 import { deleteShotAnalysis, openShotAnalysis } from '../views/shots/analysis.js';
 import { wireOverflowMenus } from '../components/overflow-menu.js';
-import { openDialinShot } from '../views/dialin.js';
+import { openDialinShot, shownDialinBean } from '../views/dialin.js';
 import { requestCloseBeanForm, editBean, deleteBean, toggleBeanActive, editGrinder, deleteGrinder,
          resetGrinderBurrs, deleteGrinderZeroPointEntry, toggleBeanQR, openNewBagForm, closeNewBagForm,
          saveNewBag, deleteBag, openEditBag, closeEditBag, saveEditBag, openBagStockEdit, closeBagStockEdit,
@@ -31,7 +31,7 @@ import { requestCloseBeanForm, editBean, deleteBean, toggleBeanActive, editGrind
 import { editProfile, duplicateProfile, deleteMachineProfile, createProfileFromBean, removeProfilePhase, addProfilePhase, selectProfilePhase } from '../views/library-profile-editor.js';
 import { toggleBeanProfilePin } from '../views/library/bean-profiles.js';
 import { openProfileTimeTargetSheet, saveProfileTimeTargetFromSheet, clearProfileTimeTarget } from '../views/library/profile-time-target.js';
-import { openGaggiMateProfileEditor, duplicateGaggiMateProfile, openNewGaggiMateProfile, handleGmEditorAction } from '../views/gaggimate-profile-editor.js';
+import { openGaggiMateProfileEditor, duplicateGaggiMateProfile, handleGmEditorAction } from '../views/gaggimate-profile-editor.js';
 import { openDialinWizard, startDialinFromBean, dialinGrinderChange, dialinSetupChoiceChange, dialinConfirmShot, dialinAcceptNext,
          dialinOverride, dialinEnd, dialinSaveKnownGrind, dialinClose } from '../views/dialin-wizard.js';
 import { startProfileDialinFromList, profileDialinClose, profileDialinToggleSymptom, profileDialinAcceptNext,
@@ -102,6 +102,7 @@ export function wireDelegation(): void {
       case 'save-edit-frozen-form':  void saveEditFrozenForm(numId(), Number(el.dataset.portionId)); break;
       case 'filter-by-bean':     closeBeanSheet(); filterShotsByBean(numId()); break;
       case 'clear-bean-filter':  clearBeanFilter(); break;
+      case 'clear-shot-filter':  clearShotFilter(); break;
       case 'toggle-bean-qr':     toggleBeanQR(numId()); break;
       // #2119: compare two beans. The sheet's menu entry opens the bean
       // picker; a picker row opens or updates the comparison page.
@@ -149,8 +150,7 @@ export function wireDelegation(): void {
       case 'add-profile-phase':     addProfilePhase(); break;
       case 'create-profile-from-bean':
         closeBeanSheet();
-        if (isActiveMachineGaggiMate()) openNewGaggiMateProfile();
-        else createProfileFromBean(numId());
+        createProfileFromBean(numId());
         break;
       case 'restore-shot':       void restoreShot(numId()); break;
       case 'perm-delete-shot':   void permanentDeleteShot(numId()); break;
@@ -199,6 +199,7 @@ export function wireDelegation(): void {
         openBeanSheet(numId());
         break;
       case 'analytics-day':      openCalendarDayDetail(el.dataset.day!, el); break;
+      case 'analytics-day-step': stepCalendarDay(el.dataset.day!, el.dataset.dir!); break;
       case 'open-flavor-wheel':   void openFlavorWheel(numId()); break;
       case 'close-flavor-wheel':  closeFlavorWheel(); break;
       case 'zoom-flavor-wheel':   zoomFlavorWheelTo(strId()); break;
@@ -211,7 +212,7 @@ export function wireDelegation(): void {
       // #2152: the shot page's compare picker and share sheet rows.
       case 'pick-compare-shot':  pickCompareShot(numId()); break;
       case 'share-shot-card':    chooseShareFormat(el.dataset.format ?? 'square'); break;
-      case 'start-dialin':           openDialinWizard(); break;
+      case 'start-dialin':           openDialinWizard(shownDialinBean()); break;
       case 'start-dialin-from-bean': closeBeanSheet(); startDialinFromBean(numId()); break;
       case 'dialin-confirm-shot':    void dialinConfirmShot(numId(), el.dataset.match === '1'); break;
       case 'dialin-accept-next':     dialinAcceptNext(); break;
@@ -242,7 +243,7 @@ export function wireDelegation(): void {
       // picks that shot; a next-shot row opens the fields in the sheet.
       case 'live-ref-open':     openRefPicker(el); break;
       case 'live-ref-choose':   chooseReferenceShot(strId()); break;
-      case 'live-setup-open':   openLiveSetupSheet(); break;
+      case 'live-setup-open':   openLiveSetupSheet(el.dataset.field); break;
     }
   });
 

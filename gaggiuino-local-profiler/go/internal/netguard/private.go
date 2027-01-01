@@ -79,8 +79,10 @@ var (
 		"240.0.0.0/4",   // reserved, incl. limited broadcast
 	)
 	blockedIPv6Nets = mustParseCIDRs(
-		"fec0::/10", // site-local (deprecated by RFC 3879)
-		"ff00::/8",  // multicast
+		"fec0::/10",      // site-local (deprecated by RFC 3879)
+		"ff00::/8",       // multicast
+		"64:ff9b:1::/48", // local-use NAT64 (RFC 8215), may map to private IPv4
+		"2001::/32",      // Teredo, embeds an IPv4 address
 	)
 )
 

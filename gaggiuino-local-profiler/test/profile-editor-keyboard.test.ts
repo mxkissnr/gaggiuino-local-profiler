@@ -20,8 +20,11 @@ vi.mock('../public-src/components/dialog-a11y.js', () => ({
   trapTabKey: vi.fn(),
 }));
 
+const confirmDiscard = vi.hoisted(() => vi.fn(() => Promise.resolve(false)));
+vi.mock('../public-src/components/confirm-dialog.js', () => ({ confirmDialog: vi.fn(), confirmDiscard }));
+
 const { openProfileForm, closeProfileForm } = await import('../public-src/views/library-profile-editor.js');
-const { openNewGaggiMateProfile, closeGaggiMateEditor } = await import('../public-src/views/gaggimate-profile-editor.js');
+const { openNewGaggiMateProfile, closeGaggiMateEditor, handleGmEditorAction } = await import('../public-src/views/gaggimate-profile-editor.js');
 
 interface FakeEl {
   innerHTML: string;
@@ -72,11 +75,10 @@ describe('Gaggiuino profile editor keyboard (#2198)', () => {
     openProfileForm();
 
     expect(dlg.attachDialogKeyboard).toHaveBeenCalledTimes(1);
-    const [host, onEscape, opts] = dlg.attachDialogKeyboard.mock.calls[0] as unknown as [
+    const [host, , opts] = dlg.attachDialogKeyboard.mock.calls[0] as unknown as [
       HTMLElement, () => void, { initialFocus?: HTMLElement | null },
     ];
     expect(host).toBe(els.profileEditorModal);
-    expect(onEscape).toBe(closeProfileForm);
     expect(opts.initialFocus).toBe(els.closeProfileFormBtn);
   });
 
@@ -109,11 +111,10 @@ describe('GaggiMate profile editor keyboard (#2198)', () => {
     openNewGaggiMateProfile();
 
     expect(dlg.attachDialogKeyboard).toHaveBeenCalledTimes(1);
-    const [host, onEscape] = dlg.attachDialogKeyboard.mock.calls[0] as unknown as [
+    const [host] = dlg.attachDialogKeyboard.mock.calls[0] as unknown as [
       HTMLElement, () => void,
     ];
     expect(host).toBe(els.gmProfileEditorModal);
-    expect(onEscape).toBe(closeGaggiMateEditor);
   });
 
   it('Escape in the GaggiMate editor closes it and releases the keyboard', () => {
@@ -124,5 +125,54 @@ describe('GaggiMate profile editor keyboard (#2198)', () => {
 
     expect(els.gmProfileEditorModal?.style.display).toBe('none');
     expect(dlg.release).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('closing an editor with unsaved changes (#2625)', () => {
+  beforeEach(() => { resetEditorState(); confirmDiscard.mockReset(); });
+  const settle = (): Promise<void> => new Promise(resolve => { setTimeout(resolve, 0); });
+
+  it('the Gaggiuino editor asks, stays open on Cancel and closes on Discard', async () => {
+    const els = installDocument();
+    openProfileForm();
+    els.profileFormName!.value = 'changed';
+
+    confirmDiscard.mockResolvedValueOnce(false);
+    lastEscapeHandler()();
+    await settle();
+    expect(els.profileEditorModal!.style.display).toBe('flex');
+
+    confirmDiscard.mockResolvedValueOnce(true);
+    lastEscapeHandler()();
+    await settle();
+    expect(els.profileEditorModal!.style.display).toBe('none');
+    expect(confirmDiscard).toHaveBeenCalledTimes(2);
+  });
+
+  it('the GaggiMate editor asks, stays open on Cancel and closes on Discard', async () => {
+    const els = installDocument();
+    openNewGaggiMateProfile();
+    const close = { dataset: {} } as HTMLElement;
+    handleGmEditorAction('gm-type', { dataset: { val: 'pro' } } as unknown as HTMLElement);
+
+    confirmDiscard.mockResolvedValueOnce(false);
+    handleGmEditorAction('gm-editor-close', close);
+    await settle();
+    expect(els.gmProfileEditorModal!.style.display).toBe('flex');
+
+    confirmDiscard.mockResolvedValueOnce(true);
+    handleGmEditorAction('gm-editor-close', close);
+    await settle();
+    expect(els.gmProfileEditorModal!.style.display).toBe('none');
+  });
+
+  it('an unchanged editor closes without a question', async () => {
+    installDocument();
+    openProfileForm();
+    lastEscapeHandler()();
+    openNewGaggiMateProfile();
+    lastEscapeHandler()();
+    await settle();
+    expect(confirmDiscard).not.toHaveBeenCalled();
   });
 });

@@ -3,6 +3,7 @@ package backup
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -78,9 +79,20 @@ func (h *Handlers) postRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !h.restoring.TryLock() {
+		writeError(w, http.StatusConflict, "Another restore is running")
+		return
+	}
+	defer h.restoring.Unlock()
+
 	tmpPath, cleanup, err := streamRestoreBodyToTemp(r.Body, isZip)
-	if err != nil {
+	if errors.Is(err, errBodyTooLarge) {
 		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err != nil {
+		log.Printf("backup: storing the restore upload: %v", err)
+		writeError(w, http.StatusBadRequest, "The upload could not be stored")
 		return
 	}
 	defer cleanup()
@@ -248,6 +260,12 @@ func (h *Handlers) postRestore(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, plan.planErr.Error())
 		return
 	}
+	if !auth.IsOwnerRequest(r) {
+		if err := h.keepSwitchEntities(plan.restoredMachines); err != nil {
+			internalError(w, err)
+			return
+		}
+	}
 	if wantsShots {
 		plan.pending = append(plan.pending, shotPending...)
 	}
@@ -320,6 +338,24 @@ func (h *Handlers) postRestore(w http.ResponseWriter, r *http.Request) {
 	result["images"] = written
 	result["imagesFailed"] = failed
 	writeJSON(w, http.StatusOK, result)
+}
+
+// keepSwitchEntities replaces the switch entities of a backup's machines with
+// the ones this install already uses, because only an owner request may change
+// what GLP switches in Home Assistant (auth.IsOwnerRequest).
+func (h *Handlers) keepSwitchEntities(restored []machines.Machine) error {
+	current, err := h.deps.Registry.ListMachines()
+	if err != nil {
+		return err
+	}
+	entities := make(map[int64]*string, len(current))
+	for _, m := range current {
+		entities[m.ID] = m.SwitchEntity
+	}
+	for i := range restored {
+		restored[i].SwitchEntity = entities[restored[i].ID]
+	}
+	return nil
 }
 
 // validateShotImages streams the bundle's shots array once to validate each

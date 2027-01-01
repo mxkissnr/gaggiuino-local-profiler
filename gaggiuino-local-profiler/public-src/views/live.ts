@@ -9,8 +9,8 @@ import { getPreheat, getLiveData } from '../api/system.js';
 import { setWatchedMachine } from '../sse.js';
 import { annotateShot, getShotAdvice } from '../api/shots.js';
 import type { ShotAdvice } from '../api/shots.js';
-import type { Bean, MachineControlState, ShotAnnotation, ShotMetrics } from '../api/types.js';
-import { mapToXY, formatTimeLabel, chartColors, mapShotDatapoints, formatDate, html, esc, joinHtml, scoreClass } from '../utils.js';
+import type { MachineControlState, ShotAnnotation, ShotMetrics } from '../api/types.js';
+import { mapToXY, formatTimeLabel, chartColors, mapShotDatapoints, formatDate, html, esc, joinHtml, scoreClass, formatDecimal, localDecimal } from '../utils.js';
 import { quickRatingHtml } from '../components/quick-rating.js';
 import type { ShotDatapoints, ShotSeries } from '../utils.js';
 import { getShotCurve, getShotMetrics } from '../shot-curves.js';
@@ -20,12 +20,12 @@ import { getDefaultMachineId } from '../components/machines-settings.js';
 import { machineWarningLabel, renderMachineControl } from '../components/machine-control.js';
 import { openDetailSheet, requestCloseDetailSheet } from '../components/detail-sheet.js';
 import { localeFor, buildRecordedGmPhaseRanges } from '../constants.js';
-import { renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange,
+import { _applyShotDefaults, renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange,
          _renderBeanSelect, _renderBasketSelect, _renderPuckScreenSelect, _renderRecipeSelect } from './shots/annotation.js';
 import { safeLocalStorage } from '../storage.js';
 import { beanLabel } from '../shared/bean-mix.js';
 import type { BeanMixPartInput } from '../shared/bean-mix.js';
-import { defaultGrinderName, tasteTagOf } from './shots/grind.js';
+import { tasteTagOf } from './shots/grind.js';
 import { getGrindSuggestion } from '../api/library.js';
 import { checkGrindField, getGrindFieldValue as grindFieldValue, grindSelectId,
          refreshGrindField, renderGrindField, tidyGrindField } from './shots/grind-field.js';
@@ -75,6 +75,7 @@ interface LiveMessage {
   targetTemperature?: number | null;
   pressure?: number | null;
   waterLevel?: number | null;
+  powerW?: number | null;
 }
 
 // GET /api/preheat — the fields updatePreheatWidget() reads. `ready`/`remaining`
@@ -116,7 +117,6 @@ interface LiveShotAnnotation {
   basketId?: number | null;
   puckScreenId?: number | null;
   recipeId?: number | null;
-  score?: number | null;
 }
 
 // #2247: which machine the Live tab shows. 'default' stands for the default
@@ -174,7 +174,7 @@ let _quickRateShotId: number | null = null;
 // the verdict). verdict undefined = not loaded yet for this shot; null =
 // the server has none. While a new answer loads, the last one of the same
 // shot stays on screen.
-let _quickRateVerdict: { key: string; shotId: number; verdict: ShotAdvice['verdict'] | undefined } | null = null;
+let _quickRateVerdict: { key: string; shotId: number; verdict: ShotAdvice['verdict'] | undefined; failed?: boolean } | null = null;
 
 type LiveVerdictShot = { id: number; score?: unknown; annotation?: unknown };
 
@@ -189,7 +189,7 @@ function _liveShotVerdictHtml(shot: LiveVerdictShot) {
   const verdict = cached && cached.shotId === shot.id ? cached.verdict : undefined;
   const title = verdict === undefined
     ? html``
-    : html`<h2 class="analytics-verdict-title">${esc(verdict?.text || t('verdict_no_data'))}</h2>`;
+    : html`<h2 class="analytics-verdict-title">${esc(verdict?.text || t(cached?.failed ? 'verdict_load_failed' : 'verdict_no_data'))}</h2>`;
   return html`<div class="analytics-verdict-head live-shot-verdict">
     <div class="analytics-verdict-text">${title}</div>
     <div class="analytics-verdict-score">
@@ -218,7 +218,7 @@ export function renderLiveQuickRating(): void {
     _quickRateVerdict = { key, shotId: shot.id, verdict: keep };
     void getShotAdvice(shot.id, S.currentLang).then(advice => {
       if (_quickRateVerdict?.key !== key) return;
-      _quickRateVerdict = { key, shotId: shot.id, verdict: advice?.verdict ?? null };
+      _quickRateVerdict = { key, shotId: shot.id, verdict: advice?.verdict ?? null, failed: advice === null };
       renderLiveQuickRating();
     });
   }
@@ -253,6 +253,12 @@ function _loadLiveSetupDraft(): LiveSetupDraft {
   }
 }
 
+// #2583: what the next shot gets: the draft, and the shot logging defaults for
+// every field the draft does not hold. A field cleared in the draft stays empty.
+function _liveSetupValues(draft: LiveSetupDraft): LiveSetupDraft & { drinkType?: string | null } {
+  return { ...(_applyShotDefaults({}) as LiveSetupDraft), ...draft };
+}
+
 function _saveLiveSetupDraft(draft: LiveSetupDraft): void {
   try {
     localStorage.setItem(_liveSetupStorageKey(), JSON.stringify(draft));
@@ -267,14 +273,18 @@ function _saveLiveSetupDraft(draft: LiveSetupDraft): void {
   renderLiveSetupSummary(draft);
 }
 
-// #2329: the server's prefill for the live setup draft; applied only while the
-// draft still names that bean and has no grinder or setting of its own.
-async function _applyServedPrefill(beanId: number | null, coffee: string | undefined): Promise<void> {
-  const p = (await getGrindSuggestion({ beanId, bean: coffee ?? null }).catch(() => null))?.prefill;
+// #2329: the server's prefill for the live setup draft. It replaces what the
+// previous bean left there, unless the draft names another bean by now or the
+// user changed a field while the answer was on its way.
+async function _applyServedPrefill(asked: LiveSetupDraft): Promise<void> {
+  const p = (await getGrindSuggestion({ beanId: asked.beanId ?? null, bean: asked.coffee ?? null }).catch(() => null))?.prefill;
   const d = _loadLiveSetupDraft();
-  if (!p || d.beanId !== beanId || d.grinder || d.grindSetting) return;
-  d.grinder = p.grinder;
-  d.grindSetting = p.grindSetting;
+  if (!p || d.beanId !== asked.beanId || d.coffee !== asked.coffee) return;
+  if (d.grinder === asked.grinder && !d.grindSetting) {
+    if (p.grinder) d.grinder = p.grinder;
+    d.grindSetting = p.grindSetting;
+  }
+  if (p.dose && d.dose === asked.dose) d.dose = parseFloat(p.dose) || null;
   _saveLiveSetupDraft(d);
   renderLiveShotSetupPanel();
 }
@@ -290,7 +300,8 @@ function _libraryName(list: readonly { id: number; name: string }[] | undefined,
   return list?.find(x => x.id === id)?.name || NO_VALUE;
 }
 
-export function renderLiveSetupSummary(draft: LiveSetupDraft = _loadLiveSetupDraft()): void {
+export function renderLiveSetupSummary(stored: LiveSetupDraft = _loadLiveSetupDraft()): void {
+  const draft = _liveSetupValues(stored);
   const lib = S.coffeeLibrary;
   const set = (id: string, text: string): void => {
     const el = document.getElementById(id);
@@ -299,7 +310,7 @@ export function renderLiveSetupSummary(draft: LiveSetupDraft = _loadLiveSetupDra
   const grind = [draft.grinder, draft.grindSetting].filter(Boolean).join(' · ');
   set('liveSetupBean', draft.coffee || NO_VALUE);
   set('liveSetupGrinder', grind || NO_VALUE);
-  set('liveSetupDose', draft.dose != null ? String(draft.dose) : NO_VALUE);
+  set('liveSetupDose', draft.dose != null ? localDecimal(draft.dose) : NO_VALUE);
   set('liveSetupBasket', _libraryName(lib?.baskets, draft.basketId));
   set('liveSetupPuckScreen', _libraryName(lib?.puckScreens, draft.puckScreenId));
   set('liveSetupRecipe', _libraryName(lib?.recipes, draft.recipeId));
@@ -310,7 +321,7 @@ export function renderLiveSetupSummary(draft: LiveSetupDraft = _loadLiveSetupDra
 
 // #2153: the fields stay one element with their ids and listeners; the
 // detail sheet holds it while open and puts it back on close (#2038).
-export function openLiveSetupSheet(): void {
+export function openLiveSetupSheet(fieldId?: string): void {
   const panel = document.getElementById('lsFields');
   if (!panel) return;
   openDetailSheet({
@@ -320,13 +331,15 @@ export function openLiveSetupSheet(): void {
     content: panel,
     onClose: () => renderLiveSetupSummary(),
   });
+  // The tapped row's own field is where the user wants to be.
+  if (fieldId) document.getElementById(fieldId)?.focus();
 }
 
 let _lsWired = false;
 
 export function renderLiveShotSetupPanel(): void {
-  const draft = _loadLiveSetupDraft();
-  renderLiveSetupSummary(draft);
+  const draft = _liveSetupValues(_loadLiveSetupDraft());
+  renderLiveSetupSummary();
   _renderBeanSelect(draft.coffee || '', draft.beanId ?? null, 'lsBean');
   _renderBasketSelect(draft.basketId ?? null, 'lsBasket');
   _renderPuckScreenSelect(draft.puckScreenId ?? null, 'lsPuckScreen');
@@ -348,28 +361,12 @@ export function renderLiveShotSetupPanel(): void {
     d.coffee = beanSelect.value;
     const opt = beanSelect.selectedOptions[0];
     d.beanId = opt?.dataset.beanId ? parseInt(opt.dataset.beanId, 10) : null;
-    // Prefill grinder/grind setting from the bean's known-grind-setting
-    // record (dial-in-wizard's own prefill source, see library.ts) — only
-    // when the user hasn't already typed something into those fields, so
-    // this never clobbers a manual override.
-    //
-    // #1954: with a default grinder in the library the first known entry is
-    // not a safe source — it is whichever grinder the bean was dialled in on
-    // first, and the draft is written onto the next shot, so copying another
-    // grinder's number here would pollute that grinder's history. The
-    // grind module's bean-aware suggestion already restricts itself to the
-    // default grinder's own history.
-    if (!d.grinder && !d.grindSetting && d.beanId != null) {
-      if (defaultGrinderName(S.coffeeLibrary)) {
-        void _applyServedPrefill(d.beanId, d.coffee); // #2329: the server picks the setting
-      } else {
-        const bean = (S.coffeeLibrary?.beans || []).find((b): b is Bean => b.id === d.beanId);
-        const known = bean?.knownGrindSettings?.[0];
-        if (known) { d.grinder = known.grinder || ''; d.grindSetting = known.grindSetting || ''; }
-      }
-    }
+    // The grind setting belongs to the previous bean and is written onto the
+    // next shot, so it goes at once; the server's prefill fills it again.
+    d.grindSetting = '';
     _saveLiveSetupDraft(d);
     renderLiveShotSetupPanel();
+    if (d.coffee) void _applyServedPrefill(d);
   });
 
   document.getElementById('lsGrinder')?.addEventListener('change', () => {
@@ -427,19 +424,15 @@ export function renderLiveShotSetupPanel(): void {
   });
 }
 
-// Writes the current draft onto shotId's annotation — called once a shot
-// that started while this draft was active finishes syncing. Only sends
-// the fields the draft actually has a value for (an empty draft sends
-// nothing — no-ops rather than a POST) and only when the shot's annotation
-// is still blank: by the time this runs (4s after brew end + sync delay),
-// the backend's shot-defaults auto-fill (#654) may already have populated
-// it from the bean/grinder library defaults for this machine, and blindly
-// overwriting here would silently clobber that instead of merging with it
-// — this feature only ever fills a shot that would otherwise stay
-// unannotated, same as #654 itself.
+// Writes the draft, filled up with the shot logging defaults (#2583), onto
+// shotId's annotation once a shot that started while the draft was active has
+// synced. An empty draft sends nothing: the shot stays unannotated and its
+// notes open with the defaults (#654). A shot that already has setup values is
+// left alone.
 async function _applyLiveSetupToShot(shotId: number): Promise<void> {
-  const draft = _loadLiveSetupDraft();
-  if (!Object.keys(draft).length) return;
+  const stored = _loadLiveSetupDraft();
+  if (!Object.keys(stored).length) return;
+  const draft = _liveSetupValues(stored);
   const shot = S.shots.find(s => s.id === shotId);
   const existing: LiveShotAnnotation = (shot?.annotation as LiveShotAnnotation | undefined) || {};
   const alreadyAnnotated = !!(existing.coffee || existing.beanId != null || existing.grinder ||
@@ -455,6 +448,7 @@ async function _applyLiveSetupToShot(shotId: number): Promise<void> {
   if (draft.basketId != null) payload.basketId = draft.basketId;
   if (draft.puckScreenId != null) payload.puckScreenId = draft.puckScreenId;
   if (draft.recipeId != null) payload.recipeId = draft.recipeId;
+  if (draft.drinkType) payload.drinkType = draft.drinkType;
   if (!Object.keys(payload).length) return;
 
   try {
@@ -472,6 +466,13 @@ async function _applyLiveSetupToShot(shotId: number): Promise<void> {
     // catch in this file.
     console.error('[GLP] applying live shot setup to shot', shotId, 'failed:', e);
   }
+}
+
+// #2632: the reference curves (datasets 4-7) are named only while a reference
+// shot is drawn.
+export function inLiveLegend(item: { datasetIndex?: number | undefined }, data: { datasets: { data: readonly unknown[] }[] }): boolean {
+  const i = item.datasetIndex ?? 0;
+  return i < 4 || (data.datasets[i]?.data.length ?? 0) > 0;
 }
 
 // ── Live chart init ───────────────────────────────────────────────────────
@@ -504,7 +505,7 @@ export function initLiveChart(): void {
       ...chartRegistry.chartBaseOptions(),
       interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: { labels: chartRegistry.chartLegendLabels(C.text) },
+        legend: { labels: { ...chartRegistry.chartLegendLabels(C.text), filter: inLiveLegend } },
         tooltip: { callbacks: { title: (ctx: { parsed: { x: number } }[]) => t('chart_time', formatTimeLabel(ctx[0]?.parsed.x ?? 0)) } }
       },
       scales: {
@@ -655,7 +656,7 @@ export function refShotChoices(): RefShotChoice[] {
         // #1853: a mixed shot names every bean, like the shot list does; a
         // single-bean shot keeps its plain coffee name.
         sub: beanLabel(ann),
-        score: ann.score ?? null,
+        score: (s.score as number | null | undefined) ?? null,
       };
     });
 }
@@ -665,7 +666,7 @@ function _refChipLabel(): string {
   if (id == null) return t('ref_none');
   const shot = S.shots.find(s => s.id === id);
   if (!shot) return `#${id}`;
-  const score = ((shot.annotation as LiveShotAnnotation | undefined) || {}).score;
+  const score = shot.score as number | null | undefined;
   return `${formatDate(shot.timestamp * 1000, localeFor(S.currentLang))}${score != null ? ` · ${score}` : ''}`;
 }
 
@@ -742,6 +743,19 @@ function _setDisplay(ids: readonly string[], value: string): void {
   for (const id of ids) {
     const el = document.getElementById(id);
     if (el) el.style.display = value;
+  }
+}
+
+// #2511: the machine's current load, in the idle line and under the running
+// title; a machine that reports none shows nothing.
+function _syncPower(powerW: number | null | undefined): void {
+  const text = powerW != null ? `${Math.round(powerW)} W` : '';
+  const idle = document.getElementById('liveIdlePower');
+  if (idle) idle.textContent = text && ` · ${text}`;
+  const running = document.getElementById('livePower');
+  if (running) {
+    running.textContent = text;
+    running.hidden = text === '';
   }
 }
 
@@ -1183,6 +1197,7 @@ export function handleLiveData(msg: LiveMessage): void {
   // syncMachineIcon replaces it, to notice when it changes.
   const prevSystemState = _lastLiveMsg?.machineSystemState ?? '';
   syncMachineIcon(msg);   // #811
+  _syncPower(msg.machineReachable === false ? null : msg.powerW);
 
   if (msg.machineReachable === false) {
     setLiveBadge('unreachable');
@@ -1252,9 +1267,9 @@ export function handleLiveData(msg: LiveMessage): void {
   const idleTargetTempEl = document.getElementById('liveIdleTargetTemp');
   const idlePressureEl   = document.getElementById('liveIdlePressure');
   const idleWaterEl      = document.getElementById('liveIdleWaterLevel');
-  if (idleTempEl)       idleTempEl.textContent       = msg.temperature       != null ? `${msg.temperature.toFixed(1)}°`         : '–';
-  if (idleTargetTempEl) idleTargetTempEl.textContent = msg.targetTemperature != null ? ` / ${msg.targetTemperature.toFixed(0)}°` : '';
-  if (idlePressureEl)   idlePressureEl.textContent   = msg.pressure          != null ? `${msg.pressure.toFixed(1)} bar`          : '–';
+  if (idleTempEl)       idleTempEl.textContent       = msg.temperature       != null ? `${formatDecimal(msg.temperature, 1)}°`         : '–';
+  if (idleTargetTempEl) idleTargetTempEl.textContent = msg.targetTemperature != null ? ` / ${formatDecimal(msg.targetTemperature, 0)}°` : '';
+  if (idlePressureEl)   idlePressureEl.textContent   = msg.pressure          != null ? `${formatDecimal(msg.pressure, 1)} bar`          : '–';
   if (idleWaterEl)       idleWaterEl.textContent      = msg.waterLevel        != null ? `${msg.waterLevel}%`                     : '–';
 
   {
@@ -1305,10 +1320,10 @@ export function handleLiveData(msg: LiveMessage): void {
 
       startElapsedTimer(Date.now() - elapsed * 1000, 'liveTime');
 
-      document.getElementById('livePressure')!.textContent = pressure != null ? pressure.toFixed(1) : '–';
+      document.getElementById('livePressure')!.textContent = pressure != null ? formatDecimal(pressure, 1) : '–';
       document.getElementById('liveFlow')!.textContent     = '–';
       document.getElementById('liveWeight')!.textContent   = '–';
-      document.getElementById('liveTemp')!.textContent     = temp != null ? temp.toFixed(1) : '–';
+      document.getElementById('liveTemp')!.textContent     = temp != null ? formatDecimal(temp, 1) : '–';
     }
     return;
   }
@@ -1360,10 +1375,10 @@ export function handleLiveData(msg: LiveMessage): void {
     // the phase changes.
     _syncPhaseBar(elapsed);
 
-    document.getElementById('livePressure')!.textContent = pressure != null ? pressure.toFixed(1) : '–';
-    document.getElementById('liveFlow')!.textContent     = flow     != null ? flow.toFixed(1)     : '–';
-    document.getElementById('liveWeight')!.textContent   = weight   != null ? weight.toFixed(1)   : '–';
-    document.getElementById('liveTemp')!.textContent     = temp     != null ? temp.toFixed(1)     : '–';
+    document.getElementById('livePressure')!.textContent = pressure != null ? formatDecimal(pressure, 1) : '–';
+    document.getElementById('liveFlow')!.textContent     = flow     != null ? formatDecimal(flow, 1)     : '–';
+    document.getElementById('liveWeight')!.textContent   = weight   != null ? formatDecimal(weight, 1)   : '–';
+    document.getElementById('liveTemp')!.textContent     = temp     != null ? formatDecimal(temp, 1)     : '–';
   }
 
   const liveChart = chartRegistry.get('liveChart') as Chart<'line'> | null;

@@ -12,6 +12,7 @@ import { esc, html } from '../utils.js';
 import type { Html } from '../utils.js';
 import { CLOSE_ICON_SVG } from '../icons.js';
 import { attachSheetSwipe, attachSheetScrollState, animateSheetOut, isPhoneSheetWidth, settleSheetOut, startSheetEnter } from './sheet-swipe.js';
+import { confirmDiscard } from './confirm-dialog.js';
 import { attachDialogKeyboard } from './dialog-a11y.js';
 import type { DialogKeyboardHandle } from './dialog-a11y.js';
 
@@ -35,6 +36,9 @@ export interface DetailSheetOptions {
   // A live element moved into the body while the sheet is open and returned to
   // its place on close (#2038).
   content?: HTMLElement;
+  // #2625: true while the content holds unsaved changes; every user close then
+  // asks before it discards them.
+  dirty?: () => boolean;
   // Runs once when this sheet is gone: closed, or replaced by a later open.
   onClose?: () => void;
 }
@@ -43,6 +47,7 @@ let _dialogKeyboard: DialogKeyboardHandle | null = null;
 // #1912: watches the open popover's size, see openDetailSheet.
 let _popResize: ResizeObserver | null = null;
 let _onClose: (() => void) | null = null;
+let _dirty: (() => boolean) | null = null;
 // #2038: where an options.content node came from, so it can go back there.
 let _content: { node: HTMLElement; parent: Node; next: Node | null } | null = null;
 
@@ -117,6 +122,7 @@ export function openDetailSheet(opts: DetailSheetOptions): void {
   _returnContent();
   _fireOnClose();
   _onClose = opts.onClose ?? null;
+  _dirty = opts.dirty ?? null;
 
   const anchor = opts.anchor ?? null;
   const desktop = _isDesktop() && anchor !== null;
@@ -175,17 +181,35 @@ export function openDetailSheet(opts: DetailSheetOptions): void {
   else _dialogKeyboard = attachDialogKeyboard(host, requestCloseDetailSheet, { initialFocus: closeBtn });
 }
 
+// True while the open sheet holds unsaved changes. Whoever replaces its content
+// asks first, as closing it does (#2644).
+export function detailSheetDirty(): boolean {
+  return _dirty?.() === true;
+}
+
 // Every user close (X, backdrop tap, Esc, swipe) slides the sheet out first;
 // the sync close stays for internal callers (view switch, content replacement).
-export function requestCloseDetailSheet(): void {
+// Returns false while it asks about unsaved changes, so a swipe springs back.
+export function requestCloseDetailSheet(): boolean {
+  const dirty = _dirty;
+  if (dirty?.()) {
+    void confirmDiscard().then(discard => {
+      if (!discard || _dirty !== dirty) return;
+      _dirty = null;
+      requestCloseDetailSheet();
+    });
+    return false;
+  }
   const host = _host();
   const sheet = host && typeof host.querySelector === 'function' ? host.querySelector<HTMLElement>('.lib-sheet') : null;
-  if (!host || !sheet) { closeDetailSheet(); return; }
+  if (!host || !sheet) { closeDetailSheet(); return true; }
   const backdrop = typeof host.querySelector === 'function' ? host.querySelector<HTMLElement>('.lib-sheet-backdrop') : null;
   animateSheetOut(sheet, backdrop, closeDetailSheet);
+  return true;
 }
 
 export function closeDetailSheet(): void {
+  _dirty = null;
   _returnContent();
   _popResize?.disconnect();
   _popResize = null;

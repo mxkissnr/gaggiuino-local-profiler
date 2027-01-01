@@ -1,7 +1,11 @@
 package shots
 
 import (
+	"database/sql"
 	"errors"
+	"math"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -477,5 +481,147 @@ func TestRestoreShots_OldBackupShotIsEpochZero(t *testing.T) {
 	}
 	if shot["nativeId"] != int64(7) {
 		t.Fatalf("nativeId = %#v, want 7", shot["nativeId"])
+	}
+}
+
+func TestRestoreShots_IngestIDs(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	hashA := strings.Repeat("a", 64)
+	hashB := strings.Repeat("b", 64)
+	if _, err := sqlDB.Exec(`INSERT INTO ingest_shots (machine_id, external_id, content_hash, shot_id) VALUES (2, 'seeded', ?, 20000005)`, hashA); err != nil {
+		t.Fatalf("seeding ingest row: %v", err)
+	}
+	empty := func(yield func(Shot) error) error { return nil }
+
+	if err := repo.RestoreShots(RestoreInput{Shots: empty}); err != nil {
+		t.Fatalf("RestoreShots with nil IngestIDs: %v", err)
+	}
+	rows := readIngestIDs(t, sqlDB)
+	if len(rows) != 1 || rows[0] != "2|seeded|"+hashA+"|20000005" {
+		t.Fatalf("after nil restore ingest rows = %v, want the seeded row unchanged", rows)
+	}
+
+	if err := repo.RestoreShots(RestoreInput{
+		Shots: empty,
+		IngestIDs: []IngestID{
+			{MachineID: 2, ExternalID: "a", ContentHash: hashA, ShotID: 20000001},
+			{MachineID: 2, ExternalID: "a", ContentHash: hashB, ShotID: 20000002},
+			{MachineID: 1, ExternalID: "b", ContentHash: hashB, ShotID: 7},
+		},
+	}); err != nil {
+		t.Fatalf("RestoreShots with ingest rows: %v", err)
+	}
+	rows = readIngestIDs(t, sqlDB)
+	want := []string{"1|b|" + hashB + "|7", "2|a|" + hashA + "|20000001"}
+	if len(rows) != len(want) {
+		t.Fatalf("after restore ingest rows = %v, want %v", rows, want)
+	}
+	for i := range want {
+		if rows[i] != want[i] {
+			t.Fatalf("after restore ingest rows = %v, want %v", rows, want)
+		}
+	}
+
+	if err := repo.RestoreShots(RestoreInput{Shots: empty, IngestIDs: []IngestID{}}); err != nil {
+		t.Fatalf("RestoreShots with empty IngestIDs: %v", err)
+	}
+	if rows = readIngestIDs(t, sqlDB); len(rows) != 0 {
+		t.Fatalf("after empty restore ingest rows = %v, want none", rows)
+	}
+}
+
+// #2674: a backup without ingest ids drops the rows of the shots it removes, so
+// their machine can send them again, and keeps the row of a shot that was
+// already deleted before.
+func TestRestoreShots_WithoutIngestIDsFreesRemovedShots(t *testing.T) {
+	_, repo, sqlDB := newTestHandlers(t)
+	hash := strings.Repeat("a", 64)
+	send := func(externalID string) (int64, bool) {
+		t.Helper()
+		id, stored, err := repo.StoreIngested(2, externalID, hash, Shot{"timestamp": float64(1700000000), "duration": float64(300), "profileName": "P"})
+		if err != nil {
+			t.Fatalf("StoreIngested(%s): %v", externalID, err)
+		}
+		return id, stored
+	}
+	deleted, _ := send("deleted")
+	kept, _ := send("kept")
+	send("removed")
+	if _, err := sqlDB.Exec(`DELETE FROM shots WHERE id = ?`, deleted); err != nil {
+		t.Fatalf("deleting shot: %v", err)
+	}
+
+	onlyKept := func(yield func(Shot) error) error {
+		return yield(Shot{"id": float64(kept), "machineId": float64(2), "timestamp": float64(1700000000), "duration": float64(300), "profileName": "P"})
+	}
+	if err := repo.RestoreShots(RestoreInput{Shots: onlyKept}); err != nil {
+		t.Fatalf("RestoreShots: %v", err)
+	}
+
+	for externalID, want := range map[string]bool{"deleted": false, "kept": false, "removed": true} {
+		if _, stored := send(externalID); stored != want {
+			t.Errorf("sending %q again: stored = %v, want %v", externalID, stored, want)
+		}
+	}
+}
+
+func readIngestIDs(t *testing.T, sqlDB *sql.DB) []string {
+	t.Helper()
+	rows, err := sqlDB.Query(`SELECT machine_id, external_id, content_hash, shot_id FROM ingest_shots ORDER BY machine_id, external_id`)
+	if err != nil {
+		t.Fatalf("reading ingest_shots: %v", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var machineID, shotID int64
+		var externalID, contentHash string
+		if err := rows.Scan(&machineID, &externalID, &contentHash, &shotID); err != nil {
+			t.Fatalf("scanning ingest_shots: %v", err)
+		}
+		out = append(out, strconv.FormatInt(machineID, 10)+"|"+externalID+"|"+contentHash+"|"+strconv.FormatInt(shotID, 10))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("reading ingest_shots: %v", err)
+	}
+	return out
+}
+
+func TestIngestIDValid(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	valid := []struct {
+		name string
+		id   IngestID
+	}{
+		{"machine 2", IngestID{MachineID: 2, ExternalID: "a", ContentHash: hash, ShotID: 20000001}},
+		{"machine 1", IngestID{MachineID: 1, ExternalID: "shot-1", ContentHash: hash, ShotID: 1}},
+	}
+	for _, tc := range valid {
+		t.Run("valid/"+tc.name, func(t *testing.T) {
+			if !tc.id.Valid() {
+				t.Errorf("%+v should be valid", tc.id)
+			}
+		})
+	}
+	invalid := []struct {
+		name string
+		id   IngestID
+	}{
+		{"machine 0", IngestID{MachineID: 0, ExternalID: "a", ContentHash: hash, ShotID: 1}},
+		{"empty external id", IngestID{MachineID: 2, ExternalID: "", ContentHash: hash, ShotID: 20000001}},
+		{"external id too long", IngestID{MachineID: 2, ExternalID: strings.Repeat("a", 65), ContentHash: hash, ShotID: 20000001}},
+		{"control character", IngestID{MachineID: 2, ExternalID: "a\nb", ContentHash: hash, ShotID: 20000001}},
+		{"short hash", IngestID{MachineID: 2, ExternalID: "a", ContentHash: strings.Repeat("a", 63), ShotID: 20000001}},
+		{"uppercase hash", IngestID{MachineID: 2, ExternalID: "a", ContentHash: strings.Repeat("A", 64), ShotID: 20000001}},
+		{"shot of another machine", IngestID{MachineID: 2, ExternalID: "a", ContentHash: hash, ShotID: 5}},
+		{"shot at range start", IngestID{MachineID: 2, ExternalID: "a", ContentHash: hash, ShotID: 20000000}},
+		{"machine id overflows", IngestID{MachineID: math.MaxInt64, ExternalID: "a", ContentHash: hash, ShotID: 20000001}},
+	}
+	for _, tc := range invalid {
+		t.Run("invalid/"+tc.name, func(t *testing.T) {
+			if tc.id.Valid() {
+				t.Errorf("%+v should be invalid", tc.id)
+			}
+		})
 	}
 }

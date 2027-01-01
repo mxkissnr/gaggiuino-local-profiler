@@ -54,24 +54,13 @@ type mapOrigin struct {
 // beanOrigins reads a bean's origins with their weights: the percent share
 // when the percents sum to more than 0, else an equal split. A bean with
 // only the legacy single origin has that one at weight 1.
-func beanOrigins(bean library.Entity) []mapOrigin {
-	var codes []string
-	var percents []float64
-	if list, ok := bean["origins"].([]any); ok {
-		for _, item := range list {
-			m, _ := item.(map[string]any)
-			code, _ := m["code"].(string)
-			if code == "" {
-				continue
-			}
-			p, _ := m["percent"].(float64)
-			codes = append(codes, code)
-			percents = append(percents, p)
-		}
-	}
-	if len(codes) == 0 {
-		if code, _ := bean["origin"].(string); code != "" {
-			codes, percents = []string{code}, []float64{0}
+func beanOrigins(bean library.Bean) []mapOrigin {
+	codes := make([]string, len(bean.Origins))
+	percents := make([]float64, len(bean.Origins))
+	for i, o := range bean.Origins {
+		codes[i] = o.Code
+		if o.Percent != nil {
+			percents[i] = *o.Percent
 		}
 	}
 	total := 0.0
@@ -125,16 +114,17 @@ func worldMapOf(page []Sample, beans []library.Entity) WorldMap {
 	libBeans := make([]*mapBean, 0, len(beans))
 	byID := make(map[int64]*mapBean, len(beans))
 	for _, bean := range beans {
-		origins := beanOrigins(bean)
+		read := library.ReadBean(bean)
+		origins := beanOrigins(read)
 		if len(origins) == 0 {
 			continue
 		}
 		b := &mapBean{
-			id:      int64Of(bean["id"]),
+			id:      read.ID,
+			name:    read.Name,
+			region:  read.Region,
 			origins: origins,
 		}
-		b.name, _ = bean["name"].(string)
-		b.region, _ = bean["region"].(string)
 		if loc, ok := bean["location"].(map[string]any); ok {
 			lat, hasLat := loc["lat"].(float64)
 			lon, hasLon := loc["lon"].(float64)

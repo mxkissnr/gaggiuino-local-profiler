@@ -13,6 +13,7 @@ import { toggleTrash, flushAutoSave } from '../views/shots.js';
 import { loadDemoData, endDemo } from '../components/onboarding.js';
 import { handleTopbarMachineIconClick, bindEasterEggPanelEscape } from '../components/topbar-machine-icon.js';
 import { renderWhatsNewCard } from '../components/whats-new.js';
+import { dialogOpen } from '../components/dialog-a11y.js';
 import { installNumberComma } from '../components/number-comma.js';
 
 export function wireAppShell(): void {
@@ -21,7 +22,7 @@ export function wireAppShell(): void {
 
   // ── Keyboard navigation: left/right arrows between shots ──────────────
   document.addEventListener('keydown', e => {
-    if (S.currentMode !== 'shots') return;
+    if (S.currentMode !== 'shots' || dialogOpen()) return;
     // Ignore if focus is in an input/textarea
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -42,9 +43,10 @@ export function wireAppShell(): void {
   // ── Static element wiring ──────────────────────────────────────────────
   document.getElementById('collapseBtn')!.addEventListener('click', toggleDesktopSidebar);
   document.getElementById('expandSidebarBtn')!.addEventListener('click', toggleDesktopSidebar);
-  // #969: filterShots() does 3 full DOM passes over the shot list; on a
-  // large history that's too much work to redo synchronously on every
-  // keystroke. Debounce so a fast typist only pays for it once per pause.
+  // #2656: filterShots() rebuilds the filtered shot list from the shots and
+  // builds the first 100 rows; on a large history that's still too much work
+  // to redo synchronously on every keystroke. Debounce so a fast typist only
+  // pays for it once per pause.
   let _searchDebounce: ReturnType<typeof setTimeout> | undefined;
   document.getElementById('shotSearch')!.addEventListener('input', e => {
     const value = (e.target as HTMLInputElement).value;

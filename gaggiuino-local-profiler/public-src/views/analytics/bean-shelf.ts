@@ -4,7 +4,7 @@ import type { Html } from '../../utils.js';
 import { openDetailSheet } from '../../components/detail-sheet.js';
 import { shelfBagImage } from '../library/shelf.js';
 import type { ShelfBagImageBean } from '../library/shelf.js';
-import { loadBeanImageBlobUrl } from '../../bean-image.js';
+import { loadBeanImageFor } from '../../bean-image.js';
 import { _analyticsReport, _beans, _counterText, _pageFilter } from './shared.js';
 import type { SharedBean } from './shared.js';
 import type { AnalyticsReport } from '../../api/analytics.js';
@@ -76,7 +76,7 @@ function _watchBeanShelfColumns(): void {
 function _loadBeanShelfThumbnails(): void {
   document.querySelectorAll<HTMLImageElement>('#beanShelf .lib-shelf-img[data-bean-id]').forEach(img => {
     const id = Number(img.dataset.beanId);
-    void loadBeanImageBlobUrl(id).then(url => { if (url) img.src = url; });
+    void loadBeanImageFor(img, id).then(url => { if (url) img.src = url; });
   });
 }
 

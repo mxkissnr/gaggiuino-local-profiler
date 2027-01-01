@@ -157,15 +157,8 @@ func (r *Repository) findPage(cur Cursor, limit int, machineID int64, lookup bea
 	return r.runPageQuery(sb.String(), args, limit, lookup)
 }
 
-// FindTrashedPage mirrors FindPageExcludingTrash but drives the join FROM
-// trash (like FindTrashed), so it lists only trashed shots, newest first.
-// Like FindPageExcludingTrash it scores against the generic bands and is
-// only a test helper; production callers use Service.GetTrashPage →
-// findTrashedPage with a bean lookup.
-func (r *Repository) FindTrashedPage(cur Cursor, limit int, machineID int64) (Page, error) {
-	return r.findTrashedPage(cur, limit, machineID, nil)
-}
-
+// findTrashedPage mirrors findPage but drives the join FROM trash (like
+// FindTrashed), so it lists only trashed shots, newest first.
 func (r *Repository) findTrashedPage(cur Cursor, limit int, machineID int64, lookup beanLookup) (Page, error) {
 	var sb strings.Builder
 	sb.WriteString(`SELECT `)
@@ -476,7 +469,8 @@ func (r *Repository) ScoredAnnotatedShots(keep func(Shot) bool) ([]ScoredShot, e
 	return out, nil
 }
 
-// CachedScores returns the score of every given shot that still exists,
+// CachedScores returns the score of every given shot that counts in the
+// statistics (CountsInStatistics, #2547),
 // keyed by shot id and resolved through the score cache; nil means the shot
 // has too little data to score. Only these shots are hydrated (#2480).
 func (r *Repository) CachedScores(ids []int64) (map[int64]*int, error) {
@@ -489,7 +483,9 @@ func (r *Repository) CachedScores(ids []int64) (map[int64]*int, error) {
 		return nil, err
 	}
 	for _, row := range rows {
-		out[row.id] = row.Score
+		if row.Shot.CountsInStatistics() {
+			out[row.id] = row.Score
+		}
 	}
 	return out, nil
 }

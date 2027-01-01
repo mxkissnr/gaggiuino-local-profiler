@@ -19,8 +19,8 @@ import (
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/redact"
 )
 
-// This file restores a stored settings backup onto its Gaggiuino machine
-// (#1878). Right before the post the machine's current secrets — the whole
+// This file restores a stored settings backup onto its machine (#1878, for a
+// GaggiMate #2600, whose document has no secrets to merge). Right before the post the machine's current secrets — the whole
 // wifi block, its MQTT credentials and its tokens — are copied into the stored
 // document, so a restore never changes the machine's network or broker access.
 // The merged document lives only in memory: it goes to the machine and nowhere
@@ -38,6 +38,8 @@ const (
 	codePendingProfileChanges = "pending_profile_changes"
 	codeRestoreRejected       = "restore_rejected"
 	codeNoConfirmation        = "no_confirmation"
+	codeRestoreIncomplete     = "restore_incomplete"
+	codeControlDisabled       = "machine_control_disabled"
 
 	codePreRestoreBackupFailed = "pre_restore_backup_failed"
 
@@ -71,7 +73,7 @@ type ProfileCache interface {
 var _ ProfileCache = (*machines.ProfilesRepository)(nil)
 
 // restoreClient is what a restore needs from a machine adapter on top of
-// Client. Only the Gaggiuino adapter has it. Client itself stays unchanged,
+// Client. Client itself stays unchanged,
 // so the scheduler, the pre-update backup and their fakes need nothing new.
 type restoreClient interface {
 	Client
@@ -80,7 +82,17 @@ type restoreClient interface {
 	RestoreSettingsBackup(ctx context.Context, m *machines.Machine, body []byte) error
 }
 
-var _ restoreClient = (*machines.GaggiuinoAdapter)(nil)
+// busyChecker is a client that knows itself whether its machine may take a
+// restore. A GaggiMate has no operation mode to read here.
+type busyChecker interface {
+	RestoreBusy(ctx context.Context, m *machines.Machine) (reason string, busy bool, err error)
+}
+
+var (
+	_ restoreClient = (*machines.GaggiuinoAdapter)(nil)
+	_ restoreClient = (*machines.GaggiMateAdapter)(nil)
+	_ busyChecker   = (*machines.GaggiMateAdapter)(nil)
+)
 
 // RestoreDeps are the restore route's collaborators. Repo must be the
 // Repository the scheduler and Handlers use: they share its per-machine lock.
@@ -89,6 +101,10 @@ type RestoreDeps struct {
 	Machines MachineGetter
 	Client   func(*machines.Machine) (Client, bool)
 	Profiles ProfileCache
+
+	// ControlEnabled reports the opt-in machine control, which every write to a
+	// GaggiMate's settings needs. nil means off.
+	ControlEnabled func() bool
 
 	// Now is optional, like HandlerDeps.Now.
 	Now func() time.Time
@@ -169,6 +185,17 @@ func (s *Restore) restore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if entry.MachineType != m.Type {
+		writeCodeError(w, http.StatusConflict, codeInvalidBackup,
+			"This backup belongs to the other machine type; nothing was restored")
+		return
+	}
+	if m.Type == "gaggimate" && (s.deps.ControlEnabled == nil || !s.deps.ControlEnabled()) {
+		writeCodeError(w, http.StatusForbidden, codeControlDisabled,
+			"Machine control is switched off in the settings; nothing was restored")
+		return
+	}
+
 	// Backup lock first, then profile lock, both TryLock, so they can never
 	// deadlock. The profile lock keeps the editor and the sync sweep from writing
 	// or pushing a profile between the pending-changes check and the post.
@@ -234,6 +261,12 @@ func (s *Restore) restore(w http.ResponseWriter, r *http.Request) {
 		writeCodeError(w, http.StatusConflict, codeInvalidBackup,
 			"This backup with the machine's current Wi-Fi and MQTT settings is larger than the machine accepts; nothing was restored")
 		return
+	case errors.Is(err, machines.ErrRestoreIncomplete):
+		log.Printf("machinebackups: backup %d reached machine %d only in part: %s", entry.ID, m.ID, redact.Redact(err.Error()))
+		s.dropProfileCache(m.ID)
+		writeCodeError(w, http.StatusBadGateway, codeRestoreIncomplete,
+			"The machine took the settings, but not every profile")
+		return
 	case errors.As(err, &refused):
 		log.Printf("machinebackups: machine %d refused backup %d (status %d)", m.ID, entry.ID, refused.Status)
 		httputil.WriteJSON(w, http.StatusBadGateway, map[string]string{
@@ -259,7 +292,7 @@ func (s *Restore) restore(w http.ResponseWriter, r *http.Request) {
 }
 
 // target resolves the machine a restore posts to: the backup's own machine, or,
-// only when that machine was deleted, a registered Gaggiuino machine the user
+// only when that machine was deleted, a registered machine the user
 // chose (maintainer decision 11-03 item 4). Never from one existing machine onto
 // another (11-05 item 2); that answers 404 like an unknown backup.
 func (s *Restore) target(w http.ResponseWriter, entry Entry, machineID int64) (*machines.Machine, restoreClient, bool) {
@@ -291,7 +324,7 @@ func (s *Restore) target(w http.ResponseWriter, entry Entry, machineID int64) (*
 	rc, canRestore := c.(restoreClient)
 	if !ok || !canRestore {
 		writeCodeError(w, http.StatusNotImplemented, codeUnsupportedMachine,
-			"Settings backups are only available for Gaggiuino machines")
+			"This machine type has no settings backups")
 		return nil, nil, false
 	}
 	if m.ID != entry.MachineID {
@@ -313,6 +346,14 @@ func (s *Restore) idle(ctx context.Context, w http.ResponseWriter, c restoreClie
 		writeCodeError(w, http.StatusBadGateway, codeMachineUnreachable,
 			"GLP could not read the machine's state; nothing was restored")
 		return false
+	}
+
+	if own, ok := c.(busyChecker); ok {
+		reason, busy, err := own.RestoreBusy(ctx, m)
+		if err != nil {
+			return unreadable("its state", err)
+		}
+		return !busy || writeBusy(w, reason)
 	}
 
 	status, err := c.GetStatus(ctx, m)
@@ -381,7 +422,7 @@ func (s *Restore) mergedDocument(ctx context.Context, w http.ResponseWriter, c r
 	switch {
 	case errors.Is(err, machines.ErrSettingsBackupUnsupported):
 		writeCodeError(w, http.StatusNotImplemented, codeUnsupportedFirmware,
-			"The machine's firmware has no settings backup (needs Gaggiuino main-8aaf6f0 or later)")
+			"The machine's firmware has no settings backup (needs "+minFirmware(m.Type)+")")
 		return nil, prepared{}, false
 	case err != nil && !errors.Is(err, machines.ErrSettingsBackupTooLarge):
 		log.Printf("machinebackups: restore onto machine %d stopped, its current backup could not be read: %s",
@@ -390,8 +431,15 @@ func (s *Restore) mergedDocument(ctx context.Context, w http.ResponseWriter, c r
 		return nil, prepared{}, false
 	}
 
-	doc, err = restoreDocument(data, current)
-	if err != nil {
+	if m.Type == "gaggimate" {
+		// Nothing to merge: the machine keeps what the document does not name.
+		if err := machines.ValidateGaggiMateBackup(data); err != nil {
+			log.Printf("machinebackups: restore onto machine %d stopped: %s", m.ID, redact.Redact(err.Error()))
+			writeCodeError(w, http.StatusConflict, codeInvalidBackup, "This backup cannot be written to a GaggiMate; nothing was restored")
+			return nil, prepared{}, false
+		}
+		doc = data
+	} else if doc, err = restoreDocument(data, current); err != nil {
 		log.Printf("machinebackups: restore onto machine %d stopped, its current backup cannot be used: %s",
 			m.ID, redact.Redact(err.Error()))
 		writeCodeError(w, http.StatusBadGateway, codeInvalidBackup,
@@ -462,12 +510,16 @@ func firmwareBusy(raw json.RawMessage) (bool, error) {
 	return p.Migration != nil && (p.Migration.Active || strings.EqualFold(p.Migration.State, "working")), nil
 }
 
-// writeBusy answers a machine_busy refusal with the reason and reports false.
+// writeBusy answers a machine_busy refusal with the reason, if there is one, and
+// reports false.
 func writeBusy(w http.ResponseWriter, reason string) bool {
-	httputil.WriteJSON(w, http.StatusConflict, map[string]string{
-		"error":  "The machine is brewing, steaming, descaling or updating its firmware; nothing was restored",
-		"code":   codeMachineBusy,
-		"reason": reason,
-	})
+	answer := map[string]string{
+		"error": "The machine is busy; nothing was restored",
+		"code":  codeMachineBusy,
+	}
+	if reason != "" {
+		answer["reason"] = reason
+	}
+	httputil.WriteJSON(w, http.StatusConflict, answer)
 	return false
 }

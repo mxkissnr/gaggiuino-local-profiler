@@ -32,6 +32,7 @@ type Settings struct {
 	Username  string        `json:"username"`
 	Password  string        `json:"password"`
 	Prefix    string        `json:"prefix"`
+	TLS       bool          `json:"tls"`
 }
 
 func defaultSettings() Settings {
@@ -53,10 +54,12 @@ type SettingsView struct {
 	Username    string        `json:"username"`
 	HasPassword bool          `json:"hasPassword"`
 	Prefix      string        `json:"prefix"`
+	TLS         bool          `json:"tls"`
+	Connection  string        `json:"connection"`
 }
 
-// redact builds the client-facing view of s.
-func redact(s Settings) SettingsView {
+// redact builds the client-facing view of s with the given connection state.
+func redact(s Settings, connection string) SettingsView {
 	return SettingsView{
 		Transport:   s.Transport,
 		Host:        s.Host,
@@ -64,6 +67,8 @@ func redact(s Settings) SettingsView {
 		Username:    s.Username,
 		HasPassword: s.Password != "",
 		Prefix:      s.Prefix,
+		TLS:         s.TLS,
+		Connection:  connection,
 	}
 }
 
@@ -113,7 +118,8 @@ func MergeCredentials(current, next Settings) Settings {
 	if next.Password != "" {
 		return next
 	}
-	if SameBroker(current, next) {
+	// Turning TLS off would send the stored password in clear text.
+	if SameBroker(current, next) && (next.TLS || !current.TLS) {
 		next.Password = current.Password
 		return next
 	}

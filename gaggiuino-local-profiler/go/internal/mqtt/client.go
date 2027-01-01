@@ -2,7 +2,9 @@ package mqtt
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	paho "github.com/eclipse/paho.mqtt.golang"
+	"github.com/eclipse/paho.mqtt.golang/packets"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines/proto"
@@ -37,6 +40,15 @@ const staleAfter = 15 * time.Second
 // maxMQTTPayload caps a single MQTT payload we will parse; a larger retained message would otherwise be decoded in full on every delivery.
 const maxMQTTPayload = 64 << 10
 
+// Connection states reported in the settings view.
+const (
+	connStateWaiting     = "waiting"
+	connStateConnecting  = "connecting"
+	connStateConnected   = "connected"
+	connStateRefused     = "refused"
+	connStateUnreachable = "unreachable"
+)
+
 // mqttHostGuardTimeout bounds the SSRF guard's DNS lookup in connect()
 // (#990 code review): GetLiveSensorSnapshot/GetLiveSystemState call
 // connect() synchronously on every live-poll tick whenever no session is
@@ -54,8 +66,9 @@ const mqttHostGuardTimeout = 5 * time.Second
 // netguard.GuardedDialer (also used by internal/machines/http.go and
 // internal/importer/fetch.go) via SetCustomOpenConnectionFn, which
 // replaces paho's own openConnection entirely — this app only ever adds a
-// "tcp://" broker (see AddBroker below), so openGuardedMQTTConnection
-// doesn't need to handle paho's ws/wss/unix branches.
+// "tcp://" or "ssl://" broker (see AddBroker below), so
+// openGuardedMQTTConnection doesn't need to handle paho's ws/wss/unix
+// branches. For "ssl://" it verifies the certificate against the system roots.
 var mqttDialer = netguard.NewGuardedDialer(machines.AssertMachineHostResolved)
 
 // openGuardedMQTTConnection is connect()'s paho.OpenConnectionFunc: dials
@@ -67,7 +80,20 @@ var mqttDialer = netguard.NewGuardedDialer(machines.AssertMachineHostResolved)
 func openGuardedMQTTConnection(uri *url.URL, opts paho.ClientOptions) (net.Conn, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), opts.ConnectTimeout)
 	defer cancel()
-	return mqttDialer.DialContext(ctx, "tcp", uri.Host)
+	conn, err := mqttDialer.DialContext(ctx, "tcp", uri.Host)
+	if err != nil || uri.Scheme != "ssl" {
+		return conn, err
+	}
+	cfg := &tls.Config{ServerName: uri.Hostname(), MinVersion: tls.VersionTLS12}
+	if opts.TLSConfig != nil {
+		cfg.RootCAs = opts.TLSConfig.RootCAs
+	}
+	tlsConn := tls.Client(conn, cfg)
+	if err := tlsConn.HandshakeContext(ctx); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return tlsConn, nil
 }
 
 // Conn is the broker connection descriptor — { host, port, username,
@@ -78,6 +104,7 @@ type Conn struct {
 	Username string
 	Password string
 	Prefix   string
+	TLS      bool
 }
 
 func (c Conn) port() int {
@@ -97,7 +124,7 @@ func (c Conn) prefix() string {
 // key identifies a session by the connection descriptor itself, so tests can
 // spin up isolated brokers without colliding.
 func (c Conn) key() string {
-	return fmt.Sprintf("%s:%d:%s", c.Host, c.port(), c.prefix())
+	return fmt.Sprintf("%s:%d:%s:%t", c.Host, c.port(), c.prefix(), c.TLS)
 }
 
 type session struct {
@@ -105,6 +132,7 @@ type session struct {
 	client       paho.Client
 	connecting   bool
 	closed       bool
+	connState    string
 	sensorSnap   *proto.SensorStateSnapshotDto
 	sensorSnapAt time.Time
 	sysState     *proto.SystemStateDto
@@ -115,6 +143,7 @@ type session struct {
 	loggedFirstSysState   bool
 	loggedFirstOversize   bool
 	guardRejectLogged     bool
+	refusedLogged         bool
 }
 
 // Client is the module-level session map plus connect/disconnect, as a
@@ -142,9 +171,23 @@ func (c *Client) getSession(conn Conn) *session {
 	if s, ok := c.sessions[conn.key()]; ok {
 		return s
 	}
-	s := &session{}
+	s := &session{connState: connStateConnecting}
 	c.sessions[conn.key()] = s
 	return s
+}
+
+// ConnectionState reports the connection state of an existing session without
+// opening one; "waiting" without a session.
+func (c *Client) ConnectionState(conn Conn) string {
+	c.mu.Lock()
+	s, ok := c.sessions[conn.key()]
+	c.mu.Unlock()
+	if !ok {
+		return connStateWaiting
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.connState
 }
 
 // connect lazily opens the session's broker connection as a side effect of a
@@ -175,6 +218,7 @@ func (c *Client) connect(conn Conn) *session {
 	cancel()
 	if err != nil {
 		s.mu.Lock()
+		s.connState = connStateUnreachable
 		if !s.guardRejectLogged {
 			s.guardRejectLogged = true
 			log.Printf("Gaggiuino MQTT: broker host %q rejected by SSRF guard: %v", conn.Host, err)
@@ -186,13 +230,20 @@ func (c *Client) connect(conn Conn) *session {
 
 	prefix := conn.prefix()
 	brokerAddr := net.JoinHostPort(conn.Host, strconv.Itoa(conn.port()))
+	scheme := "tcp"
+	if conn.TLS {
+		scheme = "ssl"
+	}
 	opts := paho.NewClientOptions().
-		AddBroker("tcp://" + brokerAddr).
+		AddBroker(scheme + "://" + brokerAddr).
 		SetConnectTimeout(10 * time.Second).
 		SetAutoReconnect(true).
 		SetConnectRetry(true).
 		SetConnectRetryInterval(3 * time.Second).
 		SetKeepAlive(30 * time.Second).
+		// Without a fixed version paho retries a refused login with MQTT 3.1, and
+		// the error of that second try hides the refusal (#2658).
+		SetProtocolVersion(4).
 		SetCustomOpenConnectionFn(openGuardedMQTTConnection)
 	if conn.Username != "" {
 		opts.SetUsername(conn.Username)
@@ -224,6 +275,44 @@ func (c *Client) connect(conn Conn) *session {
 		s.available = &avail
 		s.mu.Unlock()
 		log.Printf("Gaggiuino MQTT connection lost (%s): %v", brokerAddr, err)
+	})
+	opts.SetConnectionNotificationHandler(func(client paho.Client, n paho.ConnectionNotification) {
+		switch n := n.(type) {
+		case paho.ConnectionNotificationConnected:
+			// paho runs some notifications in their own goroutine, so an older
+			// event can arrive late: only trust it while the client agrees that
+			// the connection is open.
+			if client == nil || !client.IsConnectionOpen() {
+				return
+			}
+			s.mu.Lock()
+			s.connecting = false
+			s.connState = connStateConnected
+			s.refusedLogged = false
+			s.mu.Unlock()
+		case paho.ConnectionNotificationLost:
+			if client != nil && client.IsConnectionOpen() {
+				return
+			}
+			s.mu.Lock()
+			s.connState = connStateConnecting
+			s.mu.Unlock()
+		case paho.ConnectionNotificationFailed:
+			state := connStateUnreachable
+			if errors.Is(n.Reason, packets.ErrorRefusedBadUsernameOrPassword) || errors.Is(n.Reason, packets.ErrorRefusedNotAuthorised) {
+				state = connStateRefused
+			}
+			s.mu.Lock()
+			s.connState = state
+			first := state == connStateRefused && !s.refusedLogged
+			if first {
+				s.refusedLogged = true
+			}
+			s.mu.Unlock()
+			if first {
+				log.Printf("Gaggiuino MQTT: broker %s refused the login (check the username and password)", brokerAddr)
+			}
+		}
 	})
 
 	client := c.newPahoClient(opts)

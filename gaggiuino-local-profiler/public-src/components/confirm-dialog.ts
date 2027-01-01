@@ -8,6 +8,8 @@ import { attachDialogKeyboard } from './dialog-a11y.js';
 export interface ConfirmDialogOptions {
   /** Label of the confirm button; defaults to OK. Use lib_btn_delete (with destructive) for a delete. */
   confirmLabel?: string;
+  /** A heading above the message, for a message that is a list. */
+  title?: string;
   /** Only an OK button: for a message the user must see before the page changes. */
   acknowledgeOnly?: boolean;
   /** The action deletes, replaces or overwrites data, or skips a backup: the confirm button is .btn--danger, not .btn--primary (#2111). */
@@ -18,6 +20,10 @@ export interface ConfirmDialogOptions {
 // used to stack two overlays, and answering both sent the request twice. A call
 // while one is open resolves false at once, which is the same as "no".
 let _open = false;
+
+export function confirmDialogOpen(): boolean {
+  return _open;
+}
 
 export function confirmDialog(message: string, opts: ConfirmDialogOptions = {}): Promise<boolean> {
   if (_open) return Promise.resolve(false);
@@ -34,11 +40,20 @@ export function confirmDialog(message: string, opts: ConfirmDialogOptions = {}):
     text.className = 'settings-card-desc';
     text.style.whiteSpace = 'pre-line';
     text.textContent = message;
-    // #2419: the dialog has no title, so its message names it: a screen reader
+    // #2419: without a title the message names the dialog: a screen reader
     // announces what is asked (e.g. the restore result), not a bare "dialog".
     // One dialog at a time (#2026), so the fixed id is unique.
     text.id = 'confirmDialogMessage';
     overlay.setAttribute('aria-labelledby', text.id);
+    if (opts.title !== undefined) {
+      const heading = document.createElement('h3');
+      heading.className = 'card-title';
+      heading.id = 'confirmDialogTitle';
+      heading.textContent = opts.title;
+      overlay.setAttribute('aria-labelledby', heading.id);
+      overlay.setAttribute('aria-describedby', text.id);
+      box.appendChild(heading);
+    }
 
     const actions = document.createElement('div');
     actions.className = 'lib-form-actions';
@@ -78,4 +93,9 @@ export function confirmDialog(message: string, opts: ConfirmDialogOptions = {}):
     cancel?.addEventListener('click', () => { finish(false); });
     overlay.addEventListener('click', e => { if (e.target === overlay) finish(dismissed); });
   });
+}
+
+// The one question before a form with unsaved changes closes.
+export function confirmDiscard(): Promise<boolean> {
+  return confirmDialog(t('lib_form_discard_q'), { confirmLabel: t('lib_form_discard'), destructive: true });
 }

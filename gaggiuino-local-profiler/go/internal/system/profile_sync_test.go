@@ -730,3 +730,13 @@ func TestPushDirtyProfiles_NotifiesOnlyWhenSyncStateChanges(t *testing.T) {
 		t.Fatalf("notifies after the row synced = %d, want 2 (a status change notifies)", got)
 	}
 }
+
+func TestPreviousPushTimedOut_UnconfirmedCreate(t *testing.T) {
+	unconfirmed, refused := machines.CreateUnconfirmed+": EOF", "machine responded 400"
+	if !previousPushTimedOut(machines.ProfileRow{LastSyncError: &unconfirmed}) {
+		t.Error("an unconfirmed create must look for the profile on the machine first")
+	}
+	if previousPushTimedOut(machines.ProfileRow{LastSyncError: &refused}) {
+		t.Error("a refused create left nothing on the machine")
+	}
+}

@@ -3,6 +3,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import { htmlSinkRule } from './eslint-rules/html-sink.mts';
 import { noNativeDialogRule } from './eslint-rules/no-native-dialog.mts';
+import { unitNumberRule } from './eslint-rules/unit-number.mts';
 
 const localPlugin = {
   rules: {
@@ -10,6 +11,8 @@ const localPlugin = {
     'html-sink': htmlSinkRule,
     // #1962.
     'no-native-dialog': noNativeDialogRule,
+    // #2685.
+    'unit-number': unitNumberRule,
   },
 };
 
@@ -68,8 +71,33 @@ export default [
       // #1962: a native alert()/confirm() or <datalist> cannot be styled or
       // translated; existing uses are tracked in eslint-suppressions.json.
       'local/no-native-dialog': 'error',
+      // #2685: numbers with a unit use the decimal sign of the app language.
+      'local/unit-number': 'error',
     },
   }),
+  {
+    // The texts only insert what their caller formatted, and a unit can be a word
+    // there (Italian "g" for days).
+    files: ['public-src/i18n/*.ts'],
+    rules: { 'local/unit-number': 'off' },
+  },
+  {
+    // #2567: requests to the backend live in public-src/api/ only, so every use
+    // of a route can be checked against openapi.yaml in one place.
+    files: ['public-src/**/*.ts'],
+    ignores: ['public-src/api/**'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [{
+        regex: '/api/(fetch|transport)\\.js$',
+        importNamePattern: '^apiFetch',
+        message: 'Add a function to public-src/api/ and call that.',
+      }] }],
+      'no-restricted-syntax': ['error', {
+        selector: String.raw`CallExpression:matches([callee.name='fetch'], [callee.property.name='fetch']):matches([arguments.0.value=/^\/?api\//], [arguments.0.quasis.0.value.raw=/^\/?api\//])`,
+        message: 'Requests to the backend belong in public-src/api/.',
+      }],
+    },
+  },
   ...tseslint.config({
     // Service workers (#1270): typed against the WebWorker lib by tsconfig.sw.json,
     // which the root tsconfig.json excludes them from, so an explicit project
@@ -109,6 +137,6 @@ export default [
     // ignored above, so `eslint .` never sees its deliberate violations; the test
     // re-lints it through the ESLint API with ignore disabled.
     files: ['test/fixtures/**/*.ts'],
-    rules: { 'local/html-sink': 'error', 'local/no-native-dialog': 'error' },
+    rules: { 'local/html-sink': 'error', 'local/no-native-dialog': 'error', 'local/unit-number': 'error' },
   },
 ];

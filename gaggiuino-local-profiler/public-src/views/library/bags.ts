@@ -5,7 +5,7 @@ import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
 import { showToast } from '../../components/toast.js';
 import * as libraryApi from '../../api/library.js';
-import { esc, todayIsoDate, html, joinHtml, formatDate, parseRoastDate } from '../../utils.js';
+import { esc, todayIsoDate, html, joinHtml, formatDate, parseRoastDate, formatDecimal, localDecimal } from '../../utils.js';
 import { localeFor } from '../../constants.js';
 import { ICON_TRASH } from '../../icons.js';
 import type { Html } from '../../utils.js';
@@ -123,7 +123,7 @@ export const _expandedPastSections = new Set<number>();
 
 // #2426: the bag's roast date in the UI language; an unreadable legacy
 // value is shown as stored.
-function _bagDateText(roastDate: string): string {
+export function bagDateText(roastDate: string): string {
   const d = parseRoastDate(roastDate);
   return d ? formatDate(d.getTime(), localeFor(S.currentLang)) : roastDate;
 }
@@ -154,10 +154,10 @@ export function renderBagCard(b: BeanRow, entry: BagEntry, state: BagState, bean
   // consumed doses only lock the original-weight field below.
   const canEdit = state === 'past' ? !!entry.isLastEmpty : true;
   const details: Html[] = [
-    stockG != null && stockG > 0 ? html`<span class="lib-bag-detail"><span class="lib-bag-detail-label">${tHtml('lib_bag_weight')}</span><span class="lib-bag-detail-val">${esc(stockG)} g</span></span>` : esc(''),
-    consumed > 0 ? html`<span class="lib-bag-detail"><span class="lib-bag-detail-label">${tHtml('lib_bag_consumed')}</span><span class="lib-bag-detail-val">${esc(consumed)} g</span></span>` : esc(''),
-    remaining != null ? html`<span class="lib-bag-detail"><span class="lib-bag-detail-label">${tHtml('lib_bag_remaining')}</span><span class="lib-bag-detail-val">${esc(remaining)} g${pct != null ? html` (${esc(pct)}%)` : esc('')}</span></span>` : esc(''),
-    bg.price_eur ? html`<span class="lib-bag-detail"><span class="lib-bag-detail-label">${tHtml('lib_bag_price')}</span><span class="lib-bag-detail-val">${esc(parseFloat(String(bg.price_eur)).toFixed(2))} €</span></span>` : esc(''),
+    stockG != null && stockG > 0 ? html`<span class="lib-bag-detail"><span class="lib-bag-detail-label">${tHtml('lib_bag_weight')}</span><span class="lib-bag-detail-val">${esc(localDecimal(stockG))} g</span></span>` : esc(''),
+    consumed > 0 ? html`<span class="lib-bag-detail"><span class="lib-bag-detail-label">${tHtml('lib_bag_consumed')}</span><span class="lib-bag-detail-val">${esc(localDecimal(consumed))} g</span></span>` : esc(''),
+    remaining != null ? html`<span class="lib-bag-detail"><span class="lib-bag-detail-label">${tHtml('lib_bag_remaining')}</span><span class="lib-bag-detail-val">${esc(localDecimal(remaining))} g${pct != null ? html` (${esc(pct)}%)` : esc('')}</span></span>` : esc(''),
+    bg.price_eur ? html`<span class="lib-bag-detail"><span class="lib-bag-detail-label">${tHtml('lib_bag_price')}</span><span class="lib-bag-detail-val">${esc(formatDecimal(parseFloat(String(bg.price_eur)), 2))} €</span></span>` : esc(''),
     bg.batchNumber ? html`<span class="lib-bag-detail"><span class="lib-bag-detail-label">${tHtml('lib_bag_batch_number')}</span><span class="lib-bag-detail-val">${esc(bg.batchNumber)}</span></span>` : esc(''),
   ].filter(Boolean);
   const stateBadge: Html = state === 'current'
@@ -207,7 +207,7 @@ export function renderBagCard(b: BeanRow, entry: BagEntry, state: BagState, bean
   return html`<div class="lib-bag-card${esc(state === 'current' ? ' active' : '')}${esc(expanded ? ' expanded' : '')}" data-bag-card data-bag-id="${esc(bg.id)}">
     <div class="lib-bag-card-header" role="button" tabindex="0" aria-expanded="${esc(expanded ? 'true' : 'false')}" data-action="toggle-bag-card" data-bag-id="${esc(bg.id)}">
       ${dragHandle}
-      <span class="lib-bag-date">${bg.roastDate ? esc(_bagDateText(bg.roastDate)) : tHtml('lib_bag_no_roast_date')}</span>
+      <span class="lib-bag-date">${bg.roastDate ? esc(bagDateText(bg.roastDate)) : tHtml('lib_bag_no_roast_date')}</span>
       ${stateBadge}
       ${pct != null ? html`<span class="lib-bag-pct">${esc(pct)}%</span>` : esc('')}
       <span class="lib-bag-chevron">${esc(expanded ? '▾' : '▸')}</span>
@@ -430,7 +430,7 @@ export async function reorderBags(beanId: number, bagIds: number[]): Promise<voi
     // The reorder didn't stick: tell the user and re-render so the DOM
     // returns to the server's (unchanged) order instead of keeping the
     // unsaved arrangement the drag left behind.
-    window.showToast?.(t('error_generic', ''));
+    showToast(t('error_generic', ''));
     library.renderBeanList();
     return;
   }

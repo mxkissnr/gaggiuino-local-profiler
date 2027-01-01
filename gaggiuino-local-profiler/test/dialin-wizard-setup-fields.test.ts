@@ -58,6 +58,7 @@ function makeBeanSelect(): BeanSelect {
 }
 
 const { S } = await import('../public-src/state/index.js');
+const { t } = await import('../public-src/i18n.js');
 const { openDialinWizard, closeDialinWizard, dialinAcceptNext, dialinGrinderChange, dialinSetupChoiceChange } =
   await import('../public-src/views/dialin-wizard.js');
 const { getGrindSuggestion } = await import('../public-src/api/library.js');
@@ -160,6 +161,38 @@ describe('dial-in wizard setup fields (#1960)', () => {
     expect(session().status).toBe('active');
   });
 
+  // #2673: both used to fail silently or start a round without a target yield.
+  it('names a missing bean and a missing dose at the field instead of starting', () => {
+    const markable = (el: object, id: string): void => {
+      const nop = (): void => {};
+      Object.assign(el, { id, style: {}, focus: nop, setAttribute: nop, removeAttribute: nop, addEventListener: nop, removeEventListener: nop, insertAdjacentElement: nop });
+    };
+    const dose = makeEl({ value: '' });
+    const dom = installDom({ dwDose: dose });
+    const doc = g.document as { createElement: (tag: string) => unknown };
+    const create = doc.createElement;
+    const notes: { textContent: string }[] = [];
+    doc.createElement = () => { const note = { textContent: '', setAttribute: () => {}, hidden: false }; notes.push(note); return note; };
+    markable(dom.bean, 'dwBean');
+    markable(dose, 'dwDose');
+    openDialinWizard({});
+
+    chooseBean(dom, '');
+    dialinAcceptNext();
+    expect(session().status).toBe('setup');
+    expect(notes.map(n => n.textContent)).toEqual([t('dialin_wizard_bean_required')]);
+
+    chooseBean(dom, 'Bean A', 1);
+    dialinAcceptNext();
+    expect(session().status).toBe('setup');
+    expect(notes.at(-1)?.textContent).toBe(t('dialin_wizard_dose_required'));
+
+    dose.value = '18';
+    dialinAcceptNext();
+    expect(session().status).toBe('active');
+    doc.createElement = create;
+  });
+
   it('takes the bean id from the chosen option', () => {
     const dom = installDom();
     openDialinWizard({ beanName: 'Bean A', beanId: 1 });
@@ -198,7 +231,7 @@ describe('dial-in wizard setup fields (#1960)', () => {
 
     openDialinWizard();
 
-    expect(session().grinder).toBe('');
+    expect(session().grinder).toBe('Grinder X');
     expect(dom.grinder.innerHTML).toContain('<option value="Grinder X" selected>');
 
     chooseBean(dom, 'Bean A', 1);
@@ -286,6 +319,22 @@ describe('dial-in wizard start grind after a setup change (#2409)', () => {
   afterEach(() => {
     closeDialinWizard();
     S.dialinSession = null;
+  });
+
+  it('takes the grinder the bean was ground on until the user picks one', async () => {
+    const dom = installEmptyDom();
+    const onY = { ...suggestion('7'), prefill: { grinder: 'Grinder Y', grindSetting: '7', dose: '' } };
+    grindSuggestion.mockResolvedValue(onY);
+    openDialinWizard({ beanName: 'Bean A', beanId: 1 });
+    await flushTasks();
+    expect(session().grinder).toBe('Grinder Y');
+    expect(grindSuggestion.mock.calls.map(c => (c[0] as { grinder: string }).grinder)).toEqual(['Grinder X', 'Grinder Y']);
+    expect(start.value).toBe('7');
+
+    dom.grinder.value = 'Grinder X';
+    dialinGrinderChange();
+    await flushTasks();
+    expect(session().grinder).toBe('Grinder X');
   });
 
   it('fills start grind and dose once a bean is chosen', async () => {

@@ -306,7 +306,7 @@ func TestDonationTasteTag_OnlyKnownValues(t *testing.T) {
 			t.Errorf("donationTasteTag(%q) = %v, want %q", tag, got, tag)
 		}
 	}
-	for _, v := range []any{"astringent", "Sour", "", float64(0), float64(2), nil} {
+	for _, v := range []string{"astringent", "Sour", ""} {
 		if got := donationTasteTag(v); got != nil {
 			t.Errorf("donationTasteTag(%#v) = %q, want nil", v, *got)
 		}

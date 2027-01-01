@@ -156,3 +156,76 @@ func TestCompleteOrder_NoAcceptedAtUsesCreatedAt(t *testing.T) {
 		t.Fatalf("shotId = %v, want nil (createdAt floor must exclude the old shot)", done2["shotId"])
 	}
 }
+
+// TestCompleteOrder_EachOrderTakesItsOwnShot: two orders never share a shot, and
+// an order without a free shot leaves the others' customers alone.
+func TestCompleteOrder_EachOrderTakesItsOwnShot(t *testing.T) {
+	svc, repo, shotsRepo := newCompleteOrderService(t)
+	now := time.Now()
+	seedShotOnMachine1(t, shotsRepo, 1, now.Unix())
+	seedShotOnMachine1(t, shotsRepo, 2, now.Unix()+1)
+	want := []any{int64(2), int64(1), nil}
+	for i, w := range want {
+		done := completeOrderAt(t, svc, repo, now.UnixMilli())
+		if done["shotId"] != w {
+			t.Errorf("order %d: shotId = %v, want %v", i+1, done["shotId"], w)
+		}
+		if w == nil {
+			continue
+		}
+		ann, err := shotsRepo.GetAnnotation(w.(int64))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if by, _ := ann["orderedBy"].(map[string]any); by["orderId"] != done["id"] {
+			t.Errorf("shot %v: orderedBy = %v, want order %v", w, by, done["id"])
+		}
+	}
+}
+
+// TestCompleteOrder_MilkIsTakenOnce: the milk goes onto the order's shot, so it
+// is taken once whether the drink is entered there before or after completing,
+// and clearing the drink gives it back. Without a shot it is taken directly.
+func TestCompleteOrder_MilkIsTakenOnce(t *testing.T) {
+	drink := map[string]any{"drinkType": "latte", "milkType": 1.0}
+	for _, c := range []struct {
+		name          string
+		shot          bool
+		before, after map[string]any
+		want          float64
+	}{
+		{"no shot", false, nil, nil, 850},
+		{"shot", true, nil, nil, 850},
+		{"drink entered before", true, drink, nil, 850},
+		{"drink entered after", true, nil, drink, 850},
+		{"drink cleared after", true, nil, map[string]any{"drinkType": nil, "milkType": nil}, 1000},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			svc, repo, libRepo := newAtomicService(t)
+			seedLatte(t, repo, libRepo)
+			shots.SetAnnotationStockHook(func(prev, next map[string]any) error {
+				return library.ApplyAnnotationStock(libRepo, repo.GetMenu, prev, next)
+			})
+			t.Cleanup(func() { shots.SetAnnotationStockHook(nil) })
+			if c.shot {
+				seedShotOnMachine1(t, svc.shotsRepo, 1, time.Now().Unix())
+			}
+			patch := func(p map[string]any) {
+				if p == nil {
+					return
+				}
+				if _, err := shots.NewService(svc.shotsRepo).PatchAnnotation(1, p); err != nil {
+					t.Fatal(err)
+				}
+			}
+			patch(c.before)
+			if _, err := svc.CompleteOrder(placeLatte(t, svc)); err != nil {
+				t.Fatal(err)
+			}
+			patch(c.after)
+			if got := milkStock(t, libRepo); got != c.want {
+				t.Errorf("milk stock = %v, want %v", got, c.want)
+			}
+		})
+	}
+}

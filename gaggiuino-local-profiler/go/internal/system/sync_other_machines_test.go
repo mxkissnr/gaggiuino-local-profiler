@@ -211,3 +211,35 @@ func TestSyncOtherMachines_DisabledMachineSkipped(t *testing.T) {
 		t.Fatalf("shot count = %d, want 0", n)
 	}
 }
+
+// A shot saved while a sync of that machine runs is fetched by one more run;
+// the running one may have asked for the list before the shot was stored.
+func TestSyncOtherMachine_ShotDuringARunningSyncIsNotLost(t *testing.T) {
+	p, sqlDB, _ := newTestPollerWithMachineID(t, &fakeAdapter{})
+	p.SetShotsRepo(shots.NewRepository(sqlDB))
+	registry := machines.NewRegistry(sqlDB)
+	name, typ, host := "GaggiMate", "gaggimate", "gaggimate.test"
+	m, err := registry.CreateMachine(machines.MachineInput{Name: &name, Type: &typ, Host: &host})
+	if err != nil {
+		t.Fatalf("CreateMachine: %v", err)
+	}
+	withGaggiMateSyncSeams(t, 0, func(_ context.Context, _ string, nativeID int64) (map[string]any, int, error) {
+		return map[string]any{"id": nativeID, "timestamp": int64(1775000000), "datapoints": []any{}}, http.StatusOK, nil
+	})
+	runs := 0
+	syncFetchGaggiMateIndex = func(ctx context.Context, _ string) (int64, error) {
+		runs++
+		if runs == 1 {
+			// The periodic sync stays out, the new shot asks for another run.
+			_ = p.syncOtherMachineOnce(ctx, m, false)
+			_ = p.syncOtherMachineOnce(ctx, m, true)
+		}
+		return 0, nil
+	}
+	if err := p.syncOtherMachineOnce(context.Background(), m, false); err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	if runs != 2 {
+		t.Fatalf("runs = %d, want 2", runs)
+	}
+}

@@ -203,6 +203,9 @@ func TestMachineSystemSettings_RedactAndRestore(t *testing.T) {
 	if !strings.Contains(forwarded, `"mqttPassword":"s3cret"`) {
 		t.Fatalf("POST forwarded body missing the machine's current password: %s", forwarded)
 	}
+	if strings.Contains(forwarded, "machineId") {
+		t.Fatalf("POST forwarded GLP's own machineId to the machine: %s", forwarded)
+	}
 	if strings.Contains(rec.Body.String(), "s3cret") {
 		t.Fatalf("POST response leaked the machine mqttPassword: %s", rec.Body.Bytes())
 	}

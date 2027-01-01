@@ -3,6 +3,11 @@
 // alone. Fake DOM, no jsdom (same style as shots-detail-page.test.ts).
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+// The tests watch toasts on their window stub.
+vi.mock('../public-src/components/toast.js', () => ({
+  showToast: (...args: unknown[]) => { (globalThis as unknown as { window?: { showToast?: (...a: unknown[]) => void } }).window?.showToast?.(...args); },
+}));
+
 const g = globalThis as unknown as Record<string, unknown>;
 g.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 g.navigator ??= { language: 'en-US' };

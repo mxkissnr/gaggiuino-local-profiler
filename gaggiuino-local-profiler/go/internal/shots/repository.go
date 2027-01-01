@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 	"strings"
 	"sync"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/img"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/jsnum"
 )
 
 // Repository is the SQL DB access for shots, annotations and the related
@@ -94,9 +96,8 @@ func (r *Repository) CountExcludingTrashBetween(fromSec, toSec int64) (int, erro
 }
 
 // FindAllExcludingTrashByMachine returns every non-trashed shot for one
-// machine. Used by the maintenance domain (computeMaintenanceStats scopes
-// descaling/backflush/grouphead/gaskets counts to one machine, see
-// internal/maintenance/service.go).
+// machine. Only tests use it, as the full-history reference for the cached
+// grind advice.
 func (r *Repository) FindAllExcludingTrashByMachine(machineID int64) ([]Shot, error) {
 	rows, err := r.db.Query(
 		selectBase+` WHERE s.machine_id = ? AND s.id NOT IN (SELECT shot_id FROM trash) ORDER BY s.timestamp ASC`,
@@ -147,6 +148,9 @@ type AnnotatedDose struct {
 	BeanID    *int64
 	Dose      *float64
 	Timestamp int64
+	// FrozenPortionID is the frozen portion the dose came from, 0 for none; a
+	// mixed shot has none.
+	FrozenPortionID int64
 }
 
 // GetAnnotatedDoses returns the annotated-dose tuples used by the
@@ -163,6 +167,7 @@ func (r *Repository) GetAnnotatedDoses() ([]AnnotatedDose, error) {
 		       json_extract(a.data, '$.beanId')   AS beanId,
 		       json_extract(a.data, '$.dose')     AS dose,
 		       json_extract(a.data, '$.beanMix')  AS beanMix,
+		       json_extract(a.data, '$.frozenPortionId') AS frozenPortionId,
 		       s.timestamp                        AS timestamp
 		FROM annotations a JOIN shots s ON s.id = a.shot_id
 		WHERE (json_extract(a.data, '$.coffee') IS NOT NULL
@@ -179,11 +184,12 @@ func (r *Repository) GetAnnotatedDoses() ([]AnnotatedDose, error) {
 		var (
 			coffee    sql.NullString
 			beanID    sql.NullInt64
-			dose      sql.NullFloat64
+			dose      any
 			beanMix   sql.NullString
+			portion   any
 			timestamp int64
 		)
-		if err := rows.Scan(&coffee, &beanID, &dose, &beanMix, &timestamp); err != nil {
+		if err := rows.Scan(&coffee, &beanID, &dose, &beanMix, &portion, &timestamp); err != nil {
 			return nil, fmt.Errorf("shots: scanning annotated dose: %w", err)
 		}
 		if beanMix.Valid {
@@ -196,12 +202,23 @@ func (r *Repository) GetAnnotatedDoses() ([]AnnotatedDose, error) {
 			}
 		}
 		d := AnnotatedDose{Coffee: coffee.String, Timestamp: timestamp}
+		if n, ok := portion.(int64); ok {
+			portion = float64(n)
+		}
+		d.FrozenPortionID = annotationID(portion)
 		if beanID.Valid {
 			v := beanID.Int64
 			d.BeanID = &v
 		}
-		if dose.Valid {
-			v := dose.Float64
+		// A dose that is no number counts as none: one bad value must not fail
+		// every page that needs the bean stock.
+		if raw, ok := dose.([]byte); ok {
+			dose = string(raw)
+		}
+		if n, ok := dose.(int64); ok {
+			dose = float64(n)
+		}
+		if v, ok := jsnum.ParseFloat(dose); ok && v > 0 {
 			d.Dose = &v
 		}
 		out = append(out, d)
@@ -264,22 +281,12 @@ func (r *Repository) timestamps(filter string, args ...any) ([]int64, error) {
 	return out, rows.Err()
 }
 
-// CountExcludingTrash counts the non-trashed shots of every machine: the
-// counting rule the maintenance log shares with the maintenance stats
-// (TimestampsExcludingTrash, #2318).
-func (r *Repository) CountExcludingTrash() (int, error) {
-	return r.countExcludingTrash(``)
-}
-
-// CountExcludingTrashByMachine is CountExcludingTrash scoped to one machine,
-// matching TimestampsExcludingTrashByMachine's filter.
-func (r *Repository) CountExcludingTrashByMachine(machineID int64) (int, error) {
-	return r.countExcludingTrash(` AND machine_id = ?`, machineID)
-}
-
-func (r *Repository) countExcludingTrash(filter string, args ...any) (int, error) {
+// CountExcludingTrash counts the non-trashed shots pulled up to untilSec (Unix
+// seconds) on one machine, or on every machine when machineID is 0.
+func (r *Repository) CountExcludingTrash(machineID, untilSec int64) (int, error) {
 	var n int
-	if err := r.db.QueryRow(`SELECT COUNT(*) FROM shots WHERE id NOT IN (SELECT shot_id FROM trash)`+filter, args...).Scan(&n); err != nil {
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM shots WHERE id NOT IN (SELECT shot_id FROM trash)
+		AND timestamp <= ? AND (? = 0 OR machine_id = ?)`, untilSec, machineID, machineID).Scan(&n); err != nil {
 		return 0, fmt.Errorf("shots: counting non-trashed shots: %w", err)
 	}
 	return n, nil
@@ -334,7 +341,7 @@ func (r *Repository) GrinderUses() ([]GrinderUse, error) {
 		if v, _ := decodeJSONValue(values).([]any); len(v) == 4 {
 			u.Grinder, _ = v[0].(string)
 			u.Dose = v[1]
-			u.GrinderID = AnnotationGrinderID(map[string]any{"grinderId": v[2]})
+			u.GrinderID = annotationID(v[2])
 			u.RecipeID = v[3]
 		}
 		out = append(out, u)
@@ -343,7 +350,7 @@ func (r *Repository) GrinderUses() ([]GrinderUse, error) {
 }
 
 // GetAnnotation returns the raw stored annotation object, or {} if none
-// exists — the read half of UpdateAnnotation's locked read-modify-write (see
+// exists — the read half of UpdateAnnotationWithStock's locked read-modify-write (see
 // its doc comment), which merges onto whatever annotation already exists
 // rather than overwriting it wholesale.
 func (r *Repository) GetAnnotation(shotID int64) (map[string]any, error) {
@@ -365,14 +372,16 @@ func (r *Repository) GetAnnotation(shotID int64) (map[string]any, error) {
 	return ann, nil
 }
 
-// GetLatestID returns the newest shot id, extended with a sinceSec lower bound
+// GetLatestUnorderedID returns the newest shot id that no order has claimed yet
+// (no orderedBy.orderId in its annotation), so two orders never share one shot
+// and the second does not overwrite the first one's customer. It is extended with a sinceSec lower bound
 // (#1197). machineID == 0 means global latest, across every machine; a
 // positive machineID scopes to that one machine. When sinceSec > 0 only shots
 // whose Unix-seconds timestamp is at or after it are considered — order
 // fulfillment uses this so a completed order is not matched to an unrelated
 // older shot. sinceSec == 0 means no time filter. ok is false when there is no
 // matching shot.
-func (r *Repository) GetLatestID(machineID, sinceSec int64) (id int64, ok bool, err error) {
+func (r *Repository) GetLatestUnorderedID(machineID, sinceSec int64) (id int64, ok bool, err error) {
 	// Only literal SQL fragments (never caller input) are concatenated; the
 	// machineID/sinceSec values ride along as bound args.
 	var conds []string
@@ -385,7 +394,8 @@ func (r *Repository) GetLatestID(machineID, sinceSec int64) (id int64, ok bool, 
 		conds = append(conds, "timestamp >= ?")
 		args = append(args, sinceSec)
 	}
-	conds = append(conds, "id NOT IN (SELECT shot_id FROM trash)")
+	conds = append(conds, "id NOT IN (SELECT shot_id FROM trash)",
+		"id NOT IN (SELECT shot_id FROM annotations WHERE json_valid(data) AND json_extract(data, '$.orderedBy.orderId') IS NOT NULL)")
 	query := "SELECT id FROM shots WHERE " + strings.Join(conds, " AND ") +
 		" ORDER BY timestamp DESC, id DESC LIMIT 1"
 	row := r.db.QueryRow(query, args...)
@@ -857,7 +867,7 @@ func (r *Repository) writeData(id int64, data map[string]any) error {
 }
 
 // annotationMu serialises every annotation write: SaveAnnotation and
-// UpdateAnnotation both take it, so a restore/sync full replace cannot
+// UpdateAnnotationWithStock both take it, so a restore/sync full replace cannot
 // interleave with a patch's read-modify-write. Like the library blob's
 // package-level writeMu (internal/library/repository.go's Update — the
 // pattern this copies), it is package-level rather than a Repository field
@@ -868,26 +878,35 @@ func (r *Repository) writeData(id int64, data map[string]any) error {
 // change of its own.
 var annotationMu sync.Mutex
 
-// UpdateAnnotation applies fn to the shot's current annotation under
+// UpdateAnnotationWithStock applies fn to the shot's current annotation under
 // annotationMu and, only when fn returns nil, writes the result back and
-// returns it (#1273). The annotation starts as an empty map when none is
-// stored, so fn always sees a writable map. fn must be pure: it runs while
-// the lock is held and the lock is not re-entrant, so it must not call back
-// into an annotation writer.
-func (r *Repository) UpdateAnnotation(shotID int64, fn func(ann map[string]any) error) (map[string]any, error) {
-	return r.updateAnnotation(shotID, fn, nil)
+// returns it (#1273). The milk and frozen-portion change fn makes is booked
+// through the same hook as PatchAnnotation. The annotation starts as an empty
+// map when none is stored, so fn always sees a writable map. fn must be pure:
+// it runs while the lock is held and the lock is not re-entrant, so it must
+// not call back into an annotation writer.
+func (r *Repository) UpdateAnnotationWithStock(shotID int64, fn func(ann map[string]any) error) (map[string]any, error) {
+	return r.updateAnnotation(shotID, fn, stockHook())
 }
 
-// updateAnnotation is the locked read-modify-write behind UpdateAnnotation
+// updateAnnotation is the locked read-modify-write behind UpdateAnnotationWithStock
 // and PatchAnnotation. When after is non-nil it runs once the merged
 // annotation is saved, still under annotationMu, so the annotation and
-// after's side effects land together or not at all (#1411). Lock order is
+// after's side effects land together or not at all (#1411). Keys after adds to
+// next are saved as well. An unknown shot is ErrShotNotFound. Lock order is
 // annotationMu first, then internal/library's writeMu; nothing may take them
 // in the reverse order.
 func (r *Repository) updateAnnotation(shotID int64, fn func(ann map[string]any) error, after func(prev, next map[string]any) error) (map[string]any, error) {
 	annotationMu.Lock()
 	defer annotationMu.Unlock()
 
+	var exists bool
+	if err := r.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM shots WHERE id = ?)`, shotID).Scan(&exists); err != nil {
+		return nil, fmt.Errorf("shots: looking up shot %d: %w", shotID, err)
+	}
+	if !exists {
+		return nil, ErrShotNotFound
+	}
 	ann, err := r.GetAnnotation(shotID)
 	if err != nil {
 		return nil, err
@@ -900,11 +919,17 @@ func (r *Repository) updateAnnotation(shotID int64, fn func(ann map[string]any) 
 		return nil, err
 	}
 	if after != nil {
+		saved := maps.Clone(ann)
 		if err := after(prev, ann); err != nil {
 			if rerr := r.saveAnnotation(shotID, prev); rerr != nil {
 				return nil, fmt.Errorf("%w (restoring annotation for shot %d: %v)", err, shotID, rerr)
 			}
 			return nil, fmt.Errorf("%w", err)
+		}
+		if !reflect.DeepEqual(saved, ann) {
+			if err := r.saveAnnotation(shotID, ann); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return ann, nil
@@ -913,7 +938,7 @@ func (r *Repository) updateAnnotation(shotID int64, fn func(ann map[string]any) 
 // SaveAnnotation is a full-replace upsert with no existence check against
 // `shots` in the query itself. It stays the whole-object write for
 // Repository.Upsert (restore/sync/import), where the shot object carries the
-// complete annotation; callers that merge a patch use UpdateAnnotation. In
+// complete annotation; callers that merge a patch use UpdateAnnotationWithStock. In
 // practice this still fails for a shot id that was never synced:
 // annotations.shot_id REFERENCES shots(id) with foreign_keys=ON (see
 // InitSchema), so the INSERT hits a foreign-key constraint violation,
@@ -926,7 +951,7 @@ func (r *Repository) SaveAnnotation(shotID int64, annotation map[string]any) err
 }
 
 // saveAnnotation is the shared full-replace write behind SaveAnnotation and
-// UpdateAnnotation; the caller must hold annotationMu.
+// UpdateAnnotationWithStock; the caller must hold annotationMu.
 func (r *Repository) saveAnnotation(shotID int64, annotation map[string]any) error {
 	b, err := json.Marshal(annotation)
 	if err != nil {

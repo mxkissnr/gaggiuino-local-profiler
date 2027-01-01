@@ -2,6 +2,7 @@ package shots
 
 import (
 	"bytes"
+	"fmt"
 	"image/png"
 	"math"
 	"net/http"
@@ -269,6 +270,25 @@ func TestCardAndDetailShareYieldAndPhases(t *testing.T) {
 	}
 }
 
+// #2691: the card shows the shot page's average pressure, without the
+// low-pressure preinfusion.
+func TestCard_AveragePressureLeavesOutPreinfusion(t *testing.T) {
+	data := cardShotData()
+	data["datapoints"].(map[string]any)["pressure"] = floatSeq(200, func(i int) float64 {
+		if i < 100 {
+			return 30
+		}
+		return 90
+	})
+	if m := ComputeShotMetrics(Shot(data)); m.AvgPressureBar != 9 {
+		t.Fatalf("shot page pressure = %v, want 9", m.AvgPressureBar)
+	}
+	svg := newCardModel(Shot(data), nil, "square", "", "dark", "en", cardDeps{}).svg()
+	if !strings.Contains(svg, ">9 bar<") || strings.Contains(svg, ">6 bar<") {
+		t.Error("card does not show the average pressure of the extraction (9 bar)")
+	}
+}
+
 // TestCard_MixedShotBeanLine pins #1837: the share card's bean line names every
 // bean of a mixed shot ("A + B"), while a single-bean shot keeps the plain name.
 func TestCard_MixedShotBeanLine(t *testing.T) {
@@ -457,6 +477,23 @@ func TestCardSVG_TextUsesFigtree(t *testing.T) {
 	}
 }
 
+// TestSvgBufText_ArrowIsItsOwnElement covers #2585: resvg sets a whole
+// element in the fallback font when one glyph is missing, so the arrow must
+// not share an element with text, and the parts must keep the anchor's edge.
+func TestSvgBufText_ArrowIsItsOwnElement(t *testing.T) {
+	var s svgBuf
+	s.text(100, 20, 30, true, "#fff", "end", "18 → 30 g")
+	svg := s.b.String()
+	for _, part := range []string{">18</text>", ">→</text>", ">30 g</text>"} {
+		if !strings.Contains(svg, part) {
+			t.Errorf("SVG lacks an element %q: %s", part, svg)
+		}
+	}
+	if want := fmt.Sprintf(`x="%s"`, fnum(100-textWidth("30 g", 30, true))); !strings.Contains(svg, want) {
+		t.Errorf("the last part does not end at the anchor, want %s in %s", want, svg)
+	}
+}
+
 // #2166: the app sends its active accent as a #rrggbb hex, so the palette
 // must take it verbatim (the neutrals stay the theme's) and pick the text
 // colour on the accent fill by luminance.
@@ -539,14 +576,14 @@ func TestParseCardVerdict_RejectsBadInput(t *testing.T) {
 // advice; without a comparison (#2327) there is no delta and no vs line.
 func TestShotCardVerdict_FromGrindAdvice(t *testing.T) {
 	shot := adviceShot(150, "")
-	v := shotCardVerdict(shot, nil, "en", nil)
+	v := shotCardVerdict(shot, ScoreTargets{}, "en", nil)
 	if v.text != "Shot too short (15 s) — grind finer" || v.kind != "finer" {
 		t.Errorf("verdict = %q/%q, want the shot's own advice", v.text, v.kind)
 	}
 	if v.delta != nil || v.vs != "" {
 		t.Errorf("delta/vs = %v/%q without a comparison, want none", v.delta, v.vs)
 	}
-	if de := shotCardVerdict(shot, nil, "de", nil); de.text != "Bezug zu kurz (15 s) – feiner mahlen" {
+	if de := shotCardVerdict(shot, ScoreTargets{}, "de", nil); de.text != "Bezug zu kurz (15 s) – feiner mahlen" {
 		t.Errorf("de verdict = %q", de.text)
 	}
 }
@@ -556,7 +593,7 @@ func TestShotCardVerdict_FromGrindAdvice(t *testing.T) {
 func TestShotCardVerdict_FromComparison(t *testing.T) {
 	delta := 5
 	cmp := &Comparison{ShotID: 20000041, ShotNumber: 41, SameBean: true, ScoreDelta: &delta}
-	v := shotCardVerdict(adviceShot(150, ""), nil, "en", cmp)
+	v := shotCardVerdict(adviceShot(150, ""), ScoreTargets{}, "en", cmp)
 	if v.delta == nil || *v.delta != 5 {
 		t.Errorf("delta = %v, want 5", v.delta)
 	}
@@ -564,7 +601,7 @@ func TestShotCardVerdict_FromComparison(t *testing.T) {
 		t.Errorf("vs = %q", v.vs)
 	}
 	cmp.SameBean = false
-	if de := shotCardVerdict(adviceShot(150, ""), nil, "de", cmp); de.vs != "ggü. Shot 41, dem letzten mit diesem Profil" {
+	if de := shotCardVerdict(adviceShot(150, ""), ScoreTargets{}, "de", cmp); de.vs != "ggü. Shot 41, dem letzten mit diesem Profil" {
 		t.Errorf("de vs = %q", de.vs)
 	}
 }
@@ -573,7 +610,7 @@ func TestShotCardVerdict_FromComparison(t *testing.T) {
 // has no score.
 func TestShotCardVerdict_ComparisonWithoutScoreDelta(t *testing.T) {
 	cmp := &Comparison{ShotID: 41, ShotNumber: 41, SameBean: true}
-	v := shotCardVerdict(adviceShot(150, ""), nil, "en", cmp)
+	v := shotCardVerdict(adviceShot(150, ""), ScoreTargets{}, "en", cmp)
 	if v.delta != nil || v.vs != "" {
 		t.Errorf("delta/vs = %v/%q, want none", v.delta, v.vs)
 	}
@@ -586,7 +623,7 @@ func TestShotCardVerdict_Aborted(t *testing.T) {
 		"en": "Aborted after 7 s — not scored",
 		"de": "Nach 7 s abgebrochen – kein Score",
 	} {
-		v := shotCardVerdict(adviceShot(70, ""), nil, lang, nil)
+		v := shotCardVerdict(adviceShot(70, ""), ScoreTargets{}, lang, nil)
 		if v.text != want || v.kind != "" {
 			t.Errorf("%s verdict = %q/%q, want %q without an arrow", lang, v.text, v.kind, want)
 		}
@@ -596,7 +633,7 @@ func TestShotCardVerdict_Aborted(t *testing.T) {
 // TestShotCardVerdict_NoAdvice pins the fallback: a shot with no duration
 // says nothing, so the card draws its score-tier phrase.
 func TestShotCardVerdict_NoAdvice(t *testing.T) {
-	v := shotCardVerdict(adviceShot(0, ""), nil, "en", nil)
+	v := shotCardVerdict(adviceShot(0, ""), ScoreTargets{}, "en", nil)
 	if v.text != "" || v.kind != "" {
 		t.Errorf("verdict = %q/%q, want empty text and kind", v.text, v.kind)
 	}
@@ -605,7 +642,7 @@ func TestShotCardVerdict_NoAdvice(t *testing.T) {
 // TestShotCardVerdict_NoExtraction keeps the sentence the page passed before
 // #2311 for a shot that extracted nothing.
 func TestShotCardVerdict_NoExtraction(t *testing.T) {
-	v := shotCardVerdict(adviceShot(300, "", 0, 0, 0, 0, 0, 0), nil, "en", nil)
+	v := shotCardVerdict(adviceShot(300, "", 0, 0, 0, 0, 0, 0), ScoreTargets{}, "en", nil)
 	if v.text != "No extraction recorded." || v.kind != "" {
 		t.Errorf("verdict = %q/%q, want the no-extraction sentence without an arrow", v.text, v.kind)
 	}
@@ -654,7 +691,7 @@ func TestGetCard_AcceptsVerdictAndHexAccent(t *testing.T) {
 		t.Fatalf("GetByID(3) = %v, %v", shot, err)
 	}
 	detail := h.service.ComputeScoreDetail(shot)
-	advice := ShotGrindAdvice(shot, detail.TimeTarget, "en")
+	advice := ShotGrindAdvice(shot, detail.Targets(), "en")
 	if advice == nil {
 		t.Fatal("the test shot has no grind advice; the test cannot tell the sources apart")
 	}
@@ -664,7 +701,7 @@ func TestGetCard_AcceptsVerdictAndHexAccent(t *testing.T) {
 	}
 	delta := -11
 	got := newCardModel(shot, detail.Score, "square", "", "dark", "en", cardDeps{})
-	got.verdict = shotCardVerdict(shot, detail.TimeTarget, "en", &Comparison{ShotID: 306, ShotNumber: 306, ScoreDelta: &delta})
+	got.verdict = shotCardVerdict(shot, detail.Targets(), "en", &Comparison{ShotID: 306, ShotNumber: 306, ScoreDelta: &delta})
 	wantModel := newCardModel(shot, detail.Score, "square", "", "dark", "en", cardDeps{})
 	wantModel.verdict = cardVerdict{kind: kind, text: advice.Text, delta: &delta, vs: "vs. Shot 306, the last one with this profile"}
 	gotSVG := got.svg()
@@ -911,5 +948,19 @@ func TestWrapToWidth_TwoLinesMax(t *testing.T) {
 	}
 	if got := wrapToWidth("Short verdict", 600, 30, true, 2); len(got) != 1 || got[0] != "Short verdict" {
 		t.Errorf("short sentence wrapped to %q, want one unchanged line", got)
+	}
+}
+
+// The card draws the pump-flow target from the same series as every other view.
+func TestCardDrawsTargetPumpFlow(t *testing.T) {
+	dp := map[string]any{
+		"timeInShot":     []any{0.0, 10.0, 20.0, 30.0},
+		"pumpFlow":       []any{10.0, 20.0, 20.0, 20.0},
+		"targetPumpFlow": []any{20.0, 20.0, 20.0, 20.0},
+	}
+	shot := Shot{"id": int64(1), "timestamp": int64(1700000000), "duration": 30.0, "datapoints": dp}
+	svg := newCardModel(shot, nil, "square", "", "dark", "en", cardDeps{}).svg()
+	if want := cardText("en", "target_flow"); !strings.Contains(svg, want) {
+		t.Errorf("share card has no %q legend entry", want)
 	}
 }

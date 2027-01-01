@@ -33,8 +33,7 @@ func (s *Service) previousComparable(shot Shot, beans func() beanLookup) (Shot, 
 	if profileName == "" {
 		return nil, false, nil
 	}
-	ann, _ := shot["annotation"].(map[string]any)
-	if !namesOneBean(ann) {
+	if !namesOneBean(shot.Annotation()) {
 		prev, err := s.repo.FindPreviousByProfile(shot.id(), profileName, shot.machineID())
 		return prev, false, err
 	}
@@ -51,13 +50,7 @@ func (s *Service) previousComparable(shot Shot, beans func() beanLookup) (Shot, 
 
 // namesOneBean reports whether an annotation names a bean (a coffee name or a
 // beanId) and is not a mix.
-func namesOneBean(ann map[string]any) bool {
-	if ann == nil || IsBeanMix(ann) {
-		return false
-	}
-	coffee, _ := ann["coffee"].(string)
-	return coffee != "" || ann["beanId"] != nil
-}
+func namesOneBean(ann Annotation) bool { return ann.NamesBean() && !ann.IsMix() }
 
 // sameBean reports whether two shots were brewed from the same bean: both
 // resolve to a library bean with the same id (#456, so a renamed bean keeps
@@ -65,18 +58,15 @@ func namesOneBean(ann map[string]any) bool {
 // (trimmed, case-insensitive, never empty). A mixed shot is never the same
 // bean as anything (#1837).
 func sameBean(lookup beanLookup, a, b Shot) bool {
-	annA, _ := a["annotation"].(map[string]any)
-	annB, _ := b["annotation"].(map[string]any)
-	if IsBeanMix(annA) || IsBeanMix(annB) {
+	annA, annB := a.Annotation(), b.Annotation()
+	if annA.IsMix() || annB.IsMix() {
 		return false
 	}
 	if beanA, beanB := lookup(a), lookup(b); beanA != nil && beanB != nil {
 		return beanA.ID == beanB.ID
 	}
-	nameA, _ := annA["coffee"].(string)
-	nameB, _ := annB["coffee"].(string)
-	nameA = strings.ToLower(strings.TrimSpace(nameA))
-	return nameA != "" && nameA == strings.ToLower(strings.TrimSpace(nameB))
+	nameA := strings.ToLower(strings.TrimSpace(annA.Coffee))
+	return nameA != "" && nameA == strings.ToLower(strings.TrimSpace(annB.Coffee))
 }
 
 // firstEarlierSameProfile walks the shots before shotID with the same

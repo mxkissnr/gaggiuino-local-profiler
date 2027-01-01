@@ -50,6 +50,7 @@ interface BackupPreview {
     maintenanceLogTotal?: number;
     orders?: number;
     ordersTotal?: number;
+    annotationsSkipped?: number;
     machines?: number;
     pendingProfileChanges?: number;
     settings?: boolean;
@@ -267,14 +268,15 @@ function restoreMqttChecked(): boolean {
 
 // One line per selected section with its count, shared by the dry-run
 // preview and the restore result (#2287), so both use the same texts.
-function sectionSummaryLines(p: BackupPreview, sections: string[]): string[] {
+function sectionSummaryLines(p: BackupPreview, sections: string[], settingsKey = 'backup_preview_settings'): string[] {
     const lines: string[] = [];
     if (sections.includes('shots'))       lines.push(p.library ? `${t('backup_preview_shots', p.shots)} · ${t('backup_preview_library')}` : t('backup_preview_shots', p.shots));
+    if (sections.includes('shots') && (p.annotationsSkipped ?? 0) > 0) lines.push(t('backup_preview_annotations_skipped', p.annotationsSkipped));
     if (sections.includes('maintenance')) lines.push(`${t('backup_preview_maintenance', p.maintenance, p.maintenanceTotal)}, ${t('backup_preview_maintenance_log', p.maintenanceLog, p.maintenanceLogTotal)}`);
     if (sections.includes('orders'))      lines.push(t('backup_preview_orders', p.orders, p.ordersTotal));
     if (sections.includes('machines'))    lines.push(t('backup_preview_machines', p.machines));
     if (sections.includes('machines') && (p.pendingProfileChanges ?? 0) > 0) lines.push(t('backup_preview_pending_profiles', p.pendingProfileChanges));
-    if (sections.includes('settings') && p.settings) lines.push(t('backup_preview_settings'));
+    if (sections.includes('settings') && p.settings) lines.push(t(settingsKey));
     if (p.images) lines.push(t('backup_preview_images', p.images));
     return lines;
 }
@@ -378,7 +380,10 @@ export function openBackupExportModal(): void {
             showProgress(t('backup_progress_download', 100), 100);
             const filename = `glp-backup-${backupTimestamp()}.zip`;
             await shareOrDownloadBlob(res.blob, filename, { title: filename });
-            if (window.showToast) window.showToast(t('backup_progress_done'));
+            // The server leaves the broker login out for a session that did not
+            // come through Home Assistant; say so, the file looks complete.
+            const noMqttLogin = wantsSecrets && res.headers.get('X-GLP-Mqtt-Login') === 'omitted';
+            showToast(t(noMqttLogin ? 'backup_done_no_mqtt_login' : 'backup_progress_done'));
             closeBackupModal();
         } catch (e) { setBusy(false); hideProgress(); setError(t('backup_error', (e as Error).message)); }
     };
@@ -500,11 +505,11 @@ export async function openBackupRestoreModal(input: HTMLInputElement): Promise<v
             // (see go/internal/system), so re-fetching it is always safe and,
             // if it changed, required before any further apiFetch() call.
             if (res.secretsPresent && res.secretsRestored) await initToken();
-            if (window.showToast) window.showToast(t('backup_progress_done'));
+            showToast(t('backup_progress_done'));
             input.value = '';
             closeBackupModal();
             // #2287: every restored section with its count, as in the preview.
-            const lines = [t('backup_restored'), ...sectionSummaryLines(res, sections)];
+            const lines = sectionSummaryLines(res, sections, 'backup_restored_settings');
             if (res.mqttPresent && !res.mqttRestored) lines.push(t('backup_restored_mqtt_kept'));
             if (res.secretsPresent) {
                 if (!res.secretsRestored) lines.push(t('backup_restored_secrets_failed'));
@@ -514,7 +519,7 @@ export async function openBackupRestoreModal(input: HTMLInputElement): Promise<v
             // #1602: the server counted the photos it could not write; say so
             // instead of letting the restore look complete.
             if (res.imagesFailed && res.imagesFailed > 0) lines.push(t('backup_restored_images_failed', res.imagesFailed));
-            await confirmDialog(lines.join('\n'), { acknowledgeOnly: true });
+            await confirmDialog(lines.join('\n'), { title: t('backup_restored'), acknowledgeOnly: true });
             // #684: a restore can touch library/machines/settings/menu/etc,
             // not just shots -- window.loadData() only ever refreshed shots,
             // leaving everything else stale until a manual reload. A full

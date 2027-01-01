@@ -66,7 +66,7 @@ func parseKaffeebraun(html string) map[string]any {
 		"flavors":    splitFlavors(props["Aroma"]),
 		"origin":     strOrNil(origin),
 		"variety":    strOrNil(props["Varietät"]),
-		"process":    strOrNil(props["Aufbereitungsart"]),
+		"process":    strOrNil(joinListParts(props["Aufbereitungsart"])),
 		"imageUrl":   imageURL,
 		"source":     "kaffeebraun.com",
 		"importedAt": today(),

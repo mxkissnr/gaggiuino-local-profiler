@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/auth"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
 )
@@ -67,7 +68,7 @@ func (h *Handlers) discovery(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) getSettings(w http.ResponseWriter, _ *http.Request) {
-	httputil.WriteJSON(w, http.StatusOK, redact(h.repo.GetSettings()))
+	httputil.WriteJSON(w, http.StatusOK, redact(h.repo.GetSettings(), h.transport.ConnectionState()))
 }
 
 func (h *Handlers) postSettings(w http.ResponseWriter, r *http.Request) {
@@ -142,10 +143,16 @@ func (h *Handlers) postSettings(w http.ResponseWriter, r *http.Request) {
 	// takes effect on the very next read.
 	h.transport.DisconnectAll()
 	log.Printf("MQTT live-data transport settings updated")
-	httputil.WriteJSON(w, http.StatusOK, redact(saved))
+	httputil.WriteJSON(w, http.StatusOK, redact(saved, h.transport.ConnectionState()))
 }
 
 func (h *Handlers) applyToMachine(w http.ResponseWriter, r *http.Request) {
+	// This sends the stored broker password to the machine's address, which any
+	// API token holder can change.
+	if !auth.IsOwnerRequest(r) {
+		httputil.WriteError(w, http.StatusForbidden, "only available when GLP is opened in Home Assistant")
+		return
+	}
 	if err := h.registry.EnsureDefaultMachine(); err != nil {
 		httputil.InternalError(w, "mqtt", err)
 		return
@@ -170,6 +177,10 @@ func (h *Handlers) applyToMachine(w http.ResponseWriter, r *http.Request) {
 		httputil.WriteError(w, http.StatusBadRequest, "no MQTT broker configured yet")
 		return
 	}
+	if settings.TLS {
+		httputil.WriteError(w, http.StatusBadRequest, "the machine cannot use an encrypted broker connection, set its broker on the machine itself")
+		return
+	}
 
 	// POST /api/settings/system expects the full settings object back, so
 	// merge onto a fresh GET rather than send a partial payload.
@@ -180,8 +191,11 @@ func (h *Handlers) applyToMachine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var current map[string]any
-	if err := json.Unmarshal(currentRaw, &current); err != nil || current == nil {
-		current = map[string]any{}
+	if err := json.Unmarshal(currentRaw, &current); err != nil || len(current) == 0 {
+		// Sending only the MQTT fields would replace the machine's other settings.
+		log.Printf("Applying MQTT settings to machine failed: its system settings are not readable")
+		httputil.WriteError(w, http.StatusBadGateway, errApplyToMachine)
+		return
 	}
 	current["mqttEnabled"] = true
 	current["mqttHost"] = settings.Host

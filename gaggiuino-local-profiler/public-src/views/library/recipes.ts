@@ -3,13 +3,13 @@
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
 import * as libraryApi from '../../api/library.js';
-import { esc, html, joinHtml, safeHttpUrl } from '../../utils.js';
+import { esc, html, joinHtml, safeHttpUrl, formatDecimal, localDecimal } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { WATER_DROP_ICON_SVG, SNOWFLAKE_ICON_SVG, LINK_ICON_SVG, ICON_TRASH } from '../../icons.js';
 import { attachAutocomplete } from '../../components/autocomplete.js';
 import { showToast } from '../../components/toast.js';
 import { confirmDialog } from '../../components/confirm-dialog.js';
-import { markFieldInvalid } from '../../components/field-error.js';
+import { markFieldInvalid, markOutOfRange } from '../../components/field-error.js';
 import { bindFormAutosave } from '../../components/form-autosave.js';
 import { _renderBeanSelect } from '../shots/annotation.js';
 import type { Recipe } from '../../api/types.js';
@@ -50,12 +50,12 @@ export function renderRecipeList(): void {
     const metaParts = [r.drinkType, r.beanName, r.profileName].filter(Boolean).map(esc);
     const meta = metaParts.length ? joinHtml(metaParts.map((p, i) => (i ? html` · ${p}` : p))) : null;
     const params: Html[] = [
-      r.targetDose_g  ? html`${esc(r.targetDose_g)} g`    : null,
-      r.targetYield_g ? html`→ ${esc(r.targetYield_g)} g` : null,
-      r.water_g       ? html`${WATER_DROP_ICON_SVG} ${esc(r.water_g)} g` : null,
-      r.ice_g         ? html`${SNOWFLAKE_ICON_SVG} ${esc(r.ice_g)} g`     : null,
+      r.targetDose_g  ? html`${esc(localDecimal(r.targetDose_g))} g`    : null,
+      r.targetYield_g ? html`→ ${esc(localDecimal(r.targetYield_g))} g` : null,
+      r.water_g       ? html`${WATER_DROP_ICON_SVG} ${esc(localDecimal(r.water_g))} g` : null,
+      r.ice_g         ? html`${SNOWFLAKE_ICON_SVG} ${esc(localDecimal(r.ice_g))} g`     : null,
       r.targetTime_s  ? html`${esc(r.targetTime_s)} s`    : null,
-      r.waterTemp_c   ? html`${esc(r.waterTemp_c)} °C`    : null,
+      r.waterTemp_c   ? html`${esc(localDecimal(r.waterTemp_c))} °C`    : null,
       r.grindSize     ? esc(r.grindSize)          : null,
     ].filter((p): p is Html => Boolean(p));
     const stepsHtml = Array.isArray(r.steps) && r.steps.length
@@ -70,7 +70,7 @@ export function renderRecipeList(): void {
     // the badge does not depend on which shots the browser has loaded.
     // #1625 holds there: only scored shots count towards the mean.
     const shotCount   = r.shotCount ?? 0;
-    const avgScore    = typeof r.avgScore === 'number' ? r.avgScore.toFixed(1) : null;
+    const avgScore    = typeof r.avgScore === 'number' ? formatDecimal(r.avgScore, 1) : null;
     const shotsBadge  = shotCount > 0
       ? html`<span class="badge lib-recipe-shots">${tHtml('lib_recipe_shots', shotCount)}${avgScore !== null ? html` · Ø ${esc(avgScore)}` : html``}</span>`
       : html``;
@@ -206,6 +206,7 @@ async function _persistRecipe(): Promise<boolean> {
   if (_recipeSaveInFlight) return false;
   const name = (document.getElementById('recipeFormName') as HTMLInputElement).value.trim();
   if (!name) { markFieldInvalid(document.getElementById('recipeFormName')); return false; }
+  if (markOutOfRange(['recipeFormDose', 'recipeFormYield', 'recipeFormTime', 'recipeFormWaterTemp', 'recipeFormWaterG', 'recipeFormIceG'])) return false;
   const payload = {
     name,
     brewMethod:    (document.getElementById('recipeFormBrewMethod') as HTMLInputElement).value,

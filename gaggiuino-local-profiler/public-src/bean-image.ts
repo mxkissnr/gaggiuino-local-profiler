@@ -1,4 +1,4 @@
-import { apiFetch } from './api/transport.js';
+import { getPhoto } from './api/photos.js';
 import { pathSeg } from './api/fetch.js';
 import { shotImageUrl } from './api/shots.js';
 
@@ -18,7 +18,7 @@ function _load(key: string, url: string): Promise<string | null> {
   const p = (async () => {
     try {
       // no-cache: a photo a browser stored under the old 24 h lifetime must be revalidated, not served from that still-fresh entry (an unchanged photo just costs a 304).
-      const r = await apiFetch(url, { cache: 'no-cache' });
+      const r = await getPhoto(url);
       if (!r.ok) return null;
       return URL.createObjectURL(await r.blob());
     } catch { return null; }
@@ -27,8 +27,33 @@ function _load(key: string, url: string): Promise<string | null> {
   return p;
 }
 
+// #2628: the library lists render at boot on every page. Their photos (hundreds
+// of KB) wait until the <img> comes near the screen, so on a slow connection
+// they do not compete with the open shot.
+export function whenNearScreen(img: HTMLImageElement, load: () => void): void {
+  if (typeof IntersectionObserver === 'undefined') { load(); return; }
+  const observer = new IntersectionObserver(entries => {
+    if (!entries.some(e => e.isIntersecting)) return;
+    observer.disconnect();
+    load();
+  }, { rootMargin: '300px' });
+  observer.observe(img);
+}
+
 export function loadBeanImageBlobUrl(beanId: unknown): Promise<string | null> {
   return _load(`bean:${beanId as string}`, `api/library/bean/${pathSeg(beanId as string)}/image`);
+}
+
+// The server's thumbnail long edge in pixels (img.ThumbEdge).
+const THUMB_EDGE = 320;
+
+// The bean photo for a list or shelf <img>: the thumbnail when it covers the
+// box on this screen, else the full photo. A box in a hidden view has no size
+// and takes the thumbnail; the view renders again when it is opened.
+export function loadBeanImageFor(img: HTMLImageElement, beanId: unknown): Promise<string | null> {
+  const edge = Math.max(img.clientWidth, img.clientHeight) * globalThis.devicePixelRatio;
+  if (!(edge <= THUMB_EDGE)) return loadBeanImageBlobUrl(beanId);
+  return _load(`beanthumb:${beanId as string}`, `api/library/bean/${pathSeg(beanId as string)}/image?thumb=1`);
 }
 
 export function loadGrinderImageBlobUrl(grinderId: unknown): Promise<string | null> {
@@ -41,6 +66,7 @@ export function invalidateGrinderImage(grinderId: unknown): void {
 
 export function invalidateBeanImage(beanId: unknown): void {
   _cache.delete(`bean:${beanId as string}`);
+  _cache.delete(`beanthumb:${beanId as string}`);
 }
 
 // #635: basket/puck screen photos — same pattern as bean/grinder images.
@@ -80,7 +106,7 @@ export function invalidateShotImage(shotId: number): void {
 
 // The cache-key prefixes every library photo is loaded under; a null key list
 // (a library-image event that addresses no single entity) drops them all.
-const LIBRARY_PHOTO_PREFIXES = ['bean:', 'grinder:', 'basket:', 'puckscreen:'] as const;
+const LIBRARY_PHOTO_PREFIXES = ['bean:', 'beanthumb:', 'grinder:', 'basket:', 'puckscreen:'] as const;
 
 // #1539: the server addresses a changed photo by the cache key it was loaded
 // under (bean:<id>, grinder:<id>, basket:<id>, puckscreen:<id>), so a
@@ -93,5 +119,8 @@ export function invalidateImageKeys(keys?: readonly string[] | null): void {
     }
     return;
   }
-  for (const key of keys) _cache.delete(key);
+  for (const key of keys) {
+    _cache.delete(key);
+    if (key.startsWith('bean:')) _cache.delete(key.replace('bean:', 'beanthumb:'));
+  }
 }

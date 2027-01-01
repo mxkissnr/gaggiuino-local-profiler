@@ -2,6 +2,7 @@ package system
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -89,7 +90,7 @@ func (h *Handlers) postSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-	httputil.SafeGo("system: manual sync", func() { h.poller.RunManualSync(context.Background()) })
+	h.poller.goBackground("system: manual sync", func() { h.poller.RunManualSync(h.poller.syncCtx()) })
 }
 
 // machineStatus serves GET /api/machine/status: the default machine's latest
@@ -425,6 +426,9 @@ func (h *Handlers) getStatus(w http.ResponseWriter, r *http.Request) {
 // machineHostname already switched to the requested one (#901 code review).
 func (h *Handlers) probeMachine(ctx context.Context, m *machines.Machine) (*bool, *string) {
 	adapter, err := h.poller.adapters.GetAdapter(m)
+	if errors.Is(err, machines.ErrNoConnection) {
+		return nil, nil // neither reachable nor unreachable (#2602)
+	}
 	if err == nil {
 		probeCtx, cancel := context.WithTimeout(ctx, machineStatusProbeTimeout)
 		_, err = adapter.GetStatus(probeCtx, m)
@@ -464,14 +468,7 @@ func nullableStr(s *string) any {
 }
 
 func decodeJSONBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
-	body, ok := httputil.DecodeJSONBody[map[string]any](w, r, jsonBodyLimit)
-	if !ok {
-		return nil, false
-	}
-	if body == nil {
-		body = map[string]any{}
-	}
-	return body, true
+	return httputil.DecodeJSONObject(w, r, jsonBodyLimit)
 }
 
 // decodeOptionalJSONBody mirrors internal/orders/handlers.go's own helper of

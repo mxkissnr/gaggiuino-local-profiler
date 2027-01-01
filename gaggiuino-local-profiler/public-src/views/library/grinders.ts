@@ -3,7 +3,7 @@
 import { S } from '../../state/index.js';
 import { t, tHtml } from '../../i18n.js';
 import * as libraryApi from '../../api/library.js';
-import { esc, html, joinHtml, toIsoDateInput, localMidnightMs, formatDate } from '../../utils.js';
+import { esc, html, joinHtml, toIsoDateInput, localMidnightMs, formatDate, formatDecimal } from '../../utils.js';
 import { localeFor } from '../../constants.js';
 import { WRENCH_ICON_SVG, ICON_TRASH } from '../../icons.js';
 import { attachAutocomplete } from '../../components/autocomplete.js';
@@ -12,8 +12,8 @@ import { confirmDialog } from '../../components/confirm-dialog.js';
 import { cropAndUploadPhoto, adjustPhoto, savedPhotoRow } from '../../photo-upload.js';
 import type { PhotoCropShape } from '../../photo-upload.js';
 import { openLightbox } from '../../components/lightbox.js';
-import { loadGrinderImageBlobUrl, invalidateGrinderImage } from '../../bean-image.js';
-import { markFieldInvalid } from '../../components/field-error.js';
+import { loadGrinderImageBlobUrl, invalidateGrinderImage, whenNearScreen } from '../../bean-image.js';
+import { markFieldInvalid, markOutOfRange } from '../../components/field-error.js';
 import { bindFormAutosave } from '../../components/form-autosave.js';
 import { renderGrinderScaleForm, readGrinderScaleForm } from '../shots/grind-field.js';
 import type { Grinder } from '../../api/types.js';
@@ -80,6 +80,12 @@ function _zeroPointValue(grinder: GrinderRow | null | undefined): string {
 }
 
 // ── Grinder list ──────────────────────────────────────────────────────────
+// The purchase date in the app's language; free text from older versions as is.
+function _dateText(raw: string | null | undefined): string {
+  const ms = localMidnightMs(toIsoDateInput(raw));
+  return Number.isNaN(ms) ? raw || '' : formatDate(ms, localeFor(S.currentLang));
+}
+
 export function renderGrinderList(): void {
   const el = document.getElementById('grinderListUI');
   if (!el) return;
@@ -94,7 +100,7 @@ export function renderGrinderList(): void {
   }
   // codeql[js/xss-through-dom] false positive: esc()/escapeHtml() already applied, see #760
   el.innerHTML = joinHtml(grinders.map(g => {
-    const extra = [g.burrType, g.purchaseDate].filter(Boolean).join(' · ');
+    const extra = [g.burrType, _dateText(g.purchaseDate)].filter(Boolean).join(' · ');
     const zeroPoint = _currentZeroPoint(g);
     return html`
     <div class="lib-item">
@@ -124,7 +130,7 @@ export function renderGrinderList(): void {
 
 // Mirrors the g/kg formatting used by the analytics "Total Coffee" tile.
 function formatWearGrams(g: number): string {
-  return g >= 1000 ? (g / 1000).toFixed(1) + ' kg' : Math.round(g) + ' g';
+  return g >= 1000 ? formatDecimal(g / 1000, 1) + ' kg' : Math.round(g) + ' g';
 }
 
 // Grinder images need the auth token, so <img src> can't point at the API
@@ -133,10 +139,12 @@ function formatWearGrams(g: number): string {
 function loadGrinderThumbnails(): void {
   document.querySelectorAll<HTMLImageElement>('.lib-grinder-thumb[data-grinder-id]').forEach(img => {
     const id = Number(img.dataset.grinderId);
-    void loadGrinderImageBlobUrl(id).then(url => {
-      if (!url) return;
-      img.src = url;
-      img.onclick = e => { e.stopPropagation(); openLightbox(img.src); };
+    whenNearScreen(img, () => {
+      void loadGrinderImageBlobUrl(id).then(url => {
+        if (!url) return;
+        img.src = url;
+        img.onclick = e => { e.stopPropagation(); openLightbox(img.src); };
+      });
     });
   });
 }
@@ -238,6 +246,7 @@ async function _persistGrinder(): Promise<boolean> {
   const burrType     = _input('grinderFormBurrType').value.trim();
   const purchaseDate = _input('grinderFormPurchaseDate').value.trim();
   if (!name) { markFieldInvalid(_input('grinderFormName')); return false; }
+  if (markOutOfRange(['grinderFormPurchaseDate'])) return false;
   // #1961: undefined means the scale fields are invalid and already say so.
   const scale = readGrinderScaleForm();
   if (scale === undefined) return false;

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="gaggiuino-local-profiler/logo.svg" alt="Gaggiuino Local Profiler" width="660"/>
+  <img src="gaggiuino-local-profiler/logo.svg" alt="Golden Layer Project" width="660"/>
 </p>
 
 <p align="center">
@@ -15,7 +15,8 @@
 </p>
 
 <p align="center">
-  Local shot-profiling dashboard for <a href="https://gaggiuino.github.io/">Gaggiuino</a>- and <a href="https://github.com/jniebuhr/gaggimate">GaggiMate</a>-based espresso machines.<br/>
+  <strong>Golden Layer Project (GLP)</strong>, formerly Gaggiuino Local Profiler<br/>
+  Shot tracking for <a href="https://gaggiuino.github.io/">Gaggiuino</a>- and <a href="https://github.com/jniebuhr/gaggimate">GaggiMate</a>-based espresso machines, and any machine whose firmware sends its shots to GLP.<br/>
   Syncs shots automatically, visualizes extraction profiles and provides a real-time live view — all from Home Assistant.
 </p>
 
@@ -33,7 +34,7 @@
 </picture>
 
 > [!IMPORTANT]
-> **Heads-up — this requires a machine running [Gaggiuino](https://gaggiuino.github.io/) or [GaggiMate](https://github.com/jniebuhr/gaggimate) firmware.** GLP does not work with stock espresso machines. Both are hardware mods (custom controller, pressure/temperature sensors) — Gaggiuino and GaggiMate are both fully supported (see the multi-machine bullet below). These mods aren't limited to one machine brand: **the "type" GLP asks for when you add a machine selects the firmware adapter it talks to, not the physical machine.** Any single-boiler machine with a Gaggiuino or GaggiMate board installed — Gaggia Classic, Rancilio Silvia, Lelit, and others — works identically from GLP's side. If your machine doesn't run either firmware yet, start there first.
+> **Heads-up — this requires a machine running [Gaggiuino](https://gaggiuino.github.io/) or [GaggiMate](https://github.com/jniebuhr/gaggimate) firmware.** GLP does not work with stock espresso machines. (Other custom firmware can send its shots through the [open interface](docs/open-interface/README.md).) Both are hardware mods (custom controller, pressure/temperature sensors) — Gaggiuino and GaggiMate are both fully supported (see the multi-machine bullet below). These mods aren't limited to one machine brand: **the "type" GLP asks for when you add a machine selects the firmware adapter it talks to, not the physical machine.** Any single-boiler machine with a Gaggiuino or GaggiMate board installed — Gaggia Classic, Rancilio Silvia, Lelit, and others — works identically from GLP's side. If your machine doesn't run either firmware yet, start there first.
 
 > [!NOTE]
 > **AI-built project.** Almost all code, tests and documentation are written by AI models — mainly Claude (Anthropic), with DeepSeek in the automated agent pipeline — plus community contributions. A human maintainer sets the scope, reviews every change, tests on real hardware (Gaggia Classic + Gaggiuino) and makes all release decisions. Keep that in mind before installing this on your machine. **armv7 (32-bit ARM) is supported** alongside amd64 and aarch64, though the armv7 image is not regularly tested on real hardware.
@@ -50,6 +51,7 @@ You love your Gaggiuino or GaggiMate machine, but your shot data disappears into
 ## Features
 
 - **Multi-machine** - run Gaggiuino and GaggiMate machines side by side from one app instance, each with its own shots, live view (which follows the machine you select) and maintenance, while shared equipment such as the grinder stays global.
+- **Open interface** - other machine projects can send their finished shots to GLP straight from their firmware, with one HTTP request per shot ([guide for developers](docs/open-interface/README.md)).
 - **Shot archive & live view** - every shot is stored with pressure, flow, weight and temperature curves, and the Live tab streams the current brew, preheat state and machine status straight from the controller. A Gaggiuino that reports its own warm-up time counts down in step with the machine display.
 - **Shot score & dial-in help** - an automatic 0-100 score with a plain-language verdict, grind recommendations, and a guided dial-in wizard that tunes grind against a 25-32 s extraction target, or against a target time you set per profile.
 - **Shot donations for score research** - save an anonymised file of your rated shots (curves, profile structure, ratings and scores, no names, notes, photos or times) and post it yourself on the GLP Discord to help tune the score.
@@ -66,9 +68,12 @@ You love your Gaggiuino or GaggiMate machine, but your shot data disappears into
 - **Sticker cut-out** - cut a bean photo out as a sticker right in the app, on your own device (the models download once on first use).
 - **Analytics** - score trends, a shot calendar heatmap, a month calendar with a photo of each day's bean, a coffee world map, bean/grinder/basket rankings, machine comparison and per-bean dial-in progression.
 - **Machine profile editor** - build and edit Gaggiuino and GaggiMate profiles phase by phase with a live preview chart, then send them straight to the machine.
-- **Machine settings backups** - Gaggiuino machines keep a history of their settings and profiles, backed up daily, before firmware updates and on demand; download, upload, compare in plain words and restore any version, without GLP ever storing the Wi-Fi or MQTT passwords.
+- **Energy per shot** - Gaggiuino machines with an energy meter show how much energy each brew used and, with your electricity price or the machine's, what it cost; Analytics adds up the energy per day and week.
+- **Machine settings backups** - Gaggiuino and GaggiMate machines keep a history of their settings and profiles, backed up daily, before firmware updates and on demand; download, upload, compare in plain words and restore any version, without GLP ever storing the Wi-Fi or MQTT passwords.
+- **Firmware updates** - see the installed firmware of a Gaggiuino or GaggiMate, get told about a newer one, start the update and follow its progress.
+- **Encrypted MQTT connection** - when live data comes over MQTT, GLP can connect to the broker with TLS and checks its certificate.
 - **Settings like Home Assistant, and an achievements page** - Settings is a grouped, searchable list with sub-pages, a help card that links the documentation, the Discord community and the issue forms, and a list of the open-source libraries the app is built with; the Achievements page shows your stamp card, and the library saves changes to existing entries by itself.
-- **Maintenance tracking** - descaling, backflush, group-head and gasket tasks tracked per machine, with grinder cleaning and burr-wear tracking alongside.
+- **Maintenance tracking** - descaling, backflush, group-head and gasket tasks tracked per machine, with grinder cleaning and burr-wear tracking alongside and a push notification when a task is due.
 - **Orders & kiosk mode** - take drink orders from a tablet kiosk page with variants and notes, and watch the barista queue update on its own.
 - **Live updates across devices** - an open page picks up a change made on another device within seconds, without a reload.
 - **Exports & sharing** - export shots as `.shot` or CSV, or turn any shot into a shareable card.
@@ -140,13 +145,13 @@ Click the button above to add this repository directly to your Home Assistant �
    ```
    https://github.com/mxkissnr/gaggiuino-local-profiler
    ```
-4. Search for **Gaggiuino Local Profiler** and click **Install**
+4. Search for **Golden Layer Project** and click **Install**
 
 ### Step 2 — Install the GLP Integration (recommended)
 
 The [GLP HA Integration](https://github.com/mxkissnr/glp-integration) exposes all app data as native HA sensors — usable in automations, energy dashboards and Lovelace cards. Required for the GLP Shot Card and GLP Order Card.
 
-**Home Assistant 2026.11 or newer:** open **Settings → Marketplace**, search for **Gaggiuino Local Profiler** (the GLP integration, `glp-integration`) and click **Install** — you land straight in the setup flow, no restart needed. An existing HACS installation is migrated automatically when Home Assistant starts after updating to 2026.11.
+**Home Assistant 2026.11 or newer:** open **Settings → Marketplace**, search for **Golden Layer Project** (the GLP integration, `glp-integration`) and click **Install** — you land straight in the setup flow, no restart needed. An existing HACS installation is migrated automatically when Home Assistant starts after updating to 2026.11.
 
 **Older Home Assistant versions — install via HACS:** HACS is the community store for Home Assistant — one-time setup guide at [hacs.xyz](https://hacs.xyz) if you don't have it yet.
 
@@ -154,7 +159,7 @@ The [GLP HA Integration](https://github.com/mxkissnr/glp-integration) exposes al
   <img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Add GLP Integration via HACS" height="40"/>
 </a>
 
-After installing (or if the setup flow did not open), go to **Settings → Devices & Services → Add Integration** and search for **Gaggiuino Local Profiler**.
+After installing (or if the setup flow did not open), go to **Settings → Devices & Services → Add Integration** and search for **Golden Layer Project**.
 
 ### Step 3 — Open the dashboard
 

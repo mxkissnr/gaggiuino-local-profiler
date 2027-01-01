@@ -139,7 +139,7 @@ func TestSettings_Errors(t *testing.T) {
 		{"get non-numeric machineId", http.MethodGet, "?machineId=abc", "", http.StatusBadRequest, ""},
 		{"get machineId zero", http.MethodGet, "?machineId=0", "", http.StatusBadRequest, ""},
 		{"get unknown machine", http.MethodGet, "?machineId=99", "", http.StatusNotFound, ""},
-		{"get non-gaggiuino machine", http.MethodGet, "?machineId=3", "", http.StatusNotImplemented, codeUnsupportedMachine},
+		{"get machine type without backups", http.MethodGet, "?machineId=3", "", http.StatusNotImplemented, codeUnsupportedMachine},
 
 		{"put broken json", http.MethodPut, "", `{`, http.StatusBadRequest, ""},
 		{"put empty object", http.MethodPut, "", `{}`, http.StatusBadRequest, ""},
@@ -153,14 +153,12 @@ func TestSettings_Errors(t *testing.T) {
 		{"put keep 10.5", http.MethodPut, "", `{"machineId":1,"schedule":"daily","keepAutomatic":10.5}`, http.StatusBadRequest, ""},
 		{"put keep as string", http.MethodPut, "", `{"machineId":1,"schedule":"daily","keepAutomatic":"10"}`, http.StatusBadRequest, ""},
 		{"put unknown machine", http.MethodPut, "", `{"machineId":99,"schedule":"daily","keepAutomatic":10}`, http.StatusNotFound, ""},
-		{"put non-gaggiuino machine", http.MethodPut, "", `{"machineId":3,"schedule":"daily","keepAutomatic":10}`, http.StatusNotImplemented, codeUnsupportedMachine},
+		{"put machine type without backups", http.MethodPut, "", `{"machineId":3,"schedule":"daily","keepAutomatic":10}`, http.StatusNotImplemented, codeUnsupportedMachine},
 		{"put body over 4 KiB", http.MethodPut, "", `{"machineId":1,"schedule":"daily","keepAutomatic":10,"pad":"` + strings.Repeat("a", 5000) + `"}`, http.StatusRequestEntityTooLarge, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			other := gaggiuinoMachine(3)
-			other.Type = "gaggimate"
-			e, h := newHandlerEnv(t, gaggiuinoMachine(1), other)
+			e, h := newHandlerEnv(t, gaggiuinoMachine(1), otherMachine(3))
 			rec := do(h, tc.method, target+tc.query, tc.body, "")
 			if rec.Code != tc.status {
 				t.Fatalf("status = %d, want %d (body %s)", rec.Code, tc.status, rec.Body.String())

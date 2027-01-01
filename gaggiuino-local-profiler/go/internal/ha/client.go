@@ -63,8 +63,8 @@ type Client struct {
 	token          string
 	http           *http.Client
 
-	langOnce sync.Once
-	lang     string
+	langMu sync.Mutex
+	lang   string // "" until HA has answered once
 }
 
 // NewClientFromEnv derives the HA API base and token from the environment:
@@ -140,8 +140,9 @@ func nullableString(s string) any {
 }
 
 // GetSwitchState returns the switch state for entity: nil means "unknown" —
-// no token configured, no entity given, the entity id is malformed, or the
-// call failed — which every caller (poll.go's checkAndApplyMachinePower)
+// no token configured, no entity given, the entity id is malformed, the call
+// failed, or HA reports anything but on/off ("unavailable" and "unknown"
+// while HA restarts or the plug is offline) — which every caller (poll.go's checkAndApplyMachinePower)
 // treats as "skip this tick, don't act on it".
 func (c *Client) GetSwitchState(ctx context.Context, entity string) *bool {
 	if !c.enabled() || entity == "" {
@@ -155,6 +156,9 @@ func (c *Client) GetSwitchState(ctx context.Context, entity string) *bool {
 		State string `json:"state"`
 	}
 	if err := c.get(ctx, "/states/"+entity, &st); err != nil {
+		return nil
+	}
+	if st.State != "on" && st.State != "off" {
 		return nil
 	}
 	on := st.State == "on"
@@ -171,6 +175,14 @@ func (c *Client) CallHaService(ctx context.Context, domain, service string, data
 	if !c.enabled() {
 		return fmt.Errorf("HA token unavailable")
 	}
+	// entity_id also accepts "all" and lists; only ever address one entity of
+	// the service's own domain.
+	if v, present := data["entity_id"]; present {
+		entity, _ := v.(string)
+		if !entityIDRe.MatchString(entity) || !strings.HasPrefix(entity, domain+".") {
+			return fmt.Errorf("ha: %q is not a %s entity", entity, domain)
+		}
+	}
 	_, err := c.post(ctx, "/services/"+domain+"/"+service, data)
 	return err
 }
@@ -181,36 +193,33 @@ var haSupportedLangs = map[string]bool{"de": true, "en": true, "it": true, "fr":
 
 // GetHaLanguage returns the HA instance's configured language, cached for the
 // process lifetime (HA's own language setting doesn't change without a
-// restart). Falls back to "en", not "de", on any failure or an unrecognized
-// language: a standalone-Docker user with no Supervisor token used to get
-// German notifications by construction regardless of their own locale.
-//
-// No caller outside this package's own tests yet (#901 code review): this
-// is prep for the preheat notification's localized push text, which
-// go/internal/system/preheat.go's header comment documents as deliberately
-// deferred (needs a read dependency on internal/orders' settings) rather
-// than out of scope entirely — kept, not removed, for the same reason that
-// file's own preheatNotifySent field is kept.
+// restart). A failed read is not cached. Falls back to "en", not "de", on any
+// failure or an unrecognized language: a standalone-Docker user with no
+// Supervisor token used to get German notifications by construction
+// regardless of their own locale.
 func (c *Client) GetHaLanguage(ctx context.Context) string {
-	c.langOnce.Do(func() {
-		c.lang = "en"
-		if !c.enabled() {
-			return
-		}
-		var cfg struct {
-			Language string `json:"language"`
-		}
-		if err := c.get(ctx, "/config", &cfg); err != nil {
-			return
-		}
-		lang := strings.ToLower(cfg.Language)
-		if len(lang) > 2 {
-			lang = lang[:2]
-		}
-		if haSupportedLangs[lang] {
-			c.lang = lang
-		}
-	})
+	if !c.enabled() {
+		return "en"
+	}
+	c.langMu.Lock()
+	defer c.langMu.Unlock()
+	if c.lang != "" {
+		return c.lang
+	}
+	var cfg struct {
+		Language string `json:"language"`
+	}
+	if err := c.get(ctx, "/config", &cfg); err != nil || cfg.Language == "" {
+		return "en"
+	}
+	c.lang = "en"
+	lang := strings.ToLower(cfg.Language)
+	if len(lang) > 2 {
+		lang = lang[:2]
+	}
+	if haSupportedLangs[lang] {
+		c.lang = lang
+	}
 	return c.lang
 }
 
@@ -356,7 +365,7 @@ func (c *Client) getFrom(ctx context.Context, base, path string, out any) error 
 	if resp.StatusCode != http.StatusOK {
 		return errStatus(resp.StatusCode)
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	return json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(out)
 }
 
 func (c *Client) post(ctx context.Context, path string, body any) (*http.Response, error) {

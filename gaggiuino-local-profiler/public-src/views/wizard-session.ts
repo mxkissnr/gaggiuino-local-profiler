@@ -10,6 +10,7 @@
 // The localStorage keys are deliberately unchanged from the pre-consolidation
 // copies so an in-progress dial-in survives the update.
 import { S } from '../state/index.js';
+import { setWatchedMachine } from '../sse.js';
 import { textEntryFocused } from '../live-sync.js';
 import { esc, html, joinHtml, scoreClass } from '../utils.js';
 import type { Html } from '../utils.js';
@@ -25,6 +26,8 @@ export interface WizardSessionConfig {
   storageKey: string;
   // The manual-override <input> the poll must not re-render over.
   overrideInputId: string;
+  // The machine whose shots the wizard waits for; null or undefined for the default one.
+  machineId: () => number | null | undefined;
   // Renderer the poll tick calls when a re-render is safe.
   onTick: () => void;
 }
@@ -39,7 +42,7 @@ export interface WizardSession<TSession, TShot> {
 }
 
 export function createWizardSession<TSession extends Record<string, unknown>, TShot>(
-  { stateKey, storageKey, overrideInputId, onTick }: WizardSessionConfig,
+  { stateKey, storageKey, overrideInputId, machineId, onTick }: WizardSessionConfig,
 ): WizardSession<TSession, TShot> {
   let pollTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -58,6 +61,10 @@ export function createWizardSession<TSession extends Record<string, unknown>, TS
 
   const startPoll = (): void => {
     stopPoll();
+    // #2673: the server polls a machine other than the default one only while
+    // it is watched. Without this its shot arrives with the next periodic sync.
+    const id = machineId() ?? null;
+    setWatchedMachine(S.machines.find(m => m.id === id)?.isDefault ? null : id);
     pollTimer = setInterval(() => {
       const s = S[stateKey];
       if (!s || s.status !== 'active') return;
@@ -75,7 +82,10 @@ export function createWizardSession<TSession extends Record<string, unknown>, TS
       else safeLocalStorage.removeItem(storageKey);
     },
     startPoll,
-    stopPoll,
+    stopPoll: () => {
+      stopPoll();
+      setWatchedMachine(null);
+    },
     overrideHasValue,
   };
 }

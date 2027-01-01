@@ -48,6 +48,7 @@ vi.mock('../public-src/shot-curves.js', async (importOriginal) => ({
 
 const { S } = await import('../public-src/state/index.js');
 const { t } = await import('../public-src/i18n.js');
+const { setDecimalLocale } = await import('../public-src/utils.js');
 const live = await import('../public-src/views/live.js');
 const { formatDate } = await import('../public-src/utils.js');
 const { localeFor } = await import('../public-src/constants.js');
@@ -266,6 +267,13 @@ describe('next shot rows (#2153)', () => {
     expect(el('liveSetupRecipeRow').hidden).toBe(true);
   });
 
+  it('shows the dose with the decimal sign of the app language (#2682)', () => {
+    setDecimalLocale('de-DE');
+    live.renderLiveSetupSummary({ dose: 18.5 });
+    setDecimalLocale('en-US');
+    expect(el('liveSetupDose').textContent).toBe('18,5');
+  });
+
   it('shows a dash for an empty draft and the recipe row once the library has recipes', () => {
     S.coffeeLibrary = { beans: [], grinders: [], recipes: [{ id: 5, name: 'Morning' }] };
     live.renderLiveSetupSummary({ recipeId: 5 });
@@ -306,7 +314,7 @@ describe('warm-up countdown (#2153)', () => {
 });
 
 describe('reference chip (#2153)', () => {
-  const SHOT = { id: 7, timestamp: 1700000000, hasChartData: true, profileName: 'Turbo', annotation: { score: 89 } };
+  const SHOT = { id: 7, timestamp: 1700000000, hasChartData: true, profileName: 'Turbo', score: 89, annotation: {} };
 
   it('names the reference on the chip, or says there is none', () => {
     S.shots = [SHOT] as typeof S.shots;
@@ -458,7 +466,7 @@ describe('Live page markup and wiring (#2153)', () => {
     const src = read('boot/delegation.ts');
     expect(src).toContain("case 'live-ref-open':     openRefPicker(el); break;");
     expect(src).toContain("case 'live-ref-choose':   chooseReferenceShot(strId()); break;");
-    expect(src).toContain("case 'live-setup-open':   openLiveSetupSheet(); break;");
+    expect(src).toContain("case 'live-setup-open':   openLiveSetupSheet(el.dataset.field); break;");
   });
 
   it('colours the figures by series and keeps the pulse and the bar still under reduced motion', () => {
@@ -468,3 +476,13 @@ describe('Live page markup and wiring (#2153)', () => {
   });
 });
 
+
+describe('live chart legend (#2632)', () => {
+  it('names a reference curve only while it has data', async () => {
+    const { inLiveLegend } = await import('../public-src/views/live.js');
+    const empty = { datasets: Array.from({ length: 8 }, () => ({ data: [] as unknown[] })) };
+    expect([0, 3, 4, 7].map(datasetIndex => inLiveLegend({ datasetIndex }, empty))).toEqual([true, true, false, false]);
+    const drawn = { datasets: Array.from({ length: 8 }, () => ({ data: [{ x: 0, y: 1 }] as unknown[] })) };
+    expect(inLiveLegend({ datasetIndex: 4 }, drawn)).toBe(true);
+  });
+});

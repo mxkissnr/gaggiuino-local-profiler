@@ -65,7 +65,7 @@ const MACHINES = [
 ];
 
 const entry = (over: Partial<MachineBackup> = {}): MachineBackup => ({
-  id: 5, machineId: 1, createdAt: Date.parse('2026-11-06T09:00:00Z'), kind: 'scheduled', firmwareCore: '8aaf6f0',
+  id: 5, machineId: 1, machineType: 'gaggiuino', createdAt: Date.parse('2026-11-06T09:00:00Z'), kind: 'scheduled', firmwareCore: '8aaf6f0',
   firmwareFrontend: '8aaf6f0', profileCount: 10, sizeBytes: 36 * 1024, contentHash: 'h5', note: '', ...over,
 });
 const fail = (
@@ -134,6 +134,26 @@ describe('machine backup restore (#1878 U2)', () => {
     expect(restoreWaitStep(w, false, RESTORE_WAIT_MAX_MS)).toBe('timeout');
     w = fresh();
     expect(restoreWaitStep(w, true, RESTORE_WAIT_MAX_MS)).toBe('back');
+  });
+
+  it('restores a deleted GaggiMate only onto a GaggiMate and says what stays (#2600)', async () => {
+    api.list.mockResolvedValue({ ok: true, value: [entry({ id: 30, machineId: 9, machineType: 'gaggimate' }), entry({ id: 31, machineId: 8 })] });
+    await open(3);
+    expect(el.innerHTML).not.toContain('data-id="31"');
+    await restorePanel(30);
+    expect(el.innerHTML).toContain('so do profiles that are not in the backup');
+    expect(el.innerHTML).toContain('<option value="3" selected>Mate</option>');
+    expect(el.innerHTML).not.toContain('Silvia');
+    api.restore.mockResolvedValue(fail(403, 'machine_control_disabled'));
+    click('restore-confirm');
+    await settle();
+    expect(api.restore).toHaveBeenCalledWith(30, 3);
+    expect(toast.show).toHaveBeenCalledWith(en.mbk_err_control_disabled, 8000);
+    api.restore.mockResolvedValue(fail(502, 'restore_incomplete'));
+    await restorePanel(30);
+    click('restore-confirm');
+    await settle();
+    expect(toast.show).toHaveBeenLastCalledWith(en.mbk_err_incomplete, 8000);
   });
 
   it('firmwareDiffers ignores empty and short/long forms of one hash', () => {
@@ -243,7 +263,7 @@ describe('machine backup restore (#1878 U2)', () => {
       [fail(409, 'pre_restore_backup_failed'), 'GLP could not save the machine\'s current state first, so nothing was restored.'],
       [fail(409, 'invalid_backup'), 'GLP could not process this backup. Nothing was changed.'],
       [fail(502, 'machine_unreachable'), 'The machine did not answer. Is it switched on?'],
-      [fail(501, 'unsupported_machine'), 'Only Gaggiuino machines have settings backups.'],
+      [fail(501, 'unsupported_machine'), 'Only Gaggiuino and GaggiMate machines have settings backups.'],
       [fail(409, 'unsupported_firmware'), 'This machine\'s firmware cannot back up its settings yet. Update the firmware first.'],
       [fail(409, 'restore_rejected', null, 'Invalid backup'), 'The machine refused the backup (Invalid backup). Nothing was changed.'],
       [fail(409, 'restore_rejected'), 'The machine refused the backup. Nothing was changed.'],
@@ -330,7 +350,7 @@ describe('machine backup restore (#1878 U2)', () => {
     api.saveSettings.mockResolvedValue(fail(501, 'unsupported_machine'));
     change('mbk-keep', '7');
     await settle();
-    expect(toast.show).toHaveBeenLastCalledWith('Only Gaggiuino machines have settings backups.', 6000);
+    expect(toast.show).toHaveBeenLastCalledWith('Only Gaggiuino and GaggiMate machines have settings backups.', 6000);
     expect(el.innerHTML).toContain('<option value="weekly" selected>');
     api.getSettings.mockImplementation((machineId: number) => Promise.resolve({
       ok: true, value: machineId === 2 ? settings(2, 'off', 3) : settings(1, 'weekly', 5),

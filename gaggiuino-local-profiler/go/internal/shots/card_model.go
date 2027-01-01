@@ -46,13 +46,13 @@ type cardVerdict struct {
 // change and the compared-shot line from cmp (nil: none). Like the shot page,
 // the card shows the delta and the line only when both shots have a score.
 // Nothing is read from the request query (#2311, #2327).
-func shotCardVerdict(shot Shot, target *TimeTarget, lang string, cmp *Comparison) cardVerdict {
+func shotCardVerdict(shot Shot, targets ScoreTargets, lang string, cmp *Comparison) cardVerdict {
 	var v cardVerdict
 	if cmp != nil && cmp.ScoreDelta != nil {
 		v.delta = cmp.ScoreDelta
 		v.vs = comparisonText(lang, cmp)
 	}
-	if a := ShotGrindAdvice(shot, target, lang); a != nil {
+	if a := ShotGrindAdvice(shot, targets, lang); a != nil {
 		v.text = a.Text
 		if a.Type == "finer" || a.Type == "coarser" {
 			v.kind = a.Type
@@ -107,13 +107,6 @@ func (c *cardModel) datapoints() map[string]any {
 	return DatapointsMap(c.shot)
 }
 
-func (c *cardModel) annotation() map[string]any {
-	if a, ok := c.shot["annotation"].(map[string]any); ok {
-		return a
-	}
-	return map[string]any{}
-}
-
 // tenthsSeries reads dp[key] as a number array and divides each by 10 —
 // reuses score.go's floatSlice/divAll.
 func tenthsSeries(dp map[string]any, key string) []float64 {
@@ -142,18 +135,6 @@ func strField(m map[string]any, key string) string {
 	return s
 }
 
-func numField(m map[string]any, key string) (float64, bool) {
-	v, ok := m[key]
-	if !ok || v == nil {
-		return 0, false
-	}
-	switch v.(type) {
-	case float64, float32, int, int64:
-		return cardNum(v), true
-	}
-	return 0, false
-}
-
 // ── small numeric formatting ──────────────────────
 
 // num1 renders x to at most one decimal, so 4.0 prints "4" and 4.5 prints
@@ -168,6 +149,15 @@ func num1(x float64) string {
 // fixed1 always keeps one decimal.
 func fixed1(x float64) string {
 	return strconv.FormatFloat(math.Round(x*10)/10, 'f', 1, 64)
+}
+
+// localNum writes a formatted number with the decimal sign of a text language.
+func localNum(lang, s string) string {
+	lang = normalizeCardLang(lang)
+	if _, known := cardTextCatalog[lang]; !known || lang == "en" {
+		return s
+	}
+	return strings.Replace(s, ".", ",", 1)
 }
 
 func avgFiltered(vals []float64, keep func(float64) bool) (float64, bool) {
@@ -214,7 +204,7 @@ func (c *cardModel) svg() string {
 	p := c.pal
 	L := c.layout()
 	dp := c.datapoints()
-	ann := c.annotation()
+	ann := c.shot.Annotation()
 	fig := c.figures(dp)
 
 	pressure := tenthsSeries(dp, "pressure")
@@ -226,7 +216,7 @@ func (c *cardModel) svg() string {
 	}
 	temp := tenthsSeries(dp, "temperature")
 	tgtPress := tenthsSeries(dp, "targetPressure")
-	tgtFlow := tenthsSeries(dp, "targetFlow")
+	tgtFlow := tenthsSeries(dp, "targetPumpFlow")
 	tgtTemp := tenthsSeries(dp, "targetTemperature")
 
 	nPts := cardMaxInt(len(pressure), len(flow), len(temp), 1)
@@ -251,12 +241,12 @@ func (c *cardModel) svg() string {
 		profileName = cardText(c.lang, "unknown")
 	}
 	// A mixed shot (#1837) names every bean in its dose: "A + B".
-	bean := BeanLabel(ann)
-	machine := firstNonEmpty(strField(ann, "machine"), strField(c.shot, "machine"))
+	bean := ann.BeanLabel()
+	machine := firstNonEmpty(ann.Machine, strField(c.shot, "machine"))
 
 	var dose, yieldG *float64
-	if v, ok := numField(ann, "dose"); ok && v > 0 {
-		r := math.Round(v*10) / 10
+	if ann.Dose > 0 {
+		r := math.Round(ann.Dose*10) / 10
 		dose = &r
 	}
 	if fig.hasYield && fig.yield > 0 {
@@ -264,17 +254,14 @@ func (c *cardModel) svg() string {
 		yieldG = &r
 	}
 
-	avgPres, hasAvgPres := avgFiltered(pressure, func(v float64) bool { return v > 1.5 })
+	avgPres, hasAvgPres := extractionPressure(pressure)
 	avgTemp, hasAvgTemp := avgFiltered(temp, func(v float64) bool { return v > 50 })
 
-	var rating int
-	if v, ok := numField(ann, "rating"); ok {
-		rating = int(math.Round(v))
-	}
+	rating := ann.Rating
 
 	// The origin map is keyed by a single bean, so a mixed shot keeps the
 	// primary bean for the origin chip while the headline shows every bean.
-	primaryBean := strField(ann, "coffee")
+	primaryBean := ann.Coffee
 	originCode := ""
 	if c.deps.beanOriginCode != nil && primaryBean != "" {
 		originCode = c.deps.beanOriginCode(primaryBean)
@@ -292,23 +279,23 @@ func (c *cardModel) svg() string {
 	var figs []cardFigure
 	switch {
 	case dose != nil && yieldG != nil:
-		figs = append(figs, cardFigure{cardText(c.lang, "dose_yield"), num1(*dose) + " → " + num1(*yieldG) + " g"})
+		figs = append(figs, cardFigure{cardText(c.lang, "dose_yield"), localNum(c.lang, num1(*dose)) + " → " + localNum(c.lang, num1(*yieldG)) + " g"})
 	case dose != nil:
-		figs = append(figs, cardFigure{cardText(c.lang, "dose"), num1(*dose) + " g"})
+		figs = append(figs, cardFigure{cardText(c.lang, "dose"), localNum(c.lang, num1(*dose)) + " g"})
 	case yieldG != nil:
-		figs = append(figs, cardFigure{cardText(c.lang, "yield"), num1(*yieldG) + " g"})
+		figs = append(figs, cardFigure{cardText(c.lang, "yield"), localNum(c.lang, num1(*yieldG)) + " g"})
 	}
 	if dose != nil && yieldG != nil {
-		figs = append(figs, cardFigure{cardText(c.lang, "ratio"), "1:" + fixed1(*yieldG / *dose)})
+		figs = append(figs, cardFigure{cardText(c.lang, "ratio"), "1:" + localNum(c.lang, fixed1(*yieldG / *dose))})
 	}
 	if hasDuration {
 		figs = append(figs, cardFigure{cardText(c.lang, "duration"), cardDuration(totalSec)})
 	}
 	if hasAvgPres {
-		figs = append(figs, cardFigure{cardText(c.lang, "pressure_avg"), num1(math.Round(avgPres*10)/10) + " bar"})
+		figs = append(figs, cardFigure{cardText(c.lang, "pressure_avg"), localNum(c.lang, num1(math.Round(avgPres*10)/10)) + " bar"})
 	}
 	if hasAvgTemp {
-		figs = append(figs, cardFigure{cardText(c.lang, "temperature_avg"), num1(math.Round(avgTemp*10)/10) + " °C"})
+		figs = append(figs, cardFigure{cardText(c.lang, "temperature_avg"), localNum(c.lang, num1(math.Round(avgTemp*10)/10)) + " °C"})
 	}
 
 	var s svgBuf
@@ -626,7 +613,7 @@ func (c *cardModel) svg() string {
 	// ── FOOTER ── app name and install code left, the badge in the accent right.
 	s.line(0, footLine, c.w, footLine, p.border, 1, "")
 	footBase := footLine + 38
-	footerLeft := strings.Join(nonEmpty("Gaggiuino Local Profiler", installCode), "  ·  ")
+	footerLeft := strings.Join(nonEmpty("Golden Layer Project", installCode), "  ·  ")
 	s.text(cardPX, footBase, 20, false, p.textMute, "", footerLeft)
 	pillText := "Made with GLP"
 	pillW := textWidth(pillText, 16, true) + 24

@@ -133,7 +133,7 @@ func (s *Service) GetComparativeGrindAdvice(shot Shot, lang string) (*Comparativ
 	if shot == nil {
 		return nil, nil
 	}
-	if dp, ok := shot["datapoints"]; ok && noExtraction(extractScoreSeries(dp)) {
+	if dp, ok := shot["datapoints"]; ok && nothingExtracted(extractScoreSeries(dp)) {
 		// #2248: a shot without extraction gets no grind direction, here as in ShotGrindAdvice.
 		return nil, nil
 	}
@@ -175,13 +175,24 @@ func (e *AnnotationValidationError) Error() string {
 // payload that happens to carry one cannot overwrite the server-written
 // value (see orders' CompleteOrder, which owns orderedBy, and grinder_ref.go,
 // which derives grinderId from the grinder name, #2328).
-var serverOwnedAnnotationKeys = map[string]bool{"orderedBy": true, "grinderId": true}
+var serverOwnedAnnotationKeys = map[string]bool{
+	"orderedBy": true, "grinderId": true,
+	AnnotationMilkBookedKey: true, AnnotationPortionBookedKey: true,
+}
+
+// The annotation stock hook records here what it really took from the stock,
+// so undoing a choice gives back exactly that amount.
+const (
+	AnnotationMilkBookedKey    = "milkBookedMl"
+	AnnotationPortionBookedKey = "frozenPortionBooked"
+)
 
 // annotationStockHook books the library side effects of a PatchAnnotation
 // (milk stock, frozen-portion counts, #1411). It is installed by cmd/server
 // because this package cannot import internal/library. It only runs for
-// PatchAnnotation: never for UpdateAnnotation (orders' orderedBy) or
-// SaveAnnotation (restore and sync).
+// PatchAnnotation and UpdateAnnotationWithStock (a completed order): never for
+// SaveAnnotation (restore and sync). It may add server-owned keys to next, which
+// are then saved too.
 var annotationStockHook atomic.Pointer[func(prev, next map[string]any) error]
 
 // SetAnnotationStockHook installs the process-wide annotation stock hook.
@@ -193,6 +204,14 @@ func SetAnnotationStockHook(fn func(prev, next map[string]any) error) {
 		return
 	}
 	annotationStockHook.Store(&fn)
+}
+
+// stockHook returns the installed annotation stock hook, nil without one.
+func stockHook() func(prev, next map[string]any) error {
+	if h := annotationStockHook.Load(); h != nil {
+		return *h
+	}
+	return nil
 }
 
 // PatchAnnotation merges patch into the shot's stored annotation (#1273):
@@ -218,15 +237,10 @@ func SetAnnotationStockHook(fn func(prev, next map[string]any) error) {
 // patch names another one (#2481, see namesOtherBean). The grinderId follows
 // the merged grinder name the same way (#2328, see applyGrinderID).
 func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[string]any, error) {
-	var after func(prev, next map[string]any) error
-	if h := annotationStockHook.Load(); h != nil {
-		after = *h
-	}
 	ageOf := s.loadBeanAge(shotID)
 	grinders, haveGrinders := loadGrinders()
 	return s.repo.updateAnnotation(shotID, func(ann map[string]any) error {
-		prevGrinder, prevGrinderID := annotationStr(ann, "grinder"), AnnotationGrinderID(ann)
-		prevBean := map[string]any{"beanId": ann["beanId"], "coffee": ann["coffee"]}
+		prev := ReadAnnotation(ann)
 		coffeeChanged := patchChangesCoffeeOnly(patch, ann)
 		if coffeeChanged {
 			delete(ann, "beanId")
@@ -250,23 +264,24 @@ func (s *Service) PatchAnnotation(shotID int64, patch map[string]any) (map[strin
 		if len(issues) > 0 {
 			return &AnnotationValidationError{Issues: issues}
 		}
+		storeAmountsAsNumbers(ann)
 		ageResolved := false
 		if ageOf != nil {
-			if days, ok := ageOf(ann); ok {
+			if days, ok := ageOf(ReadAnnotation(ann)); ok {
 				ann["beanAgeDays"] = float64(days)
 				ageResolved = true
 			}
 		}
 		_, sendsAge := patch["beanAgeDays"]
-		staleAge := coffeeChanged || (!sendsAge && namesOtherBean(prevBean, ann))
-		if patchClearsBean(patch, ann) || (staleAge && !ageResolved) {
+		staleAge := coffeeChanged || (!sendsAge && namesOtherBean(prev, ReadAnnotation(ann)))
+		if patchClearsBean(patch, ReadAnnotation(ann)) || (staleAge && !ageResolved) {
 			delete(ann, "beanAgeDays")
 		}
 		if haveGrinders {
-			applyGrinderID(ann, prevGrinder, prevGrinderID, grinders)
+			applyGrinderID(ann, prev.Grinder, prev.GrinderID, grinders)
 		}
 		return nil
-	}, after)
+	}, stockHook())
 }
 
 // patchChangesCoffeeOnly reports whether the patch changes the coffee name
@@ -300,13 +315,11 @@ func patchChangesCoffeeOnly(patch, ann map[string]any) bool {
 // one beanId or none the coffee names decide, ignoring case and spaces: a bean
 // that left the library, or an old name-only annotation that gets its beanId,
 // is no change. A mix counts by its main bean, the top-level one.
-func namesOtherBean(prev, next map[string]any) bool {
-	prevID, hadID := toFloat(prev["beanId"])
-	nextID, hasID := toFloat(next["beanId"])
-	if hadID && hasID {
-		return prevID != nextID
+func namesOtherBean(prev, next Annotation) bool {
+	if prev.BeanID != 0 && next.BeanID != 0 {
+		return prev.BeanID != next.BeanID
 	}
-	return !strings.EqualFold(strings.TrimSpace(annotationStr(prev, "coffee")), strings.TrimSpace(annotationStr(next, "coffee")))
+	return !strings.EqualFold(strings.TrimSpace(prev.Coffee), strings.TrimSpace(next.Coffee))
 }
 
 // patchClearsBean reports whether the patch touched the bean and the merged
@@ -314,17 +327,13 @@ func namesOtherBean(prev, next map[string]any) bool {
 // age then describes no bean and goes (#2452); a bean that is still named but
 // left the library keeps its stored age (#1788). A patch that leaves the bean
 // keys alone never drops an age.
-func patchClearsBean(patch, ann map[string]any) bool {
-	touched := false
+func patchClearsBean(patch map[string]any, merged Annotation) bool {
 	for _, k := range []string{"coffee", "beanId", "beanMix"} {
-		if _, ok := patch[k]; ok {
-			touched = true
-		}
-		if v, ok := ann[k]; ok && v != nil && v != "" {
-			return false
+		if _, touched := patch[k]; touched {
+			return !merged.NamesBean()
 		}
 	}
-	return touched
+	return false
 }
 
 // SetImage sets the shot's image extension and returns the updated shot.

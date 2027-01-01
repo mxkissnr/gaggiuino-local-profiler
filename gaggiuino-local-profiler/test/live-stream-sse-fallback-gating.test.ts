@@ -52,6 +52,7 @@ vi.mock('../public-src/components/machines-settings.js', () => ({
 // surface it doesn't otherwise need. grind.ts's suggestion heuristic reads
 // S.shots/S.coffeeLibrary directly and isn't wired to anything here either.
 vi.mock('../public-src/views/shots/annotation.js', () => ({
+  _applyShotDefaults: () => ({}),
   renderGrinderField: () => {},
   getGrinderFieldValue: () => '',
   handleGrinderFieldChange: () => {},

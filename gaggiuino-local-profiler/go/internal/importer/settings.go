@@ -87,3 +87,49 @@ func normalizeCustomDomain(d string) string {
 	}
 	return ""
 }
+
+// mergeSettings applies the valid entries of a decoded settings body to s:
+// known provider ids and at most 20 distinct well-formed domains.
+func mergeSettings(s Settings, body map[string]any) Settings {
+	if arr, ok := body["disabledProviders"].([]any); ok {
+		valid := map[string]bool{}
+		for _, p := range builtinProviders {
+			valid[p.id] = true
+		}
+		out := []string{}
+		for _, v := range arr {
+			if id, ok := v.(string); ok && valid[id] {
+				out = append(out, id)
+			}
+		}
+		s.DisabledProviders = out
+	}
+
+	if arr, ok := body["customShopifyDomains"].([]any); ok {
+		seen := map[string]bool{}
+		out := []string{}
+		for _, v := range arr {
+			d, ok := v.(string)
+			if !ok {
+				continue
+			}
+			host := normalizeCustomDomain(d)
+			if host == "" || seen[host] {
+				continue
+			}
+			seen[host] = true
+			out = append(out, host)
+		}
+		if len(out) > 20 {
+			out = out[:20]
+		}
+		s.CustomShopifyDomains = out
+	}
+	return s
+}
+
+// RestoreSettings stores a backup's import settings under the same rules as
+// POST /api/import/settings, replacing the current ones.
+func (r *Repository) RestoreSettings(body map[string]any) error {
+	return r.SaveSettings(mergeSettings(defaultSettings(), body))
+}

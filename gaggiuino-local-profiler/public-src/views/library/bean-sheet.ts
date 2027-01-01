@@ -1,7 +1,7 @@
 import { t, tHtml } from '../../i18n.js';
 import { showToast } from '../../components/toast.js';
 import * as libraryApi from '../../api/library.js';
-import { esc, html, joinHtml, normalizeRoastLevel } from '../../utils.js';
+import { esc, html, joinHtml, normalizeRoastLevel, localDecimal } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { SLIDERS_ICON_SVG, TARGET_ICON_SVG, SNOWFLAKE_ICON_SVG, CLOSE_ICON_SVG, EDIT_ICON_SVG, ICON_TRASH } from '../../icons.js';
 import { applySheetFlavorHighlight, resetSheetFlavorHighlight } from '../../components/flavor-mini-wheel.js';
@@ -11,6 +11,7 @@ import { shelfStock, beanInitials } from './shelf.js';
 import { renderBeanCard, beanFreshBadge, originDisplay, fillBestCombo, fillBeanRating } from './bean-card.js';
 import { _beanList } from './bean-shared.js';
 import { beanCompareMenuItem } from './bean-compare.js';
+import { getActiveMachine } from '../../components/machines-settings.js';
 import type { BeanListRow } from './bean-shared.js';
 import * as libraryView from '../library.js';
 
@@ -104,9 +105,9 @@ function _sheetBadges(b: BeanListRow): Html {
 function _sheetStockHtml(b: BeanListRow): Html {
   const { openG, sealedBags, frozenG } = shelfStock(b);
   const parts: Html[] = [];
-  if (openG != null) parts.push(html`<span class="lib-sheet-stock-g">${esc(openG)} g</span>`);
+  if (openG != null) parts.push(html`<span class="lib-sheet-stock-g">${esc(localDecimal(openG))} g</span>`);
   if (sealedBags > 0) parts.push(html`<span class="lib-shelf-sealed">${tHtml('lib_shelf_full_bags', sealedBags)}</span>`);
-  if (frozenG > 0) parts.push(html`<span class="lib-shelf-frozen-line">${SNOWFLAKE_ICON_SVG}${esc(frozenG)} g</span>`);
+  if (frozenG > 0) parts.push(html`<span class="lib-shelf-frozen-line">${SNOWFLAKE_ICON_SVG}${esc(localDecimal(frozenG))} g</span>`);
   return parts.length ? html`<div class="lib-sheet-stock">${joinHtml(parts)}</div>` : esc('');
 }
 
@@ -134,7 +135,7 @@ function _sheetMenu(b: BeanListRow): Html {
   return html`<details class="lib-sheet-more"${esc(_sheetMoreOpen ? ' open' : '')}>
     <summary aria-label="${tHtml('lib_sheet_more')}">⋯</summary>
     <div class="lib-sheet-menu-list">
-      <button type="button" class="lib-sheet-menu-item" data-action="create-profile-from-bean" data-id="${esc(b.id)}">${SLIDERS_ICON_SVG} ${tHtml('profile_create_from_bean')}</button>
+      ${getActiveMachine()?.type !== 'gaggimate' ? html`<button type="button" class="lib-sheet-menu-item" data-action="create-profile-from-bean" data-id="${esc(b.id)}">${SLIDERS_ICON_SVG} ${tHtml('profile_create_from_bean')}</button>` : html``}
       <button type="button" class="lib-sheet-menu-item" data-action="start-dialin-from-bean" data-id="${esc(b.id)}">${TARGET_ICON_SVG} ${tHtml('dialin_wizard_start_from_bean')}</button>
       <button type="button" class="lib-sheet-menu-item" data-action="toggle-bean-qr" data-id="${esc(b.id)}">${ICON_QR} ${tHtml('bean_qr_label')}</button>
       ${beanCompareMenuItem(b.id)}
@@ -420,7 +421,7 @@ export async function toggleBeanActive(id: number): Promise<void> {
     if (!saved) { showToast(t('gm_toast_save_error')); return; }
     const idx = _beanList().findIndex(b => b.id === id);
     if (idx !== -1) _beanList()[idx] = saved;
-    window.showToast?.(t(saved.enabled === false ? 'lib_archived_toast' : 'lib_restored_toast'));
+    showToast(t(saved.enabled === false ? 'lib_archived_toast' : 'lib_restored_toast'));
     // Touch of love: on the shelf the bag folds away before the re-render
     // moves it into the archive section.
     if (fromSheet && saved.enabled === false && _sheetMotionOk()) {

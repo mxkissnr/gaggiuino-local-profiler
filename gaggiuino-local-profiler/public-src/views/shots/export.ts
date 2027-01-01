@@ -170,11 +170,14 @@ export async function exportProfile(): Promise<void> {
   if (preinfEndIdx < 0) preinfEndIdx = 0;
   const preinfMs = preinfEndIdx > 0 ? Math.round((times[preinfEndIdx] ?? NaN) * 1000) : 0;
 
+  // Phases are built from the target pressure, so they are pressure phases:
+  // 0 = FLOW, 1 = PRESSURE (go/internal/machines/proto/enums.go).
+  const PHASE_PRESSURE = 1;
   const phases = [];
   if (preinfMs > 500) {
     const preinfTarget = Math.round(Math.max(...tPress.slice(0, preinfEndIdx)) * 10) / 10 || 4;
     phases.push({
-      type: 0,
+      type: PHASE_PRESSURE,
       target: { start: 0, end: preinfTarget, curve: 1, time: preinfMs },
       restriction: 0,
       stopConditions: { time: preinfMs, pressureAbove: 0, pressureBelow: 0, flowAbove: 0, flowBelow: 0, weight: 0 }
@@ -189,7 +192,7 @@ export async function exportProfile(): Promise<void> {
   const yieldG = ann.dose ? parseFloat(String(ann.dose)) * 2 : 36;
 
   phases.push({
-    type: 0,
+    type: PHASE_PRESSURE,
     target: { start: avgExtraction, end: avgExtraction, curve: 0, time: extractionMs },
     restriction: 0,
     stopConditions: { time: extractionMs, pressureAbove: 0, pressureBelow: 0, flowAbove: 0, flowBelow: 0, weight: yieldG }

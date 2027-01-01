@@ -2,6 +2,11 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+// The tests watch toasts on their window stub.
+vi.mock('../public-src/components/toast.js', () => ({
+  showToast: (...args: unknown[]) => { (globalThis as unknown as { window?: { showToast?: (...a: unknown[]) => void } }).window?.showToast?.(...args); },
+}));
+
 // library-profile-editor.ts imports state/index.ts/i18n.ts/api/transport.ts, which read
 // localStorage/navigator at module load time — stub the minimum browser
 // globals needed so the module graph can be imported under vitest's node
@@ -19,7 +24,7 @@ vi.mock('../public-src/components/confirm-dialog.js', () => ({ confirmDialog: di
 const { S } = await import('../public-src/state/index.js');
 const apiModule = await import('../public-src/api/transport.js');
 const fetchSpy = vi.spyOn(apiModule, 'apiFetch');
-const { _synthesizeSeries, _collectPhases, loadMachineProfileList, duplicateProfile, selectProfilePhase, editProfile, sendProfileToMachine, loadProfileForEditing, renderProfileList, createProfileFromBean, applyBeanSuggestion, closeProfileForm } = await import('../public-src/views/library-profile-editor.js');
+const { _synthesizeSeries, _collectPhases, loadMachineProfileList, deleteMachineProfile, duplicateProfile, selectProfilePhase, editProfile, sendProfileToMachine, loadProfileForEditing, renderProfileList, createProfileFromBean, applyBeanSuggestion, closeProfileForm } = await import('../public-src/views/library-profile-editor.js');
 const { t } = await import('../public-src/i18n.js');
 const { renderRecipeList } = await import('../public-src/views/library/recipes.js');
 const { renderBasketList } = await import('../public-src/views/library/baskets.js');
@@ -159,6 +164,19 @@ describe('_collectPhases', () => {
     const phase = at(_collectPhases(), 0);
     expect(phase.target!.volume).toBeUndefined();
     expect(phase.waterTemperature).toBeUndefined();
+  });
+});
+
+describe('a blank start value', () => {
+  const row = (type: string, start: string, end: string, skip = false) => fakeRow({
+    'pp-type': type, 'pp-target-start': start, 'pp-target-end': end, 'pp-target-curve': 'LINEAR', 'pp-skip': skip,
+  });
+
+  it('is saved as the end of the previous phase of the same type, as the preview draws it', () => {
+    const rows = [row('PRESSURE', '', '9'), row('PRESSURE', '1', '2', true), row('PRESSURE', '', '6'), row('FLOW', '', '2'), row('FLOW', '0', '1')];
+    g.document = { querySelectorAll: (sel: string) => sel === '#profilePhaseList .pp-row' ? rows : [] };
+
+    expect(_collectPhases().map(p => p.target!.start)).toEqual([0, 1, 9, 0, 0]);
   });
 });
 
@@ -474,6 +492,17 @@ describe('profile list rows (#2165)', () => {
     renderProfileList();
     return el.innerHTML;
   };
+
+  it('offers the profile dial-in only for a Gaggiuino (#2581)', () => {
+    const machines = S.machines, active = S.activeMachineId;
+    const withType = (type: string, shown: number | 'all' = 3): string => { S.machines = [{ id: 3, type, isDefault: true }]; S.activeMachineId = shown; return render(); };
+    try {
+      expect(withType('gaggiuino')).toContain('data-action="start-profile-dialin"');
+      expect(withType('gaggimate')).not.toContain('data-action="start-profile-dialin"');
+      // "All machines" lists the default machine's profiles.
+      expect(withType('gaggimate', 'all')).not.toContain('data-action="start-profile-dialin"');
+    } finally { S.machines = machines; S.activeMachineId = active; }
+  });
 
   it('opens the editor on a row tap and keeps the rest in a ⋯ menu', () => {
     const markup = render();
@@ -915,7 +944,7 @@ describe('profile draft from a bean (#2494)', () => {
     createProfileFromBean(5);
     await flush();
 
-    expect(fetchSpy.mock.calls[0]?.[0]).toBe('api/library/bean/5/profile-draft');
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe('api/library/bean/5/profile-draft?lang=en');
     expect(entry(fields, 'profileFormName').value).toBe('Sertao (Vorschlag)');
     expect(entry(fields, 'profileFormWaterTemp').value).toBe('92');
     expect(entry(fields, 'profileFormCoffeeOut').value).toBe('39.6');
@@ -977,5 +1006,26 @@ describe('profile draft from a bean (#2494)', () => {
 
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('deleteMachineProfile question (#2629)', () => {
+  const question = async (id: string, list: Record<string, unknown>): Promise<unknown> => {
+    g.document = { getElementById: () => undefined, querySelectorAll: () => [] };
+    fetchSpy.mockReset().mockImplementation((url: string) => Promise.resolve({
+      ok: true, json: () => Promise.resolve(url.startsWith('api/machine/profiles') ? list : []),
+    } as unknown as Response));
+    await loadMachineProfileList();
+    dialogs.confirmDialog.mockClear().mockResolvedValueOnce(false);
+    await deleteMachineProfile(id);
+    return (dialogs.confirmDialog.mock.calls as unknown[][])[0]?.[0];
+  };
+  const optionsRaw = [{ id: '1', name: 'Adaptive' }, { id: '2', name: 'Bloom' }];
+
+  it('names the profile and warns only for the active one', async () => {
+    expect(await question('2', { optionsRaw, current: 'Adaptive', currentId: 1 })).toBe(t('profile_confirm_delete', 'Bloom', false));
+    expect(await question('1', { optionsRaw, current: 'Adaptive', currentId: 1 })).toBe(t('profile_confirm_delete', 'Adaptive', true));
+    expect(await question('2', { optionsRaw, current: 'Bloom', currentId: null })).toBe(t('profile_confirm_delete', 'Bloom', true));
+    expect(t('profile_confirm_delete', 'Bloom', true)).toContain('active');
   });
 });

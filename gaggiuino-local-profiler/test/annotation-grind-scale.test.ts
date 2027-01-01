@@ -233,8 +233,9 @@ describe('the annotation grind field on a stepped grinder', () => {
     expect(extra?.text).toBe('33.5 (not on this scale)');
     expect(select.value).toBe('33.5');
 
-    // An autosave that never touched the field must not rewrite the value.
-    expect((await save()).grindSetting).toBe('33.5');
+    // An autosave that never touched the field does not send it (#2614).
+    el('annNotes').value = 'a note';
+    expect(await save()).toEqual({ notes: 'a note' });
   });
 
   it('keeps the stored spelling of a value that is on the list', async () => {
@@ -242,7 +243,8 @@ describe('the annotation grind field on a stepped grinder', () => {
     panel({ grindSetting: '8.0' });
 
     expect(el(grindSelectId('annGrindSetting')).value).toBe('8');
-    expect((await save()).grindSetting).toBe('8.0');
+    el('annNotes').value = 'a note';
+    expect(await save()).toEqual({ notes: 'a note' });
   });
 });
 
@@ -258,7 +260,7 @@ describe('the annotation grind field on a stepless grinder', () => {
     expect((await save()).grindSetting).toBe('8.3');
   });
 
-  it('shows the hint for an out-of-range entry and saves the last good value', async () => {
+  it('shows the hint for an out-of-range entry and keeps the last good value', async () => {
     panel({ grindSetting: '5' });
     wireAnnotationPanel();
 
@@ -271,16 +273,15 @@ describe('the annotation grind field on a stepless grinder', () => {
     expect(hint.textContent).toBe('Enter a value from 0 to 9 in steps of 0.1.');
 
     const payload = await save();
-    expect(payload.grindSetting).toBe('5');
-    expect(payload.notes).toBe('still saved');
+    expect(payload).toEqual({ notes: 'still saved' });
   });
 
-  it('saves a stored out-of-range value unchanged when another field changes', async () => {
+  it('leaves a stored out-of-range value alone when another field changes', async () => {
     panel({ grindSetting: '12' });
     expect(el('annGrindSetting').value).toBe('12');
 
     el('annNotes').value = 'a note';
-    expect((await save()).grindSetting).toBe('12');
+    expect(await save()).toEqual({ notes: 'a note' });
   });
 });
 
@@ -293,7 +294,8 @@ describe('the annotation grind field without a scale', () => {
     expect(el('annGrindSetting').hidden).toBe(false);
     expect(el('annGrindSetting').value).toBe('1.2.3');
     expect(el(grindSelectId('annGrindSetting')).hidden).toBe(true);
-    expect((await save()).grindSetting).toBe('1.2.3');
+    el('annNotes').value = 'a note';
+    expect(await save()).toEqual({ notes: 'a note' });
   });
 
   it('saves typed free text verbatim', async () => {
@@ -433,5 +435,59 @@ describe('updateLibraryDatalist applies a changed scale (#1961, #1958)', () => {
 
     expect(el('annGrindSetting').hidden).toBe(false);
     expect(el(grindSelectId('annGrindSetting')).hidden).toBe(true);
+  });
+});
+
+// #2614: a page that shows an old state must not write it back over what
+// another device saved.
+describe('a save sends only what the user changed', () => {
+  const stored = { grindSetting: '5', dose: 18, notes: 'old' };
+  const answer = (annotation: unknown): Response => ({ ok: true, json: () => Promise.resolve({ annotation, score: null }) }) as unknown as Response;
+
+  beforeEach(() => {
+    setGrinders([{ id: 1, name: 'K6' }]);
+    S.shots = [{ id: 1, timestamp: 1700000000, annotation: { ...stored, grinder: 'K6' } }];
+    panel(stored);
+  });
+
+  it('a new rating carries nothing else', async () => {
+    S.currentRating = 4;
+    expect(await save()).toEqual({ rating: 4 });
+  });
+
+  it('sends nothing when nothing changed', async () => {
+    scheduleAutoSave();
+    flushAutoSave();
+    await drain();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('a cleared note is sent', async () => {
+    el('annNotes').value = '';
+    expect(await save()).toEqual({ notes: '' });
+  });
+
+  it('a new grind names its grinder too', async () => {
+    el('annGrindSetting').value = '6';
+    expect(await save()).toEqual({ grinder: 'K6', grindSetting: '6' });
+  });
+
+  it('a value it did not send is not written back after the answer brought a newer one', async () => {
+    fetchSpy.mockResolvedValueOnce(answer({ ...stored, grinder: 'K6', rating: 4, notes: 'from the phone' }));
+    S.currentRating = 4;
+    await save();
+    fetchSpy.mockClear();
+
+    S.currentRating = 5;
+    expect(await save()).toEqual({ rating: 5 });
+  });
+
+  it('a failed field is sent again', async () => {
+    S.currentRating = 4;
+    await save();
+    fetchSpy.mockClear();
+    flushAutoSave();
+    await drain();
+    expect(savedPayload()).toEqual({ rating: 4 });
   });
 });

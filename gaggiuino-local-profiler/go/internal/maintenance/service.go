@@ -62,7 +62,7 @@ func MarkTaskDone(repo *Repository, shotsRepo *shots.Repository, libRepo *librar
 	if err := repo.SaveTask(machineID, task, save); err != nil {
 		return nil, err
 	}
-	if _, err := repo.AddMaintenanceLogEntry(task, notes, machineHostname(registry), shotCount, machineID, time.Now()); err != nil {
+	if _, err := repo.AddMaintenanceLogEntry(task, notes, machineHostnameFor(registry, machineID), shotCount, machineID, time.Now()); err != nil {
 		return nil, err
 	}
 	// The task is saved: run the host's task-done hook (#2138, a GaggiMate
@@ -139,7 +139,7 @@ func ApplyMachineServiceLog(repo *Repository, shotsRepo *shots.Repository, regis
 			return false, err
 		}
 		if !logged {
-			if _, err := repo.AddMaintenanceLogEntry(task, autoSyncNote, machineHostname(registry), shotCount, machineID, at); err != nil {
+			if _, err := repo.AddMaintenanceLogEntry(task, autoSyncNote, machineHostnameFor(registry, machineID), shotCount, machineID, at); err != nil {
 				return false, err
 			}
 		}
@@ -264,7 +264,9 @@ func ComputeMaintenanceStats(shotsRepo *shots.Repository, libRepo *library.Repos
 
 		stat := Stat{}
 		for k, v := range task {
-			stat[k] = v
+			if k != dueNotifiedKey {
+				stat[k] = v
+			}
 		}
 		stat["daysSince"] = daysSince
 		stat["shotsSince"] = shotsSince
@@ -433,6 +435,8 @@ type MachineMaintenance struct {
 	MachineID   int64           `json:"machineId"`
 	MachineName string          `json:"machineName"`
 	Tasks       map[string]Stat `json:"tasks"`
+
+	enabled bool // for CheckDue, not served
 }
 
 // ComputeAllMachinesMaintenance (#392) groups per-machine-scoped tasks
@@ -462,7 +466,7 @@ func ComputeAllMachinesMaintenance(repo *Repository, shotsRepo *shots.Repository
 				tasks[key] = val
 			}
 		}
-		perMachine = append(perMachine, MachineMaintenance{MachineID: m.ID, MachineName: m.Name, Tasks: tasks})
+		perMachine = append(perMachine, MachineMaintenance{MachineID: m.ID, MachineName: m.Name, Tasks: tasks, enabled: m.Enabled})
 	}
 
 	referenceMachineID := int64(1)

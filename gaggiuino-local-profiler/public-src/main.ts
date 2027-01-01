@@ -34,23 +34,24 @@ if ('serviceWorker' in navigator && document.querySelector('link[rel="manifest"]
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
+import { loadLanguage } from './constants.js';
 import { t, applyTranslations } from './i18n.js';
+import { S } from './state/index.js';
 import { THEME_CHANGE_EVENT } from './utils.js';
 import { watchSystemTheme } from './theme.js';
 import { renderSidebar, updateMobileShotSidebarVisibility, selectShot } from './components/sidebar.js';
 import { updateStatus } from './components/status.js';
 import { switchMode, goToShot } from './components/mode.js';
+import { markPendingRoute } from './components/route.js';
 import { initTopbarNav } from './components/topbar-nav-overflow.js';
-import { showToast } from './components/toast.js';
-import { calcShotScore, loadData, trashShot, flushAutoSave, updateView } from './views/shots.js';
-import { getShotCurve, ensureCurves, getRawCurve, getCachedShotData } from './shot-curves.js';
+import { loadData, trashShot, flushAutoSave, updateView } from './views/shots.js';
 import { populateRefSelector, connectLiveStream, disconnectLiveStream } from './views/live.js';
 import { initAnalytics } from './views/analytics.js';
 import { loadMaintenanceView } from './views/maintenance.js';
 import { loadAchievementsView } from './views/achievements.js';
 import { closeFlavorWheel } from './components/flavor-wheel.js';
 import { wireHolidayDecoration } from './components/holiday-decoration.js';
-import { loadOrdersView, startOrdersPolling, stopOrdersPolling } from './views/orders.js';
+import { startOrdersPolling, stopOrdersPolling } from './views/orders.js';
 import { loadLibrary, renderBeanList, renderGrinderList, closeBeanSheet } from './views/library.js';
 import { renderDialin } from './views/dialin.js';
 import { renderMachinesList } from './components/machines-settings.js';
@@ -102,12 +103,6 @@ Object.assign(window, {
   goToShot,
 
   // shots view
-  calcShotScore,
-  // #957 curve cache
-  getShotCurve,
-  ensureCurves,
-  getRawCurve,
-  getShotDataById: getCachedShotData,
   loadData,
   trashShot,
   flushAutoSave,
@@ -122,7 +117,6 @@ Object.assign(window, {
   initAnalytics,
   loadAchievementsView,
   loadMaintenanceView,
-  loadOrdersView,
   startOrdersPolling,
   stopOrdersPolling,
   loadLibrary,
@@ -135,10 +129,18 @@ Object.assign(window, {
   // sheet's own close so the components/ tree never imports the view graph.
   closeFlavorWheel,
 
-  showToast,
 });
 
-document.addEventListener('DOMContentLoaded', () => {
+markPendingRoute();
+document.body.classList.remove('booting');
+
+// Started here so the language is usually there by the time the page is parsed.
+const languageReady = loadLanguage(S.currentLang);
+
+// The wiring renders text too, so all of it waits for the language.
+document.addEventListener('DOMContentLoaded', () => { void languageReady.then(boot); });
+
+function boot(): void {
   // ── DOM wiring (#1615) ─────────────────────────────────────────────────
   // Independent steps: each one catches and logs its own failure, so one
   // missing element no longer aborts every later step's wiring.
@@ -162,8 +164,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // The data boot chain (#1615: dependency-aware tasks, see boot/data.ts).
   void bootData();
-
   setInterval(() => { void updateStatus(); }, 30000);
+
   updateMobileShotSidebarVisibility();
   let _lastViewportWidth = window.innerWidth;
   window.addEventListener('resize', () => {
@@ -180,5 +182,4 @@ document.addEventListener('DOMContentLoaded', () => {
     _lastViewportWidth = width;
     updateMobileShotSidebarVisibility();
   });
-
-});
+}

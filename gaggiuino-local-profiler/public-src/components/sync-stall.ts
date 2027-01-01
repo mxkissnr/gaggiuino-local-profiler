@@ -6,7 +6,6 @@
 import { t, tHtml } from '../i18n.js';
 import { html } from '../utils.js';
 import * as machinesApi from '../api/machines.js';
-import { triggerSync } from '../api/system.js';
 import { confirmDialog } from './confirm-dialog.js';
 import { showToast } from './toast.js';
 
@@ -61,8 +60,8 @@ export function noteSyncStalls(entries: readonly SyncStallEntry[]): void {
   });
 }
 
-// The button: confirm, ask the server for a new shot numbering, then start a
-// sync so the new shots arrive now. A 409 (not_stalled) means another click
+// The button: confirm, ask the server for a new shot numbering; it then syncs
+// by itself (#2585). A 409 (not_stalled) means another click
 // or the sync itself already resolved it, so it is treated like success.
 async function startNewNumbering(machineId: number, row: HTMLElement, button: HTMLButtonElement): Promise<void> {
   button.disabled = true;
@@ -77,7 +76,6 @@ async function startNewNumbering(machineId: number, row: HTMLElement, button: HT
     _stalled.delete(machineId);
     row.querySelector('.machine-row-sync-stall')?.remove();
     showToast(t('settings_machine_sync_stall_done'));
-    triggerSync().catch(() => {});
   } finally {
     button.disabled = false;
   }

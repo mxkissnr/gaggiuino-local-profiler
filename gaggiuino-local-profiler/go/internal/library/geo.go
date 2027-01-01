@@ -145,6 +145,9 @@ func (g *Geocoder) GeocodeBean(ctx context.Context, beanID int64) bool {
 		if cur, _ := fresh.Beans[fi]["region"].(string); cur != region {
 			return ErrSkipSave // region changed under us — a newer geocode call owns it now
 		}
+		if cur, _ := fresh.Beans[fi]["origin"].(string); cur != origin {
+			return ErrSkipSave // same for the country
+		}
 		if loc != nil {
 			fresh.Beans[fi]["location"] = loc
 		} else {
@@ -356,18 +359,13 @@ func ResolveBeanOriginCode(coffeeName string, repo *Repository) string {
 		if strings.ToLower(strings.TrimSpace(strOf(bean["name"]))) != name {
 			continue
 		}
-		// origins array first (blend-capable), then the legacy scalar
-		// origin.
-		var code string
-		if origins, ok := bean["origins"].([]any); ok && len(origins) > 0 {
-			if first, ok := origins[0].(map[string]any); ok {
-				code = strOf(first["code"])
-			}
-		} else {
-			code = strOf(bean["origin"])
+		origins := ReadBean(bean).Origins
+		if len(origins) == 0 {
+			return ""
 		}
-		if code != "" && IsCoffeeCountryCode(code) {
-			return strings.ToUpper(strings.TrimSpace(code))
+		code := origins[0].Code
+		if IsCoffeeCountryCode(code) {
+			return strings.ToUpper(code)
 		}
 		return ""
 	}

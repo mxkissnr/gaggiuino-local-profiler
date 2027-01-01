@@ -152,8 +152,7 @@ export interface BackupRequestOptions {
 /**
  * POST /api/backup — build and download the zip bundle. Buffered through
  * apiFetchToBlob, so the caller gets the progress events and the whole Blob
- * at once. X-GLP-Backup-Estimate is the Go backend's approximate size (the
- * frozen Node backend omits it, leaving the bar indeterminate).
+ * at once. X-GLP-Backup-Estimate is the approximate size.
  */
 export function requestBackup({ sections, passphrase, onProgress }: BackupRequestOptions): Promise<ApiFetchToBlobResult> {
   return apiFetchToBlob('api/backup', {

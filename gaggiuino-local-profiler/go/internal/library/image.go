@@ -95,7 +95,7 @@ func downloadBeanImage(imageURL string) (data []byte, contentType string) {
 	if err != nil {
 		return nil, ""
 	}
-	req.Header.Set("User-Agent", "GLP/1.0 (Gaggiuino Local Profiler; private use)")
+	req.Header.Set("User-Agent", "GLP/1.0 (Golden Layer Project; private use)")
 	resp, err := fetchImageClient.Do(req)
 	if err != nil {
 		return nil, ""

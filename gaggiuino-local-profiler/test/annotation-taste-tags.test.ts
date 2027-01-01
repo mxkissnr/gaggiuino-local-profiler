@@ -3,6 +3,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+// The tests watch toasts on their window stub.
+vi.mock('../public-src/components/toast.js', () => ({
+  showToast: (...args: unknown[]) => { (globalThis as unknown as { window?: { showToast?: (...a: unknown[]) => void } }).window?.showToast?.(...args); },
+}));
+
 // annotation.ts imports state/index.ts, which reads localStorage/navigator at
 // module load time — same stubbing approach as annotation-milk-field-visibility.test.ts.
 // vitest's node environment has no browser globals; stub them through a loose

@@ -115,6 +115,51 @@ func TestToWireProfile_EnumFromJSONStringOrNumber(t *testing.T) {
 	}
 }
 
+// Firmware 12fe499 sends the correctly spelled switchToManualFlowCtrl over
+// REST; older firmware and stored profiles carry the switchToManuaFlowCtrl
+// typo (#2594).
+func TestToWireProfile_FlowSwitchSpellings(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body     string
+		wantFlow bool
+	}{
+		"correct key true": {
+			`{"name":"X","phases":[{}],"globalStopConditions":{"time":45000,"weight":36,"waterPumped":60,"switchToManualFlowCtrl":true}}`,
+			true,
+		},
+		"misspelled key true": {
+			`{"name":"X","phases":[{}],"globalStopConditions":{"switchToManuaFlowCtrl":true}}`,
+			true,
+		},
+		"both keys, correct false wins": {
+			`{"name":"X","phases":[{}],"globalStopConditions":{"switchToManualFlowCtrl":false,"switchToManuaFlowCtrl":true}}`,
+			false,
+		},
+		"neither key": {
+			`{"name":"X","phases":[{}],"globalStopConditions":{"weight":36}}`,
+			false,
+		},
+	} {
+		var in ProfileInput
+		if err := json.Unmarshal([]byte(tc.body), &in); err != nil {
+			t.Fatalf("%s: unmarshal: %v", name, err)
+		}
+		wire := in.ToWireProfile()
+		if wire.GlobalStopConditions == nil {
+			t.Fatalf("%s: GlobalStopConditions is nil", name)
+		}
+		if got := wire.GlobalStopConditions.SwitchToManuaFlowCtrl; got != tc.wantFlow {
+			t.Errorf("%s: flow switch = %v, want %v", name, got, tc.wantFlow)
+		}
+		if name == "correct key true" {
+			g := wire.GlobalStopConditions
+			if g.Time != 45000 || g.Weight != 36 || g.WaterPumped != 60 {
+				t.Errorf("correct key true: time/weight/waterPumped = %d/%g/%g, want 45000/36/60", g.Time, g.Weight, g.WaterPumped)
+			}
+		}
+	}
+}
+
 func TestValidateOperationMode(t *testing.T) {
 	if err := ValidateOperationMode(proto.ModeBrewManual); err == nil {
 		t.Fatal("expected BREW_MANUAL to be rejected")
@@ -145,5 +190,38 @@ func TestValidateSettingsPayload(t *testing.T) {
 	}
 	if err := ValidateSettingsPayload(json.RawMessage(`not json`)); err == nil {
 		t.Fatal("expected invalid JSON to be rejected")
+	}
+}
+
+// Numbers outside the profile editor's fields are refused; the limits
+// themselves and a hold value (-1) of a GaggiMate pump pass.
+func TestProfileNumbersInRange(t *testing.T) {
+	gaggiuino := func(body string) error {
+		var p ProfileInput
+		if err := json.Unmarshal([]byte(body), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p.Validate()
+	}
+	gaggimate := func(body string) error { return validateGaggiMateProfileBody(json.RawMessage(body)) }
+	for name, c := range map[string]struct {
+		check func(string) error
+		body  string
+		ok    bool
+	}{
+		"limits":            {gaggiuino, `{"name":"a","waterTemperature":150,"globalStopConditions":{"weight":2000},"phases":[{"target":{"start":0,"end":20,"time":600000},"stopConditions":{"time":0}}]}`, true},
+		"water temperature": {gaggiuino, `{"name":"a","waterTemperature":900,"phases":[{}]}`, false},
+		"negative time":     {gaggiuino, `{"name":"a","phases":[{"target":{"time":-5}}]}`, false},
+		"phase pressure":    {gaggiuino, `{"name":"a","phases":[{},{"target":{"end":90}}]}`, false},
+		"stop weight":       {gaggiuino, `{"name":"a","phases":[{"stopConditions":{"weight":2001}}]}`, false},
+		"global weight":     {gaggiuino, `{"name":"a","globalStopConditions":{"weight":-1},"phases":[{}]}`, false},
+		"gm limits":         {gaggimate, `{"label":"a","temperature":"93.5","phases":[{"duration":600,"temperature":0,"pump":{"target":"pressure","pressure":-1}}]}`, true},
+		"gm temperature":    {gaggimate, `{"label":"a","temperature":900,"phases":[{}]}`, false},
+		"gm duration":       {gaggimate, `{"label":"a","phases":[{"duration":-1}]}`, false},
+		"gm phase temp":     {gaggimate, `{"label":"a","phases":[{"temperature":"151"}]}`, false},
+	} {
+		if err := c.check(c.body); (err == nil) != c.ok {
+			t.Errorf("%s: err = %v, want ok %v", name, err, c.ok)
+		}
 	}
 }

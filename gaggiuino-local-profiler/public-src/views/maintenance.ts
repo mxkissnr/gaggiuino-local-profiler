@@ -6,7 +6,7 @@ import {
   addCustomMaintenanceTask, deleteCustomMaintenanceTask,
 } from '../api/maintenance.js';
 import { MAINT_META, GUIDED_MAINT_STEPS, localeFor } from '../constants.js';
-import { esc, formatDate, html, joinHtml, todayIsoDate } from '../utils.js';
+import { esc, formatDate, html, joinHtml, todayIsoDate, localDecimal } from '../utils.js';
 import type { Html } from '../utils.js';
 import { getDefaultMachineId } from '../components/machines-settings.js';
 import { COFFEE_ICON_SVG, ICON_TRASH } from '../icons.js';
@@ -16,6 +16,7 @@ import { confirmDialog } from '../components/confirm-dialog.js';
 // ever touched at call time, never at module load — same as
 // library/bean-form-sheet.ts.
 import { maintCustomFormBody, maintLogFormBody, openMaintTaskSheet } from './maintenance-sheet.js';
+import { showToast } from '../components/toast.js';
 
 // One task's status block as GET /api/maintenance serves it (flat for a
 // single machine, nested under machines[]/global for the fleet view).
@@ -150,7 +151,10 @@ let _freshDone: { task: string; machineId: string } | null = null;
 let _lastLogEntries: MaintLogEntry[] = [];
 
 function _effectiveScope(): MaintScope {
-  if ((S.machines || []).length <= 1) return S.activeMachineId === 'all' ? 1 : (S.activeMachineId ?? 1);
+  // The only machine need not have id 1: machine 1 may have been deleted.
+  if ((S.machines || []).length <= 1) {
+    return typeof S.activeMachineId === 'number' ? S.activeMachineId : (S.machines?.[0]?.id ?? 1);
+  }
   return _maintScope;
 }
 
@@ -233,27 +237,31 @@ export function _pickNextDueTile(tiles: MaintTile[]): MaintTile | null {
 }
 
 // The page's verdict (#1923): what needs attention, in one line plus the
-// count of tasks that are due. 'never' counts as due, matching the badge.
+// counts of tasks that are due and that were never done. The kind is 'due'
+// when either count is above 0.
 export interface MaintVerdictState {
   kind: 'due' | 'soon' | 'ok' | 'empty';
   tile: MaintTile | null;
   dueCount: number;
+  neverCount: number;
 }
 
 export function _maintVerdictState(active: MaintTile[]): MaintVerdictState {
   let dueCount = 0;
+  let neverCount = 0;
   let soon: MaintTile | null = null;
   let highest: MaintTile | null = null;
   for (const tile of active) {
     if (tile.d.status === 'paused') continue;
-    if (tile.d.status === 'due' || tile.d.status === 'never') dueCount++;
+    if (tile.d.status === 'due') dueCount++;
+    else if (tile.d.status === 'never') neverCount++;
     else if (tile.d.status === 'soon' && (!soon || tile.d.pct > soon.d.pct)) soon = tile;
     if (!highest || tile.d.pct > highest.d.pct) highest = tile;
   }
-  if (dueCount > 0) return { kind: 'due', tile: _pickNextDueTile(active), dueCount };
-  if (soon) return { kind: 'soon', tile: soon, dueCount };
-  if (highest) return { kind: 'ok', tile: highest, dueCount };
-  return { kind: 'empty', tile: null, dueCount };
+  if (dueCount > 0 || neverCount > 0) return { kind: 'due', tile: _pickNextDueTile(active), dueCount, neverCount };
+  if (soon) return { kind: 'soon', tile: soon, dueCount, neverCount };
+  if (highest) return { kind: 'ok', tile: highest, dueCount, neverCount };
+  return { kind: 'empty', tile: null, dueCount, neverCount };
 }
 
 // ── Rendering ───────────────────────────────────────────────────────────────
@@ -321,7 +329,7 @@ export function renderMaintenanceDashboard(data: MaintResponse, scope: MaintScop
   }
 
   const badge = document.getElementById('maintBadge');
-  if (badge) badge.style.display = verdict.dueCount > 0 ? 'inline-block' : 'none';
+  if (badge) badge.style.display = verdict.dueCount > 0 || verdict.neverCount > 0 ? 'inline-block' : 'none';
 }
 
 function _renderDisabledSection(container: HTMLElement, tiles: MaintTile[]): void {
@@ -360,11 +368,15 @@ export function _maintVerdictHtml(state: MaintVerdictState): Html {
     title = t('maint_verdict_ok');
     if (state.kind === 'ok') sub = `${t('maint_next_label')} ${taskName}`;
   }
+  if (state.dueCount > 0 && state.neverCount > 0) sub += ` · ${state.neverCount} × ${t('maint_never')}`;
 
   const doneBtn = state.kind === 'due' && tile
     ? html`<button type="button" class="btn btn--primary" data-action="mark-maint-done" data-task="${esc(tile.task)}" data-machine-id="${esc(tile.machineId)}">${tHtml('maint_next_action')}</button>`
     : html``;
-  const numClass = state.dueCount > 0 ? 'due' : 'ok';
+  const numClass = state.dueCount > 0 || state.neverCount > 0 ? 'due' : 'ok';
+  const neverOnly = state.dueCount === 0 && state.neverCount > 0;
+  const verdictNum = neverOnly ? state.neverCount : state.dueCount;
+  const verdictLbl = neverOnly ? t('maint_never') : t('maint_due');
   const cup = state.kind === 'ok'
     ? html`<span class="maint-cup" aria-hidden="true">${COFFEE_ICON_SVG}<span class="maint-steam"></span><span class="maint-steam"></span></span>`
     : html``;
@@ -379,8 +391,8 @@ export function _maintVerdictHtml(state: MaintVerdictState): Html {
         </div>
         <div class="analytics-verdict-score">
           ${cup}
-          <span class="analytics-verdict-score-num maint-verdict-num ${esc(numClass)}">${esc(state.dueCount)}</span>
-          <span class="analytics-verdict-score-lbl">${esc(t('maint_due'))}</span>
+          <span class="analytics-verdict-score-num maint-verdict-num ${esc(numClass)}">${esc(verdictNum)}</span>
+          <span class="analytics-verdict-score-lbl">${esc(verdictLbl)}</span>
         </div>
       </div>
       ${doneBtn}
@@ -413,7 +425,9 @@ export function _maintCountText(task: string, d: MaintTaskData): string {
   }
   if (hasShots) return `${d.shotsSince} / ${d.threshold_shots} ${t('maint_by_shots')}`;
   if (hasDays) return `${d.daysSince ?? '?'} / ${d.threshold_days} ${t('maint_by_days')}`;
-  if (hasG) return `${d.gramsSince ?? 0}g / ${d.threshold_g}g`;
+  if (hasG) return `${localDecimal(d.gramsSince ?? 0)}g / ${localDecimal(d.threshold_g ?? 0)}g`;
+  // Done before, but without an interval to measure against.
+  if (d.daysSince != null) return `${d.daysSince} ${t('maint_by_days')}`;
   return t('maint_never_done');
 }
 
@@ -512,12 +526,12 @@ export async function submitGuidedMaint(): Promise<void> {
 export async function markMaintDone(task: string, machineId?: string | number | null): Promise<void> {
   try {
     const r = await markMaintenanceDone(task, _writeMachineId(machineId));
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     _freshDone = { task, machineId: String(machineId ?? '') };
     _closeOpenTaskSheet();
     await loadMaintenanceView();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -526,9 +540,11 @@ export async function saveMaintThreshold(task: string, field: string, value: str
   const parsed = value === '' || value == null ? null : parseInt(value, 10);
   try {
     const r = await saveMaintenanceThreshold(task, _writeMachineId(machineId), { [field]: parsed });
-    if (!r.ok) window.showToast?.(t('error_generic', r.status));
+    if (r.ok) return;
+    showToast(t('error_generic', r.status));
+    await refreshMaintenanceView(); // show the stored interval again
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -568,21 +584,21 @@ export async function setMaintMode(
              :                    { threshold_shots: defShots, threshold_days: defDays, threshold_g: null };
   try {
     const r = await saveMaintenanceThreshold(task, _writeMachineId(machineId), body);
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     await refreshMaintenanceView();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
 export async function toggleMaintDisabled(task: string, machineId?: string | number | null, disabled?: boolean): Promise<void> {
   try {
     const r = await saveMaintenanceThreshold(task, _writeMachineId(machineId), { disabled });
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     _closeOpenTaskSheet();
     await loadMaintenanceView();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -590,10 +606,10 @@ export async function toggleMaintDisabled(task: string, machineId?: string | num
 export async function toggleMaintPaused(task: string, machineId?: string | number | null, paused?: boolean): Promise<void> {
   try {
     const r = await saveMaintenanceThreshold(task, _writeMachineId(machineId), { paused });
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     await refreshMaintenanceView();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -609,11 +625,11 @@ export async function addCustomMaintTask(machineId?: string | number | null): Pr
   };
   try {
     const r = await addCustomMaintenanceTask(_writeMachineId(machineId), body);
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     if (document.getElementById('customTaskLabel')) requestCloseDetailSheet();
     await loadMaintenanceView();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -621,11 +637,11 @@ export async function deleteCustomMaintTask(task: string, machineId?: string | n
   if (!await confirmDialog(t('maint_confirm_delete_custom', task.replace('custom_', '')), { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
   try {
     const r = await deleteCustomMaintenanceTask(task, _writeMachineId(machineId));
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     _closeOpenTaskSheet();
     await loadMaintenanceView();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -634,10 +650,10 @@ export async function renameCustomMaintTask(task: string, newLabel: string, mach
   if (!label) return;
   try {
     const r = await saveMaintenanceThreshold(task, _writeMachineId(machineId), { label });
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     await refreshMaintenanceView();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -760,11 +776,11 @@ export async function submitMaintLogEntry(): Promise<void> {
   if (!task || !date) return;
   try {
     const r = await addMaintenanceLogEntry(_writeMachineId(), { task, date, notes });
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     closeMaintLogForm();
     void loadMaintLog();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }
 
@@ -772,9 +788,9 @@ export async function deleteMaintLogEntry(id: number | string): Promise<void> {
   if (!await confirmDialog(t('maint_log_confirm_delete'), { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
   try {
     const r = await deleteMaintenanceLogEntry(id);
-    if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+    if (!r.ok) { showToast(t('error_generic', r.status)); return; }
     void loadMaintLog();
   } catch (e) {
-    window.showToast?.(t('error_generic', (e as Error).message));
+    showToast(t('error_generic', (e as Error).message));
   }
 }

@@ -109,6 +109,15 @@ Include:
 | Translations | UI strings via `t()` + `TRANSLATIONS` object (DE/EN/IT/FR/ES/NL/PT) — add all 7 languages for new keys |
 | URLs | Always relative (no leading `/`) for HA ingress compatibility |
 
+## Connecting another machine
+
+A machine project sends its shots to GLP from its own firmware or a small bridge program, following the [open interface guide](docs/open-interface/README.md). GLP takes no adapter code. What a pull request can add:
+
+- the project's line in the guide's list of compatible projects
+- an example shot of the machine as `gaggiuino-local-profiler/go/internal/ingest/testdata/shots/<project>.json`; the tests in that package pick it up by themselves
+
+If the format cannot carry something your machine measures, open an issue first.
+
 ## Large files
 
 `gaggiuino-local-profiler/public-src/views/analytics.ts`,
@@ -160,14 +169,14 @@ restores the placeholder), which is why the E2E job asserts against the real bun
 ## Screenshots
 
 `gaggiuino-local-profiler/scripts/screenshots.mts` regenerates `docs/screenshots/*.png` for the
-README and wiki; run it from `gaggiuino-local-profiler/`:
+README and the wiki; run it from `gaggiuino-local-profiler/`:
 
 ```sh
-node scripts/screenshots.mts [path/to/wiki-repo]
+node scripts/screenshots.mts
 ```
 
-It needs `npx playwright install chromium` once beforehand. With the optional wiki-repo argument
-it also copies the PNGs into that repo's `images/`.
+It needs `npx playwright install chromium` once beforehand. Publishing a
+release copies the PNGs into the wiki.
 
 After writing the PNGs the script records the `public-src/` git tree it rendered from in
 `docs/screenshots/.source-tree` (`dirty` instead when `public-src/` has uncommitted changes).
@@ -207,8 +216,8 @@ of showing the dimmed page around it.
 After each of those captures the script measures, in the page, the lowest visible content (text,
 images, charts, controls) inside the view, sheet or dialog the image shows. When more than 10 % of
 the image height below it is empty, the run still writes every PNG for inspection, then exits with
-an error that names each such view, before it updates `.source-tree` or copies anything into the
-wiki. Fix such a failure by giving that view a fuller state in the script, not by raising the limit.
+an error that names each such view, before it updates `.source-tree`.
+Fix such a failure by giving that view a fuller state in the script, not by raising the limit.
 A new image in the README table needs its own fill check in the script; the unit test of the check
 fails until it has one.
 

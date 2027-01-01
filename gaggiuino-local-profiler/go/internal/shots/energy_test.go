@@ -2,6 +2,7 @@ package shots
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 )
 
@@ -103,5 +104,57 @@ func TestShotEnergyOfWithoutPower(t *testing.T) {
 	}
 	if got.PowerWh != nil {
 		t.Fatalf("negative powerWh: PowerWh = %v, want nil", *got.PowerWh)
+	}
+}
+
+// TestEnergyCostPrice (#2511): the user's price wins over the machine's, an
+// unusable price counts as none, and no price or no energy gives no cost.
+func TestEnergyCostPrice(t *testing.T) {
+	t.Cleanup(func() { SetEnergyPriceSource(nil) })
+	shot := func(price any) Shot {
+		e := map[string]any{"startWh": 100.0, "endWh": 110.0, "startAt": 1000.0, "endAt": 31000.0}
+		if price != nil {
+			e["pricePerKwh"] = price
+		}
+		return Shot{"glpEnergy": e}
+	}
+	user := func(v float64, ok bool) func() (float64, bool) {
+		return func() (float64, bool) { return v, ok }
+	}
+	for _, tc := range []struct {
+		name   string
+		source func() (float64, bool)
+		shot   Shot
+		want   float64
+		ok     bool
+	}{
+		{"machine price", nil, shot(0.3), 0.003, true},
+		{"user price wins", user(0.4, true), shot(0.3), 0.004, true},
+		{"user price unset", user(0, false), shot(0.3), 0.003, true},
+		{"user price out of range", user(30, true), shot(0.3), 0.003, true},
+		{"machine price 0", nil, shot(0.0), 0, false},
+		{"no price", nil, shot(nil), 0, false},
+		{"no energy", user(0.4, true), Shot{}, 0, false},
+	} {
+		SetEnergyPriceSource(tc.source)
+		cost, ok := ShotEnergyCost(tc.shot)
+		if ok != tc.ok || math.Abs(cost-tc.want) > 1e-9 {
+			t.Errorf("%s: cost = %v (%v), want %v (%v)", tc.name, cost, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+// TestShotMetricsReadNoPrice (#2511): the statistics compute the metrics while
+// a shot cursor is open, so reading the price from the database there could
+// block for good once the connection pool is used up.
+func TestShotMetricsReadNoPrice(t *testing.T) {
+	t.Cleanup(func() { SetEnergyPriceSource(nil) })
+	SetEnergyPriceSource(func() (float64, bool) {
+		t.Error("ComputeShotMetrics read the price")
+		return 0, false
+	})
+	m := ComputeShotMetrics(Shot{"glpEnergy": map[string]any{"startWh": 100.0, "endWh": 110.0, "startAt": 1000.0, "endAt": 31000.0}})
+	if !m.HasEnergy || m.EnergyWh != 10 {
+		t.Errorf("energy = %v (%v), want 10", m.EnergyWh, m.HasEnergy)
 	}
 }

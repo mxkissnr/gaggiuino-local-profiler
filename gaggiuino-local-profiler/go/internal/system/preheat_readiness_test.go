@@ -171,6 +171,8 @@ func TestWarmSystemState(t *testing.T) {
 		{"0 while reheating", sample(0, 0, 89), reheating, "reheating"},
 		{"0 twice while reheating", sample(0, 0, 90), zero, "reheating"},
 		{"0 while ready", sample(0, 0, 93), sample(3, 0, 93), ""},
+		{"0 right after steaming", sample(0, 0, 158), sample(5, 0, 158), "cooling"},
+		{"0 after a flush", sample(0, 0, 95), sample(6, 0, 93), ""},
 		{"0 on the first poll", sample(0, 0, 93), nil, ""},
 		{"0 after another power-on", sample(0, 898, 88), reheating, ""},
 		{"2 during the warm-up", sample(2, 300, 88), nil, ""},

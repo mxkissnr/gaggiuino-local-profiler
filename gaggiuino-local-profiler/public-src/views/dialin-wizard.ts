@@ -9,28 +9,29 @@
 // localStorage.glp_dialin_session (see state/index.ts) so a reload mid-session
 // doesn't lose progress. It only ever references real shot ids; annotation
 // data lives on the shot itself via the normal annotate endpoint.
-import { S }                     from '../state/index.js';
+import { S, concreteActiveMachineId } from '../state/index.js';
 import { t, tHtml }              from '../i18n.js';
 import { getGrindSuggestion, saveBeanKnownGrind } from '../api/library.js';
 import type { GrindSuggestion } from '../api/library.js';
 import { annotateShot, getDialinNextGrind } from '../api/shots.js';
 import type { DialinNextGrindRequest, DialinSuggestion } from '../api/shots.js';
 import type { ShotAnnotationInput } from '../api/types.js';
-import { esc, html, parseBrewRatio } from '../utils.js';
-import { markFieldInvalid } from '../components/field-error.js';
+import { esc, html, parseBrewRatio, formatDecimal, localDecimal } from '../utils.js';
+import { markFieldInvalid, markOutOfRange } from '../components/field-error.js';
 import { attachDialogKeyboard } from '../components/dialog-a11y.js';
 import type { DialogKeyboardHandle } from '../components/dialog-a11y.js';
 import type { Html } from '../utils.js';
 import { calcShotScore } from './shots/utils.js';
 import type { ShotLike } from './shots/utils.js';
-import { getShotCurve, getShotMetrics } from '../shot-curves.js';
+import { getShotCurve, getShotMetrics, getRawCurve } from '../shot-curves.js';
 import { defaultGrinderName, _miniShotChart } from './shots/grind.js';
 import { formatGrind, grindPosition, prefillGrind, scaleForGrinder } from '../grind-scale.js';
 import type { GrindScale } from '../grind-scale.js';
 import { renderSidebar, updateSidebarHighlighting } from '../components/sidebar.js';
 import { renderGrinderField, getGrinderFieldValue, handleGrinderFieldChange, _renderBeanSelect } from './shots/annotation.js';
-import { checkGrindField, forgetGrindField, getGrindFieldValue, grindFieldInvalid, refreshGrindField, renderGrindField } from './shots/grind-field.js';
+import { checkGrindField, forgetGrindField, getGrindFieldValue, grindFieldInvalid, grindSelectId, refreshGrindField, renderGrindField } from './shots/grind-field.js';
 import { bestRound, checkForCandidate, createWizardSession, renderChips, scoreBadgeClass, startAwaitingShot } from './wizard-session.js';
+import { showToast } from '../components/toast.js';
 
 // An extraction-time window in seconds (#1504).
 export interface DialinBand { low: number; high: number }
@@ -88,9 +89,11 @@ interface DialinSession extends Record<string, unknown> {
   // step; a field that still shows them may take the next answer.
   autoGrind?: string;
   autoDose?: string;
+  // The user chose the grinder in the setup step, so no answer replaces it.
+  grinderPicked?: boolean;
 }
 
-interface DialinPrefill {
+export interface DialinPrefill {
   beanName?: string;
   beanId?: number | null;
   grinderName?: string;
@@ -103,6 +106,7 @@ const wizard = createWizardSession<DialinSession, DialinShotRow>({
   stateKey: 'dialinSession',
   storageKey: 'glp_dialin_session',
   overrideInputId: 'dwOverrideInput',
+  machineId: concreteActiveMachineId,
   onTick: renderDialinWizard,
 });
 
@@ -131,7 +135,8 @@ export function openDialinWizard(prefill: DialinPrefill = {}): void {
       startedAt: Date.now(),
       bean: prefill.beanName || '',
       beanId,
-      grinder: grinderName || (bean?.knownGrindSettings as { grinder?: string }[] | undefined)?.[0]?.grinder || '',
+      grinder: grinderName || (bean?.knownGrindSettings as { grinder?: string }[] | undefined)?.[0]?.grinder
+        || S.coffeeLibrary?.grinders?.[0]?.name || '',
       dose: prefill.dose ?? '',
       // `|| 2` (not `?? 2`): the shared parser yields 0 for "1:0", which is
       // not a usable target — keep the old fallback to 2 for non-positive ratios.
@@ -168,6 +173,8 @@ export function openDialinWizard(prefill: DialinPrefill = {}): void {
 export function startDialinFromBean(beanId: number): void {
   const bean = S.coffeeLibrary?.beans?.find(b => b.id === beanId);
   if (!bean) return;
+  // A running session is only continued for its own bean.
+  if (S.dialinSession && S.dialinSession.beanId !== bean.id) S.dialinSession = null;
   openDialinWizard({
     beanName: bean.name as string,
     beanId: bean.id as number,
@@ -182,6 +189,17 @@ export function closeDialinWizard(): void {
   // Released after the dialog is hidden, so focus goes back to the opener.
   _keyboard?.release();
   _keyboard = null;
+  updateDialinStartButton();
+}
+
+// #2673: with a session running, the Dial-In page's button continues it and
+// says so. The key goes into data-i18n, so a language switch keeps the label.
+export function updateDialinStartButton(): void {
+  const label = document.getElementById('startDialinWizardLabel');
+  if (!label) return;
+  const key = S.dialinSession?.status === 'active' ? 'dialin_wizard_continue_btn' : 'dialin_wizard_start_btn';
+  label.dataset.i18n = key;
+  label.textContent = t(key);
 }
 
 // #2409: only the newest request may fill the setup step, so a slow answer
@@ -198,6 +216,16 @@ async function _loadStartGrind(s: DialinSession | null): Promise<void> {
   let answer: GrindSuggestion | null;
   try {
     answer = await getGrindSuggestion({ beanId: s.beanId, bean: s.bean, grinder: s.grinder });
+    // Until the user picks a grinder, the one this bean was ground on is right.
+    const suggested = answer?.prefill.grinder;
+    if (suggested && suggested !== s.grinder && !s.grinderPicked && ask === _startGrindAsk && wizard.session() === s && s.status === 'setup') {
+      s.grinder = suggested;
+      if (document.getElementById('dwGrinder')) {
+        renderGrinderField('dwGrinder', 'dwGrinderOther', suggested);
+        refreshGrindField('dwStartGrind', suggested);
+      }
+      answer = await getGrindSuggestion({ beanId: s.beanId, bean: s.bean, grinder: suggested });
+    }
   } catch {
     return;
   }
@@ -285,6 +313,16 @@ async function _evalShot(shot: DialinShotRow): Promise<{ secs: number; channelin
 
 // ── Actions (data-action wiring, see boot/delegation.ts) ──────────────────────────
 
+// #2624: a grind without a number on the session's grinder cannot be compared
+// between rounds, so it is refused at the field; 0 is a real setting.
+function _refuseGrind(s: DialinSession, inputId: string, value: string): boolean {
+  if (grindFieldInvalid(inputId)) { checkGrindField(inputId); return true; }
+  if (grindPosition(_sessionScale(s), value) !== null) return false;
+  const input = document.getElementById(inputId);
+  markFieldInvalid(input?.hidden ? document.getElementById(grindSelectId(inputId)) : input, t('dialin_wizard_grind_number'));
+  return true;
+}
+
 // Setup step's "Start round 1" reuses the same action as "accept & move
 // to the next round" — both mean "lock in the current grind and start
 // waiting for a shot".
@@ -293,13 +331,17 @@ export function dialinAcceptNext(): void {
   if (!s) return;
 
   if (s.status === 'setup') {
+    if (markOutOfRange(['dwDose', 'dwRatio'])) return;
     _readSetupChoice(s);
     s.dose        = parseFloat((document.getElementById('dwDose') as HTMLInputElement | null)?.value as string) || null;
     s.targetRatio = parseFloat((document.getElementById('dwRatio') as HTMLInputElement | null)?.value as string) || 2;
-    if (grindFieldInvalid('dwStartGrind')) { checkGrindField('dwStartGrind'); return; }
-    s.pendingGrind = getGrindFieldValue('dwStartGrind');
-    s.startGrind   = s.pendingGrind;
-    if (!s.bean || !s.pendingGrind) return;
+    const grind = getGrindFieldValue('dwStartGrind');
+    // #2673: a round needs both, so a missing one is named at its field.
+    if (!s.bean) { markFieldInvalid(document.getElementById('dwBean'), t('dialin_wizard_bean_required')); return; }
+    if (!s.dose) { markFieldInvalid(document.getElementById('dwDose'), t('dialin_wizard_dose_required')); return; }
+    if (_refuseGrind(s, 'dwStartGrind', grind)) return;
+    s.pendingGrind = grind;
+    s.startGrind   = grind;
     s.status = 'active';
     startAwaitingShot(s);
     wizard.persist();
@@ -328,10 +370,8 @@ export function dialinAcceptNext(): void {
 export function dialinOverride(): void {
   const s = wizard.session();
   if (!s || !s.reviewRound) return;
-  const input = document.getElementById('dwOverrideInput') as HTMLInputElement | null;
-  if (grindFieldInvalid('dwOverrideInput')) { checkGrindField('dwOverrideInput'); return; }
   const val = getGrindFieldValue('dwOverrideInput');
-  if (!val) { markFieldInvalid(input); return; }
+  if (_refuseGrind(s, 'dwOverrideInput', val)) return;
   s.rounds.push(s.reviewRound);
   s.reviewRound = null;
   s.candidateShotId = null;
@@ -391,12 +431,12 @@ export async function dialinConfirmShot(shotId: number, isMatch: boolean): Promi
       // device skips the echo of its own write, so reload it here.
       void window.loadLibrary?.();
     } else {
-      window.showToast?.(t('error_generic', r.status));
+      showToast(t('error_generic', r.status));
     }
   } catch {
     // Keep going (the local round below still renders) but tell the user the
     // annotation wasn't persisted.
-    window.showToast?.(t('error_generic', ''));
+    showToast(t('error_generic', ''));
   }
 
   // #1504: the first confirmed round snapshots the profile window into the
@@ -432,7 +472,7 @@ export async function dialinSaveKnownGrind(): Promise<void> {
   if (updated) {
     const idx = S.coffeeLibrary.beans.findIndex(b => b.id === bean.id);
     if (idx !== -1) S.coffeeLibrary.beans[idx] = updated;
-    window.showToast?.(t('dialin_wizard_save_known_done'));
+    showToast(t('dialin_wizard_save_known_done'));
     renderDialinWizard();
   }
 }
@@ -458,7 +498,7 @@ export function renderDialinWizard(): void {
   if (!s.candidateShotId && !s.reviewRound) checkForCandidate(s, wizard.shots());
   // #957: the candidate's mini-chart needs its curve — fetch it, then
   // re-render so the thumbnail fills in (it shows a placeholder until then).
-  if (s.candidateShotId && window.getRawCurve && !window.getRawCurve(s.candidateShotId)) {
+  if (s.candidateShotId && !getRawCurve(s.candidateShotId)) {
     const pendingId = s.candidateShotId;
     void getShotCurve(pendingId).then(() => {
       if (S.dialinSession?.candidateShotId === pendingId) renderDialinWizard();
@@ -491,12 +531,11 @@ function _showStartGrind(s: DialinSession): void {
 }
 
 // #1960: the setup step's two library fields use the same helpers as the
-// annotation panel. With nothing chosen yet the first grinder is preselected,
-// as this wizard always did.
+// annotation panel. With nothing chosen yet openDialinWizard() preselects the
+// first grinder.
 function _fillSetupFields(s: DialinSession): void {
   if (S.coffeeLibrary?.beans?.length) _renderBeanSelect(s.bean || null, s.beanId, 'dwBean');
-  const firstGrinder = (S.coffeeLibrary?.grinders?.[0]?.name as string | undefined) || '';
-  const grinder = s.grinder || firstGrinder;
+  const grinder = s.grinder;
   renderGrinderField('dwGrinder', 'dwGrinderOther', grinder);
   // #1961: this is a suggestion, not a saved value, so it must be a valid one.
   const scale = scaleForGrinder(S.coffeeLibrary?.grinders, grinder);
@@ -518,6 +557,8 @@ export function dialinSetupChoiceChange(): void {
 // Wired via the document-level [data-action] change delegation.
 export function dialinGrinderChange(): void {
   handleGrinderFieldChange('dwGrinder', 'dwGrinderOther');
+  const s = wizard.session();
+  if (s) s.grinderPicked = true;
   refreshGrindField('dwStartGrind', getGrinderFieldValue('dwGrinder', 'dwGrinderOther'));
   dialinSetupChoiceChange();
 }
@@ -571,7 +612,7 @@ function _renderRound(s: DialinSession): Html {
       <div class="dw-round-label">${tHtml('dialin_wizard_round_label', roundNum)}</div>
       <div class="dw-score-row">
         <div class="${esc(scoreBadgeClass(rr.score))}">${esc(rr.score ?? '–')}</div>
-        <div class="dw-score-meta">${esc(rr.seconds.toFixed(0))} s${rr.ratio ? html` · 1:${esc(rr.ratio.toFixed(1))}` : html``}${rr.channeling ? html` · ${tHtml('grind_channeling_full')}` : html``}</div>
+        <div class="dw-score-meta">${esc(formatDecimal(rr.seconds, 0))} s${rr.ratio ? html` · 1:${esc(formatDecimal(rr.ratio, 1))}` : html``}${rr.channeling ? html` · ${tHtml('grind_channeling_full')}` : html``}</div>
       </div>
       <div class="dw-suggestion">${esc(sugText)}</div>
       <div class="dw-actions">
@@ -593,6 +634,7 @@ function _renderRound(s: DialinSession): Html {
   return html`<div class="dw-round">
     <div class="dw-round-label">${tHtml('dialin_wizard_round_label', roundNum)}</div>
     <div class="dw-grind-display">${esc(String(s.pendingGrind ?? ''))}</div>
+    ${s.dose ? html`<div class="dw-score-meta">${esc(`${localDecimal(s.dose)} g → ${formatDecimal(Number(s.dose) * s.targetRatio, 1)} g · 1:${localDecimal(s.targetRatio)}`)}</div>` : html``}
     ${candidate ? html`
       <div class="dw-candidate">
         <div class="section-title">${tHtml('dialin_wizard_candidate_title')}</div>
@@ -609,8 +651,10 @@ function _renderRound(s: DialinSession): Html {
 
 function _renderSummary(s: DialinSession): Html {
   const best = bestRound(s.rounds);
-  const title = s.status === 'converged' ? tHtml('dialin_wizard_converged_title') : tHtml('dialin_wizard_summary_title');
   const lastKey = s.status === 'converged' ? _reasonKey(s.rounds.at(-1)?.suggestion) : null;
+  // The round limit ends the session too, but without a result.
+  const dialedIn = s.status === 'converged' && lastKey !== 'dialin_safety_valve';
+  const title = dialedIn ? tHtml('dialin_wizard_converged_title') : tHtml('dialin_wizard_summary_title');
   const reasonText = lastKey ? t(lastKey) : '';
   return html`<div class="dw-summary">
     <div class="card-title">${title}</div>
@@ -622,7 +666,7 @@ function _renderSummary(s: DialinSession): Html {
     <div class="dw-actions">
       ${best ? html`<button type="button" class="btn btn--primary" data-action="dialin-save-known-grind">${tHtml('dialin_wizard_save_known')}</button>` : html``}
       ${best ? html`<button type="button" class="btn btn--quiet" data-action="goto-shot" data-id="${esc(best.shotId)}">${tHtml('dialin_wizard_goto_shot')}</button>` : html``}
-      <button type="button" class="btn btn--quiet" data-action="dialin-close">${tHtml('dialin_wizard_continue')}</button>
+      <button type="button" class="btn btn--quiet" data-action="dialin-close">${tHtml('lib_sheet_close')}</button>
     </div>
     ${renderChips(s.rounds, r => esc(_grindText(s, r.grindSetting)))}
   </div>`;

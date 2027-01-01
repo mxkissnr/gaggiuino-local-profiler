@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"strings"
 )
@@ -190,18 +191,19 @@ func decodeInlineImages(v any) map[string][]byte {
 // knownBundleKeys is every top-level key the restore understands: each key
 // writeBundleJSON / gatherSmallSections can export (glp_backup, version,
 // created, sections, shots, annotations, coffee_library, blocklist, trash,
-// maintenance, maintenance_log, orders, machines, machine_backups,
-// achievements, kv, secrets, images) plus the request-only keys the handler
-// injects (dryRun, passphrase, sections, restoreMqtt). parseBundleStream keeps every one of
-// these in memory — they are all small relative to a shots array — and skips
-// any other key without decoding it (#1601).
+// ingest_shots, maintenance, maintenance_log, orders, machines,
+// machine_backups, achievements, kv, secrets, images) plus the request-only
+// keys the handler injects (dryRun, passphrase, sections, restoreMqtt).
+// parseBundleStream keeps every one of these in memory — they are all small
+// relative to a shots array — and skips any other key without decoding it
+// (#1601).
 var knownBundleKeys = map[string]bool{
 	"glp_backup": true, "version": true, "created": true, "sections": true,
 	"shots": true, "annotations": true, "coffee_library": true, "blocklist": true,
-	"trash": true, "maintenance": true, "maintenance_log": true, "orders": true,
-	"machines": true, "machine_backups": true, "achievements": true, "kv": true,
-	"secrets": true,
-	"images":  true, "dryRun": true, "passphrase": true, "restoreMqtt": true,
+	"trash": true, "ingest_shots": true, "maintenance": true, "maintenance_log": true,
+	"orders": true, "machines": true, "machine_backups": true, "achievements": true,
+	"kv": true, "secrets": true,
+	"images": true, "dryRun": true, "passphrase": true, "restoreMqtt": true,
 }
 
 // skipJSONValue consumes exactly one JSON value from dec without
@@ -343,7 +345,8 @@ func parseBundleStream(r io.Reader, onShot func(raw json.RawMessage) error) (b m
 func openRestoreZip(path string) (zr *zip.ReadCloser, jsonEntry *zip.File, images map[string]*zip.File, err error) {
 	zr, err = zip.OpenReader(path)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("invalid zip file: %w", err)
+		log.Printf("backup: opening the uploaded zip: %v", err)
+		return nil, nil, nil, fmt.Errorf("invalid zip file")
 	}
 	images = map[string]*zip.File{}
 	for _, f := range zr.File {

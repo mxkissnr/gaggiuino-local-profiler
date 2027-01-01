@@ -199,7 +199,8 @@ func isListSummaryPlaceholder(row machines.ProfileRow) bool {
 // landed, so a same-name profile there belongs to a different, pre-existing
 // profile and must not be adopted (#1405 follow-up).
 func previousPushTimedOut(row machines.ProfileRow) bool {
-	return row.LastSyncError != nil && strings.Contains(*row.LastSyncError, "context deadline exceeded")
+	return row.LastSyncError != nil && (strings.Contains(*row.LastSyncError, "context deadline exceeded") ||
+		strings.HasPrefix(*row.LastSyncError, machines.CreateUnconfirmed))
 }
 
 // createProfileOnMachine pushes a row that has no remote id yet — a

@@ -31,9 +31,9 @@ export type MachineBackupResult<T> = { readonly ok: true; readonly value: T } | 
 
 export interface MachineBackupDownload {
   readonly blob: Blob;
-  /** The server's file name when it has exactly the documented form, else 'gaggiuino-backup.json'. */
+  /** The server's file name when it has exactly the documented form, else 'machine-backup.json'. */
   readonly filename: string;
-  /** 'missing' only when the server says so; anything else counts as 'merged' (warn: plain-text Wi-Fi password). */
+  /** 'missing' and 'never' (a GaggiMate file) only when the server says so; anything else counts as 'merged' (warn: plain-text Wi-Fi password). */
   readonly secrets: MachineBackupSecrets;
 }
 
@@ -50,6 +50,8 @@ const ERROR_CODES: Record<MachineBackupErrorCode, true> = {
   pending_profile_changes: true,
   restore_rejected: true,
   no_confirmation: true,
+  restore_incomplete: true,
+  machine_control_disabled: true,
 };
 
 const BUSY_REASONS: Record<MachineBusyReason, true> = {
@@ -61,8 +63,8 @@ const BUSY_REASONS: Record<MachineBusyReason, true> = {
 
 const MACHINE_ERROR_MAX = 200;
 
-const DOWNLOAD_NAME = /^attachment; filename="(gaggiuino-backup-m\d{1,19}-\d{4}-\d{2}-\d{2}_\d{4}\.json)"$/;
-const DEFAULT_DOWNLOAD_NAME = 'gaggiuino-backup.json';
+const DOWNLOAD_NAME = /^attachment; filename="((?:gaggiuino|gaggimate)-backup-m\d{1,19}-\d{4}-\d{2}-\d{2}_\d{4}\.json)"$/;
+const DEFAULT_DOWNLOAD_NAME = 'machine-backup.json';
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -164,12 +166,13 @@ export async function downloadMachineBackup(id: number): Promise<MachineBackupRe
     return failure(0, undefined);
   }
   // An unknown or absent X-GLP-Secrets counts as 'merged': fail safe, the user gets the warning.
+  const secrets = r.headers.get('X-GLP-Secrets');
   return {
     ok: true,
     value: {
       blob,
       filename: downloadName(r.headers.get('Content-Disposition')),
-      secrets: r.headers.get('X-GLP-Secrets') === 'missing' ? 'missing' : 'merged',
+      secrets: secrets === 'missing' || secrets === 'never' ? secrets : 'merged',
     },
   };
 }
@@ -196,7 +199,7 @@ export function saveMachineBackupSettings(settings: MachineBackupSettings): Prom
 
 /**
  * POST /api/machine/backups/{id}/restore. `machineId` is the target: the backup's own machine,
- * or, only for a backup whose machine was deleted, a registered Gaggiuino machine the user
+ * or, only for a backup whose machine was deleted, a registered machine of its type the user
  * chose. A backup of an existing machine onto another answers 404 (`code: null`). Before
  * posting, GLP stores the machine's current state as a manual backup (note
  * `Before restoring backup <id>`), so reload the list afterwards. On `ok` the machine applies
@@ -204,8 +207,8 @@ export function saveMachineBackupSettings(settings: MachineBackupSettings): Prom
  *
  * Nothing was sent for machine_busy (+ reason), pending_profile_changes, operation_running,
  * pre_restore_backup_failed, invalid_backup, machine_unreachable, unsupported_machine and
- * unsupported_firmware; restore_rejected means the machine refused, nothing changed
- * (machineError). no_confirmation, status 0 and code null with status >= 500 leave the
+ * unsupported_firmware and machine_control_disabled; restore_rejected means the machine refused, nothing changed
+ * (machineError). restore_incomplete: the settings arrived, not every profile. no_confirmation, status 0 and code null with status >= 500 leave the
  * outcome unknown (the machine may already be restarting): never say nothing was restored then.
  */
 export function restoreMachineBackup(id: number, machineId: number): Promise<MachineBackupResult<MachineBackupRestoreResult>> {

@@ -182,6 +182,7 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 		SysState:   sysState,
 	})
 	derived := result.MachineStatus
+	derived.LivePowerW = rawStatus.LivePowerW
 	// #2513: only a machine that reports readinessState can get a state here.
 	if state := warmSystemState(&derived, rt.Get().MachineStatus); state != "" {
 		derived.SystemState = state
@@ -203,6 +204,7 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 	if derived.WarmupRemainingSeconds != nil {
 		p.maybeFetchWarmupMinutes(ctx, machine, adapter)
 	}
+	p.recordEnergy(t.id, now, rawStatus.EnergyWh)
 	if derived.Temperature > 0 && !result.IsBrewing {
 		// #1498: standby readings are cold/idle — never let them into the temp
 		// history or the open run's samples.
@@ -282,7 +284,13 @@ func (p *Poller) pollMachine(ctx context.Context, machine *machines.Machine) {
 		acc.prevWeight = derived.Weight
 		acc.datapoints.TimeInShot = append(acc.datapoints.TimeInShot, elapsed)
 		acc.datapoints.Pressure = append(acc.datapoints.Pressure, round10(derived.Pressure))
-		acc.datapoints.Temperature = append(acc.datapoints.Temperature, round10(derived.Temperature))
+		// #2689: like the saved shot, show the water temperature; the firmware
+		// heats the boiler well above it while brewing. 0 means not reported.
+		temperature := derived.Temperature
+		if water := derefFloat(derived.WaterTemperature); water > 0 {
+			temperature = water
+		}
+		acc.datapoints.Temperature = append(acc.datapoints.Temperature, round10(temperature))
 		acc.datapoints.ShotWeight = append(acc.datapoints.ShotWeight, round10(derived.Weight))
 		acc.datapoints.WeightFlow = append(acc.datapoints.WeightFlow, round10(weightFlow))
 		acc.datapoints.PumpFlow = append(acc.datapoints.PumpFlow, round10(derefFloat(derived.PumpFlow)))

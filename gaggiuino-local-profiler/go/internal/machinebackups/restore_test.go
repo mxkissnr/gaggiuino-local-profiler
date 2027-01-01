@@ -70,6 +70,7 @@ type restoreEnv struct {
 	list     []machines.Machine
 	clients  map[int64]Client
 	profiles *machines.ProfilesRepository
+	control  bool // the opt-in machine control
 }
 
 func newRestoreEnv(t *testing.T, list ...machines.Machine) *restoreEnv {
@@ -96,9 +97,10 @@ func (re *restoreEnv) handlerWith(wait time.Duration) http.Handler {
 			c, ok := re.clients[m.ID]
 			return c, ok
 		},
-		Profiles:      re.profiles,
-		Now:           func() time.Time { return re.clock },
-		LiveStateWait: wait,
+		Profiles:       re.profiles,
+		ControlEnabled: func() bool { return re.control },
+		Now:            func() time.Time { return re.clock },
+		LiveStateWait:  wait,
 	})
 	mux := http.NewServeMux()
 	s.RegisterRoutes(mux)

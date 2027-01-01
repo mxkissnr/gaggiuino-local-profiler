@@ -217,9 +217,9 @@ export type ProfileDraft = components['schemas']['ProfileDraft'];
 
 // A new machine profile drafted from a library bean by the server (#2494).
 // null when the request fails or the bean is unknown.
-export async function getProfileDraft(beanId: number): Promise<ProfileDraft | null> {
+export async function getProfileDraft(beanId: number, lang: string): Promise<ProfileDraft | null> {
   try {
-    return await jsonOrNull<ProfileDraft>(await apiFetch(`api/library/bean/${pathSeg(beanId)}/profile-draft`));
+    return await jsonOrNull<ProfileDraft>(await apiFetch(`api/library/bean/${pathSeg(beanId)}/profile-draft?lang=${encodeURIComponent(lang)}`));
   } catch {
     return null;
   }
@@ -229,7 +229,6 @@ export async function getProfileDraft(beanId: number): Promise<ProfileDraft | nu
 
 export type GrindSuggestion = components['schemas']['GrindSuggestion'];
 export type GrindCombo = components['schemas']['GrindCombo'];
-export type GrindPrefill = components['schemas']['GrindPrefill'];
 
 // A bean's grind suggestions, decided by the server (#2329): best combos, the
 // annotation prefill and the Dial-In start grind. null when the request fails.

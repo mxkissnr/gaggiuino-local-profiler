@@ -2,7 +2,7 @@
 # alpine:3.22) and no `ARG BUILD_FROM`, so `build_from` here would have no
 # effect — this file only carries the OCI image labels.
 labels:
-  org.opencontainers.image.title: "GLP — Gaggiuino Local Profiler"
+  org.opencontainers.image.title: "GLP — Golden Layer Project"
   org.opencontainers.image.description: "Local shot profiler for the Gaggiuino espresso machine"
   org.opencontainers.image.source: "https://github.com/mxkissnr/gaggiuino-local-profiler"
   org.opencontainers.image.licenses: "GPL-3.0-only"

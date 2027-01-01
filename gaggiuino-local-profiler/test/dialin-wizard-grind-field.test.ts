@@ -26,6 +26,7 @@ interface FakeEl {
   setAttribute: (name: string, value: string) => void;
   removeAttribute: (name: string) => void;
   focus: () => void;
+  insertAdjacentElement?: () => void;
   addEventListener: (name: string, cb: Handler) => void;
   options: FakeOption[];
   onchange?: (() => void) | null;
@@ -255,6 +256,50 @@ describe('the dial-in wizard start grind on a grinder scale (#1961)', () => {
   });
 });
 
+// #2624: text without a number used to count as 0.
+describe('a grind without a number', () => {
+  beforeEach(() => {
+    S.dialinSession = null;
+    S.shots = [];
+    library([{ name: 'Niche' }]);
+  });
+  afterEach(() => {
+    closeDialinWizard();
+    S.dialinSession = null;
+  });
+
+  it('does not start the session, and 0 does', () => {
+    const dom = installDom();
+    const marks: string[] = [];
+    dom.start.setAttribute = (name: string) => { marks.push(name); };
+    dom.start.insertAdjacentElement = () => {};
+    (g.document as { createElement: unknown }).createElement = () => makeEl();
+    openDialinWizard({ beanName: 'Bean A', beanId: 1 });
+
+    dom.start.value = 'abc';
+    dialinAcceptNext();
+    expect(session().status).toBe('setup');
+    expect(marks).toContain('aria-invalid');
+
+    dom.start.value = '0';
+    dialinAcceptNext();
+    expect(session().status).toBe('active');
+    expect(session().pendingGrind).toBe('0');
+  });
+
+  it('is refused as an override', () => {
+    const dom = installDom();
+    dom.override.insertAdjacentElement = () => {};
+    (g.document as { createElement: unknown }).createElement = () => makeEl();
+    reviewSession('Niche');
+    renderDialinWizard();
+    dom.override.value = 'finer';
+    dialinOverride();
+    expect(session().reviewRound).not.toBeNull();
+    expect(session().rounds).toEqual([]);
+  });
+});
+
 describe('the dial-in wizard override on a grinder scale (#1961)', () => {
   beforeEach(() => {
     S.dialinSession = null;
@@ -326,6 +371,7 @@ describe('the poll guard and the override dropdown (#1961)', () => {
       stateKey: 'dialinSession',
       storageKey: 'glp_dialin_session',
       overrideInputId: 'dwOverrideInput',
+      machineId: () => null,
       onTick: () => {},
     });
 

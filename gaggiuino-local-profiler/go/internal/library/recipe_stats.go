@@ -3,13 +3,13 @@ package library
 import "github.com/mxkissnr/gaggiuino-local-profiler/go/internal/shots"
 
 // recipeTally is one library recipe's linked shots (#2485): every
-// non-trashed shot whose annotation stores the recipe's id, and the score
-// sum of the scored ones.
+// non-trashed shot whose annotation stores the recipe's id and that counts in
+// the statistics (#2547), and the score sum of the scored ones.
 type recipeTally struct {
 	shots, scored, sum int
 }
 
-// recipeTallies counts every non-trashed shot linked to a recipe, keyed
+// recipeTallies counts the shots linked to a recipe, keyed
 // by recipe id, every machine. uses is GrinderUses' read of the whole
 // history, which getLibrary already holds for the grinder wear (#2480); a
 // shot is linked when its recipeId is a number above 0. Only the linked

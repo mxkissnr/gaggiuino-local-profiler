@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 )
 
@@ -272,6 +273,21 @@ func (h *Handlers) getMachineProfile(w http.ResponseWriter, r *http.Request) {
 
 	liveCtx, cancel := context.WithTimeout(r.Context(), profileLiveFetchTimeout.get())
 	defer cancel()
+	// #2632: a machine does not answer a request for a profile it does not have,
+	// which looks like an offline machine after the full timeout. The list
+	// tells the two apart, and is only asked for an id GLP does not know.
+	row, err := h.profilesRepo.Get(machine.ID, id)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if row == nil {
+		listed, err := adapter.ListProfiles(liveCtx, machine)
+		if err == nil && len(listed) > 0 && !slices.ContainsFunc(listed, func(p ProfileSummary) bool { return p.ID == id }) {
+			writeError(w, http.StatusNotFound, "profile not found")
+			return
+		}
+	}
 	profile, err := adapter.GetProfile(liveCtx, machine, id)
 	if err != nil {
 		slog.Warn("fetching machine profile failed, falling back to local copy", "machineId", machine.ID, "profileId", id, "err", err)
@@ -279,7 +295,11 @@ func (h *Handlers) getMachineProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if name := profileName(machine.Type, profile); name != "" {
-		if err := h.profilesRepo.UpsertSynced(machine.ID, id, name, profile, false); err != nil {
+		var flags struct {
+			Utility bool `json:"utility"`
+		}
+		_ = json.Unmarshal(profile, &flags)
+		if err := h.profilesRepo.UpsertSynced(machine.ID, id, name, profile, flags.Utility); err != nil {
 			slog.Warn("caching fetched profile locally failed", "machineId", machine.ID, "profileId", id, "err", err)
 		}
 	}
@@ -407,11 +427,8 @@ func (h *Handlers) createMachineProfile(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	var mid struct {
-		MachineID *int64 `json:"machineId"`
-	}
-	_ = json.Unmarshal(rawBody, &mid)
-	machine, adapter, ok := h.resolveWithAdapter(w, r, mid.MachineID, true)
+	machineID, rawBody := takeMachineID(rawBody)
+	machine, adapter, ok := h.resolveWithAdapter(w, r, machineID, true)
 	if !ok {
 		return
 	}
@@ -496,11 +513,8 @@ func (h *Handlers) updateMachineProfile(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	var mid struct {
-		MachineID *int64 `json:"machineId"`
-	}
-	_ = json.Unmarshal(rawBody, &mid)
-	machine, adapter, ok := h.resolveWithAdapter(w, r, mid.MachineID, true)
+	machineID, rawBody := takeMachineID(rawBody)
+	machine, adapter, ok := h.resolveWithAdapter(w, r, machineID, true)
 	if !ok {
 		return
 	}

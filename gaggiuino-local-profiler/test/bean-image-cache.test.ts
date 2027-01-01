@@ -18,7 +18,7 @@ g.localStorage = {
 g.navigator ??= { language: 'en-US' };
 
 const { S } = await import('../public-src/state/index.js');
-const { loadBeanImageBlobUrl, loadShotImageBlobUrl } = await import('../public-src/bean-image.js');
+const { invalidateImageKeys, loadBeanImageBlobUrl, loadBeanImageFor, loadShotImageBlobUrl } = await import('../public-src/bean-image.js');
 
 const fetchMock = vi.fn();
 
@@ -52,5 +52,27 @@ describe('bean-image photo fetches revalidate (#1357)', () => {
       cache: 'no-cache',
       headers: { 'X-GLP-Token': 'tok-abc' },
     });
+  });
+});
+
+describe('loadBeanImageFor picks the photo size for the box', () => {
+  const box = (clientWidth: number, clientHeight: number) => ({ clientWidth, clientHeight }) as HTMLImageElement;
+
+  it('takes the thumbnail for a small or hidden box and the full photo for a large one', async () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    await loadBeanImageFor(box(40, 40), 11);
+    await loadBeanImageFor(box(0, 0), 12);
+    await loadBeanImageFor(box(150, 200), 13);
+    expect(fetchMock.mock.calls.map(c => c[0] as string)).toEqual([
+      'api/library/bean/11/image?thumb=1', 'api/library/bean/12/image?thumb=1', 'api/library/bean/13/image',
+    ]);
+  });
+
+  it('drops the thumbnail together with the photo when the server reports a change', async () => {
+    vi.stubGlobal('devicePixelRatio', 1);
+    await loadBeanImageFor(box(40, 40), 14);
+    invalidateImageKeys(['bean:14']);
+    await loadBeanImageFor(box(40, 40), 14);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

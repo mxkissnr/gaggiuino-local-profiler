@@ -160,6 +160,20 @@ describe('handleLiveData() steam/flush live-content branches (#902)', () => {
     expect(doc.getElementById('liveIdleWaterLevel').textContent).toBe('64%');
   });
 
+  it('shows the current power draw only while the machine reports it (#2511)', () => {
+    const idle = { machineReachable: true, isLive: false, datapoints: null, temperature: 91.5, targetTemperature: 93, pressure: 0.1, waterLevel: null };
+    handleLiveData({ ...idle, powerW: 1304.4 });
+    expect(doc.getElementById('liveIdlePower').textContent).toBe(' · 1304 W');
+    expect(doc.getElementById('livePower').textContent).toBe('1304 W');
+    handleLiveData({ ...idle, powerW: 0 });
+    expect(doc.getElementById('liveIdlePower').textContent).toBe(' · 0 W');
+    handleLiveData({ ...idle, powerW: null });
+    expect(doc.getElementById('liveIdlePower').textContent).toBe('');
+    handleLiveData({ ...idle, powerW: 4 });
+    handleLiveData({ machineReachable: false, powerW: 4 });
+    expect(doc.getElementById('liveIdlePower').textContent).toBe('');
+  });
+
   it('idle stats show a dash for each field that is null (e.g. before any poll has run)', () => {
     handleLiveData({
       machineReachable: true, isLive: false, isSteaming: false, isFlushing: false,

@@ -1,5 +1,5 @@
 import { S } from '../state/index.js';
-import { setDesktopSidebarCollapsed, updateMobileShotSidebarVisibility } from './sidebar.js';
+import { setDesktopSidebarCollapsed, updateMobileShotSidebarVisibility, buildShotRow } from './sidebar.js';
 import { applyBottomNavActiveState } from './bottom-nav.js';
 import { layoutTopbarNav } from './topbar-nav-overflow.js';
 import { shotsRenderedLang } from '../views/shots/index.js';
@@ -14,6 +14,7 @@ export function goToShot(id: number): void {
   // width; a pick inside the list no longer folds it.
   setDesktopSidebarCollapsed(true);
   setTimeout(() => {
+    buildShotRow(id);
     const el = document.getElementById(`wrapper-${id}`);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, 50);
@@ -101,7 +102,6 @@ export function switchMode(mode: string): void {
   // call (which can race loadData() on startup — see #333).
   if (mode === 'settings')    { if (window.renderMachinesList) window.renderMachinesList(); }
   if (mode === 'orders') {
-    if (window.loadOrdersView) window.loadOrdersView();
     if (window.startOrdersPolling) window.startOrdersPolling();
   } else {
     if (window.stopOrdersPolling) window.stopOrdersPolling();

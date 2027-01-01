@@ -13,7 +13,7 @@ import (
 
 func gs(ts int64, coffee, grinder, setting string, score int) grindShot {
 	sc := score
-	return grindShot{ts: ts, ann: map[string]any{"coffee": coffee, "grinder": grinder, "grindSetting": setting}, score: &sc}
+	return grindShot{ts: ts, ann: shots.ReadAnnotation(map[string]any{"coffee": coffee, "grinder": grinder, "grindSetting": setting}), score: &sc}
 }
 
 func TestBestGrindCombos_NeedThreeScoredShots(t *testing.T) {
@@ -21,7 +21,7 @@ func TestBestGrindCombos_NeedThreeScoredShots(t *testing.T) {
 	if got := bestGrindCombos(two, nil); len(got) != 0 {
 		t.Fatalf("two shots must not make a combo: %+v", got)
 	}
-	unscored := append(two, grindShot{ts: 0, ann: map[string]any{"grinder": "Niche", "grindSetting": "18"}})
+	unscored := append(two, grindShot{ts: 0, ann: shots.ReadAnnotation(map[string]any{"grinder": "Niche", "grindSetting": "18"})})
 	if got := bestGrindCombos(unscored, nil); len(got) != 0 {
 		t.Fatalf("an unscored shot does not count: %+v", got)
 	}
@@ -136,16 +136,16 @@ func TestBestGrindCombosEqualsSuggestionCombos(t *testing.T) {
 
 func TestBeanQuery_IdFirstThenName(t *testing.T) {
 	q := beanQuery{id: 7, hasID: true, name: "Bean A"}
-	if !q.matches(map[string]any{"beanId": 7.0, "coffee": "Other"}) {
+	if !q.matches(shots.ReadAnnotation(map[string]any{"beanId": 7.0, "coffee": "Other"})) {
 		t.Fatal("same id must match")
 	}
-	if q.matches(map[string]any{"beanId": 8.0, "coffee": "Bean A"}) {
+	if q.matches(shots.ReadAnnotation(map[string]any{"beanId": 8.0, "coffee": "Bean A"})) {
 		t.Fatal("another bean id must not be rescued by the name")
 	}
-	if !q.matches(map[string]any{"coffee": " bean a "}) {
+	if !q.matches(shots.ReadAnnotation(map[string]any{"coffee": " bean a "})) {
 		t.Fatal("a shot without bean id matches by name")
 	}
-	if (beanQuery{name: ""}).matches(map[string]any{"coffee": ""}) {
+	if (beanQuery{name: ""}).matches(shots.ReadAnnotation(map[string]any{"coffee": ""})) {
 		t.Fatal("an empty name matches nothing")
 	}
 }
@@ -176,7 +176,7 @@ func lib(grinders []Entity, beans ...Entity) Library {
 }
 
 func at(ts int64, grinder, setting string, dose float64) grindShot {
-	return grindShot{ts: ts, ann: map[string]any{"coffee": "Bean A", "grinder": grinder, "grindSetting": setting, "dose": dose}}
+	return grindShot{ts: ts, ann: shots.ReadAnnotation(map[string]any{"coffee": "Bean A", "grinder": grinder, "grindSetting": setting, "dose": dose})}
 }
 
 func TestSuggestPrefill_BestComboThenKnownThenLastShot(t *testing.T) {
@@ -257,8 +257,13 @@ func TestDialinStartGrind_ComboForGrinderThenKnown(t *testing.T) {
 	if got, _ := dialinStartGrind(lib(nil, bean), nil, q, s, "lagom"); got == nil || *got != "10" {
 		t.Fatalf("combo on the session grinder: %v", got)
 	}
-	if got, _ := dialinStartGrind(lib(nil, bean), nil, q, s, "Comandante"); got == nil || *got != "18" {
+	if got, _ := dialinStartGrind(lib(nil, bean), nil, q, s, ""); got == nil || *got != "18" {
 		t.Fatalf("best combo at all: %v", got)
+	}
+	// A chosen grinder without history never gets another grinder's number.
+	_, _, sqlDB := newTestHandlers(t)
+	if got, err := dialinStartGrind(lib(nil, bean), shots.NewRepository(sqlDB), q, s, "Comandante"); err != nil || got != nil {
+		t.Fatalf("grinder without history: %v %v, want none", got, err)
 	}
 	if got, _ := dialinStartGrind(lib(nil, bean), nil, q, GrindSuggestion{}, "Lagom"); got == nil || *got != "9.5" {
 		t.Fatalf("known setting: %v", got)
@@ -366,8 +371,8 @@ func TestBestGrindCombos_GroupsByGrinderIDAndShowsTheCurrentName(t *testing.T) {
 	var beanShots []grindShot
 	for i := int64(1); i <= 4; i++ {
 		beanShots = append(beanShots,
-			grindShot{ts: i, score: &score, ann: map[string]any{"coffee": "Bean A", "grinder": "Niche", "grinderId": float64(5), "grindSetting": "12"}},
-			grindShot{ts: i, score: &score, ann: map[string]any{"coffee": "Bean A", "grinder": "Niche zero", "grinderId": float64(6), "grindSetting": "12"}})
+			grindShot{ts: i, score: &score, ann: shots.ReadAnnotation(map[string]any{"coffee": "Bean A", "grinder": "Niche", "grinderId": float64(5), "grindSetting": "12"})},
+			grindShot{ts: i, score: &score, ann: shots.ReadAnnotation(map[string]any{"coffee": "Bean A", "grinder": "Niche zero", "grinderId": float64(6), "grindSetting": "12"})})
 	}
 	combos := bestGrindCombos(beanShots, grinders)
 	if len(combos) != 2 {
@@ -393,16 +398,16 @@ func TestKnownSetting_ByIDThenByName(t *testing.T) {
 		map[string]any{"grinder": "lagom ", "grindSetting": "4"},
 		map[string]any{"grinder": "Hand", "grindSetting": "3"},
 	}}
-	if g, id, v, ok := knownSetting(bean, niche, "Niche"); !ok || g != "Old name" || id != 5 || v != "12" {
+	if g, id, v, ok := knownSetting(nil, bean, niche, "Niche"); !ok || g != "Old name" || id != 5 || v != "12" {
 		t.Fatalf("by id: %q %d %q %v", g, id, v, ok)
 	}
-	if g, id, v, ok := knownSetting(bean, lagom, "Lagom"); !ok || g != "lagom " || id != 0 || v != "4" {
+	if g, id, v, ok := knownSetting(nil, bean, lagom, "Lagom"); !ok || g != "lagom " || id != 0 || v != "4" {
 		t.Fatalf("another grinder's id must not match, the name-only entry does: %q %d %q %v", g, id, v, ok)
 	}
-	if g, _, v, ok := knownSetting(bean, nil, "hand"); !ok || g != "Hand" || v != "3" {
+	if g, _, v, ok := knownSetting(nil, bean, nil, "hand"); !ok || g != "Hand" || v != "3" {
 		t.Fatalf("free-text grinder by name: %q %q %v", g, v, ok)
 	}
-	if g, id, _, ok := knownSetting(bean, nil, ""); !ok || g != "Lagom" || id != 9 {
+	if g, id, _, ok := knownSetting(nil, bean, nil, ""); !ok || g != "Lagom" || id != 9 {
 		t.Fatalf("no grinder asked: the first entry: %q %d %v", g, id, ok)
 	}
 }
@@ -477,5 +482,33 @@ func TestGrindSuggestionRoute_KnownSettingOnTheRequestedGrinder(t *testing.T) {
 	}
 	if got := ask("beanId=7&bean=Winterglow&grinder=Niche")["startGrind"]; got != nil {
 		t.Fatalf("startGrind on Niche = %v, want none (no shot on Niche)", got)
+	}
+}
+
+// The bean's last setting and its remembered one were recorded on an older zero
+// point; the suggestion is what to dial in today.
+func TestSuggestPrefill_OnTodaysZeroPoint(t *testing.T) {
+	bean := Entity{"id": 1.0, "name": "A", "knownGrindSettings": []any{
+		Entity{"grinder": "K6", "grindSetting": "20", "updatedAt": 500_000.0},
+	}}
+	lib := Library{Beans: []Entity{bean}, Grinders: []Entity{{
+		"id": 7.0, "name": "K6", "isDefault": true,
+		"scale": map[string]any{"type": "stepped", "min": 0.0, "max": 60.0, "step": 1.0},
+		"zeroPointHistory": []any{
+			Entity{"zeroPoint": 40.0, "since": 0.0},
+			Entity{"zeroPoint": 42.0, "since": 1_000_000.0},
+		},
+	}}}
+	q := beanQuery{id: 1, hasID: true, name: "A"}
+	last := []grindShot{gs(500, "A", "K6", "20", 80)}
+	if got := suggestPrefill(lib, q, last, nil, true).GrindSetting; got != "22" {
+		t.Errorf("recent setting = %q, want 22", got)
+	}
+	if got := suggestPrefill(lib, q, nil, nil, false).GrindSetting; got != "22" {
+		t.Errorf("remembered setting = %q, want 22", got)
+	}
+	// Recorded on the current zero point: unchanged.
+	if got := suggestPrefill(lib, q, []grindShot{gs(2000, "A", "K6", "20", 80)}, nil, true).GrindSetting; got != "20" {
+		t.Errorf("current setting = %q, want 20", got)
 	}
 }

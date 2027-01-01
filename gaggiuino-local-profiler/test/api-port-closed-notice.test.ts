@@ -244,7 +244,17 @@ describe('app-wide banner (#807)', () => {
 // #2475: every app banner pushes the app down and sits below the ones above
 // it, so none covers the topbar.
 describe('app banners stack above the topbar (#2475)', () => {
-  beforeEach(() => { S.shots = []; });
+  beforeEach(() => { S.shots = []; S.allShotsLoaded = true; });
+
+  it('waits for the shot list before it shows the machine-unreachable banner (#2623)', () => {
+    S.allShotsLoaded = false;
+    updateMachineBanner({ machineReachable: false, machineHostname: 'gaggia.local' });
+    expect(doc.getElementById('glpOnboardingBanner')).toBeUndefined();
+    S.allShotsLoaded = true;
+    updateMachineBanner();
+    expect(doc.getElementById('glpOnboardingBanner')).toBeDefined();
+    doc.getElementById('glpOnboardingBanner')!.remove();
+  });
 
   it('pushes the app down while the machine-unreachable banner is shown and not after it is dismissed', () => {
     updateMachineBanner({ machineReachable: false, machineHostname: 'gaggia.local' });

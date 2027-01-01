@@ -11,7 +11,7 @@ import { switchLibTab, openBeanForm, saveBean, saveBeanNoBag, saveBeanAddBag,
          closeScanModal, _handleScanPhoto, openMilkForm, closeMilkForm, saveMilk, openBasketForm,
          closeBasketForm, saveBasket, uploadBasketImage, openPuckScreenForm, closePuckScreenForm,
          savePuckScreen, uploadPuckScreenImage } from '../views/library.js';
-import { closeProfileForm, openNewProfileForm, applyBeanSuggestion, sendProfileToMachine,
+import { requestCloseProfileForm, openNewProfileForm, applyBeanSuggestion, sendProfileToMachine,
          renderProfilePreviewChart } from '../views/library-profile-editor.js';
 import { openNewGaggiMateProfile } from '../views/gaggimate-profile-editor.js';
 import { openPhotoInput, showCameraButtons } from '../photo-capture.js';
@@ -93,13 +93,17 @@ export function wireLibrary(): void {
     if (isActiveMachineGaggiMate()) openNewGaggiMateProfile();
     else openNewProfileForm();
   });
-  document.getElementById('closeProfileFormBtn')!.addEventListener('click', closeProfileForm);
+  document.getElementById('closeProfileFormBtn')!.addEventListener('click', () => { void requestCloseProfileForm(); });
   document.getElementById('profileApplySuggestionBtn')!.addEventListener('click', applyBeanSuggestion);
   document.getElementById('sendProfileToMachineBtn')!.addEventListener('click', () => { void sendProfileToMachine(); });
   // Live preview: any field/phase edit re-synthesizes the chart from the
   // current DOM state (same DOM-as-state source of truth as _collectPhases()).
   document.getElementById('profileEditorModal')!.addEventListener('input', renderProfilePreviewChart);
-  document.getElementById('profileEditorModal')!.addEventListener('change', renderProfilePreviewChart);
+  // A typed field already redrew on `input`; its `change` comes with the click
+  // that leaves it and would replace the timeline chip under that click.
+  document.getElementById('profileEditorModal')!.addEventListener('change', e => {
+    if (!(e.target as HTMLElement).matches('input:not([type=checkbox])')) renderProfilePreviewChart();
+  });
   document.getElementById('closeScanModalBtn')!.addEventListener('click', closeScanModal);
   // #1536: a picked photo is read with the same decoder as the live loop, so it
   // works when the camera is unavailable (e.g. plain http). Clearing the value

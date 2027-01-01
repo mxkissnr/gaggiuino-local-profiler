@@ -1,6 +1,6 @@
 import { S } from '../../state/index.js';
 import { t } from '../../i18n.js';
-import { esc, formatDate, html, localDateKey, utcDateKey, scoreColor, themeColor } from '../../utils.js';
+import { esc, formatDate, html, utcDateKey, scoreColor, themeColor } from '../../utils.js';
 import type { BeanMixPartInput } from '../../shared/bean-mix.js';
 import type { AnalyticsPageFilter } from '../analytics-summary.js';
 import { getAnalytics } from '../../api/analytics.js';
@@ -40,27 +40,6 @@ export interface MachineRow extends MachineRecord {
   name?: string | null;
 }
 
-// #2272: an aborted shot (GET /api/shots marks rows under 8 s) and, since
-// #2278, a date-unknown one (machine clock not set) stay in the shot list but
-// count nowhere here: not in a count, an average, the trend, the coffee year,
-// a fact or the Dial-In page. The filtered array is kept per source array so
-// repeated reads inside one render return the same array.
-function _uncounted(s: ShotRow): boolean {
-  return s.aborted === true || s.dateUnknown === true;
-}
-
-const _withoutAbortedMemo = new WeakMap<ShotRow[], ShotRow[]>();
-function _withoutAborted(rows: ShotRow[]): ShotRow[] {
-  let out = _withoutAbortedMemo.get(rows);
-  if (!out) {
-    out = rows.some(_uncounted) ? rows.filter(s => !_uncounted(s)) : rows;
-    _withoutAbortedMemo.set(rows, out);
-  }
-  return out;
-}
-// ShotMeta's index signature makes its fields unknown, so every builder reads
-// rows through this alias instead of through S.shots directly.
-export function _shots(): ShotRow[] { return _withoutAborted(S.shots); }
 export function _machines(): MachineRow[] { return S.machines; }
 
 // ── Page filter: period + search (#1467) ──────────────────────────────────
@@ -178,10 +157,8 @@ export interface SharedBean extends LibraryRow {
 export function _beans(): SharedBean[] { return (S.coffeeLibrary.beans || []) as SharedBean[]; }
 
 // ── Helpers ───────────────────────────────────────────────────────────────
-// Day keys come from the shared helpers. The local one is deliberate (not
-// toISOString(), which is UTC and shifts a late-evening shot into the next
-// day, #1467); _keyFromNum below works in UTC on purpose.
-export function _dayKeyOf(tsSeconds: number): string { return localDateKey(new Date(tsSeconds * 1000)); }
+// Day keys are local calendar days (#1467); _keyFromNum below works in UTC on
+// purpose.
 export function _dateFromKey(key: string): Date {
   const [y, m, d] = key.split('-');
   return new Date(Number(y), Number(m) - 1, Number(d));

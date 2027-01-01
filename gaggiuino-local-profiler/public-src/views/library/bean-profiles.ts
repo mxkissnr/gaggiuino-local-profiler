@@ -12,7 +12,7 @@ import { t, tHtml } from '../../i18n.js';
 import * as libraryApi from '../../api/library.js';
 import { S, concreteActiveMachineId } from '../../state/index.js';
 import { showToast } from '../../components/toast.js';
-import { esc, html, joinHtml } from '../../utils.js';
+import { esc, html, joinHtml, formatDecimal } from '../../utils.js';
 import type { Html } from '../../utils.js';
 import { pinnedProfilesOf, provenProfilesForBean, suggestProfilesForBean, togglePinnedProfile } from '../../shared/bean-profiles.js';
 import type { ProfileBean, ProfileContext, ProfileRow } from '../../shared/bean-profiles.js';
@@ -58,7 +58,7 @@ function _profileContext(): ProfileContext {
 }
 
 function _supportText(row: ProfileRow): Html {
-  if (row.avgRating != null) return esc(t('bean_profile_support', row.avgRating.toFixed(1), row.ratedShots));
+  if (row.avgRating != null) return esc(t('bean_profile_support', formatDecimal(row.avgRating, 1), row.ratedShots));
   return row.pinned ? esc(t('bean_profile_pinned_no_shots')) : esc('');
 }
 

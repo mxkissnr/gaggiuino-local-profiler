@@ -21,7 +21,7 @@ import (
 // TestScoreVersionPinsParityFixture fails when test/fixtures/score-parity.json's
 // expected scores change without a bump. It is spliced into SQL as a
 // literal, so it must stay a plain [a-z0-9] tag.
-const scoreVersion = "v6"
+const scoreVersion = "v7"
 
 // Bean is the subset of a library bean's fields the scorer reads
 // (brewTempC/brewRatio) to replace the generic fixed-band targets with the
@@ -80,7 +80,19 @@ type ScoreDetail struct {
 	// and profile, nil when none is stored (#1504). It is filled by
 	// Service.DetailScorer, not by a model, and read by the shot responses.
 	TimeTarget *TimeTarget
+	// Bean is the shot's library bean, nil when none resolves. Filled like
+	// TimeTarget, for the ratio part of ShotGrindAdvice.
+	Bean *Bean
 }
+
+// Targets returns the targets the shot was scored against.
+func (d ScoreDetail) Targets() ScoreTargets {
+	return ScoreTargets{Bean: d.Bean, Time: d.TimeTarget}
+}
+
+// beanRatioTolerance is how far a shot's ratio may be from its bean's own
+// target and still count as on target, in the score and in the advice.
+const beanRatioTolerance = 0.35
 
 // ScoreComponent is one weighted part of CalcShotScoreTargets' score.
 type ScoreComponent struct {
@@ -233,6 +245,16 @@ func noExtraction(ss scoreSeries) bool {
 		}
 	}
 	return nonzero < 4 || noWaterMoved(ss)
+}
+
+// nothingExtracted is noExtraction for the verdicts that do not need pressure.
+// A shot whose machine does not measure pressure (#2602) is judged by its water
+// alone; the score, which needs a pressure curve, keeps noExtraction.
+func nothingExtracted(ss scoreSeries) bool {
+	if len(ss.pressure) == 0 && len(ss.timeInShot) > 0 {
+		return noWaterMoved(ss)
+	}
+	return noExtraction(ss)
 }
 
 // abortedShotS is the one threshold for an aborted shot (#2272): a shot that
@@ -490,7 +512,7 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 		})
 	}
 
-	ann := toMap(shot["annotation"])
+	ann := shot.Annotation()
 	// ss.weight already applies the `d.shotWeight || d.weight || []`
 	// truthiness rule (see scoreSeries.weight's doc comment).
 	wArr := ss.weight
@@ -499,7 +521,7 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 		finalW = maxOf(divAll(wArr, 10))
 	}
 
-	dose, _ := toFloat(ann["dose"])
+	dose := ann.Dose
 	if dose > 0 && finalW != 0 {
 		r := finalW / dose
 		var sRatio float64
@@ -513,7 +535,7 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 			ratioTarget = "bean"
 			dev := math.Abs(r - beanTarget)
 			switch {
-			case dev <= 0.35:
+			case dev <= beanRatioTolerance:
 				sRatio = 100
 			case dev <= 0.75:
 				sRatio = 75
@@ -553,8 +575,8 @@ func CalcShotScoreTargets(shot Shot, targets ScoreTargets) ScoreDetail {
 		})
 	}
 
-	tds, hasTDS := toFloat(ann["tds"])
-	if dose > 0 && hasTDS && tds != 0 && finalW != 0 {
+	tds := ann.TDS
+	if dose > 0 && tds > 0 && finalW != 0 {
 		ey := (finalW * tds) / dose
 		var sEY float64
 		switch {

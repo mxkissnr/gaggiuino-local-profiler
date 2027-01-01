@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"regexp"
 	"strings"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/config"
@@ -94,40 +95,7 @@ func (h *Handlers) postSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	s := h.repo.GetSettings()
 
-	if arr, ok := body["disabledProviders"].([]any); ok {
-		valid := map[string]bool{}
-		for _, p := range builtinProviders {
-			valid[p.id] = true
-		}
-		out := []string{}
-		for _, v := range arr {
-			if id, ok := v.(string); ok && valid[id] {
-				out = append(out, id)
-			}
-		}
-		s.DisabledProviders = out
-	}
-
-	if arr, ok := body["customShopifyDomains"].([]any); ok {
-		seen := map[string]bool{}
-		out := []string{}
-		for _, v := range arr {
-			d, ok := v.(string)
-			if !ok {
-				continue
-			}
-			host := normalizeCustomDomain(d)
-			if host == "" || seen[host] {
-				continue
-			}
-			seen[host] = true
-			out = append(out, host)
-		}
-		if len(out) > 20 {
-			out = out[:20]
-		}
-		s.CustomShopifyDomains = out
-	}
+	s = mergeSettings(s, body)
 
 	if err := h.repo.SaveSettings(s); err != nil {
 		httputil.InternalError(w, "importer", err)
@@ -359,6 +327,9 @@ func (h *Handlers) resolve(ctx context.Context, parsed *url.URL, raw, host strin
 	// blockedURL remembers a 429 from the generic product-JSON endpoint: the
 	// chain keeps going, because the page can still carry JSON-LD or OpenGraph.
 	blockedURL := ""
+	// customFailed: the product JSON of a domain the user added failed. The
+	// page itself may still be readable, so the chain goes on with it.
+	customFailed := false
 
 	// 1. Registry match.
 	if prov != nil {
@@ -366,15 +337,21 @@ func (h *Handlers) resolve(ctx context.Context, parsed *url.URL, raw, host strin
 			jsonURL := shopifyJSONURL(parsed.Path, host)
 			if jsonURL != "" {
 				res, err := h.fetch.safeGet(ctx, jsonURL)
-				if err != nil {
+				switch {
+				case err != nil && !prov.builtin && !isSSRFBlocked(err):
+					customFailed = true
 					if isRateLimited(err) {
-						return nil, "", "", &shopBlockedError{productDataURL: jsonURL}
+						blockedURL = jsonURL
 					}
+				case isRateLimited(err):
+					return nil, "", "", &shopBlockedError{productDataURL: jsonURL}
+				case err != nil:
 					return nil, "", "", err
-				}
-				bean, method, err = h.beanFromProduct(ctx, res.dataObject(), prov, host, raw, debugInfo)
-				if err != nil {
-					return nil, "", "", err
+				default:
+					bean, method, err = h.beanFromProduct(ctx, res.dataObject(), prov, host, raw, debugInfo)
+					if err != nil {
+						return nil, "", "", err
+					}
 				}
 			}
 		} else {
@@ -394,7 +371,7 @@ func (h *Handlers) resolve(ctx context.Context, parsed *url.URL, raw, host strin
 	}
 
 	// 2. Generic Shopify attempt.
-	if bean == nil {
+	if bean == nil && !customFailed {
 		jsonURL := shopifyJSONURL(parsed.Path, host)
 		if jsonURL != "" {
 			config.DebugLogf("Import: generic-Shopify path for %s, jsonUrl=%s", host, jsonURL)
@@ -583,6 +560,10 @@ func distinctSizeVariants(rawVariants []any) []map[string]any {
 
 var gramsLabelRe = mustCompileGrams()
 
+// thousandsRe matches a number grouped in thousands. A shop does not label
+// grams with three decimals.
+var thousandsRe = regexp.MustCompile(`^[1-9]\d{0,2}(?:[.,]\d{3})+$`)
+
 func parseGramsFromLabel(s string) *int {
 	if s == "" {
 		return nil
@@ -591,12 +572,17 @@ func parseGramsFromLabel(s string) *int {
 	if m == nil {
 		return nil
 	}
-	n := parseFloatComma(m[1])
+	kilo := strings.HasPrefix(strings.ToLower(m[2]), "k")
+	number := m[1]
+	if !kilo && thousandsRe.MatchString(number) {
+		number = strings.NewReplacer(".", "", ",", "").Replace(number) // "1.000 g" is a kilo
+	}
+	n := parseFloatComma(number)
 	if n == nil {
 		return nil
 	}
 	v := *n
-	if strings.HasPrefix(strings.ToLower(m[2]), "k") {
+	if kilo {
 		v *= 1000
 	}
 	iv := int(roundHalfUp(v))

@@ -1,4 +1,5 @@
 // First-run onboarding + demo mode UI (#274).
+import { isPushMachine } from '../shared/push-machine.js';
 import { S, subscribe } from '../state/index.js';
 import type { MachineRecord } from '../state/index.js';
 import { t } from '../i18n.js';
@@ -32,7 +33,9 @@ export function updateMachineBanner(status: StatusLike | null = null): void {
   const existing = document.getElementById('glpOnboardingBanner');
   // #2410: without a token the shots never loaded, so an empty S.shots is no
   // sign of a fresh install; the rate-limit notice explains the state instead.
-  const shouldShow = !isTokenRateLimited() && S.shots.length === 0 && S.machineReachable === false
+  // #2623: S.shots also starts empty, so while the list loads the banner would
+  // flash and push the whole app down whenever the machine is off.
+  const shouldShow = !isTokenRateLimited() && S.allShotsLoaded && S.shots.length === 0 && S.machineReachable === false
     && !safeSessionStorage.getItem(DISMISS_KEY);
 
   if (!shouldShow) {
@@ -88,11 +91,11 @@ export function updateMachineBanner(status: StatusLike | null = null): void {
 }
 
 // ── First-run onboarding panel (shown inside #empty-state) ─────────────
-// #2283: true while no machine has an address. A fresh install always has
+// #2283: true while no machine has an address or sends its shots itself (#2602). A fresh install always has
 // machine #1 (the server seeds it with an empty host), so "no machine rows"
 // never happens. The setup wizard trigger uses the same check.
 export function noMachineConfigured(machines: readonly MachineRecord[] | null | undefined): boolean {
-  return (machines || []).every(m => !m?.host);
+  return (machines || []).every(m => !m?.host && !isPushMachine(m));
 }
 
 // S.machines starts as [] before GET /api/machines answers; until then (or
@@ -117,7 +120,7 @@ export function updateOnboardingPanel(): void {
   if (setup) setup.hidden = !noMachine;
   const panel = document.getElementById('onboarding-panel');
   if (!panel) return;
-  const show = !noToken && !noMachine && S.shots.length === 0 && S.machineReachable === false;
+  const show = !noToken && !noMachine && S.allShotsLoaded && S.shots.length === 0 && S.machineReachable === false;
   panel.style.display = show ? 'flex' : 'none';
 }
 
@@ -130,10 +133,12 @@ export async function loadDemoData(): Promise<void> {
       if (window.loadData) await window.loadData();
       if (window.loadLibrary) await window.loadLibrary();
       updateDemoBadge(true);
-    } else if (btn) {
-      btn.disabled = false; btn.textContent = t('onboarding_demo_btn');
+    } else {
+      if (btn) { btn.disabled = false; btn.textContent = t('onboarding_demo_btn'); }
+      showToast(t('error_generic', r.status));
     }
-  } catch {
+  } catch (e) {
+    showToast(t('error_generic', (e as Error).message));
     if (btn) { btn.disabled = false; btn.textContent = t('onboarding_demo_btn'); }
   }
 }
@@ -146,7 +151,7 @@ export async function endDemo(): Promise<void> {
       updateDemoBadge(false);
       if (window.loadData) await window.loadData();
       if (window.loadLibrary) await window.loadLibrary();
-    }
+    } else showToast(t('error_generic', r.status));
   } catch (e) {
     showToast(t('error_generic', (e as Error).message));
   }

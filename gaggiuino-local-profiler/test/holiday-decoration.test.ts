@@ -154,14 +154,12 @@ afterEach(() => {
 });
 
 describe('holiday decoration', () => {
-  it('is in season from 1 December to 6 January', async () => {
+  it('is in season from 1 to 31 December', async () => {
     const { isHolidaySeason } = await loadModule();
     expect(isHolidaySeason(new Date(2026, 10, 30, 23, 59))).toBe(false);
     expect(isHolidaySeason(new Date(2026, 11, 1, 0, 0))).toBe(true);
     expect(isHolidaySeason(new Date(2026, 11, 31, 23, 59))).toBe(true);
-    expect(isHolidaySeason(new Date(2027, 0, 1))).toBe(true);
-    expect(isHolidaySeason(new Date(2027, 0, 6, 23, 59))).toBe(true);
-    expect(isHolidaySeason(new Date(2027, 0, 7, 0, 0))).toBe(false);
+    expect(isHolidaySeason(new Date(2027, 0, 1, 0, 0))).toBe(false);
     expect(isHolidaySeason(new Date(2027, 6, 1))).toBe(false);
   });
 
@@ -256,6 +254,8 @@ describe('holiday decoration', () => {
   });
 
   it('wires without a switch in the page', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 24, 12, 0));
     const { wireHolidayDecoration, HOLIDAY_DECORATION_KEY } = await loadModule();
     expect(HOLIDAY_DECORATION_KEY).toBe('glp_holiday_decoration');
     expect(() => wireHolidayDecoration()).not.toThrow();

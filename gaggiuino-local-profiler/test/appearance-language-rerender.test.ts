@@ -6,7 +6,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 // Every module the appearance boot step imports is mocked, so only its own
 // wiring runs; the language select is a fake driven through a stub document.
 vi.mock('../public-src/state/index.js', () => ({ S: {} }));
-vi.mock('../public-src/i18n.js', () => ({ setLang: vi.fn() }));
+vi.mock('../public-src/i18n.js', () => ({
+  setLang: vi.fn((_lang: string, onApplied?: () => void) => { onApplied?.(); }),
+}));
 vi.mock('../public-src/utils.js', () => ({ onThemeChange: vi.fn(), applyChartTheme: vi.fn() }));
 vi.mock('../public-src/theme.js', () => ({
   THEME_STORAGE_KEY: 'glp_theme',
@@ -19,6 +21,8 @@ vi.mock('../public-src/components/machines-settings.js', () => ({
   renderMachineSwitcher: vi.fn(),
 }));
 vi.mock('../public-src/components/shot-defaults-settings.js', () => ({ renderShotDefaultsSettingsCard: vi.fn() }));
+vi.mock('../public-src/components/status.js', () => ({ updateStatus: vi.fn() }));
+vi.mock('../public-src/components/topbar-machine-icon.js', () => ({ renderSettingsVerdict: vi.fn() }));
 vi.mock('../public-src/storage.js', () => ({
   safeLocalStorage: { getItem: () => null, setItem: () => {} },
 }));
@@ -45,7 +49,9 @@ const { wireAppearance } = await import('../public-src/boot/appearance.js');
 const { setLang } = await import('../public-src/i18n.js');
 const { renderHomeCountrySelect } = await import('../public-src/boot/home-country.js');
 const { renderBottomNavSettings } = await import('../public-src/components/bottom-nav.js');
-const { renderMachineSwitcher } = await import('../public-src/components/machines-settings.js');
+const { updateStatus } = await import('../public-src/components/status.js');
+const { renderSettingsVerdict } = await import('../public-src/components/topbar-machine-icon.js');
+const { renderMachineSwitcher, renderAccentSwatches } = await import('../public-src/components/machines-settings.js');
 const { renderShotDefaultsSettingsCard } = await import('../public-src/components/shot-defaults-settings.js');
 
 const setLangMock = vi.mocked(setLang);
@@ -71,7 +77,7 @@ describe('language switch on the Appearance page (#2286)', () => {
     fireChange();
 
     expect(setLangMock).toHaveBeenCalledTimes(1);
-    expect(setLangMock).toHaveBeenCalledWith('fr');
+    expect(setLangMock).toHaveBeenCalledWith('fr', expect.any(Function));
     expect(renderBottomNavSettingsMock).toHaveBeenCalledTimes(1);
     expect(renderBottomNavSettingsMock.mock.invocationCallOrder[0] ?? 0)
       .toBeGreaterThan(setLangMock.mock.invocationCallOrder[0] ?? 0);
@@ -104,5 +110,16 @@ describe('language switch on the Appearance page (#2286)', () => {
     expect(renderBottomNavSettingsMock).not.toHaveBeenCalled();
     expect(renderMachineSwitcherMock).not.toHaveBeenCalled();
     expect(renderShotDefaultsSettingsCardMock).not.toHaveBeenCalled();
+  });
+
+  it('redraws the accent names and the machine display (#2585)', () => {
+    wireAppearance();
+    vi.mocked(renderAccentSwatches).mockClear();
+    fireChange();
+
+    expect(renderAccentSwatches).toHaveBeenCalledTimes(1);
+    expect(updateStatus).toHaveBeenCalledTimes(1);
+    // #2618: the status poll skips the settings heading while the live stream runs.
+    expect(renderSettingsVerdict).toHaveBeenCalledTimes(1);
   });
 });

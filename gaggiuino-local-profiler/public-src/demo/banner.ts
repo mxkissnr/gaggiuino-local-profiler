@@ -13,10 +13,10 @@
 // so their own `height: 100vh` cannot run past the viewport bottom; on desktop
 // they are static and those inline styles are cleared.
 import { t } from '../i18n.js';
+import { showToast } from '../components/toast.js';
 
 const BANNER_ID = 'glpDemoBanner';
 const WRITE_MESSAGE = 'glp-demo-write';
-const NOT_SAVED_MS = 3000;
 const README_URL = 'https://github.com/mxkissnr/gaggiuino-local-profiler#readme';
 const FIXED_PANES = ['main', 'sidebar'];
 // Values-must-match contract with the service worker (demo/sw/demo-sw.ts):
@@ -94,23 +94,14 @@ function offsetApp(bar: HTMLElement): void {
     }
 }
 
-function showNotSaved(bar: HTMLElement): void {
-    if (window.showToast) {
-        window.showToast(t('demo.notSaved'));
-        return;
-    }
-    // No toast helper wired (shouldn't happen once main.ts has loaded): swap
-    // the banner text itself for the same few seconds.
-    const label = bar.querySelector<HTMLElement>('[data-i18n="demo.banner"]');
-    if (!label) return;
-    label.textContent = t('demo.notSaved');
-    window.setTimeout(() => { label.textContent = t('demo.banner'); }, NOT_SAVED_MS);
+function showNotSaved(): void {
+    showToast(t('demo.notSaved'));
 }
 
-function watchWrites(bar: HTMLElement): void {
+function watchWrites(): void {
     navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
         const data = event.data as { type?: string } | null | undefined;
-        if (data?.type === WRITE_MESSAGE) showNotSaved(bar);
+        if (data?.type === WRITE_MESSAGE) showNotSaved();
     });
 }
 
@@ -127,5 +118,5 @@ export function mountDemoBanner(): void {
     // so re-offset whenever the bar's own size changes rather than only once.
     window.addEventListener('resize', () => { offsetApp(bar); });
     new ResizeObserver(() => { offsetApp(bar); }).observe(bar);
-    watchWrites(bar);
+    watchWrites();
 }

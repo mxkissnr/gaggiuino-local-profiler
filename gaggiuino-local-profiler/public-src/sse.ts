@@ -1,4 +1,5 @@
 import { S } from './state/index.js';
+import { fetchEventTicket } from './api/transport.js';
 
 // #735: thin wrapper around EventSource for the single multiplexed
 // GET /api/events stream (live-snapshot/preheat-update). No Ingress
@@ -105,7 +106,7 @@ function dispatch(type: string): (e: MessageEvent) => void {
 
 // One native EventSource listener per event type, fanning out to every
 // registered callback for that type -- avoids re-wrapping/leaking a fresh
-// closure per onEvent() call, and keeps offEvent() a plain Set.delete().
+// closure per onEvent() call.
 function attachType(type: string): void {
   if (!source || attachedTypes.has(type)) return;
   source.addEventListener(type, dispatch(type));
@@ -130,7 +131,7 @@ function triggerFallback(onFallback?: () => void): void {
 // like any unauthenticated stream, and the error counter below handles that.
 async function ticketedStreamUrl(token: string): Promise<string> {
   try {
-    const r = await fetch('api/events/ticket', { method: 'POST', headers: { 'X-GLP-Token': token } });
+    const r = await fetchEventTicket(token);
     if (r.ok) {
       const { ticket } = await r.json() as { ticket?: string };
       if (ticket) return `api/events?ticket=${encodeURIComponent(ticket)}`;
@@ -237,10 +238,6 @@ export function onEvent(type: string, cb: (data: unknown) => void): void {
   if (!listeners.has(type)) listeners.set(type, new Set());
   listeners.get(type)!.add(cb);
   attachType(type);
-}
-
-export function offEvent(type: string, cb: (data: unknown) => void): void {
-  listeners.get(type)?.delete(cb);
 }
 
 /**

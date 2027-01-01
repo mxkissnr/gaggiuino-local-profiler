@@ -231,14 +231,21 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Shot object or null */
+                /** @description The shot */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["HydratedShot"] | null;
+                        "application/json": components["schemas"]["HydratedShot"];
                     };
+                };
+                /** @description Shot not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -751,6 +758,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Shot not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -1231,7 +1247,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Freeze a portion of the active bag (#472) — pauses that portion's freshness clock */
+        /** Freeze a portion of a bag (#472) — pauses that portion's freshness clock */
         post: {
             parameters: {
                 query?: never;
@@ -1263,7 +1279,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Bean or bag not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1336,7 +1352,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Correct a frozen-portion entry's weight/date/remaining count after the fact (#472) */
+        /** Correct a frozen-portion entry's weight/date/remaining count/bag after the fact (#472) */
         post: {
             parameters: {
                 query?: never;
@@ -1368,7 +1384,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Bean or frozen portion not found */
+                /** @description Bean, frozen portion or bag not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1835,7 +1851,10 @@ export interface paths {
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Language of the draft's name; English for an unknown one */
+                    lang?: string;
+                };
                 header?: never;
                 path: {
                     id: number;
@@ -3537,7 +3556,7 @@ export interface paths {
         };
         /**
          * Maintenance state with computed stats, for one machine or all machines
-         * @description Static tasks: `descaling`, `backflush`, `grouphead`, `gaskets`, `waterfilter`. Dynamic grinder tasks use the key `grinder_{id}`. `?machineId=all` (#392) returns the distinct MaintenanceAllMachinesStats shape instead (per-machine-scoped tasks grouped under `machines[]`, shared-equipment tasks computed once under `global`). Omitted machineId defaults to 1 (the default machine) for backward compatibility with older clients.
+         * @description Static tasks: `descaling`, `backflush`, `grouphead`, `gaskets`, `waterfilter`. Dynamic grinder tasks use the key `grinder_{id}`. `?machineId=all` (#392) returns the distinct MaintenanceAllMachinesStats shape instead (per-machine-scoped tasks grouped under `machines[]`, shared-equipment tasks computed once under `global`). Without machineId the default machine is read.
          */
         get: {
             parameters: {
@@ -3582,7 +3601,7 @@ export interface paths {
         post: {
             parameters: {
                 query?: {
-                    /** @description Defaults to 1 (the default machine); 'all' is not accepted here, unlike GET /api/maintenance */
+                    /** @description Without it the default machine; 'all' is not accepted here, unlike GET /api/maintenance */
                     machineId?: number;
                 };
                 header?: never;
@@ -3651,7 +3670,6 @@ export interface paths {
                 content: {
                     "application/json": {
                         threshold_shots?: number | null;
-                        /** @description Static/grinder_* tasks are additionally capped at 365 server-side; custom_* tasks accept the full range. */
                         threshold_days?: number | null;
                         /** @description custom_* tasks only — renames the task's display label. */
                         label?: string;
@@ -3700,7 +3718,7 @@ export interface paths {
         post: {
             parameters: {
                 query?: {
-                    /** @description Defaults to 1 */
+                    /** @description Without it the default machine */
                     machineId?: number;
                 };
                 header?: never;
@@ -3766,7 +3784,7 @@ export interface paths {
         delete: {
             parameters: {
                 query?: {
-                    /** @description Defaults to 1 */
+                    /** @description Without it the default machine */
                     machineId?: number;
                 };
                 header?: never;
@@ -3838,7 +3856,7 @@ export interface paths {
         post: {
             parameters: {
                 query?: {
-                    /** @description Defaults to 1 */
+                    /** @description Without it the default machine */
                     machineId?: number;
                 };
                 header?: never;
@@ -3949,6 +3967,8 @@ export interface paths {
                     status?: "pending" | "accepted" | "done" | "declined";
                     /** @description Scope to one machine's orders by its registry id (#326). Omitted = all machines. */
                     machine?: number;
+                    /** @description 1 adds the newest 20 finished orders however old they are; without it finished orders leave the list after 7 days. Ignored for the guest kiosk key. */
+                    history?: "1";
                 };
                 header?: never;
                 path?: never;
@@ -4614,6 +4634,13 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description A drink with this name is already on the menu (#2632) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         delete?: never;
@@ -4670,6 +4697,13 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description Another drink already has this name (#2632) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         post?: never;
@@ -4715,7 +4749,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get orders feature settings */
+        /**
+         * Get orders feature settings
+         * @description A request with the kiosk key gets `enabled` only.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -5497,6 +5534,13 @@ export interface paths {
                         "application/json": components["schemas"]["MachineProfile"];
                     };
                 };
+                /** @description The machine answers and has no profile with this id (#2632) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description Machine unreachable or returned an error */
                 502: {
                     headers: {
@@ -5675,7 +5719,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the machine's settings (all categories, or one via ?category=) */
+        /** Read the machine's settings (all categories, or one via ?category=; a GaggiMate has no categories) */
         get: {
             parameters: {
                 query?: {
@@ -5688,7 +5732,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Settings object (shape mirrors the machine's own GET /api/settings/* response). The system category redacts mqttPassword to mqttPasswordSet (#1431). */
+                /** @description Settings object (shape mirrors the machine's own GET /api/settings/* response). The system category redacts mqttPassword to mqttPasswordSet (#1431). A GaggiMate answers all its settings without credentials (#2599). */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -5704,7 +5748,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description machine type does not support the settings proxy */
+                /** @description A category was requested from a GaggiMate */
                 501: {
                     headers: {
                         [name: string]: unknown;
@@ -5721,7 +5765,72 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Change single settings of a GaggiMate; a Gaggiuino is written per category */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        machineId?: number;
+                        /** @description The settings to change, by the machine's own names; only an allowed list is accepted, see DOCS.md */
+                        settings: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description All settings after the change, without credentials */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MachineSystemSettings"];
+                    };
+                };
+                /** @description Unknown or read-only setting, or a value out of range */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Machine control is switched off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The machine is busy, not connected or on firmware older than v1.9.0 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The machine is not a GaggiMate */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Machine unreachable or it did not take the change over */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5865,8 +5974,8 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description OperationModeDto enum name or numeric value — BREW_MANUAL is rejected (live-verified no-op while idle) */
-                        mode: ("BREW_AUTO" | "FLUSH" | "DESCALE" | "STEAM" | "FLUSH_AUTO" | "HOT_WATER" | "HOME") | number;
+                        /** @description OperationModeDto enum name or numeric value — BREW_MANUAL is rejected (live-verified no-op while idle). A GaggiMate accepts the names STANDBY, BREW_AUTO, STEAM, HOT_WATER and GRIND */
+                        mode: ("BREW_AUTO" | "FLUSH" | "DESCALE" | "STEAM" | "FLUSH_AUTO" | "HOT_WATER" | "HOME" | "STANDBY" | "GRIND") | number;
                         machineId?: number;
                     };
                 };
@@ -5888,8 +5997,15 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description machine type does not support the settings proxy */
-                501: {
+                /** @description GaggiMate: machine control is switched off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description GaggiMate: busy, not ready, not connected or on firmware older than v1.9.0 */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5944,8 +6060,15 @@ export interface paths {
                         "application/json": components["schemas"]["Ok"];
                     };
                 };
-                /** @description machine type does not support the settings proxy */
-                501: {
+                /** @description GaggiMate: machine control is switched off */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description GaggiMate: busy, not ready, not connected or on firmware older than v1.9.0 */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6115,13 +6238,6 @@ export interface paths {
                         "application/json": components["schemas"]["FirmwareProgress"];
                     };
                 };
-                /** @description machine type does not support the settings proxy */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
                 /** @description Machine unreachable or returned an error */
                 502: {
                     headers: {
@@ -6150,7 +6266,7 @@ export interface paths {
         put?: never;
         /**
          * Trigger a firmware OTA update from GitHub releases (ESP32 + STM32) — only starts the process, poll firmware/progress for status
-         * @description On a Gaggiuino machine GLP first stores a settings backup (#1878, kind pre_update). If that backup fails the update is not started; the client may resend with skipBackup after the user confirmed updating without a backup. Firmware without the settings backup endpoint updates without a backup.
+         * @description GLP first stores a settings backup (#1878, kind pre_update). If that backup fails the update is not started; the client may resend with skipBackup after the user confirmed updating without a backup. Firmware without the settings backup endpoint updates without a backup.
          */
         post: {
             parameters: {
@@ -6179,7 +6295,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description operation_running: another settings backup or restore of this machine is running; the update was not started */
+                /** @description operation_running: another settings backup or restore of this machine is running; the update was not started. On a GaggiMate without a code: it is busy, already updating, has no available update or runs firmware older than v1.9.0 */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6187,13 +6303,6 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["MachineBackupError"];
                     };
-                };
-                /** @description machine type does not support the settings proxy */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
                 };
                 /** @description The update was not started or failed. code pre_update_backup_failed: the settings backup before the update failed (resend with skipBackup to update anyway); code machine_unreachable: the machine did not answer; no code: the machine returned an error */
                 502: {
@@ -6238,13 +6347,6 @@ export interface paths {
                         "application/json": components["schemas"]["FirmwareVersion"];
                     };
                 };
-                /** @description machine type does not support the settings proxy */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
                 /** @description Machine unreachable */
                 502: {
                     headers: {
@@ -6255,6 +6357,69 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/machine/firmware/channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the release channel of a GaggiMate; a Gaggiuino keeps it in its system settings */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        machineId?: number;
+                        /** @enum {string} */
+                        channel: "latest" | "nightly";
+                    };
+                };
+            };
+            responses: {
+                /** @description { ok: true } */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unknown channel */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The machine is not a GaggiMate */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The machine is not connected */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -6281,15 +6446,8 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description { sensorSnap: SensorStateSnapshotDto|null, sysState: SystemStateDto|null } — null until the machine's first push arrives */
+                /** @description { sensorSnap: SensorStateSnapshotDto|null, sysState: SystemStateDto|null } — null until the machine's first push arrives. A GaggiMate reports only sysState.operationMode, by name, and operationModes, the modes it accepts */
                 200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description machine type does not support the settings proxy */
-                501: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6777,7 +6935,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description { transport: 'websocket'|'mqtt', host, port, username, hasPassword, prefix } — hasPassword replaces the stored password, which is never echoed back (#1050) */
+                /** @description { transport: 'websocket'|'mqtt', host, port, username, hasPassword, prefix, tls } — hasPassword replaces the stored password, which is never echoed back (#1050) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -6853,8 +7011,15 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description No MQTT broker configured yet */
+                /** @description No MQTT broker configured yet, or the saved connection uses TLS, which the machine does not support */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Under the Supervisor, only available through Home Assistant Ingress */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6990,7 +7155,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description unsupported_machine when it is not a Gaggiuino machine; unsupported_firmware when its firmware has no settings backup */
+                /** @description unsupported_machine when its type has no settings backups; unsupported_firmware when its firmware has no settings backup */
                 501: {
                     headers: {
                         [name: string]: unknown;
@@ -7062,7 +7227,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description unsupported_machine when it is not a Gaggiuino machine */
+                /** @description unsupported_machine when its type has no settings backups */
                 501: {
                     headers: {
                         [name: string]: unknown;
@@ -7121,7 +7286,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description unsupported_machine when it is not a Gaggiuino machine */
+                /** @description unsupported_machine when its type has no settings backups */
                 501: {
                     headers: {
                         [name: string]: unknown;
@@ -7161,7 +7326,7 @@ export interface paths {
                     "application/json": {
                         machineId: number;
                         note?: string;
-                        /** @description The file's JSON object (format gaggiuino-settings, a known version, at most 256 KiB), not a string */
+                        /** @description The file's JSON object (format gaggiuino-settings or gaggimate-settings, matching the machine type, a known version, at most 256 KiB), not a string */
                         document: {
                             [key: string]: unknown;
                         };
@@ -7210,7 +7375,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description unsupported_machine when it is not a Gaggiuino machine */
+                /** @description unsupported_machine when its type has no settings backups */
                 501: {
                     headers: {
                         [name: string]: unknown;
@@ -7314,7 +7479,7 @@ export interface paths {
         };
         /**
          * Download a stored backup in the machine's native format, with the machine's current secrets merged in
-         * @description GLP reads the secrets from the backup's own machine right before answering and never stores them. If that machine cannot be read the stored document without secrets is returned instead. A client must warn the user according to X-GLP-Secrets: merged means the file holds the Wi-Fi password, MQTT credentials and tokens in plain text; missing means it holds none and a restore from it does not carry them.
+         * @description GLP reads the secrets from the backup's own machine right before answering and never stores them. If the request did not come through Home Assistant Ingress, or that machine cannot be read, the stored document without secrets is returned instead. A client must warn the user according to X-GLP-Secrets: merged means the file holds the Wi-Fi password, MQTT credentials and tokens in plain text; missing means it holds none and a restore from it does not carry them. never means the file is a GaggiMate backup, which holds no secrets in any case; GLP does not contact the machine for it.
          */
         get: {
             parameters: {
@@ -7330,9 +7495,9 @@ export interface paths {
                 /** @description The settings backup file */
                 200: {
                     headers: {
-                        /** @description merged or missing, see above */
-                        "X-GLP-Secrets"?: "merged" | "missing";
-                        /** @description attachment; filename=gaggiuino-backup-m<machineId>-<YYYY-MM-DD_HHMM>.json */
+                        /** @description merged, missing or never, see above */
+                        "X-GLP-Secrets"?: "merged" | "missing" | "never";
+                        /** @description attachment; filename=<machineType>-backup-m<machineId>-<YYYY-MM-DD_HHMM>.json */
                         "Content-Disposition"?: string;
                         /** @description no-store */
                         "Cache-Control"?: string;
@@ -7390,7 +7555,7 @@ export interface paths {
         put?: never;
         /**
          * Restore a stored backup onto its machine; the machine applies it and restarts
-         * @description Right before posting, GLP reads the machine's current backup and copies its Wi-Fi block, MQTT credentials and tokens into the stored document, so a restore never changes the machine's network or broker access. Right before posting, GLP stores the machine's current state as a manual backup (note 'Before restoring backup <id>'); if that fails, nothing is restored. Manual backups are never removed automatically. A backup of a deleted machine can be restored onto another registered Gaggiuino machine the user chose; the secrets then come from that machine. A backup of a machine that still exists only goes to that machine. Refused while the machine brews, steams, descales or updates its firmware, while GLP has profile changes for it that were not sent, and while another backup or restore of it runs. GLP waits up to 3 s for the machine's first live system state, because the first read opens its live session. After the machine accepted the document (and after no_confirmation) GLP drops its cached copy of the machine's profiles; the next profile list rebuilds it. The machine restarts, so a client should expect it to be unreachable for a while.
+         * @description Right before posting, GLP reads the machine's current backup and copies its Wi-Fi block, MQTT credentials and tokens into the stored document, so a restore never changes the machine's network or broker access. Right before posting, GLP stores the machine's current state as a manual backup (note 'Before restoring backup <id>'); if that fails, nothing is restored. Manual backups are never removed automatically. A backup of a deleted machine can be restored onto another registered machine of the same type the user chose; the secrets then come from that machine. A backup of a machine that still exists only goes to that machine. Refused while the machine brews, steams, descales or updates its firmware, while GLP has profile changes for it that were not sent, and while another backup or restore of it runs. GLP waits up to 3 s for the machine's first live system state, because the first read opens its live session. After the machine accepted the document (and after no_confirmation) GLP drops its cached copy of the machine's profiles; the next profile list rebuilds it. The machine restarts, so a client should expect it to be unreachable for a while. A GaggiMate (#2600) needs machine control switched on. GLP writes the settings, then each profile, then restarts the machine. Profiles that are not in the backup stay, the Wi-Fi settings, the MQTT login and the maintenance counters are not written, and it is also refused while the machine flushes, grinds or is in hot water mode.
          */
         post: {
             parameters: {
@@ -7404,7 +7569,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description The backup's own machine; for a backup of a deleted machine, a registered Gaggiuino machine the user chose */
+                        /** @description The backup's own machine; for a backup of a deleted machine, a registered machine of the same type the user chose */
                         machineId: number;
                     };
                 };
@@ -7431,6 +7596,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description machine_control_disabled: a GaggiMate restore needs machine control switched on; nothing was sent */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MachineBackupError"];
+                    };
+                };
                 /** @description Backup not found (also when it belongs to another registered machine), or unknown machine */
                 404: {
                     headers: {
@@ -7440,7 +7614,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nothing was sent to the machine. operation_running: another backup or restore of this machine, or a profile push to it, is running; machine_busy (with reason): brewing, steaming, descaling or a firmware update; pending_profile_changes: GLP has profile changes for this machine that were not sent yet; invalid_backup: this backup with the machine's current secrets is larger than the machine accepts */
+                /** @description Nothing was sent to the machine. operation_running: another backup or restore of this machine, or a profile push to it, is running; machine_busy (with reason): brewing, steaming, descaling or a firmware update; pending_profile_changes: GLP has profile changes for this machine that were not sent yet; invalid_backup: this backup is for the other machine type, cannot be written, or is larger than the machine accepts with its current secrets */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7472,7 +7646,7 @@ export interface paths {
                         "application/json": components["schemas"]["MachineBackupError"];
                     };
                 };
-                /** @description unsupported_machine when it is not a Gaggiuino machine; unsupported_firmware when its firmware has no settings backup */
+                /** @description unsupported_machine when its type has no settings backups; unsupported_firmware when its firmware has no settings backup */
                 501: {
                     headers: {
                         [name: string]: unknown;
@@ -7481,7 +7655,7 @@ export interface paths {
                         "application/json": components["schemas"]["MachineBackupError"];
                     };
                 };
-                /** @description machine_unreachable: the machine's state or current backup could not be read, nothing was sent; invalid_backup: the machine's current backup cannot be read, so its secrets cannot be kept, nothing was sent, also when the machine's current backup cannot be stored as the pre-restore backup; restore_rejected: the machine refused the backup (machineError holds its text), nothing changed; no_confirmation: the machine did not answer after the backup was sent, it may already be restarting */
+                /** @description machine_unreachable: the machine's state or current backup could not be read, nothing was sent; invalid_backup: the machine's current backup cannot be read, so its secrets cannot be kept, nothing was sent, also when the machine's current backup cannot be stored as the pre-restore backup; restore_rejected: the machine refused the backup (machineError holds its text), nothing changed; no_confirmation: the machine did not answer after the backup was sent, it may already be restarting; restore_incomplete: a GaggiMate took the settings but not every profile, it was not restarted */
                 502: {
                     headers: {
                         [name: string]: unknown;
@@ -7602,7 +7776,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Invalid payload */
+                /** @description Invalid payload, or host resolves to a private/blocked address. Code type_has_shots: a machine with shots cannot change to or from type other (#2602) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7802,6 +7976,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/machines/{id}/ingest-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a machine of type other has a token for the open interface (#2602) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description When the token was created; never the token itself */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Unix milliseconds; null without a token */
+                            createdAt: number | null;
+                        };
+                    };
+                };
+                /** @description The machine is not of type other */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Machine not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Create the machine's token for the open interface (#2602) and end its old one */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The new token. GLP stores only its hash, so this is the one time it can be read */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            token: string;
+                        };
+                    };
+                };
+                /** @description The machine is not of type other */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Machine not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ingest/v0/shots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a finished shot to GLP from a machine's own firmware (open interface,
+         * @description Version 0, may still change. Safe to repeat: the same shot sent again is stored once, and a deleted shot does not come back. With `dryRun=1` nothing is stored and the answer names every problem. Limited to 60 requests per minute and machine and to 1 MiB per request.
+         */
+        post: {
+            parameters: {
+                query?: {
+                    /** @description Only check the shot */
+                    dryRun?: "1";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["IngestShot"];
+                };
+            };
+            responses: {
+                /** @description The shot was sent before (duplicate), or a dry run found no problem (valid) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IngestResult"];
+                    };
+                };
+                /** @description The shot was stored */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IngestResult"];
+                    };
+                };
+                /** @description The shot does not match the format; do not send it again unchanged */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IngestProblems"];
+                    };
+                };
+                /** @description No or unknown machine token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The machine is disabled in GLP */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description { error, code: shot_id_reused, id }: shotId already names a shot with other content; do not send it again */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The request is larger than 1 MiB */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/machines/{id}/new-shot-epoch": {
         parameters: {
             query?: never;
@@ -7813,7 +8179,7 @@ export interface paths {
         put?: never;
         /**
          * Start a new shot numbering for a machine whose sync is stalled (#2351)
-         * @description Answers the Settings → Machines notice for a machine whose GET /api/status machines[].syncStalled is true. Starts the machine's next counter epoch through the same code as an automatic counter reset; the next sync imports the machine's shots under new GLP numbers and leaves stored shots alone. Acts only while the sync is stalled, so a repeated request starts nothing.
+         * @description Answers the Settings → Machines notice for a machine whose GET /api/status machines[].syncStalled is true. Starts the machine's next counter epoch through the same code as an automatic counter reset and starts a sync, which imports the machine's shots under new GLP numbers and leaves stored shots alone. Acts only while the sync is stalled, so a repeated request starts nothing.
          */
         post: {
             parameters: {
@@ -8761,6 +9127,13 @@ export interface paths {
                         "application/octet-stream": string;
                     };
                 };
+                /** @description Under the Home Assistant Supervisor, the request did not arrive through Ingress (#2648) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description Not a dev-channel build — route does not exist */
                 404: {
                     headers: {
@@ -8827,6 +9200,13 @@ export interface paths {
                 };
                 /** @description No file uploaded, not a SQLite database (magic-byte check), or the uploaded database failed validation (integrity_check / schema probe) */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Under the Home Assistant Supervisor, the request did not arrive through Ingress (#2648) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8952,7 +9332,7 @@ export interface paths {
                     "application/json": {
                         /** @description Omit for a full export (default); an empty array exports only the envelope. */
                         sections?: ("shots" | "maintenance" | "orders" | "machines" | "settings" | "secrets")[];
-                        /** @description If given and non-empty, an encrypted `secrets` field (API token + MQTT credentials) is added to the bundle — only if 'secrets' is also in `sections` (or `sections` is omitted). */
+                        /** @description If given and non-empty, an encrypted `secrets` field (API token + MQTT credentials) is added to the bundle — only if 'secrets' is also in `sections` (or `sections` is omitted). Under the Supervisor the MQTT credentials are only included for a request through Home Assistant Ingress. */
                         passphrase?: string;
                     };
                 };
@@ -8963,6 +9343,8 @@ export interface paths {
                     headers: {
                         /** @description Approximate upper-ish bound on the response body size in bytes (decimal ASCII, like Content-Length), for a client-side determinate progress bar. NOT exact — the body is DEFLATE-compressed and the per-shot term is a constant guess; clients clamp displayed progress at 99 % until the stream ends and treat a missing/zero/non-numeric value as indeterminate. Stat-only on the server (no image or shot row is opened to compute it). */
                         "X-GLP-Backup-Estimate"?: number;
+                        /** @description omitted when a passphrase was given but the MQTT credentials were left out because the request did not come through Home Assistant Ingress; absent otherwise */
+                        "X-GLP-Mqtt-Login"?: "omitted";
                         [name: string]: unknown;
                     };
                     content: {
@@ -9096,6 +9478,8 @@ export interface paths {
                             maintenanceLogTotal?: number;
                             orders?: number;
                             ordersTotal?: number;
+                            /** @description Shot annotations in the file that fail validation and are left out */
+                            annotationsSkipped?: number;
                             machines?: number;
                             settings?: boolean;
                             /** @description Number of backup images actually written to disk */
@@ -9123,6 +9507,8 @@ export interface paths {
                                 maintenanceLogTotal?: number;
                                 orders?: number;
                                 ordersTotal?: number;
+                                /** @description Shot annotations in the file that fail validation and are left out */
+                                annotationsSkipped?: number;
                                 machines?: number;
                                 /** @description Machine profile changes not yet sent to a machine that restoring the machines section would discard */
                                 pendingProfileChanges?: number;
@@ -9195,6 +9581,8 @@ export interface paths {
                         "application/json": components["schemas"]["Bean"] & {
                             /** @description e.g. builtin:<id>, custom-shopify, generic-shopify, jsonld, opengraph */
                             importMethod?: string;
+                            /** @description The shop's currency when it is not EUR; price_eur is null then. */
+                            priceCurrency?: string;
                             /** @description Candidate recipes parsed from the page's brew-guide accordion, if any (#451). */
                             extraBrewRecipes?: Record<string, never>[];
                             duplicateWarning?: {
@@ -9304,6 +9692,8 @@ export interface paths {
                         "application/json": components["schemas"]["Bean"] & {
                             /** @description e.g. builtin:<id>, custom-shopify, generic-shopify */
                             importMethod?: string;
+                            /** @description The shop's currency when it is not EUR; price_eur is null then. */
+                            priceCurrency?: string;
                             /** @description Candidate recipes parsed from the page's brew-guide accordion, if any (#451). */
                             extraBrewRecipes?: Record<string, never>[];
                             duplicateWarning?: {
@@ -9422,6 +9812,52 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description A finished shot sent by a machine's own firmware (#2602). An optional field that was not measured is left out or null, never 0. Fields not listed here are ignored and named in the answer. */
+        IngestShot: {
+            /** @description The firmware's own id of the shot, unique for this machine for ever */
+            shotId: string;
+            /**
+             * Format: date-time
+             * @description Start of the shot with time zone; without it GLP uses the time of arrival minus the duration
+             */
+            startedAt?: string | null;
+            durationS: number;
+            profileName?: string | null;
+            firmware?: {
+                name?: string | null;
+                version?: string | null;
+            } | null;
+            /** @description timeS and at least one more series, each with as many values as timeS; null is a missing reading */
+            samples: {
+                /** @description Seconds since the start of the shot, never decreasing */
+                timeS: number[];
+                pressureBar?: (number | null)[] | null;
+                /** @description Water flow of the pump */
+                flowMlS?: (number | null)[] | null;
+                temperatureC?: (number | null)[] | null;
+                /** @description Weight of the drink on the scale */
+                weightG?: (number | null)[] | null;
+            };
+            /** @description Electrical energy the machine used during the shot */
+            energyWh?: number | null;
+        };
+        IngestResult: {
+            /** @enum {string} */
+            status: "stored" | "duplicate" | "valid";
+            /** @description GLP's id of the shot; absent for a dry run */
+            id?: number;
+            /** @description Sent fields the format does not know, for example a misspelled one */
+            ignored: string[];
+        };
+        IngestProblems: {
+            error: string;
+            problems?: {
+                /** @example samples.pressureBar[3] */
+                field: string;
+                message: string;
+            }[];
+            ignored?: string[];
+        };
         Ok: {
             /** @example true */
             ok: boolean;
@@ -9479,7 +9915,7 @@ export interface components {
             beanId?: number | null;
             /** @description Bean name for this part */
             coffee: string;
-            /** @description Grams this part contributed — must be greater than 0 */
+            /** @description Grams this part contributed */
             grams: number;
         };
         /** @description User-supplied metadata attached to a shot. */
@@ -9516,6 +9952,10 @@ export interface components {
                 haUserId?: string;
                 orderId?: string;
             };
+            /** @description Milk in ml really taken from the stock for this shot; set by the server, a sent value is ignored */
+            milkBookedMl?: number;
+            /** @description false when the chosen frozen portion was already empty, so nothing was taken; set by the server, a sent value is ignored */
+            frozenPortionBooked?: boolean;
             /** @description Library bean the shot used (#450) — drives bean-stock/age math */
             beanId?: number | null;
             /** @description Library basket the shot used (#635) */
@@ -9655,6 +10095,10 @@ export interface components {
             targetFlowMlS: number | null;
             /** @description Mean target temperature */
             targetTempC: number | null;
+            /** @description Energy in Wh the machine's own meter counted during the brew; null when the machine reports none or GLP did not watch the brew live */
+            energyWh: number | null;
+            /** @description Cost of energyWh in EUR at the user's electricity price, else at the machine's price when the shot was imported; null without a price */
+            energyCostEur: number | null;
         };
         /** @description Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics. */
         AnalyticsReport: {
@@ -9687,6 +10131,25 @@ export interface components {
             /** @description The selected "Did you know?" facts (#1467, #2320), in a fixed order; empty with fewer than three. Go only picks a fact and returns its raw values, the browser formats them */
             facts: components["schemas"]["AnalyticsFact"][];
             worldMap: components["schemas"]["AnalyticsWorldMap"];
+            /** @description Energy the machines' own meters counted in the period (#2511), heating up and idling included; ignores the search text. Null when none was recorded */
+            energy: {
+                /** @description Energy of the period in Wh */
+                wh: number;
+                /** @description Its cost in EUR; null when a day has no price */
+                costEur: number | null;
+                /**
+                 * @description What one bar covers: a day up to 30 days, else a week
+                 * @enum {string}
+                 */
+                bucket: "day" | "week";
+                /** @description From the first recorded day to today without gaps, oldest first */
+                bars: {
+                    /** @description Local day YYYY-MM-DD; of a week its Monday */
+                    start: string;
+                    wh: number;
+                    costEur: number | null;
+                }[];
+            } | null;
         };
         /** @description The Dial-In page (#1465, #2382): the bean options, the shown bean, its newest rows, the verdict and the values every shown shot shares. GET /api/analytics/dialin. */
         AnalyticsDialinPage: {
@@ -10140,13 +10603,13 @@ export interface components {
         };
         /** @description The Your recipe on average card (#1467, #2320): averages over the window's scored shots. Every field is null when no shot carries it. */
         AnalyticsRecipe: {
-            /** @description Mean dose in grams of the shots with a dose, rounded to 0.1 */
+            /** @description Mean dose in grams of the shots that carry both dose and yield, rounded to 0.1; without such a shot, the mean over the shots with a dose only (#2651) */
             dose: number | null;
-            /** @description Mean yield in grams of the shots with a yield, rounded to 0.1 */
+            /** @description Mean yield in grams of the shots that carry both dose and yield, rounded to 0.1; without such a shot, null when a shot has a dose, else the mean over the shots with a yield (#2651) */
             yield: number | null;
-            /** @description Mean of the per-shot yield/dose ratios of the shots with both, rounded to 0.1; null when no shot has both (#2414) */
+            /** @description Mean of the per-shot yield/dose ratios of the shots that carry both, rounded to 0.1; null when no shot has both (#2414, #2651) */
             ratio: number | null;
-            /** @description How many shots the ratio averages over (#2414) */
+            /** @description How many shots dose, yield and ratio average over (#2414, #2651) */
             ratioShots: number;
             /** @description Mean shot duration in whole seconds */
             time: number | null;
@@ -10432,7 +10895,7 @@ export interface components {
                     remainingCount?: number;
                     /** @description Unix ms */
                     thawedAt?: number | null;
-                    /** @description The portion's own age in days (frozen time counts at a twentieth), computed on read for the current bag's portions (#2388); absent without a roast date */
+                    /** @description The portion's own age in days (frozen time counts at a twentieth), computed on read (#2388); absent without a roast date */
                     ageDays?: number;
                     /**
                      * @description The portion age's freshness band under the bean's windows, computed on read with ageDays (#2388)
@@ -10465,6 +10928,8 @@ export interface components {
             consumedG?: number;
             /** @description Grams still in the freezer: every portion not thawed, its remaining count times its weight, summed over all bags and rounded to 0.1 g. Computed on read (#2293); absent when nothing is frozen */
             frozenG?: number;
+            /** @description Grams left outside the freezer: per tracked bag its remainingG minus what is frozen from it, never below 0, summed and rounded to 0.1 g. Computed on read (#2610); absent when nothing of a tracked bag is frozen */
+            looseG?: number;
             /** @description The roast age of the current bag (else the bean's roast date) and its freshness band, computed on read (#2388); absent without a usable roast date */
             freshness?: components["schemas"]["BeanFreshness"];
         };
@@ -10522,7 +10987,7 @@ export interface components {
         };
         /** @description A new Gaggiuino profile drafted from a library bean (#2494): the fixed four-phase skeleton, gentler for a decaf or natural-process bean, and the recipe from the bean's 1:N brew ratio (18 g in; 36 g out and ratio 2 without one). The profile editor fills its form with it as served. */
         ProfileDraft: {
-            /** @description The bean's name plus (Vorschlag), else Neues Profil */
+            /** @description The bean's name marked as a suggestion, else New profile, in the requested language */
             name: string;
             waterTemperature: number;
             recipe: {
@@ -10822,6 +11287,8 @@ export interface components {
             /** @description Default true (absent = on) */
             notify_low_stock?: boolean;
             /** @description Default true (absent = on) */
+            notify_maintenance_due?: boolean;
+            /** @description Default true (absent = on) */
             notify_shop_state?: boolean;
             /** @description Default true (absent = on) */
             notify_new_order?: boolean;
@@ -10834,13 +11301,16 @@ export interface components {
             notify_preheat_ready: boolean;
             /** @description Notify when a bean's stock runs low (absent in storage = on) */
             notify_low_stock: boolean;
-            /** @description notify.<service> that receives both, the same device as the barista's new-order notification; null = no device, nothing is sent */
+            /** @description Notify when a maintenance task becomes due (absent in storage = on) */
+            notify_maintenance_due: boolean;
+            /** @description notify.<service> that receives all three, the same device as the barista's new-order notification; null = no device, nothing is sent */
             baristaNotifyService: string | null;
         };
-        /** @description Partial update of the two toggles; the device is read-only here (chosen in the Orders panel) */
+        /** @description Partial update of the three toggles; the device is read-only here (chosen in the Orders panel) */
         NotifySettingsUpdate: {
             notify_preheat_ready?: boolean;
             notify_low_stock?: boolean;
+            notify_maintenance_due?: boolean;
         };
         /** @description Map of haUserId → notify service name (e.g. "notify.mobile_app_phone") */
         NotifyMapping: {
@@ -10887,7 +11357,7 @@ export interface components {
                 id?: number;
                 name?: string;
                 /** @enum {string} */
-                type?: "gaggiuino" | "gaggimate";
+                type?: "gaggiuino" | "gaggimate" | "other";
                 isDefault?: boolean;
                 enabled?: boolean;
                 /** @description Per-machine reachability (#1201) */
@@ -10920,7 +11390,7 @@ export interface components {
             id: number;
             name: string;
             /** @enum {string} */
-            type: "gaggiuino" | "gaggimate";
+            type: "gaggiuino" | "gaggimate" | "other";
             host: string;
             switchEntity: string | null;
             /** @description #701 accent color — either {preset} or {a,b} hex colors; null when unset */
@@ -10936,16 +11406,23 @@ export interface components {
             /** @description Unix ms */
             createdAt: number;
         };
-        /** @description A stored Gaggiuino settings backup (#1878), metadata only; GLP never stores the machine's Wi-Fi block or its MQTT/visualizer credentials */
+        /** @description A stored settings backup of a Gaggiuino (#1878) or a GaggiMate (#2600), metadata only; GLP never stores the machine's Wi-Fi settings or its MQTT/visualizer credentials */
         MachineBackup: {
             id: number;
             /** @description may name a deleted machine; its backups are kept */
             machineId: number;
+            /**
+             * @description The machine type the document is for; it can only be restored onto that type
+             * @enum {string}
+             */
+            machineType: "gaggiuino" | "gaggimate";
             /** @description Unix ms */
             createdAt: number;
             /** @enum {string} */
             kind: "manual" | "scheduled" | "pre_update" | "uploaded";
+            /** @description The display firmware on a GaggiMate */
             firmwareCore: string;
+            /** @description The controller firmware on a GaggiMate */
             firmwareFrontend: string;
             profileCount: number;
             sizeBytes: number;
@@ -10954,7 +11431,7 @@ export interface components {
         };
         /** @description One stored backup with its document (#1878). The document never holds the machine's Wi-Fi block or its MQTT/visualizer credentials */
         MachineBackupDetail: components["schemas"]["MachineBackup"] & {
-            /** @description The stored gaggiuino-settings document, without secrets */
+            /** @description The stored document (format gaggiuino-settings or gaggimate-settings), without secrets */
             document: {
                 [key: string]: unknown;
             };
@@ -10962,16 +11439,16 @@ export interface components {
         MachineBackupError: {
             error: string;
             /** @enum {string} */
-            code: "unsupported_machine" | "unsupported_firmware" | "machine_unreachable" | "invalid_backup" | "machine_busy" | "operation_running" | "pre_update_backup_failed" | "pre_restore_backup_failed" | "pending_profile_changes" | "restore_rejected" | "no_confirmation";
+            code: "unsupported_machine" | "unsupported_firmware" | "machine_unreachable" | "invalid_backup" | "machine_busy" | "operation_running" | "pre_update_backup_failed" | "pre_restore_backup_failed" | "pending_profile_changes" | "restore_rejected" | "no_confirmation" | "restore_incomplete" | "machine_control_disabled";
             /**
-             * @description Only with code machine_busy from the restore route: what the machine is doing
+             * @description Only with code machine_busy from the restore route, when GLP can name what the machine is doing
              * @enum {string}
              */
             reason?: "brew" | "steam" | "descale" | "firmware_update";
             /** @description Only with code restore_rejected: the machine's own error text, untranslated; render escaped */
             machineError?: string;
         };
-        /** @description Automatic backup schedule and retention of one Gaggiuino machine (#1878); defaults daily and 10. keepAutomatic limits only scheduled backups: manual, pre-update and uploaded backups are never removed automatically */
+        /** @description Automatic backup schedule and retention of one Gaggiuino or GaggiMate machine (#1878, #2600); defaults daily and 10. keepAutomatic limits only scheduled backups: manual, pre-update and uploaded backups are never removed automatically */
         MachineBackupSettings: {
             machineId: number;
             /** @enum {string} */
@@ -10981,7 +11458,7 @@ export interface components {
         MachineInput: {
             name: string;
             /** @enum {string} */
-            type: "gaggiuino" | "gaggimate";
+            type: "gaggiuino" | "gaggimate" | "other";
             /** @description Hostname or host:port, e.g. gaggiuino.local or 192.168.1.50 */
             host: string;
             /** @description HA switch entity id for this machine's power outlet */
@@ -11071,6 +11548,8 @@ export interface components {
             pressure: number | null;
             /** @description #902 idle stats: current water level */
             waterLevel: number | null;
+            /** @description #2511: the machine's current electrical load in W, while idle and in every session; null when it reports none */
+            powerW: number | null;
             /** @description #1409: active GaggiMate machine warning keys (water, flush, switch, scaleConnected, scaleBattery, temperature, backflush, descaling); empty for Gaggiuino */
             machineWarnings: string[];
             /** @description #1409: GaggiMate reports a firmware update; always false for Gaggiuino */
@@ -11142,6 +11621,13 @@ export interface components {
             annotations?: Record<string, never>;
             coffee_library?: components["schemas"]["Library"];
             blocklist?: number[];
+            /** @description Ids of the shots machines sent through the open interface (#2652), so a shot sent again after a restore is recognised */
+            ingest_shots?: {
+                machineId: number;
+                externalId: string;
+                contentHash: string;
+                shotId: number;
+            }[];
             /** @description { [shotId]: deletedAtEpochMs } */
             trash?: Record<string, never>;
             maintenance?: Record<string, never>[];
@@ -11210,6 +11696,8 @@ export interface components {
             frozenAt?: number;
             portionCount: number;
             portionWeight_g: number;
+            /** @description The bag the portions come from (#2607), default the current one; 404 when the bean has no such bag */
+            bagId?: number;
         };
         ThawPortionInput: {
             portionId: number;
@@ -11223,6 +11711,8 @@ export interface components {
             frozenAt?: number;
             /** @description Set absolutely, re-clamped to [0, portionCount] */
             remainingCount?: number;
+            /** @description Moves the portion to this bag of the same bean (#2607); 404 when there is none */
+            bagId?: number;
         };
         /** @description GET/POST /api/shots/defaults (#654) — per-install values pre-filled into a new shot's annotation panel. Mirrors go/internal/shots/defaults.go's DEFAULTS-merged blob: all seven keys are always present, nil values stay null and grinder stays a string. */
         ShotDefaults: {
@@ -11368,7 +11858,7 @@ export interface components {
         };
         /** @description GET /api/machine/firmware/version — installed vs latest release; latest/releaseUrl are null when no matching release was found. */
         FirmwareVersion: {
-            /** @description Controller firmware hash (the machine's coreVersion). */
+            /** @description Controller firmware hash (the machine's coreVersion); on a GaggiMate the version it reports over the live connection, null without a connection. */
             installed: string | null;
             /** @description Frontend firmware hash (the machine's frontVersion); null when the firmware does not report it. */
             installedFrontend?: string | null;
@@ -11378,13 +11868,15 @@ export interface components {
             /** @description True when the controller and the frontend report different hashes: the last update did not finish. */
             partial?: boolean;
             releaseUrl: string | null;
+            /** @description GaggiMate only: the release channel set on the machine, latest or nightly. */
+            channel?: string | null;
         };
-        /** @description GET /api/machine/firmware/progress — the machine's own OTA progress payload, passed through verbatim. Firmware main-8aaf6f0 and later add an optional migration object for the partition migration that runs after an update; older firmware omits it. */
+        /** @description GET /api/machine/firmware/progress — the machine's own OTA progress payload, passed through verbatim; for a GaggiMate translated into the same format. Firmware main-8aaf6f0 and later add an optional migration object for the partition migration that runs after an update; older firmware omits it. */
         FirmwareProgress: {
             /** @description IDLE | IN_PROGRESS | SUCCESS | ERROR */
             status?: string;
             progress?: number;
-            /** @description C_FW | F_FW | F_FS */
+            /** @description C_FW | F_FW | F_FS, on a GaggiMate C_FW | D_FW (display firmware) */
             type?: string;
             migration?: components["schemas"]["FirmwareMigration"];
         } & {
@@ -11419,8 +11911,8 @@ export interface components {
         MachineSaveInput: {
             name: string;
             /** @enum {string} */
-            type: "gaggiuino" | "gaggimate";
-            /** @description Hostname or host:port, e.g. gaggiuino.local or 192.168.1.50 */
+            type: "gaggiuino" | "gaggimate" | "other";
+            /** @description Hostname or host:port, e.g. gaggiuino.local or 192.168.1.50. Ignored and stored empty for type other (#2602), whose firmware sends its shots to GLP */
             host: string;
             /** @description HA switch entity id for this machine's power outlet */
             switchEntity?: string | null;
@@ -11461,8 +11953,15 @@ export interface components {
             /** @description Whether a password is stored (never the password itself, #1050) */
             hasPassword: boolean;
             prefix: string;
+            /** @description Whether GLP connects to the broker over TLS */
+            tls: boolean;
+            /**
+             * @description State of the live MQTT connection: off when MQTT is not active or no broker is set; waiting when the machine was not reachable yet, so GLP has not started a connection.
+             * @enum {string}
+             */
+            connection?: "off" | "waiting" | "connecting" | "connected" | "refused" | "unreachable";
         };
-        /** @description POST /api/mqtt/settings request body (go/internal/mqtt's parseSettings). Only transport is required; every other field is optional and keeps its current value (or schema default) when omitted. password is write-only (absent keeps the stored password unchanged, #1050) and clearPassword wipes it regardless (#1062). */
+        /** @description POST /api/mqtt/settings request body (go/internal/mqtt's parseSettings). Only transport is required; every other field is optional and an omitted one is reset to its default. password is write-only: an omitted password keeps the stored one as long as the broker stays the same (MergeCredentials), and clearPassword wipes it regardless (#1062). */
         MqttSettingsInput: {
             /** @enum {string} */
             transport: "websocket" | "mqtt";
@@ -11476,6 +11975,8 @@ export interface components {
             /** @description Write-only: with an empty or absent password, use the password of the broker found through Supervisor discovery. */
             useDiscoveredPassword?: boolean;
             prefix?: string;
+            /** @description Connect over TLS and verify the broker's certificate; defaults to false. Turning it off drops the stored password. */
+            tls?: boolean;
         };
         /** @description GET/POST /api/mcp/settings response (go/internal/mcp's SettingsView): the stored MCP toggles plus developerToolsAvailable, which reports whether this build offers the developer tools at all (the GLP_DEV_BUILD channel — allowDeveloperTools can only be stored true on such a build). */
         McpSettings: {

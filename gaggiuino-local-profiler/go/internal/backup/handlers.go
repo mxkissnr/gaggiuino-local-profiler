@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/achievements"
@@ -99,6 +100,10 @@ type Handlers struct {
 	deps Dependencies
 	rl   *ratelimit.KeyedLimiter
 
+	// restoring lets one restore upload be spooled and parsed at a time, so
+	// parallel uploads cannot fill the disk or the memory.
+	restoring sync.Mutex
+
 	// onExported runs after a backup export has been written completely and
 	// without error — both GET /api/backup's legacy JSON and POST
 	// /api/backup's zip. Set via SetOnExported by cmd/server, which uses it
@@ -182,7 +187,7 @@ func (h *Handlers) getBackup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "Rate limit exceeded")
 		return
 	}
-	small, err := h.deps.gatherSmallSections("")
+	small, err := h.deps.gatherSmallSections("", false)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -246,7 +251,11 @@ func (h *Handlers) postBackup(w http.ResponseWriter, r *http.Request) {
 	// sections, secrets encryption) runs before the first byte of the
 	// response — a failure here is a proper 500. Once the 200 + partial
 	// zip is on the wire an error can only be logged (see writeBundleJSON).
-	small, err := h.deps.gatherSmallSections(body.Passphrase)
+	//
+	// The caller picks the passphrase, so encryption does not protect the
+	// broker login from the caller: only an owner request gets it.
+	owner := auth.IsOwnerRequest(r)
+	small, err := h.deps.gatherSmallSections(body.Passphrase, owner)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -267,6 +276,9 @@ func (h *Handlers) postBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.Passphrase != "" && !owner {
+		w.Header().Set("X-GLP-Mqtt-Login", "omitted")
+	}
 	w.Header().Set("X-GLP-Backup-Estimate", strconv.FormatInt(est, 10))
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="glp-backup-%s.zip"`, backupTimestamp()))

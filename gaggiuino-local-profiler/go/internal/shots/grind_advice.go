@@ -36,33 +36,35 @@ type grindEdges struct{ farShort, short, long, farLong float64 }
 // shot has one (#1504), else the defaults.
 func grindEdgesFor(target *TimeTarget) grindEdges {
 	if target != nil && target.MinS < target.MaxS {
-		return grindEdges{
-			farShort: float64(target.MinS - 7),
-			short:    float64(target.MinS - 2),
-			long:     float64(target.MaxS + 7),
-			farLong:  float64(target.MaxS + 15),
-		}
+		return windowGrindEdges(float64(target.MinS), float64(target.MaxS))
 	}
 	return grindEdges{farShort: grindFarShortS, short: grindShortS, long: grindLongS, farLong: grindFarLongS}
 }
 
-// ShotGrindAdvice is the grind verdict for one shot in lang. target is the
-// shot's resolved profile time window (ScoreDetail.TimeTarget), nil for none.
+// windowGrindEdges are the edges around a time window in seconds; the Dial-In
+// wizard's next grind uses them too (#2630).
+func windowGrindEdges(low, high float64) grindEdges {
+	return grindEdges{farShort: low - 7, short: low - 2, long: high + 7, farLong: high + 15}
+}
+
+// ShotGrindAdvice is the grind verdict for one shot in lang. targets are the
+// ones it was scored against (ScoreDetail.Targets): the profile time window and
+// the bean, whose own brew ratio replaces the classic window.
 // It returns nil when there is nothing to say (a shot without a duration),
 // and a "none" advice when nothing was extracted or the shot was aborted (the
 // score's own rules, so a shot without a score gets no grind direction
 // either, #2248, #2272).
-func ShotGrindAdvice(shot Shot, target *TimeTarget, lang string) *GrindAdvice {
+func ShotGrindAdvice(shot Shot, targets ScoreTargets, lang string) *GrindAdvice {
 	if shot == nil {
 		return nil
 	}
-	if noExtraction(extractScoreSeries(shot["datapoints"])) {
+	if nothingExtracted(extractScoreSeries(shot["datapoints"])) {
 		return &GrindAdvice{Type: "none", Icon: "none", Text: cardText(lang, "no_extraction")}
 	}
 	if isAbortedShot(shot) {
 		return &GrindAdvice{Type: "none", Icon: "none", Text: cardTextf(lang, "aborted", fixed0(shotSecs(shot)))}
 	}
-	return applyShotTaste(timeGrindAdvice(shot, target, lang), shot, target, lang)
+	return applyShotTaste(timeGrindAdvice(shot, targets, lang), shot, targets.Time, lang)
 }
 
 // shotSecs is the shot's duration in seconds (stored in tenths).
@@ -82,7 +84,7 @@ func fixed0(v float64) string {
 // shot that ended on its phase time (#2266) skips the duration bands: only
 // channeling and the ratio can speak, else it says the time is not a grind
 // signal.
-func timeGrindAdvice(shot Shot, target *TimeTarget, lang string) *GrindAdvice {
+func timeGrindAdvice(shot Shot, targets ScoreTargets, lang string) *GrindAdvice {
 	secs := shotSecs(shot)
 	if secs < abortedShotS {
 		return nil
@@ -94,7 +96,7 @@ func timeGrindAdvice(shot Shot, target *TimeTarget, lang string) *GrindAdvice {
 		return &GrindAdvice{Type: "warning", Icon: "channeling", Text: cardText(lang, "grind_channeling")}
 	}
 	s := fixed0(secs)
-	e := grindEdgesFor(target)
+	e := grindEdgesFor(targets.Time)
 	phaseTimed := endedOnPhaseTime(shot)
 	if !phaseTimed {
 		switch {
@@ -108,15 +110,23 @@ func timeGrindAdvice(shot Shot, target *TimeTarget, lang string) *GrindAdvice {
 			return &GrindAdvice{Type: "coarser", Icon: "coarser", Text: cardTextf(lang, "grind_long_slight", s)}
 		}
 	}
-	// The duration is fine: check the brew ratio against the classic espresso
-	// window (1:1.8-2.2). The yield is machine-stopped, so this is dose/yield
-	// guidance rather than a grind direction.
+	// The duration is fine: check the brew ratio against the bean's own target,
+	// or without one against the classic espresso window (1:1.8-2.2). The yield
+	// is machine-stopped, so this is dose/yield guidance rather than a grind
+	// direction.
 	if r, ok := adviceRatio(shot); ok {
-		if r > 2.3 {
-			return &GrindAdvice{Type: "warning", Icon: "ratio", Text: cardTextf(lang, "ratio_high", fixed1(r))}
+		low, high, suffix, args := 1.7, 2.3, "", []any{localNum(lang, fixed1(r))}
+		if targets.Bean != nil {
+			if want, ok := parseBrewRatioTarget(targets.Bean.BrewRatio); ok {
+				low, high = want-beanRatioTolerance, want+beanRatioTolerance
+				suffix, args = "_bean", append(args, localNum(lang, fixed1(want)))
+			}
 		}
-		if r < 1.7 {
-			return &GrindAdvice{Type: "warning", Icon: "ratio", Text: cardTextf(lang, "ratio_low", fixed1(r))}
+		if r > high {
+			return &GrindAdvice{Type: "warning", Icon: "ratio", Text: cardTextf(lang, "ratio_high"+suffix, args...)}
+		}
+		if r < low {
+			return &GrindAdvice{Type: "warning", Icon: "ratio", Text: cardTextf(lang, "ratio_low"+suffix, args...)}
 		}
 	}
 	if phaseTimed {
@@ -124,7 +134,7 @@ func timeGrindAdvice(shot Shot, target *TimeTarget, lang string) *GrindAdvice {
 	}
 	text := cardText(lang, "grind_ok") + " – " + s + " s"
 	if avgP, ok := extractionPressure(pressures); ok && avgP > 0 {
-		text += ", " + fixed1(avgP) + " bar Ø"
+		text += ", " + localNum(lang, fixed1(avgP)) + " bar\u00a0Ø"
 	}
 	return &GrindAdvice{Type: "ok", Icon: "ok", Text: text}
 }
@@ -179,7 +189,7 @@ func shotTasteOutcome(tag, dir string, timeFarOff bool) string {
 // It never overrides a warning (channeling, ratio) or the phase-time "none"
 // base, which gives no direction for a tag to refine (#2266).
 func applyShotTaste(base *GrindAdvice, shot Shot, target *TimeTarget, lang string) *GrindAdvice {
-	tag := tasteTagOf(toMap(shot["annotation"]))
+	tag := shot.Annotation().TasteTag
 	if base == nil || tag == "" || base.Type == "warning" {
 		return base
 	}

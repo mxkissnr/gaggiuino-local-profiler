@@ -78,13 +78,19 @@ const ACH_STAMP_MOTIFS: Record<string, Html> = {
   clock:  html`<circle cx="27" cy="26.6" r="8.4"/><path d="M27 20.9v5.7l4 2.3"/>`,
 };
 
+// The number a text stamp shows, '' for a drawn motif.
+function stampText(stampKey: string): string {
+  if (ACH_STAMP_MOTIFS[stampKey]) return '';
+  return stampKey === '5x' ? '5×' : String(stampKey);
+}
+
 function stampInnerSvg(stampKey: string): Html {
   const motif = ACH_STAMP_MOTIFS[stampKey];
   if (motif) return motif;
   // Text stamps ('90', '1:2', '30d', …) need no artwork — '5x' is the one
   // exception that's spelled out differently than it's stored, matching
   // the prototype's __STAMP_X5__.
-  const txt = stampKey === '5x' ? '5×' : String(stampKey);
+  const txt = stampText(stampKey);
   const size = txt.length <= 2 ? 13 : (txt.length === 3 ? 11 : 9.4);
   return html`<text x="27" y="27" text-anchor="middle" dominant-baseline="central" font-size="${esc(size)}" font-weight="700" fill="currentColor" stroke="none" style="font-family:Figtree,sans-serif;letter-spacing:-.02em">${esc(txt)}</text>`;
 }
@@ -267,7 +273,10 @@ export function achDetail(b: Achievement): { title: string; sub: string; body: H
 export function fieldHtml(b: Achievement, nowSec: number = Date.now() / 1000): Html {
   const rot = askewDeg(b.id);
   const secretLocked = b.secret && !b.unlocked;
-  const label = secretLocked ? t('ach_card_secret') : (badgeName(b) || '');
+  const name = secretLocked ? t('ach_card_secret') : (badgeName(b) || '');
+  // #2632: the name a screen reader says includes the number on the stamp.
+  const number = b.unlocked ? stampText(b.stamp) : '';
+  const label = number && !name.includes(number) ? `${name} (${number})` : name;
   const cls = `ach-field${b.unlocked ? ' ach-got' : ''}${secretLocked ? ' ach-secret' : ''}${isWetInk(b, nowSec) ? ' ach-wet' : ''}`;
   return html`<button type="button" class="${esc(cls)}"
       style="--ach-rot:${esc(rot)}deg" data-ach-id="${esc(b.id)}" aria-label="${esc(label)}">
@@ -351,7 +360,7 @@ export function achPageHtml(
         <div class="ach-card">
           <div class="ach-frame"></div>
           <div class="ach-head">
-            <span class="ach-brand">Gaggiuino Local Profiler</span>
+            <span class="ach-brand">Golden Layer Project</span>
             <span class="ach-title serif-display" id="achTitle">${esc(t(CARD_NAME_KEYS[card] ?? ''))}</span>
           </div>
           <div class="ach-grid">${joinHtml(CARD_KEYS.map(key => pageHtml(byCard.get(key) || [], key, card, nowSec)))}</div>

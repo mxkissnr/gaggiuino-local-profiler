@@ -11,24 +11,24 @@ import {
   scoreClass,
   chartColors, html, joinHtml
 } from '../../utils.js';
-import { renderSidebar, updateSidebarHighlighting } from '../../components/sidebar.js';
-import { resolveHeldRoute } from '../../components/route.js';
+import { renderSidebar, revealShotMonth, updateSidebarHighlighting } from '../../components/sidebar.js';
+import type { HydratedShot } from '../../api/types.js';
+import { bootRoute, resolveHeldRoute } from '../../components/route.js';
 import { apiPortClosedHtml, tokenRateLimitedHtml }            from '../../components/api-port-notice.js';
 import { calcShotScore, shotUsedBeanTarget, shotPressureNote, buildGrinderGrindLabel, freshnessBeanId } from './utils.js';
 import type { ShotLike } from './utils.js';
 import { formatTimeWindow } from '../library/profile-time-target.js';
 import { mapShotDatapoints } from '../../utils.js';
-import { ensureCurves, getRawCurve, getCachedShotData, getShotMetrics, evictCurve, getCurveError } from '../../shot-curves.js';
+import { ensureCurves, fetchShotWithCurve, getRawCurve, getCachedShotData, getShotMetrics, evictCurve, getCurveError } from '../../shot-curves.js';
 import { shotHasNoExtraction, _miniShotChart } from './grind.js';
-import { renderAnnotationPanel, annotationBusy, _applyShotDefaults } from './annotation.js';
+import { renderAnnotationPanel, annotationBusy, _applyShotDefaults, renderHeroPhoto } from './annotation.js';
 import { syncAnalysisRow } from './analysis.js';
 import { markDirty }                                          from '../../live-sync.js';
 import { updatePQChart }                                      from './charts.js';
-import { renderFreshnessBadge, hideFreshnessBadge, processGroupHtml, shotSubtitleText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, tempText, loadErrorText, syncShotDetailError } from './detail-page.js';
+import { renderFreshnessBadge, renderUnknownBeanAge, hideFreshnessBadge, processGroupHtml, shotSubtitleText, similarShotsTitle, syncShotCompareButton, syncShotDateBadge, verdictComparisonText, showCoffeeRow, recipeFigures, compareSide, compareGroupsHtml, compareVerdictText, scoreDeltaTone, energyText, tempText, loadErrorText, syncShotDetailError } from './detail-page.js';
 import { updateMachineBanner, updateOnboardingPanel }          from '../../components/onboarding.js';
 import { GEAR_ICON_SVG, COFFEE_ICON_SVG, TARGET_ICON_SVG, LIGHTNING_ICON_SVG, SCALE_ICON_SVG, BAR_CHART_ICON_SVG } from '../../icons.js';
-import { loadShotImageBlobUrl, invalidateShotImage }          from '../../bean-image.js';
-import { openLightbox }                                       from '../../components/lightbox.js';
+import { invalidateShotImage } from '../../bean-image.js';
 import { showToast }                                          from '../../components/toast.js';
 import { confirmDialog }                                      from '../../components/confirm-dialog.js';
 import type { Html } from '../../utils.js';
@@ -68,6 +68,40 @@ let _loadDataReqToken = 0;
 // back to the first page.
 let _loadDataInFlight = false;
 
+// #2628: at boot the open shot is requested on its own, next to the settings
+// and the library, and drawn before the much larger shot list is asked for.
+let _openShot: Promise<HydratedShot | null> | null = null;
+let _openShotAdvice: { id: number; lang: string; advice: ReturnType<typeof getShotAdvice> } | null = null;
+// S.allShots holds only that shot; the first list load clears this.
+let _onlyOpenShot = false;
+
+// Boot step: asks for the shot this page load opens, when that is known
+// without the list. A comparison needs the list and is left to it.
+export function requestOpenShot(): void {
+  const route = bootRoute();
+  if (route && (route.mode !== 'shots' || route.compareId !== null)) return;
+  if (safeLocalStorage.getItem('glp_compareShotId')) return;
+  const id = route?.shotId ?? (Number(safeLocalStorage.getItem('glp_primaryShotId')) || null);
+  if (id === null) return;
+  _openShot = fetchShotWithCurve(id);
+  _openShotAdvice = { id, lang: S.currentLang, advice: getShotAdvice(id, S.currentLang) };
+}
+
+// Boot step: draws it. The list load then replaces S.allShots.
+export async function showOpenShot(): Promise<void> {
+  const shot = await _openShot;
+  _openShot = null;
+  if (!shot || S.allShots.length > 0 || _loadDataInFlight) return;
+  const { datapoints: _datapoints, previousShot: _previousShot, ...row } = shot;
+  const shown = filterShotsByMachine([row as ShotRow], S.activeMachineId);
+  if (!shown.length) return;
+  _onlyOpenShot = true;
+  S.allShots = shown;
+  S.shots = shown;
+  S.primaryShotId = shot.id;
+  void updateView();
+}
+
 // GaggiMate phase-name lookup cache, keyed by `${machineId}:${profileName}`.
 // Invalidated by invalidateGmPhaseCache() after a profile save.
 const _gmPhaseCache = new Map<string, GmPhaseRanges>();
@@ -102,7 +136,8 @@ async function _fetchWithRetry(fetcher: (signal: AbortSignal) => Promise<Respons
 
 // Resolves shotA's named GaggiMate profile phases, cache-first. Null on any
 // miss/failure — callers treat that as "no enhancement", not an error.
-async function _loadGmPhases(shotA: ShotRow, token: number): Promise<GmPhaseRanges | null> {
+// Exported for test/gaggimate-phase-lookup.test.ts.
+export async function _loadGmPhases(shotA: ShotRow, token: number): Promise<GmPhaseRanges | null> {
   const mid = shotA.machineId as number;
   const cacheKey = `${mid}:${shotA.profileName}`;
   if (_gmPhaseCache.has(cacheKey)) return _gmPhaseCache.get(cacheKey) ?? null;
@@ -111,15 +146,21 @@ async function _loadGmPhases(shotA: ShotRow, token: number): Promise<GmPhaseRang
   try {
     // #2432: the Library profile list of the active machine is already loaded
     // at boot; reuse it instead of asking the machine for the same list again.
-    let profiles: { name?: string | null; id?: number }[];
+    let profiles: { name?: string | null; id?: string | number }[];
     if (S.activeMachineId === mid && S.machineProfiles.length) {
-      profiles = S.machineProfiles.map(p => (typeof p.id === 'number' ? { name: p.name, id: p.id } : { name: p.name }));
+      profiles = S.machineProfiles.map(p => {
+        const id = p.id;
+        return (typeof id === 'string' && id !== '') || typeof id === 'number' ? { name: p.name, id } : { name: p.name };
+      });
     } else {
       const r1 = (await _fetchWithRetry(signal => fetchMachineProfilesResponse(mid, signal), AbortSignal.timeout(6000)))!;
-      ({ optionsRaw: profiles = [] } = (r1.ok && token === _updateViewToken ? await r1.json() : {}) as { optionsRaw?: { name?: string | null; id?: number }[] });
+      ({ optionsRaw: profiles = [] } = (r1.ok && token === _updateViewToken ? await r1.json() : {}) as { optionsRaw?: { name?: string | null; id?: string | number }[] });
     }
     const match = profiles.find(p => p.name === shotA.profileName || p.id === shotA.profileName);
-    const r2 = match && (await _fetchWithRetry(signal => fetchMachineProfileResponse(match.id as number, mid, signal), AbortSignal.timeout(6000)))!;
+    const profileId = match?.id;
+    const r2 = profileId !== undefined && profileId !== ''
+      ? (await _fetchWithRetry(signal => fetchMachineProfileResponse(profileId, mid, signal), AbortSignal.timeout(6000)))!
+      : null;
     const prof = (r2?.ok ? await r2.json() : null) as { phases?: Parameters<typeof buildGmPhaseRanges>[0] } | null;
     if (prof?.phases?.length) gmPhases = buildGmPhaseRanges(prof.phases);
   } catch (e) {
@@ -214,9 +255,11 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
   // older than this page's oldest id appended for now; the walk below drops the
   // ones the fresh pages no longer contain once it finishes (#1614 slice 4).
   const oldestFetchedId = fetched[0]?.id;
-  const olderEntries = opts?.quiet && oldestFetchedId != null
+  // The open shot drawn at boot may be older than the first page too (#2628).
+  const olderEntries = (opts?.quiet || _onlyOpenShot) && oldestFetchedId != null
     ? (S.allShots as ShotRow[]).filter(s => Number(s.id) < Number(oldestFetchedId))
     : [];
+  _onlyOpenShot = false;
   S.allShots = [...olderEntries, ...fetched];
   S.shots = filterShotsByMachine(S.allShots, S.activeMachineId);
   renderSidebar();
@@ -224,11 +267,29 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
 
   const loadError = document.getElementById('shotsLoadError');
   if (loadError) loadError.hidden = true;
+  _showShotsOrEmpty();
+  updateOnboardingPanel();
+  // Re-evaluate the machine-unreachable banner as soon as shots finish loading,
+  // instead of waiting for the next 30s updateStatus() poll (#288).
+  updateMachineBanner();
+
+  // Background: pull every remaining page of shot metadata so S.allShots
+  // holds the full history for analytics / dial-in wizard / per-machine
+  // counts, without blocking first paint. A quiet reload
+  // that kept older entries uses replaceOlder so the walk commits the full
+  // fresh list once instead of prepending page by page.
+  void loadAllShotMeta(token, S.shotsPageCursor, { replaceOlder: olderEntries.length > 0, fetched });
+}
+
+// Opens the last selected (else the newest) shot of the active machine, or
+// shows the empty state when none of its shots is loaded.
+function _showShotsOrEmpty(): void {
   const empty     = _el('empty-state');
   const chartArea = _el('chart-area');
   if (S.shots.length > 0) {
     empty.style.display     = 'none';
     chartArea.style.display = 'flex';
+    const shownId = S.primaryShotId;
     const savedCompare = parseInt(safeLocalStorage.getItem('glp_compareShotId') as string);
     // #431: the mobile Shots tab now opens straight to a shot's detail (no
     // list step in between), so the initial selection needs to actually
@@ -244,23 +305,15 @@ async function _loadDataBody(opts: { quiet?: boolean } | undefined, token: numbe
     }
     // #2275: the open shot is only known now (renderSidebar above ran before it
     // was chosen): mark its row, and the address names it (syncRoute).
+    revealShotMonth(S.primaryShotId);
     updateSidebarHighlighting();
-    void updateView();
+    // #2628: the shot drawn at boot can already be in edit; a redraw would
+    // take the input away.
+    if (S.primaryShotId !== shownId || !annotationBusy()) void updateView();
   } else {
     empty.style.display     = 'flex';
     chartArea.style.display = 'none';
   }
-  updateOnboardingPanel();
-  // Re-evaluate the machine-unreachable banner as soon as shots finish loading,
-  // instead of waiting for the next 30s updateStatus() poll (#288).
-  updateMachineBanner();
-
-  // Background: pull every remaining page of shot metadata so S.allShots
-  // holds the full history for analytics / dial-in wizard / per-machine
-  // counts, without blocking first paint. A quiet reload
-  // that kept older entries uses replaceOlder so the walk commits the full
-  // fresh list once instead of prepending page by page.
-  void loadAllShotMeta(token, S.shotsPageCursor, { replaceOlder: olderEntries.length > 0, fetched });
 }
 
 // #2476: what failed, why and the way out (loadErrorText), the HTTP status as
@@ -385,7 +438,7 @@ export function shotsLoadInProgress(): boolean {
 // [...older entries, ...page 1] optimistically, so this walk collects the
 // remaining pages locally and commits [...collected, ...fetched] only once it
 // finishes, dropping any older shot the fresh pages no longer contain and
-// letting a superseded walk write nothing. Non-quiet loads (and loadMoreShots)
+// letting a superseded walk write nothing. Non-quiet loads
 // keep the per-page prepend instead.
 export async function loadAllShotMeta(
   token: number,
@@ -431,6 +484,8 @@ export async function loadAllShotMeta(
         S.shotsPageCursor = cursor;
         S.shotsHasMore    = !!page.hasMore;
         renderedSinceStart = true;
+        // The newest page may hold only other machines' shots.
+        if (S.shots.length && _el('empty-state').style.display === 'flex') _showShotsOrEmpty();
         const now = Date.now();
         if (now - lastRenderAt >= RENDER_THROTTLE_MS) {
           renderSidebar();
@@ -467,13 +522,6 @@ export async function loadAllShotMeta(
     // (a loadData() that superseded this walk owns the next render instead).
     if (renderedSinceStart && token === _loadDataReqToken) renderSidebar();
   }
-}
-
-// loadMoreShots pulls the next page on demand (sidebar infinite scroll). No-op
-// once the background walk has already loaded everything.
-export async function loadMoreShots(): Promise<void> {
-  if (!S.shotsHasMore || !S.shotsPageCursor) return;
-  await loadAllShotMeta(_loadDataReqToken, S.shotsPageCursor);
 }
 
 // ── Trash ─────────────────────────────────────────────────────────────────
@@ -670,7 +718,9 @@ export async function updateView(): Promise<void> {
   // #2311: the grind verdict and the comparison come from the server in the
   // UI language, fetched on every render; null when the request failed. Both
   // round trips run at once — the advice does not wait for the curves.
-  const advicePromise = !shotB ? getShotAdvice(shotA.id, renderedLang) : Promise.resolve(null);
+  const early = _openShotAdvice?.id === shotA.id && _openShotAdvice.lang === renderedLang ? _openShotAdvice.advice : null;
+  _openShotAdvice = null;
+  const advicePromise = !shotB ? early ?? getShotAdvice(shotA.id, renderedLang) : Promise.resolve(null);
   await ensureCurves([shotA.id, shotB && shotB.id].filter(Boolean));
   if (token !== _updateViewToken) return;
 
@@ -688,11 +738,17 @@ export async function updateView(): Promise<void> {
   // verdict's delta, the Process deltas and the ghost curve all read it.
   // A's detail response usually primed its curve already.
   const compare = shotAdvice?.compare ?? null;
+  // #2615: no answer at all is a failed request; a shot without a verdict
+  // still gets an answer, with verdict null.
+  const verdictFailed = !shotB && !detailError && shotAdvice === null && !shotHasNoExtraction(shotA);
   const previousShot = compare ? { id: compare.shotId, number: compare.shotNumber } : null;
   if (previousShot) {
     await ensureCurves([previousShot.id]);
     if (token !== _updateViewToken) return;
   }
+
+  // #2628: until here the page shows its loading line.
+  document.getElementById('chart-area')?.removeAttribute?.('aria-busy');
 
   const dA    = getCachedShotData(shotA.id) || mapShotDatapoints({});
   const dB    = shotB ? (getCachedShotData(shotB.id) || mapShotDatapoints({})) : null;
@@ -797,6 +853,13 @@ export async function updateView(): Promise<void> {
       delta: deltaOf(mA?.avgTempC, mPrev?.avgTempC, ' °C'),
       deltaTitle: prevTitle,
     },
+    // #2511: only for a shot with a recorded energy; others show no row.
+    ...(mA?.energyWh != null ? [{
+      titleKey: 'process_energy',
+      value: energyText(mA),
+      delta: deltaOf(mA.energyWh, mPrev?.energyWh, ' Wh'),
+      deltaTitle: prevTitle,
+    }] : []),
   ]);
 
   const ann         = shotA.annotation || {};
@@ -838,6 +901,8 @@ export async function updateView(): Promise<void> {
   const beanAge  = ann.beanAgeDays ?? null;
   if (!shotB && beanAge != null && beanAge >= 0 && beanAge <= 365) {
     void renderFreshnessBadge(freshEl, beanAge, freshnessBeanId(ann));
+  } else if (!shotB && beanAge == null && shotA.dateUnknown === true && (ann.beanId != null || ann.coffee)) {
+    renderUnknownBeanAge(freshEl);
   } else { hideFreshnessBadge(freshEl); }
 
   // Firmware version badge
@@ -852,18 +917,7 @@ export async function updateView(): Promise<void> {
   // Shot photo (#448, #850), #2152: the same image the note fields show
   // (_renderShotPhoto() in annotation.ts) is the verdict's round avatar,
   // hidden in A/B compare mode; a click opens it full screen.
-  const heroPhotoEl = _el('shotHeroPhoto') as HTMLImageElement | null;
-  if (heroPhotoEl) {
-    if (!shotB && shotA.image) {
-      heroPhotoEl.classList.add('has-photo');
-      heroPhotoEl.onclick = () => { if (heroPhotoEl.src) openLightbox(heroPhotoEl.src); };
-      void loadShotImageBlobUrl(shotA.id).then(url => { if (url) heroPhotoEl.src = url; });
-    } else {
-      heroPhotoEl.classList.remove('has-photo');
-      heroPhotoEl.removeAttribute('src');
-      heroPhotoEl.onclick = null;
-    }
-  }
+  renderHeroPhoto(!shotB && shotA.image ? shotA.id : null);
 
   // Phases -> a compact sub-line on the Recipe zone's duration card (#398).
   // The GaggiMate named-phase lookup below upgrades this later if it lands.
@@ -933,7 +987,7 @@ export async function updateView(): Promise<void> {
     // #2248: a shot in which nothing was extracted has no score and no grind
     // verdict; the header and the share card say so instead.
     const noExtraction = shotHasNoExtraction(shotA);
-    const fallbackText = noExtraction ? t('verdict_no_extraction') : t('verdict_no_data');
+    const fallbackText = noExtraction ? t('verdict_no_extraction') : t(verdictFailed ? 'verdict_load_failed' : 'verdict_no_data');
     _el('verdictHeadline').innerHTML = html`${advice ? _adviceHtml(advice) : esc(fallbackText)}${scoreHint}`;
     // #838: duration and avg pressure dropped — they're already shown once
     // each, in the Dauer recipe card (incl. phase breakdown) and the
@@ -956,7 +1010,7 @@ export async function updateView(): Promise<void> {
 
   // #2474: after the verdict, so a failed detail overwrites its text; a
   // loaded detail shows the chart and the Process rows again.
-  syncShotDetailError(detailError);
+  syncShotDetailError(detailError, verdictFailed);
 
   // #2152: the comparative grind advice is the similar shots fold row: its
   // title counts the shots, its sub line is the advice, and opening it shows

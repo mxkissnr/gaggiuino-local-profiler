@@ -8,6 +8,7 @@ import (
 	"math/rand"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/ha"
@@ -41,6 +42,10 @@ type Service struct {
 	libRepo   *library.Repository
 	registry  *machines.Registry
 	ha        *ha.Client
+
+	// linkMu serialises finding a completed order's shot and claiming it, so
+	// two orders completed at the same moment cannot take the same shot.
+	linkMu sync.Mutex
 }
 
 // NewService wires repo against the cross-domain repositories every
@@ -63,7 +68,9 @@ func NewService(repo *Repository, shotsRepo *shots.Repository, libRepo *library.
 // caller of these three lifecycle methods — the REST API and any other
 // caller alike — gets the same customer notification without having to
 // remember to trigger it separately.
-func (s *Service) notifyOrderStatus(order Order, title, body string) {
+//
+// text returns the title and body in the given Home Assistant language.
+func (s *Service) notifyOrderStatus(order Order, text func(lang string) (title, body string)) {
 	if s.ha == nil {
 		return
 	}
@@ -84,7 +91,14 @@ func (s *Service) notifyOrderStatus(order Order, title, body string) {
 		svc = mapping[haUserID]
 	}
 	id, _ := order["id"].(string)
-	go s.ha.SendNotify(context.Background(), svc, title, body, id)
+	if svc == "" {
+		return
+	}
+	go func() {
+		ctx := context.Background()
+		title, body := text(s.ha.GetHaLanguage(ctx))
+		_ = s.ha.SendNotify(ctx, svc, title, body, id)
+	}()
 }
 
 // OrderError carries an HTTP status the way ShotService's ErrShotNotFound
@@ -122,6 +136,14 @@ func (s *Service) resolveMachineID(machineName string) (int64, error) {
 	for _, m := range all {
 		if strings.ToLower(m.Name) == needle {
 			return m.ID, nil
+		}
+	}
+	// The Order Card's machine option also takes the id.
+	if id, err := strconv.ParseInt(needle, 10, 64); err == nil {
+		for _, m := range all {
+			if m.ID == id {
+				return m.ID, nil
+			}
 		}
 	}
 	return fallback, nil
@@ -385,7 +407,9 @@ func (s *Service) AcceptOrder(id string, rawEta any) (Order, error) {
 		return nil, err
 	}
 	item, _ := order["item"].(string)
-	s.notifyOrderStatus(order, "☕ "+item+" wird zubereitet", "Fertig in ~"+strconv.FormatInt(eta, 10)+" Min!")
+	s.notifyOrderStatus(order, func(lang string) (string, string) {
+		return ha.NotifyText(lang, "order_accepted_title", item), ha.NotifyText(lang, "order_accepted_body", eta)
+	})
 	return order, nil
 }
 
@@ -431,22 +455,7 @@ func (s *Service) CompleteOrder(id string) (Order, error) {
 	order["status"] = "done"
 	order["completedAt"] = completedAt
 
-	if variant, _ := order["variant"].(string); variant != "" {
-		item, _ := order["item"].(string)
-		menu, err := s.repo.GetMenu()
-		if err == nil {
-			for _, m := range menu {
-				name, _ := m["name"].(string)
-				if name != item {
-					continue
-				}
-				if ml, ok := jsNumber(m["milkMl"]); ok && ml > 0 {
-					library.DeductMilkByName(s.libRepo, variant, ml)
-				}
-				break
-			}
-		}
-	}
+	drink := s.orderedDrink(order)
 
 	// #1197: only a shot at/after (acceptedAt − tolerance) counts as this
 	// order's; completing straight from pending has no acceptedAt, so fall
@@ -458,19 +467,13 @@ func (s *Service) CompleteOrder(id string) (Order, error) {
 	} else if refMs, ok := jsNumber(order["createdAt"]); ok {
 		sinceSec = int64(refMs)/1000 - orderShotToleranceSec
 	}
-	if shotID, ok, err := s.shotsRepo.GetLatestID(orderMachineID(order), sinceSec); err == nil && ok {
+	order["shotId"] = nil
+	if shotID, ok := s.linkShot(order, drink, sinceSec); ok {
 		order["shotId"] = shotID
-		if _, err := s.shotsRepo.UpdateAnnotation(shotID, func(ann map[string]any) error {
-			ann["orderedBy"] = map[string]any{
-				"customer": order["customer"], "haUserId": order["haUserId"], "orderId": order["id"],
-				"item": order["item"], "variant": order["variant"], "note": order["note"],
-			}
-			return nil
-		}); err != nil {
-			log.Printf("orders: writing orderedBy for shot %d: %v", shotID, err)
+	} else if drink.milkMl > 0 {
+		if _, _, err := library.DeductMilkByName(s.libRepo, drink.milkName, drink.milkMl); err != nil {
+			log.Printf("orders: deducting milk for order %s: %v", id, err)
 		}
-	} else {
-		order["shotId"] = nil
 	}
 
 	// Write back only the shotId: status/completedAt were set atomically by
@@ -480,8 +483,78 @@ func (s *Service) CompleteOrder(id string) (Order, error) {
 		return nil, err
 	}
 	item, _ := order["item"].(string)
-	s.notifyOrderStatus(order, "✓ "+item+" ist fertig!", "Hol dir deinen "+item+" ab — guten Genuss!")
+	s.notifyOrderStatus(order, func(lang string) (string, string) {
+		return ha.NotifyText(lang, "order_ready_title", item), ha.NotifyText(lang, "order_ready_body", item)
+	})
 	return order, nil
+}
+
+// orderedDrink is the milk side of an order: its menu item, the milk the
+// customer chose and how much of it the drink takes. milkMl is 0 for a drink
+// without milk.
+type orderedDrink struct {
+	menuID   string
+	milkName string
+	milkID   int64
+	milkMl   float64
+}
+
+func (s *Service) orderedDrink(order Order) orderedDrink {
+	var d orderedDrink
+	d.milkName, _ = order["variant"].(string)
+	if d.milkName == "" {
+		return d
+	}
+	item, _ := order["item"].(string)
+	menu, err := s.repo.GetMenu()
+	if err != nil {
+		return d
+	}
+	for _, m := range menu {
+		if name, _ := m["name"].(string); name == item {
+			d.menuID, _ = m["id"].(string)
+			d.milkMl, _ = jsNumber(m["milkMl"])
+			break
+		}
+	}
+	if d.milkMl > 0 {
+		d.milkID = library.MilkIDByName(s.libRepo, d.milkName)
+	}
+	return d
+}
+
+// linkShot claims the order's shot, the newest one since sinceSec that no other
+// order has, and writes orderedBy to it. The drink and its milk go onto the
+// shot too, and that books the milk: the shot then knows what was taken, so
+// setting or changing the drink there later never takes it twice. A shot whose
+// milk is already set has booked it and keeps it. ok is false when no shot was
+// claimed.
+func (s *Service) linkShot(order Order, drink orderedDrink, sinceSec int64) (shotID int64, ok bool) {
+	s.linkMu.Lock()
+	defer s.linkMu.Unlock()
+	shotID, ok, err := s.shotsRepo.GetLatestUnorderedID(orderMachineID(order), sinceSec)
+	if err != nil {
+		log.Printf("orders: finding the shot of order %v: %v", order["id"], err)
+		return 0, false
+	}
+	if !ok {
+		return 0, false
+	}
+	if _, err := s.shotsRepo.UpdateAnnotationWithStock(shotID, func(ann map[string]any) error {
+		ann["orderedBy"] = map[string]any{
+			"customer": order["customer"], "haUserId": order["haUserId"], "orderId": order["id"],
+			"item": order["item"], "variant": order["variant"], "note": order["note"],
+		}
+		if ann["milkType"] == nil && drink.milkID != 0 && drink.menuID != "" {
+			ann["drinkType"] = drink.menuID
+			ann["milkType"] = float64(drink.milkID)
+		}
+		return nil
+	}); err != nil {
+		log.Printf("orders: writing orderedBy for shot %d: %v", shotID, err)
+		return 0, false
+	}
+	return shotID, true
 }
 
 // DeclineOrder declines an order with the given reason.
@@ -512,12 +585,13 @@ func (s *Service) DeclineOrder(id string, rawReason string) (Order, error) {
 		return nil, err
 	}
 	item, _ := order["item"].(string)
-	declineReason, _ := order["declineReason"].(string)
-	msg := "Deine Bestellung wurde leider abgelehnt."
-	if declineReason != "" {
-		msg = "Grund: " + declineReason
-	}
-	s.notifyOrderStatus(order, "✕ "+item+" abgelehnt", msg)
+	s.notifyOrderStatus(order, func(lang string) (string, string) {
+		body := ha.NotifyText(lang, "order_declined_body")
+		if reason != "" {
+			body = ha.NotifyText(lang, "order_declined_reason", reason)
+		}
+		return ha.NotifyText(lang, "order_declined_title", item), body
+	})
 	return order, nil
 }
 

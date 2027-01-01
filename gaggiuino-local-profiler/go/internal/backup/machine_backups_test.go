@@ -258,7 +258,7 @@ func TestMachineBackups_RestoreRefusesCraftedEntries(t *testing.T) {
 	h1, deps1, sqlDB1 := newTestHandlers(t)
 	mux1 := newMux(h1)
 	id1 := createTestMachine(t, deps1, "a", "gaggiuino", "a.local")
-	id2 := createTestMachine(t, deps1, "b", "gaggimate", "b.local")
+	id2 := createTestMachine(t, deps1, "b", machines.TypeOther, "")
 	id3 := createTestMachine(t, deps1, "c", "gaggiuino", "c.local")
 	seedMachineBackup(t, sqlDB1, id1, t0, "manual", "")
 	bundle := decodeBody(t, exportBundle(t, mux1))

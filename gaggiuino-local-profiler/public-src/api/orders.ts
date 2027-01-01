@@ -21,6 +21,11 @@ export function getOrdersSettings(): Promise<OrdersSettings> {
   return apiFetchJson<OrdersSettings>('api/orders/settings');
 }
 
+/** GET /api/orders/settings as a response: the kiosk tells "orders are off" (404) from a failure. */
+export function fetchOrdersSettings(): Promise<Response> {
+  return apiFetch('api/orders/settings');
+}
+
 /**
  * POST /api/orders/settings — the backend overwrites the stored blob, so
  * callers round-trip the keys they want to keep and `enabled` is required.
@@ -45,7 +50,7 @@ export function getNotifySettings(): Promise<NotifySettings> {
 }
 
 /**
- * PUT /api/notify/settings — a partial update of the two toggles; the device
+ * PUT /api/notify/settings — a partial update of the three toggles; the device
  * is read-only here. Go rejects any other key or a bad value with 400 and
  * stores nothing.
  */
@@ -81,7 +86,7 @@ export function rotateKioskKey(): Promise<KioskKey> {
 
 /** GET /api/orders — active (pending + accepted) orders, newest-first. */
 export function listOrders(): Promise<Order[]> {
-  return apiFetchJson<Order[]>('api/orders');
+  return apiFetchJson<Order[]>('api/orders?history=1');
 }
 
 /**

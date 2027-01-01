@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/auth"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 )
 
 // manifestLink is injected before </head> for non-Ingress requests.
@@ -19,6 +20,7 @@ const manifestLink = `    <link rel="manifest" href="manifest.json">` + "\n" + `
 type Handlers struct {
 	dist      fs.FS
 	indexHTML []byte
+	gzip      gzipCache
 }
 
 // NewHandlers builds Handlers around the embedded dist/ build output.
@@ -58,7 +60,14 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	// relative redirect onto the rebuilt kiosk page; see kioskRedirect for
 	// why the Location must stay relative.
 	mux.HandleFunc("GET /ui/kiosk", h.kioskRedirect)
+	mux.HandleFunc("/api/", unknownAPIPath)
 	mux.HandleFunc("/", h.static)
+}
+
+// unknownAPIPath answers every /api/ path no other pattern claimed, so an API
+// client gets the JSON error it gets everywhere else (#2632).
+func unknownAPIPath(w http.ResponseWriter, _ *http.Request) {
+	httputil.WriteError(w, http.StatusNotFound, "not found")
 }
 
 // kioskRedirect forwards the old /ui/kiosk bookmark (#1267) to the rebuilt
@@ -78,13 +87,17 @@ func (h *Handlers) kioskRedirect(w http.ResponseWriter, r *http.Request) {
 
 // index serves the templated index.html — see doc.go's "Handler behavior".
 func (h *Handlers) index(w http.ResponseWriter, r *http.Request) {
-	html := h.indexHTML
+	html, name := h.indexHTML, "ingress/index.html"
 	if !auth.IsIngressRequest(r) {
 		// Only the first occurrence of a string pattern is replaced —
 		// bytes.Replace with n=1 does the same.
 		html = bytes.Replace(html, []byte("</head>"), []byte(manifestLink), 1)
+		name = "index.html"
 	}
 	setNoCache(w)
+	if h.serveGzip(w, r, name, func() ([]byte, error) { return html, nil }) {
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write(html)
 }
@@ -141,6 +154,9 @@ func (h *Handlers) static(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasSuffix(name, ".html") {
 		setNoCache(w)
+	}
+	if h.serveGzip(w, r, name, func() ([]byte, error) { return fs.ReadFile(h.dist, name) }) {
+		return
 	}
 	// http.ServeContent sets Content-Type from the extension (falling back
 	// to a content sniff), and handles Range / conditional requests. Embed

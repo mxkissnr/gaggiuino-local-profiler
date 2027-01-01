@@ -54,6 +54,7 @@ import (
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/httputil"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/img"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/importer"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/ingest"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/logbuf"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machinebackups"
@@ -92,6 +93,10 @@ const defaultPort = "8099"
 // returning anyway -- docker stop's own default grace period before SIGKILL
 // is 10s, so this stays under that.
 const shutdownTimeout = 8 * time.Second
+
+// backgroundStopTimeout bounds the wait for background syncs after that drain;
+// both together stay below Docker's 10s grace period.
+const backgroundStopTimeout = 1500 * time.Millisecond
 
 // appConfig is the resolved runtime configuration buildApp needs — every
 // field is an env-var read in production (configFromEnv) and an explicit
@@ -139,14 +144,23 @@ func main() {
 	cfg := configFromEnv()
 	cfg.logs = logs
 
-	handler, sqlDB, err := buildApp(context.Background(), cfg)
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer sqlDB.Close()
-
 	baseCtx, cancelBase := context.WithCancel(context.Background())
 	defer cancelBase()
+
+	handler, sqlDB, waitBackground, err := buildApp(baseCtx, cfg)
+	if err != nil {
+		cancelBase()
+		log.Fatal(err)
+	}
+	// cancelBase ends the background work (normally already done when the stop
+	// signal arrived), and the database closes last.
+	defer func() {
+		cancelBase()
+		if !waitUpTo(backgroundStopTimeout, waitBackground) {
+			log.Print("background work still running at shutdown, closing the database anyway")
+		}
+		sqlDB.Close()
+	}()
 
 	addr := ":" + cfg.port
 	ln, err := net.Listen("tcp", addr)
@@ -180,9 +194,10 @@ func main() {
 	// (docker-entrypoint.sh execs it via su-exec, so there's no intermediate
 	// shell to relay the signal) and waits a grace period before SIGKILL.
 	// serveUntilStopped drains in-flight requests on that signal and returns
-	// only once the drain has finished, so the deferred sqlDB.Close() above
-	// runs after the last request has been served — not, as returning on
-	// Serve's own http.ErrServerClosed would, while requests are still draining.
+	// only once the drain has finished, so the deferred cancelBase() and
+	// sqlDB.Close() above run after the last request has been served — not, as
+	// returning on Serve's own http.ErrServerClosed would, while requests are
+	// still draining.
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
 
@@ -228,16 +243,30 @@ func serveUntilStopped(srv *http.Server, ln net.Listener, stop <-chan os.Signal,
 	return err
 }
 
+// waitUpTo runs wait and reports whether it returned within limit.
+func waitUpTo(limit time.Duration, wait func()) bool {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		wait()
+	}()
+	select {
+	case <-done:
+		return true
+	case <-time.After(limit):
+		return false
+	}
+}
+
 // onMux lets tests inspect the fully-registered mux (openapi_routes_test.go).
 var onMux func(*http.ServeMux)
 
 // buildApp wires every internal/* domain into the full net/http handler
 // chain. Extracted from main() so cmd/server's HA-ingress smoke test can
-// exercise the real middleware stack + real handlers end to end. ctx bounds
-// the background poller's tickers — cancelling it shuts the poller (and its
-// live-poll goroutine) down cleanly. The returned *sql.DB is the caller's
-// to Close.
-func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error) {
+// exercise the real middleware stack + real handlers end to end. Cancelling
+// ctx stops the background work; the returned func waits until the poller has
+// ended. The returned *sql.DB is the caller's to Close, after that wait.
+func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, func(), error) {
 	dbPath := cfg.dbPath
 	tokenPath := cfg.tokenPath
 	rateLimitWindow := cfg.rateLimitWindow
@@ -245,13 +274,19 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 
 	sqlDB, err := db.Open(dbPath)
 	if err != nil {
-		return nil, nil, fmt.Errorf("opening database at %s: %w", dbPath, err)
+		return nil, nil, nil, fmt.Errorf("opening database at %s: %w", dbPath, err)
+	}
+
+	changesCounter, err := db.WatchChanges(ctx, sqlDB)
+	if err != nil {
+		sqlDB.Close()
+		return nil, nil, nil, fmt.Errorf("watching database changes: %w", err)
 	}
 
 	token, err := auth.LoadOrCreateToken(tokenPath)
 	if err != nil {
 		sqlDB.Close()
-		return nil, nil, fmt.Errorf("loading API token from %s: %w", tokenPath, err)
+		return nil, nil, nil, fmt.Errorf("loading API token from %s: %w", tokenPath, err)
 	}
 
 	// #1731: the kiosk key is generated lazily, so loading it writes nothing
@@ -263,7 +298,7 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	kioskKey, err := auth.LoadKioskKeyStore(kioskKeyPath)
 	if err != nil {
 		sqlDB.Close()
-		return nil, nil, fmt.Errorf("loading kiosk key from %s: %w", kioskKeyPath, err)
+		return nil, nil, nil, fmt.Errorf("loading kiosk key from %s: %w", kioskKeyPath, err)
 	}
 
 	hub := sse.NewHub()
@@ -317,6 +352,15 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// #2481: the served shot bean age is the stored one; keep it in step with
 	// every later library edit.
 	startBeanAgeRefresher(hub, changes, shotsRepo, beanAgeLoader(libRepo), beanAgeRefreshWait)
+	// The shot defaults follow a renamed or deleted bean, basket and puck screen.
+	shots.SetShotDefaultsResolver(func(defaults map[string]any) error {
+		lib, err := libRepo.GetLibrary()
+		if err != nil {
+			return err
+		}
+		library.ResolveShotDefaults(lib, defaults)
+		return nil
+	})
 	// #1961: same injection as the bean source above. A library read error
 	// leaves the advice on its no-scale behaviour.
 	shots.SetGrinderScaleSource(func(grinderID int64, grinder string) *grindscale.Scale {
@@ -370,7 +414,7 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	libraryHandlers.RegisterRoutes(mux)
 
 	// Statistics page figures, computed in Go (#2320).
-	analytics.NewHandlers(analytics.NewService(shots.NewService(shotsRepo), libRepo)).
+	analytics.NewHandlers(analytics.NewService(shots.NewService(shotsRepo), libRepo).WithEnergy(shotsRepo).WithCache(changesCounter.Version)).
 		WithGrindCombos(func(lib library.Library, beanID int64, beanName string) ([]library.GrindCombo, error) {
 			return library.BestGrindCombos(lib, shotsRepo, beanID, beanName)
 		}).
@@ -475,6 +519,11 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	profilesRepo := machines.NewProfilesRepository(sqlDB)
 	machinesHandlers := machines.NewHandlers(registry, hub, profilesRepo)
 	machinesHandlers.RegisterRoutes(mux)
+	// #2602: the open interface, through which any firmware sends its shots.
+	ingest.NewHandlers(sqlDB, registry, shotsRepo, func() {
+		changes.Publish("shots", "", "")
+		changes.Publish("library", "", "")
+	}).RegisterRoutes(mux)
 
 	// The debug domain — GET /api/debug/export-db, POST /api/debug/import-db,
 	// GET /api/debug/machine, and GET /api/debug/ingress (+ /sse-probe), a
@@ -497,6 +546,16 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// applies the dev-build gate and the classic fallback. Read per call, so a
 	// changed value applies without a restart.
 	shots.SetScoreModelSource(func() string { return scoreModelPref(uiprefsRepo) })
+	// #2511: the user's electricity price; the shots package checks its range.
+	shots.SetEnergyPriceSource(func() (float64, bool) {
+		prefs, err := uiprefsRepo.Get()
+		if err != nil {
+			log.Printf("main: energy price: reading ui prefs: %v", err)
+			return 0, false
+		}
+		price, ok := prefs["energy_price_kwh"].(float64)
+		return price, ok
+	})
 	// #1411: annotating a shot books milk stock and frozen-portion counts on
 	// the server inside the same locked save; injected here because
 	// internal/shots cannot import internal/library or internal/orders, like
@@ -566,11 +625,7 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// GET /api/live/data, GET/POST /api/preheat*, and the
 	// live-snapshot/preheat-update SSE events — see internal/system/doc.go
 	// for the full scope and what it deliberately leaves out. poller.Start
-	// launches its own 30s HA-check/preheat tickers bound to ctx; the process
-	// runs until the OS kills it (no graceful-shutdown signal handling exists
-	// in this binary yet, same as every other domain package here), so ctx is
-	// background — cancelling it would only matter for a future
-	// clean-shutdown path.
+	// launches its own loops, which end when ctx is cancelled.
 	poller := system.NewPoller(registry, machinesHandlers, hub, haClient)
 	// #1409: a GaggiMate firmware v1.9.0+ evt:history-shot-saved frame syncs the
 	// shot history of the machine that sent it (#2421) right away instead of
@@ -627,7 +682,7 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	poller.Start(ctx)
 
 	// #1878: daily machine settings backups (secrets stripped before storing),
-	// taken the first time each Gaggiuino machine is reachable that day.
+	// taken the first time each machine is reachable that day.
 	machineBackupsRepo := machinebackups.NewRepository(sqlDB)
 	machinebackups.NewScheduler(machinebackups.SchedulerDeps{
 		Repo:         machineBackupsRepo,
@@ -662,6 +717,8 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 		Machines: registry,
 		Client:   machinebackups.ClientFor(machinesHandlers),
 		Profiles: profilesRepo,
+		// #2599: writing a GaggiMate's settings needs the opt-in.
+		ControlEnabled: registry.MachineControlEnabled,
 	}).RegisterRoutes(mux)
 
 	// #1152: purge expired trash once at startup and then every 24h —
@@ -714,6 +771,20 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 	// lives on machinesHandlers. Best effort: it returns at once and never fails
 	// or delays marking done.
 	maintenanceRepo.SetOnTaskDone(machinesHandlers.ResetMaintenanceCounter)
+
+	// #2587: once an hour, push the maintenance tasks that became due to the
+	// barista device, gated on notify_maintenance_due/baristaNotifyService.
+	maintenance.StartDueCheck(ctx, time.Hour, func() error {
+		return maintenance.CheckDue(maintenanceRepo, shotsRepo, registry, func(due []maintenance.DueTask) bool {
+			lang := haClient.GetHaLanguage(ctx)
+			names := make([]string, len(due))
+			for i, t := range due {
+				names[i] = maintenanceTaskName(lang, t)
+			}
+			return baristaNotify(ctx, "notify_maintenance_due",
+				ha.NotifyText(lang, "maintenance_due_title"), strings.Join(names, ", "), "glp_maintenance_due")
+		})
+	})
 
 	// #1136: a firmware update triggered from the app shows up in the
 	// machine's maintenance log. Wired as a callback (not a direct import)
@@ -908,7 +979,7 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 		),
 	)
 
-	return handler, sqlDB, nil
+	return handler, sqlDB, poller.Wait, nil
 }
 
 // beanAgeLoader returns the loader injected as the shots package's bean age
@@ -916,14 +987,14 @@ func buildApp(ctx context.Context, cfg appConfig) (http.Handler, *sql.DB, error)
 // function over that snapshot, using the shared rule in internal/library.
 // internal/shots cannot import internal/library (library imports shots), which
 // is why the rule is injected (#2025).
-func beanAgeLoader(libRepo *library.Repository) func() (func(map[string]any, int64) (int, bool), error) {
-	return func() (func(map[string]any, int64) (int, bool), error) {
+func beanAgeLoader(libRepo *library.Repository) func() (func(shots.Annotation, int64) (int, bool), error) {
+	return func() (func(shots.Annotation, int64) (int, bool), error) {
 		lib, err := libRepo.GetLibrary()
 		if err != nil {
 			return nil, err
 		}
 		beans := lib.Beans
-		return func(ann map[string]any, shotSec int64) (int, bool) {
+		return func(ann shots.Annotation, shotSec int64) (int, bool) {
 			return library.BeanAgeForAnnotation(beans, ann, shotSec)
 		}, nil
 	}
@@ -938,7 +1009,7 @@ const beanAgesRecomputedKey = "bean_ages_recomputed_v2" //gitleaks:allow (kv fla
 // recomputeStoredBeanAgesOnce re-derives every stored annotation age with the
 // shared rule once, then sets the kv flag. It never fails buildApp: every error
 // is only logged, and the flag stays unset so the next start retries.
-func recomputeStoredBeanAgesOnce(sqlDB *sql.DB, repo *shots.Repository, load func() (func(map[string]any, int64) (int, bool), error)) {
+func recomputeStoredBeanAgesOnce(sqlDB *sql.DB, repo *shots.Repository, load func() (func(shots.Annotation, int64) (int, bool), error)) {
 	done, err := db.GetKVBool(sqlDB, beanAgesRecomputedKey)
 	if err != nil {
 		log.Printf("bean ages: reading the recompute flag, leaving the pass for the next start: %v", err)
@@ -1090,4 +1161,25 @@ func (l tcpNoDelayListener) Accept() (net.Conn, error) {
 		_ = tcpConn.SetNoDelay(true)
 	}
 	return conn, nil
+}
+
+// maintenanceTaskName is a due task's name in the maintenance push (#2587),
+// with its machine in brackets when there are several.
+func maintenanceTaskName(lang string, t maintenance.DueTask) string {
+	var name string
+	switch {
+	case strings.HasPrefix(t.Key, "custom_"):
+		name = t.Label
+	case strings.HasPrefix(t.Key, "grinder_"):
+		name = ha.NotifyText(lang, "maintenance_grinder", t.GrinderName)
+	default:
+		name = ha.NotifyText(lang, "maintenance_"+t.Key)
+	}
+	if name == "" {
+		name = t.Key
+	}
+	if t.MachineName != "" {
+		name += " (" + t.MachineName + ")"
+	}
+	return name
 }

@@ -162,8 +162,8 @@ func RestoreBundle(db *sql.DB, raw json.RawMessage, now time.Time) (restored, sk
 }
 
 // RestoreSettings replaces the schedule row with the bundle's valid entries.
-// keep reports whether a machine id is in the restored registry as a Gaggiuino
-// machine; any other entry is dropped. A missing, null or non-object value
+// keep reports whether a machine id is in the restored registry with
+// a supported type; any other entry is dropped. A missing, null or non-object value
 // leaves the stored row untouched.
 func RestoreSettings(db *sql.DB, raw any, keep func(machineID int64) bool) error {
 	obj, ok := raw.(map[string]any)

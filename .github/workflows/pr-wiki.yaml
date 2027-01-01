@@ -1,0 +1,41 @@
+# A user-visible pull request (one that adds a changelog fragment) changes a page in
+# docs/wiki/ or says in its description why none is needed (#2646).
+name: PR wiki
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Wiki updated or not needed
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check wiki
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          fragments="$(git diff --name-only --diff-filter=A "$BASE_SHA...$HEAD_SHA" -- 'gaggiuino-local-profiler/changelog.d/*.md')"
+          pages="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- 'docs/wiki/*.md' ':!docs/wiki/README.md')"
+          if [ -z "$fragments" ]; then
+            echo "No changelog fragment, so nothing users can see: OK."
+          elif [ -n "$pages" ]; then
+            echo "Wiki pages changed: OK."
+          elif grep -qE '^Wiki:[[:space:]]*not needed[,:][[:space:]]*[^[:space:]]' <<<"$PR_BODY"; then
+            echo "Reason given: OK."
+          else
+            echo "::error::This pull request adds a changelog fragment but changes no page in docs/wiki/. Update the page (English and German), or write 'Wiki: not needed, <reason>' in the description."
+            exit 1
+          fi

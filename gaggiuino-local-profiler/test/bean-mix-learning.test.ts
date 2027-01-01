@@ -32,12 +32,8 @@ beforeAll(async () => {
     value: { language: 'en' },
     configurable: true, writable: true,
   });
-  // The bean card scores its shots through window.calcShotScore.
   Object.defineProperty(globalThis, 'window', {
-    value: {
-      calcShotScore: (shot: { score?: number | null }) => shot.score ?? null,
-      getShotData: () => ({}),
-    },
+    value: {},
     configurable: true, writable: true,
   });
   ({ beanMix, isBeanMix, beanLabel } = await import('../public-src/shared/bean-mix.js'));

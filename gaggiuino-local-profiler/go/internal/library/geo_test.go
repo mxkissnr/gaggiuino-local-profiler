@@ -181,3 +181,59 @@ func TestGeocodeRegion_UserAgentCarriesBuildVersion(t *testing.T) {
 		t.Fatalf("User-Agent = %q, want %q", gotUA, want)
 	}
 }
+
+// The country is part of the lookup, and a bean whose lookup failed gets
+// another one with its next save.
+func TestUpdateBean_LooksTheRegionUpAgain(t *testing.T) {
+	_, repo, _ := newTestHandlers(t)
+	type call struct{ region, origin string }
+	calls := make(chan call, 4)
+	GeocodeHook = func(_ int64, region, origin string) { calls <- call{region, origin} }
+	t.Cleanup(func() { GeocodeHook = nil })
+	next := func(what string) call {
+		select {
+		case c := <-calls:
+			return c
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s: no lookup", what)
+			return call{}
+		}
+	}
+
+	bean, err := CreateBean(repo, t.TempDir(), Entity{"name": "A", "region": "Huila", "origin": "CO"})
+	if err != nil {
+		t.Fatalf("CreateBean: %v", err)
+	}
+	next("create")
+	id, _ := idOf(bean, "id")
+	update := func(body Entity) Entity {
+		t.Helper()
+		got, _, err := UpdateBean(repo, id, body, nil)
+		if err != nil {
+			t.Fatalf("UpdateBean: %v", err)
+		}
+		return got
+	}
+
+	update(Entity{"notes": "x"})
+	next("save without a location")
+
+	if err := repo.Update(func(lib *Library) error {
+		lib.Beans[findEntityIndex(lib.Beans, id)]["location"] = &Location{Lat: 1, Lon: 2}
+		return nil
+	}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if got := update(Entity{"notes": "y"}); got["location"] == nil {
+		t.Fatal("an unrelated change dropped the location")
+	}
+	if got := update(Entity{"origin": "PE"}); got["location"] != nil {
+		t.Error("the old country's location is kept")
+	}
+	if c := next("country change"); c.origin != "PE" {
+		t.Errorf("lookup = %+v, want PE", c)
+	}
+	if len(calls) != 0 {
+		t.Error("a bean with a location was looked up again")
+	}
+}

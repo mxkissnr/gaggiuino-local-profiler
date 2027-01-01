@@ -79,8 +79,8 @@ func (p *Poller) syncCtx() context.Context {
 // goBackground runs fn in a fire-and-forget goroutine that is both panic-safe
 // (via httputil.SafeGo) and registered with the poller's bg WaitGroup, so a
 // test can join it through waitBackground before its DB/temp dirs are closed.
-// Used only for the trigger methods below; the long-lived Start() loops are
-// deliberately not tracked (waitBackground would otherwise never return).
+// Used for the syncs a trigger or a request starts; the long-lived loops use
+// goLoop (waitBackground would otherwise never return).
 func (p *Poller) goBackground(logCtx string, fn func()) {
 	p.bg.Add(1)
 	httputil.SafeGo(logCtx, func() {
@@ -133,7 +133,7 @@ func (p *Poller) scheduleSyncAfterBrew() {
 // scheduleOtherSyncAfterBrew is scheduleSyncAfterBrew for a non-default
 // machine (#2247): 3s after its brew ends, pull that machine's new shot so
 // the Live tab's quick rating finds it. The per-machine single-run guard of
-// syncOtherMachines applies; a sync already running for it covers the shot.
+// syncOtherMachines applies; a sync already running for it runs once more.
 func (p *Poller) scheduleOtherSyncAfterBrew(m *machines.Machine) {
 	if p.shots == nil {
 		return
@@ -146,11 +146,7 @@ func (p *Poller) scheduleOtherSyncAfterBrew(m *machines.Machine) {
 		case <-ctx.Done():
 			return
 		}
-		if !p.beginOtherMachineSync(machine.ID) {
-			return
-		}
-		defer p.endOtherMachineSync(machine.ID)
-		if err := p.syncOneOtherMachine(ctx, &machine); err != nil {
+		if err := p.syncOtherMachineOnce(ctx, &machine, true); err != nil {
 			log.Printf("system: %s: post-brew sync failed: %v", machineLogTag(machine.ID, machine.Name), err)
 		}
 	})
@@ -187,7 +183,7 @@ func (p *Poller) scheduleSyncSoonAfterPowerOn() {
 // machine goes through syncOnce, whose single-flight merges an overlapping
 // trigger into one follow-up run (defaultSyncInFlight/defaultSyncRerun,
 // #773/#1409); another machine takes the per-machine guard of
-// syncOtherMachines, so a sync already running for it covers the shot. An
+// syncOtherMachines, so a sync already running for it runs once more. An
 // event from a host no machine has (deleted meanwhile) is ignored. The
 // post-brew 3s sync stays for firmware that does not send the event.
 func (p *Poller) SyncAfterShotSaved(baseURL string) {
@@ -212,11 +208,10 @@ func (p *Poller) SyncAfterShotSaved(baseURL string) {
 			}
 			return
 		}
-		if !machine.Enabled || !p.beginOtherMachineSync(machine.ID) {
+		if !machine.Enabled {
 			return
 		}
-		defer p.endOtherMachineSync(machine.ID)
-		if err := p.syncOneOtherMachine(ctx, machine); err != nil {
+		if err := p.syncOtherMachineOnce(ctx, machine, true); err != nil {
 			log.Printf("system: %s: shot-saved sync failed: %v", tag, err)
 		}
 	})

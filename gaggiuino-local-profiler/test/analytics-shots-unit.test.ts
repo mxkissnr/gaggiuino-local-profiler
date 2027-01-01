@@ -19,7 +19,7 @@ beforeAll(async () => {
     configurable: true, writable: true,
   });
   Object.defineProperty(globalThis, 'window', {
-    value: { calcShotScore: () => null, getShotData: () => ({}) },
+    value: {},
     configurable: true, writable: true,
   });
   ({ _monthLabelsToDraw: monthLabelsToDraw } = await import('../public-src/views/analytics.js'));

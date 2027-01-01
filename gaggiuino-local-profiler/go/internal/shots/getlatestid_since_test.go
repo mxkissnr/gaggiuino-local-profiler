@@ -28,12 +28,12 @@ func TestGetLatestID_SinceSec(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			id, ok, err := repo.GetLatestID(tc.machineID, tc.sinceSec)
+			id, ok, err := repo.GetLatestUnorderedID(tc.machineID, tc.sinceSec)
 			if err != nil {
-				t.Fatalf("GetLatestID(%d, %d): %v", tc.machineID, tc.sinceSec, err)
+				t.Fatalf("GetLatestUnorderedID(%d, %d): %v", tc.machineID, tc.sinceSec, err)
 			}
 			if ok != tc.wantOK || id != tc.wantID {
-				t.Fatalf("GetLatestID(%d, %d) = (%d, %v), want (%d, %v)",
+				t.Fatalf("GetLatestUnorderedID(%d, %d) = (%d, %v), want (%d, %v)",
 					tc.machineID, tc.sinceSec, id, ok, tc.wantID, tc.wantOK)
 			}
 		})
@@ -65,12 +65,12 @@ func TestGetLatestID_ExcludesTrash(t *testing.T) {
 		{"since past the trashed shot matches none", 1, 3000, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			id, ok, err := repo.GetLatestID(tc.machineID, tc.sinceSec)
+			id, ok, err := repo.GetLatestUnorderedID(tc.machineID, tc.sinceSec)
 			if err != nil {
-				t.Fatalf("GetLatestID(%d, %d): %v", tc.machineID, tc.sinceSec, err)
+				t.Fatalf("GetLatestUnorderedID(%d, %d): %v", tc.machineID, tc.sinceSec, err)
 			}
 			if ok != tc.wantOK || id != tc.wantID {
-				t.Fatalf("GetLatestID(%d, %d) = (%d, %v), want (%d, %v)",
+				t.Fatalf("GetLatestUnorderedID(%d, %d) = (%d, %v), want (%d, %v)",
 					tc.machineID, tc.sinceSec, id, ok, tc.wantID, tc.wantOK)
 			}
 		})

@@ -138,13 +138,16 @@ func (r *Repository) TrashMap() (map[string]int64, error) {
 // Annotations holds already-schema-checked annotation objects keyed by
 // decimal shot id; Trash holds resolved deleted_at millis keyed the same
 // way (filtered here to ids that were actually restored); LibraryJSON is
-// the marshalled library.Library blob (nil = do not touch the library).
+// the marshalled library.Library blob (nil = do not touch the library);
+// IngestIDs are the validated rows of the open interface's ingest_shots table
+// (nil = do not touch it, non-nil — also empty — replaces it).
 type RestoreInput struct {
 	Shots       func(yield func(Shot) error) error
 	Annotations map[string]map[string]any
 	Trash       map[string]int64
 	Blocklist   []string
 	LibraryJSON []byte
+	IngestIDs   []IngestID
 }
 
 // RestoreShots is the Option B-lite transactional structured restore
@@ -166,6 +169,13 @@ func (r *Repository) RestoreShots(in RestoreInput) error {
 			tx.Rollback()
 		}
 	}()
+
+	var ingested []int64
+	if in.IngestIDs == nil {
+		if ingested, err = ingestedShotIDs(tx); err != nil {
+			return err
+		}
+	}
 
 	for _, stmt := range []string{
 		`DELETE FROM annotations`, `DELETE FROM trash`,
@@ -220,6 +230,7 @@ func (r *Repository) RestoreShots(in RestoreInput) error {
 				// rating 9, a 5000-char note, a string beanId), which later breaks
 				// views or makes the next edit of that shot fail validation. Drop
 				// just the bad annotation; the shot itself is still restored.
+				DropUnusableFields(annMap)
 				if issues := ValidateAnnotation(annMap); len(issues) > 0 {
 					skippedInvalidAnnotations++
 					return nil
@@ -308,6 +319,39 @@ func (r *Repository) RestoreShots(in RestoreInput) error {
 		}
 	}
 
+	// #2674: a backup without ingest ids leaves the table alone, except for the
+	// rows of shots this restore removed: their machine could never send them
+	// again. A row whose shot was already gone stays, it keeps a deleted shot
+	// from coming back.
+	for _, id := range ingested {
+		if restored[id] {
+			continue
+		}
+		if _, err := tx.Exec(`DELETE FROM ingest_shots WHERE shot_id = ?`, id); err != nil {
+			return fmt.Errorf("shots: dropping the ingest id of removed shot %d: %w", id, err)
+		}
+	}
+
+	if in.IngestIDs != nil {
+		if _, err := tx.Exec(`DELETE FROM ingest_shots`); err != nil {
+			return fmt.Errorf("shots: clearing ingest ids: %w", err)
+		}
+		// The primary key is (machine_id, external_id), so a backup that repeats
+		// a key would abort the whole restore on a plain INSERT. OR IGNORE keeps
+		// the first occurrence and moves on. A row whose shot is not in the backup
+		// is still valid: it keeps a deleted shot from coming back.
+		ingestStmt, err := tx.Prepare(`INSERT OR IGNORE INTO ingest_shots (machine_id, external_id, content_hash, shot_id) VALUES (?, ?, ?, ?)`)
+		if err != nil {
+			return fmt.Errorf("shots: preparing ingest id insert: %w", err)
+		}
+		defer ingestStmt.Close()
+		for _, row := range in.IngestIDs {
+			if _, err := ingestStmt.Exec(row.MachineID, row.ExternalID, row.ContentHash, row.ShotID); err != nil {
+				return fmt.Errorf("shots: restoring ingest id %q: %w", row.ExternalID, err)
+			}
+		}
+	}
+
 	if in.LibraryJSON != nil {
 		if _, err := tx.Exec(
 			`INSERT OR REPLACE INTO library (key, data) VALUES ('main', ?)`, string(in.LibraryJSON),
@@ -321,6 +365,24 @@ func (r *Repository) RestoreShots(in RestoreInput) error {
 	}
 	tx = nil
 	return nil
+}
+
+// ingestedShotIDs lists the stored shots that came in through the open interface.
+func ingestedShotIDs(tx *sql.Tx) ([]int64, error) {
+	rows, err := tx.Query(`SELECT shot_id FROM ingest_shots WHERE shot_id IN (SELECT id FROM shots)`)
+	if err != nil {
+		return nil, fmt.Errorf("shots: reading ingested shots: %w", err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("shots: reading ingested shots: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // rebuildShotEpochs refills shot_epochs from the restored shots (#2315). A

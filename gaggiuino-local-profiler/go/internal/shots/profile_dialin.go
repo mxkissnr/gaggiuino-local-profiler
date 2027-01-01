@@ -365,6 +365,26 @@ func applyProfileDialinAdjustment(profile map[string]any, s ProfileDialinSuggest
 	if parent, key := profileDialinPath(target, *s.Field); parent != nil {
 		parent[key] = *s.NewValue
 	}
+	if *s.Field == "recipe.ratio" && s.OldValue != nil && *s.OldValue > 0 {
+		scaleProfileYield(profile, *s.NewValue / *s.OldValue)
+	}
+}
+
+// scaleProfileYield moves the yield with the recipe's ratio: the ratio is only
+// a label, the machine stops on the weight (profileStop: the global stop, else
+// the last phase's).
+func scaleProfileYield(profile map[string]any, factor float64) {
+	scale := func(m map[string]any, key string) {
+		if v, ok := m[key].(float64); ok && v > 0 {
+			m[key] = float64(jsRound(v*factor*10)) / 10
+		}
+	}
+	scale(profileDialinObject(profile["recipe"]), "coffeeOut")
+	scale(profileDialinObject(profile["globalStopConditions"]), "weight")
+	if phases := profileDialinPhases(profile); len(phases) > 0 {
+		last := profileDialinObject(phases[len(phases)-1])
+		scale(profileDialinObject(last["stopConditions"]), "weight")
+	}
 }
 
 // profileDialinConverged reports whether the session ends after rounds

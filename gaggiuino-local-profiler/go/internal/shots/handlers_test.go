@@ -2,10 +2,12 @@ package shots
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"image"
 	"image/color"
 	"image/jpeg"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -356,17 +358,14 @@ func TestShotDefaults_NoBodyIsNotAnError(t *testing.T) {
 
 // ── /api/shots/{id} ────────────────────────────────────────────────────
 
-func TestGetShot_NullForInvalidAndMissingID(t *testing.T) {
+func TestGetShot_404ForInvalidAndMissingID(t *testing.T) {
 	h, _, _ := newTestHandlers(t)
 	mux := newMux(h)
 
 	for _, path := range []string{"/api/shots/notanumber", "/api/shots/999999"} {
 		rec := doJSON(t, mux, http.MethodGet, path, nil)
-		if rec.Code != http.StatusOK {
-			t.Errorf("%s: status = %d, want 200", path, rec.Code)
-		}
-		if strings.TrimSpace(rec.Body.String()) != "null" {
-			t.Errorf("%s: body = %q, want null", path, rec.Body.String())
+		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `"error"`) {
+			t.Errorf("%s: status = %d body = %q, want a 404 with a JSON error", path, rec.Code, rec.Body.String())
 		}
 	}
 }
@@ -673,12 +672,11 @@ func TestGetShot_ResolvesDemoRangeID(t *testing.T) {
 	}
 
 	// demoIDMax (2*demoIDBase) itself and anything between MaxShotID and
-	// demoIDBase stay rejected (200 null, exactly as an over-ceiling real id
-	// always was).
+	// demoIDBase stay rejected (404, like any id without a shot).
 	for _, path := range []string{"/api/shots/1800000000", "/api/shots/500000000"} {
 		rec := doJSON(t, mux, http.MethodGet, path, nil)
-		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "null" {
-			t.Errorf("%s: status=%d body=%q, want 200 null", path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s: status=%d body=%q, want 404", path, rec.Code, rec.Body.String())
 		}
 	}
 }
@@ -819,18 +817,15 @@ func TestAnnotate_InvalidIDWithValidBody(t *testing.T) {
 	}
 }
 
-// TestAnnotate_NonexistentShotFailsOnForeignKey pins the 500 for a shot id
-// that was never synced: SaveAnnotation itself has no existence check, but
-// annotations.shot_id is `REFERENCES shots(id)` and internal/db.InitSchema
-// turns `PRAGMA foreign_keys = ON`, so the INSERT hits a foreign-key
-// constraint violation, surfaced by the handler as a generic 500.
-func TestAnnotate_NonexistentShotFailsOnForeignKey(t *testing.T) {
+// TestAnnotate_NonexistentShotIs404: an id that was never synced is a client
+// error, not a server error.
+func TestAnnotate_NonexistentShotIs404(t *testing.T) {
 	h, _, _ := newTestHandlers(t)
 	mux := newMux(h)
 
 	rec := doJSON(t, mux, http.MethodPost, "/api/shots/999999/annotate", []byte(`{"coffee":"Bean"}`))
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500; body=%s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404; body=%s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -1613,7 +1608,7 @@ func TestGetShot_ServesMetrics(t *testing.T) {
 	}
 }
 
-// TestWithMetrics_PinsEveryFigure pins the metrics object's 15 figures and
+// TestWithMetrics_PinsEveryFigure pins the metrics object's figures and
 // their null rules; naming ShotMetrics fields here also makes a field rename
 // a compile error rather than a silently missing key (#2312).
 func TestWithMetrics_PinsEveryFigure(t *testing.T) {
@@ -1621,6 +1616,7 @@ func TestWithMetrics_PinsEveryFigure(t *testing.T) {
 		"doseG", "yieldG", "ratio", "eyPct", "eyBand", "preinfusionS", "extractionS",
 		"avgPressureBar", "avgFlowMlS", "avgTempC", "sdTempC",
 		"targetPressureBar", "targetFlowMlS", "targetTempC",
+		"energyWh", "energyCostEur",
 	}
 	m, ok := withMetrics(Shot{}, ShotMetrics{})["metrics"].(map[string]any)
 	if !ok {
@@ -1647,5 +1643,81 @@ func TestWithMetrics_PinsEveryFigure(t *testing.T) {
 	full := withMetrics(Shot{}, fm)["metrics"].(map[string]any)
 	if full["eyBand"] != "great" || full["preinfusionS"] != 5.0 || full["extractionS"] != 23.0 {
 		t.Errorf("phases/EY = %v/%v/%v, want 5/23/great", full["preinfusionS"], full["extractionS"], full["eyBand"])
+	}
+}
+
+// TestListShots_ServesExtractionPressure: /shots.json carries the app's own
+// pressure figure for the integration, the extraction's mean and not one over
+// pre-infusion and tail.
+func TestListShots_ServesExtractionPressure(t *testing.T) {
+	h, repo, _ := newTestHandlers(t)
+	mux := newMux(h)
+	if err := repo.Upsert(Shot{"id": int64(1), "timestamp": int64(1), "duration": int64(300), "machineId": int64(1),
+		"datapoints": map[string]any{"timeInShot": []any{10, 100, 200, 300}, "pressure": []any{20, 80, 90, 10}}}); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/shots.json?limit=10", nil))
+	var list []map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0]["avgPressureBar"] != 8.5 {
+		t.Errorf("/shots.json = %v; want one shot with avgPressureBar 8.5", list)
+	}
+}
+
+// TestListShotsPage_Gzip proves #2657: the shot list page is the one API
+// route that compresses for a client that accepts gzip, and a single-shot
+// request stays uncompressed.
+func TestListShotsPage_Gzip(t *testing.T) {
+	h, _, sqlDB := newTestHandlers(t)
+	mux := newMux(h)
+
+	dur := int64(300)
+	for i := int64(1); i <= 40; i++ {
+		insertShot(t, sqlDB, i, 1000+i, &dur, "V60", map[string]any{"comment": strings.Repeat("gzip test ", 20)}, nil)
+	}
+
+	plain := doJSON(t, mux, http.MethodGet, "/api/shots", nil)
+	if plain.Code != http.StatusOK {
+		t.Fatalf("/api/shots status = %d; body=%s", plain.Code, plain.Body.String())
+	}
+	if plain.Body.Len() <= 1024 {
+		t.Fatalf("test body is only %d bytes, want over 1024", plain.Body.Len())
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/shots", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("gzip /api/shots status = %d; body=%s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Encoding"); got != "gzip" {
+		t.Fatalf("Content-Encoding = %q, want gzip", got)
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(rec.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("gzip reader: %v", err)
+	}
+	defer zr.Close()
+	got, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatalf("reading gzip body: %v", err)
+	}
+	if !bytes.Equal(got, plain.Body.Bytes()) {
+		t.Errorf("decompressed /api/shots body differs from the plain response")
+	}
+
+	single := httptest.NewRequest(http.MethodGet, "/api/shots/1", nil)
+	single.Header.Set("Accept-Encoding", "gzip")
+	singleRec := httptest.NewRecorder()
+	mux.ServeHTTP(singleRec, single)
+	if singleRec.Code != http.StatusOK {
+		t.Fatalf("/api/shots/1 status = %d; body=%s", singleRec.Code, singleRec.Body.String())
+	}
+	if got := singleRec.Header().Get("Content-Encoding"); got != "" {
+		t.Errorf("/api/shots/1 Content-Encoding = %q, want empty", got)
 	}
 }

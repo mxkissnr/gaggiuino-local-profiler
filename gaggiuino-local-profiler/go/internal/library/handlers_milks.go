@@ -60,6 +60,11 @@ func (h *Handlers) updateMilk(w http.ResponseWriter, r *http.Request) {
 	}
 	milk, found, err := UpdateMilk(h.repo, id, body)
 	if err != nil {
+		var verr *ValidationError
+		if errors.As(err, &verr) {
+			writeError(w, http.StatusBadRequest, verr.Message)
+			return
+		}
 		internalError(w, err)
 		return
 	}
@@ -140,7 +145,7 @@ func (h *Handlers) restockMilk(w http.ResponseWriter, r *http.Request) {
 			return errNotFound
 		}
 		milk = lib.Milks[idx]
-		milk["stockMl"] = floatOrZero(milk["stockMl"]) + ml
+		milk["stockMl"] = min(floatOrZero(milk["stockMl"])+ml, maxMilkStockMl)
 		milk["updatedAt"] = newID()
 		lib.Milks[idx] = milk
 		return nil

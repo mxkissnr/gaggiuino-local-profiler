@@ -285,6 +285,7 @@ func RequireToken(token string, tickets *TicketStore, kiosk *KioskKeyStore) func
 			// falls through to the 401 below.
 			if !authenticated && kioskRouteAllowed(r) && kiosk.Valid(r.Header.Get("X-GLP-Token")) {
 				authenticated = true
+				r = withKiosk(r)
 			}
 			// #735: EventSource can't send custom headers, so /api/events —
 			// and only that route — also accepts a credential in the query.
@@ -308,6 +309,12 @@ func RequireToken(token string, tickets *TicketStore, kiosk *KioskKeyStore) func
 				return
 			}
 			if r.URL.Path == "/api/status" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			// #2602: the ingest handler checks the machine's own write-only token
+			// itself; that token is worth nothing on any other route.
+			if r.Method == http.MethodPost && r.URL.Path == IngestShotsPath {
 				next.ServeHTTP(w, r)
 				return
 			}

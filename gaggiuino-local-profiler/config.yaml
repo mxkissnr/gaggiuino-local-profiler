@@ -1,7 +1,7 @@
-name: "GLP — Gaggiuino Local Profiler"
-version: "3.12.0"
+name: "GLP — Golden Layer Project"
+version: "3.13.0"
 slug: "gaggiuino_local_profiler"
-description: "Local shot profiler for the Gaggiuino espresso machine — shot archive, coffee library with flavor wheel, analytics and optional order management, all local, no cloud."
+description: "Shot tracking for espresso machines with Gaggiuino, GaggiMate and other firmware — shot archive, coffee library with flavor wheel, analytics and optional order management, all local, no cloud."
 url: "https://github.com/mxkissnr/gaggiuino-local-profiler"
 image: "ghcr.io/mxkissnr/gaggiuino-local-profiler/{arch}"
 arch:

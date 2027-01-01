@@ -7,11 +7,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/ha"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machines"
 )
 
 // useTempPreheatStateFile points preheatStateFile at a throwaway file (restored
@@ -483,6 +485,45 @@ func TestLoadPreheatState_KeepsReadyByTargetWithinGrace(t *testing.T) {
 	}
 }
 
+// TestPreheatState_KeepsWarmupMinutes (#2549): each machine's own warm-up
+// setting survives a restart, and a machine without one, or one that stopped
+// reporting it, uses preheat_time.
+func TestPreheatState_KeepsWarmupMinutes(t *testing.T) {
+	minutes := 30
+	fake := &fakeAdapter{getSettingsFn: func(_ context.Context, m *machines.Machine, _ string) (json.RawMessage, error) {
+		if m.ID == 2 {
+			return json.RawMessage(`{"warmupMinutes":45}`), nil
+		}
+		return json.RawMessage(`{"warmupMinutes":` + strconv.Itoa(minutes) + `}`), nil
+	}}
+	p := newPreheatHistoryPoller(t, fake)
+	useTempPreheatStateFile(t)
+	for _, id := range []int64{1, 2} {
+		p.maybeFetchWarmupMinutes(context.Background(), &machines.Machine{ID: id}, fake)
+	}
+
+	restarted := newPreheatHistoryPoller(t, fake)
+	restarted.loadPreheatState()
+	for id, want := range map[int64]int{1: 30, 2: 45, 3: loadPreheatMinutes()} {
+		if got := restarted.preheatMinutesFor(id); got != want {
+			t.Errorf("machine %d: %d min after the restart, want %d", id, got, want)
+		}
+	}
+	target := time.Now().UnixMilli() + 120*60_000
+	restarted.SetReadyByTarget(restarted.defaultTarget(), &target)
+	if at := restarted.PreheatStatus().PlannedSwitchOnAt; at == nil || *at != target-30*60_000 {
+		t.Errorf("planned switch-on = %v, want 30 min before %d", at, target)
+	}
+
+	minutes = 0 // the setting is gone
+	restarted.maybeFetchWarmupMinutes(context.Background(), &machines.Machine{ID: 1}, fake)
+	again := newPreheatHistoryPoller(t, fake)
+	again.loadPreheatState()
+	if got := again.preheatMinutesFor(1); got != loadPreheatMinutes() {
+		t.Errorf("cleared setting = %d min, want preheat_time", got)
+	}
+}
+
 // TestCheckReadyByPreheat_ClearsTargetExpiredWhileRunning pins #1611's runtime
 // path: a pair that turns stale while the app is up is cleared with no HA call.
 func TestCheckReadyByPreheat_ClearsTargetExpiredWhileRunning(t *testing.T) {
@@ -715,5 +756,39 @@ func TestSetReadyByTarget_UsesMachineWarmupMinutes(t *testing.T) {
 	want := target - int64(loadPreheatMinutes())*60_000
 	if st := p.buildPreheatResponseFor(other); st.PlannedSwitchOnAt == nil || *st.PlannedSwitchOnAt != want {
 		t.Fatalf("machine 2 PlannedSwitchOnAt = %v, want target - preheat_time", st.PlannedSwitchOnAt)
+	}
+}
+
+// TestCheckReadyByPreheat_AlreadyOnConsumesTarget: a machine switched on by
+// hand before the planned time meets the target. The target must not survive to
+// switch the machine on again after the user turns it off.
+func TestCheckReadyByPreheat_AlreadyOnConsumesTarget(t *testing.T) {
+	p, calls := newPreheatStatePollerWithHA(t, &fakeAdapter{})
+	def := p.defaultTarget()
+	set := func(planned int64) {
+		target := planned + 20*60_000
+		p.state.mu.Lock()
+		p.state.readyByTargetAt, p.state.plannedSwitchOnAt = &target, &planned
+		p.state.mu.Unlock()
+	}
+
+	// On, but before the planned time: the target stays.
+	p.runtimeFor(def).SetMachineOn(true)
+	set(time.Now().UnixMilli() + 5*60_000)
+	p.checkReadyByPreheat(context.Background())
+	if p.PreheatStatus().ReadyByTargetAt == nil {
+		t.Fatal("target cleared before the planned time")
+	}
+
+	// On at the planned time, then switched off by hand.
+	set(time.Now().UnixMilli() - 1000)
+	p.checkReadyByPreheat(context.Background())
+	p.runtimeFor(def).SetMachineOn(false)
+	p.checkReadyByPreheat(context.Background())
+	if *calls != 0 {
+		t.Errorf("HA service calls = %d, want 0 after the user switched off", *calls)
+	}
+	if p.PreheatStatus().ReadyByTargetAt != nil {
+		t.Error("target still pending although the machine was on at the planned time")
 	}
 }

@@ -3,6 +3,7 @@ package machines
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 )
 
 // Machine is the registry row shape — the JSON shape returned by every
@@ -10,7 +11,7 @@ import (
 type Machine struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
-	Type string `json:"type"` // "gaggiuino" | "gaggimate"
+	Type string `json:"type"` // "gaggiuino" | "gaggimate" | TypeOther
 
 	// Host is the raw, unvalidated address as stored in the registry —
 	// never use it directly to open a connection. BaseURLFor (registry.go)
@@ -27,6 +28,11 @@ type Machine struct {
 	Enabled        bool    `json:"enabled"`
 	CreatedAt      int64   `json:"createdAt"`
 }
+
+// TypeOther is a machine whose firmware sends its shots to GLP (#2602,
+// internal/ingest). GLP never connects to it, so its host is always empty,
+// which keeps the poller, the sync and every other caller away from it.
+const TypeOther = "other"
 
 // Theme is the machines.theme JSON contract documented in
 // internal/db's schema comment: either {preset:"<key>"} or
@@ -58,9 +64,18 @@ const maxNameLen = 100
 const maxHostLen = 255
 const maxSwitchEntityLen = 200
 
+// switchEntityRe accepts exactly one entity id. Home Assistant also takes
+// "all" and comma-separated lists as entity_id, which must never get there.
+var switchEntityRe = regexp.MustCompile(`^[a-z0-9_]+\.[a-z0-9_]+$`)
+
+// validSwitchEntity reports whether s is one entity id, or empty (none set).
+func validSwitchEntity(s string) bool {
+	return s == "" || (len(s) <= maxSwitchEntityLen && switchEntityRe.MatchString(s))
+}
+
 // validate applies the field-level checks: 1-100 chars for name, one of
-// "gaggiuino"/"gaggimate" for type, at most 255 chars for host (empty
-// allowed, #718), at most 200 chars for switchEntity, and validateTheme for
+// "gaggiuino"/"gaggimate"/"other" for type, at most 255 chars for host (empty
+// allowed, #718), a single entity id for switchEntity, and validateTheme for
 // theme. requireCore gates the POST-only "name/type/host must be present"
 // rule the PUT partial shape doesn't have.
 func (m MachineInput) validate(requireCore bool) error {
@@ -74,14 +89,14 @@ func (m MachineInput) validate(requireCore bool) error {
 			return fmt.Errorf("name must be 1-%d characters", maxNameLen)
 		}
 	}
-	if m.Type != nil && *m.Type != "gaggiuino" && *m.Type != "gaggimate" {
-		return fmt.Errorf("type must be \"gaggiuino\" or \"gaggimate\"")
+	if m.Type != nil && *m.Type != "gaggiuino" && *m.Type != "gaggimate" && *m.Type != TypeOther {
+		return fmt.Errorf("type must be \"gaggiuino\", \"gaggimate\" or \"other\"")
 	}
 	if m.Host != nil && len(*m.Host) > maxHostLen {
 		return fmt.Errorf("host must be at most %d characters", maxHostLen)
 	}
-	if m.SwitchEntity != nil && len(*m.SwitchEntity) > maxSwitchEntityLen {
-		return fmt.Errorf("switchEntity must be at most %d characters", maxSwitchEntityLen)
+	if m.SwitchEntity != nil && !validSwitchEntity(*m.SwitchEntity) {
+		return fmt.Errorf("switchEntity must be a single entity id of at most %d characters, like switch.coffee_machine", maxSwitchEntityLen)
 	}
 	if m.Theme != nil {
 		if err := validateTheme(*m.Theme); err != nil {

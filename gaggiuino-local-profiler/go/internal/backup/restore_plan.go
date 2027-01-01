@@ -30,8 +30,11 @@ type restorePlan struct {
 
 	// pre-validated shots-section side data, applied inside RestoreShots' tx
 	validAnnotations map[string]map[string]any
-	validTrash       map[string]int64
-	blocklist        []string // non-nil (possibly empty) = wipe+rewrite the blocklist
+	// annotationsSkipped counts the file's annotations that fail validation.
+	annotationsSkipped int
+	validTrash         map[string]int64
+	blocklist          []string         // non-nil (possibly empty) = wipe+rewrite the blocklist
+	ingestIDs          []shots.IngestID // non-nil (possibly empty) = wipe+rewrite ingest_shots
 
 	// achievements belong to the shots section; ReplaceAll runs in its own tx
 	// after RestoreShots. restoreAchievements is false when the key is absent
@@ -105,13 +108,10 @@ func buildRestorePlan(b map[string]any, images restoreImages, shotCount int) res
 			plan.validAnnotations = map[string]map[string]any{}
 			for idStr, raw := range ann {
 				m, ok := raw.(map[string]any)
-				if !ok {
-					continue
-				}
-				if issues := shots.ValidateAnnotation(m); len(issues) > 0 {
-					continue
-				}
-				if _, err := strconv.ParseInt(idStr, 10, 64); err != nil {
+				_, idErr := strconv.ParseInt(idStr, 10, 64)
+				shots.DropUnusableFields(m)
+				if !ok || idErr != nil || len(shots.ValidateAnnotation(m)) > 0 {
+					plan.annotationsSkipped++
 					continue
 				}
 				plan.validAnnotations[idStr] = m
@@ -140,6 +140,29 @@ func buildRestorePlan(b map[string]any, images restoreImages, shotCount int) res
 				}
 			}
 			plan.blocklist = list
+		}
+		if arr, ok := b["ingest_shots"].([]any); ok {
+			valid := make([]shots.IngestID, 0, len(arr))
+			for _, v := range arr {
+				m, ok := v.(map[string]any)
+				if !ok {
+					continue
+				}
+				machineID, _ := jsIntStrict(m["machineId"])
+				externalID, _ := m["externalId"].(string)
+				contentHash, _ := m["contentHash"].(string)
+				shotID, _ := jsIntStrict(m["shotId"])
+				row := shots.IngestID{MachineID: machineID, ExternalID: externalID, ContentHash: contentHash, ShotID: shotID}
+				if row.Valid() {
+					valid = append(valid, row)
+				}
+			}
+			// Skip, don't destroy: a present-but-entirely-unusable array must not
+			// wipe the target's ingest rows (an empty array is a real "no rows"
+			// source and does clear them).
+			if len(arr) == 0 || len(valid) > 0 {
+				plan.ingestIDs = valid
+			}
 		}
 		if arr, ok := b["achievements"].([]any); ok {
 			valid := make([]achievements.Row, 0, len(arr))
@@ -379,6 +402,7 @@ func (p restorePlan) preview() map[string]any {
 		"maintenanceLogTotal": p.maintenanceLogTotal,
 		"orders":              len(p.validOrders),
 		"ordersTotal":         p.ordersTotal,
+		"annotationsSkipped":  p.annotationsSkipped,
 		"machines":            machineCountForPreview(p),
 		"settings":            p.wantsSettings && p.b["kv"] != nil,
 		"images":              mainImageCount(p.pending),

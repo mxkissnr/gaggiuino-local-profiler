@@ -3,24 +3,25 @@ import { S } from '../state/index.js';
 import * as chartRegistry from '../state/charts.js';
 import { t, tHtml } from '../i18n.js';
 import { localeFor } from '../constants.js';
-import { esc, formatDate, html, joinHtml, scoreClass, chartColors, themeColor } from '../utils.js';
+import { esc, formatDate, html, joinHtml, scoreClass, chartColors, themeColor, formatDecimal, localDecimal } from '../utils.js';
 import type { Html } from '../utils.js';
 import type { AnalyticsPageFilter } from './analytics-summary.js';
 import { WARNING_ICON_SVG } from '../icons.js';
 import { openDetailSheet } from '../components/detail-sheet.js';
 import type { DetailAnchorPoint } from '../components/detail-sheet.js';
 import type { ChartConfiguration, ScriptableScaleContext, TooltipItem } from 'chart.js';
-import { _analyticsReport, _chartCanvas, _counterPeriod, _counterText, _dateFromKey, _machineScopeSuffix, _machines, _mutedTickColor, _pageFilter, _saveAnalyticsFilter, _scoreChartColor, loadAnalyticsReport } from './analytics/shared.js';
+import { getAnalyticsFilter, _analyticsReport, _chartCanvas, _counterPeriod, _counterText, _dateFromKey, _machineScopeSuffix, _machines, _mutedTickColor, _pageFilter, _saveAnalyticsFilter, _scoreChartColor, loadAnalyticsReport } from './analytics/shared.js';
 import type { AnalyticsReport } from '../api/analytics.js';
 import { buildCalendar, openCalendarDayDetail } from './analytics/calendar.js';
 import { buildWorldMap } from './analytics/world-map.js';
 import { buildBeanShelf } from './analytics/bean-shelf.js';
 import { buildFacts } from './analytics/facts.js';
 import { buildMachineComparison } from './analytics/machine-comparison.js';
+import { buildEnergy } from './analytics/energy.js';
 import { buildDialinProgression } from './analytics/dialin-progression.js';
 
 export { getAnalyticsFilter } from './analytics/shared.js';
-export { _MONTH_LABEL_MIN_COLUMNS, _monthLabelsToDraw, _renderCalendar, _renderStreaks, buildCalendar, openCalendarDayDetail } from './analytics/calendar.js';
+export { _MONTH_LABEL_MIN_COLUMNS, _monthLabelsToDraw, _renderCalendar, _renderStreaks, buildCalendar, openCalendarDayDetail, stepCalendarDay } from './analytics/calendar.js';
 export type { MonthLabelStart } from './analytics/calendar.js';
 export { buildWorldMap, computeMapBoundingCoords, featureBounds, featureLabelPoint, greatCircleKm, homeCountryFromLocale, originFrameCoords, resolveWorldMapColors, splitAntimeridianRing, worldMapTooltipFormatter } from './analytics/world-map.js';
 export { _sortBeanShelfRows, buildBeanShelf, expandBeanShelf, openBeanShelfDetail, setBeanShelfSort } from './analytics/bean-shelf.js';
@@ -145,6 +146,7 @@ export function initAnalytics() {
 export async function rebuildAnalyticsPage(): Promise<void> {
   const report = await loadAnalyticsReport();
   if (report === undefined) return; // a newer rebuild draws the page
+  document.getElementById('analyticsContainer')?.removeAttribute('aria-busy');
   const empty = !report || report.summary.shots === 0;
   const emptyEl = document.getElementById('analyticsFilterEmpty');
   if (emptyEl) {
@@ -155,6 +157,9 @@ export async function rebuildAnalyticsPage(): Promise<void> {
     const ownKey = emptyEl.dataset.i18n ?? 'analytics_filter_empty';
     emptyEl.textContent = !report ? t('error_load') : t(ownKey);
   }
+  const showAll = document.getElementById('analyticsShowAll');
+  const filter = getAnalyticsFilter();
+  if (showAll) showAll.hidden = !report || !empty || (filter.days === 0 && !filter.query);
   document.querySelectorAll<HTMLElement>('[data-analytics-period]').forEach(el => {
     el.style.display = empty ? 'none' : '';
   });
@@ -162,6 +167,8 @@ export async function rebuildAnalyticsPage(): Promise<void> {
   // Runs before the empty-state return: the fold's machine comparison is not
   // filter-bound, and the filter-bound charts inside the fold skip themselves.
   _rebuildMore();
+  // #2511: energy also flows on days without a shot.
+  buildEnergy();
   if (empty) return;
 
   buildSummaryKpis();
@@ -212,7 +219,7 @@ export function buildSummaryKpis() {
       // #811: the ⚠ glyph came out of the translated string; the icon is
       // rendered here instead so translators never carry markup. `shots`/`drop`
       // are numbers computed by the server, so there is no untrusted input.
-      warnEl.innerHTML = html`${WARNING_ICON_SVG} ${esc(t('analytics_trend_warning', warn.shots, warn.drop.toFixed(1)))}`;
+      warnEl.innerHTML = html`${WARNING_ICON_SVG} ${esc(t('analytics_trend_warning', warn.shots, formatDecimal(warn.drop, 1)))}`;
       warnEl.style.display = '';
     } else {
       warnEl.style.display = 'none';
@@ -272,7 +279,7 @@ function _buildDoseDist() {
   }
   chartRegistry.set('doseDistChart', new Chart(ctx, {
     type: 'bar',
-    data: { labels: bins.map(b => b.value.toFixed(1) + 'g'),
+    data: { labels: bins.map(b => formatDecimal(b.value, 1) + 'g'),
             datasets: [{ data: bins.map(b => b.count), backgroundColor: 'rgba(239,68,68,.6)', borderRadius: 3, borderSkipped: false }] },
     options: { responsive: true, maintainAspectRatio: false,
       plugins: { legend: { display: false } },
@@ -295,7 +302,7 @@ function _buildRatioDist() {
   }
   chartRegistry.set('ratioDistChart', new Chart(ctx, {
     type: 'bar',
-    data: { labels: bins.map(b => '1:' + b.value.toFixed(1)),
+    data: { labels: bins.map(b => '1:' + formatDecimal(b.value, 1)),
             datasets: [{ data: bins.map(b => b.count), backgroundColor: 'rgba(132,204,22,.6)', borderRadius: 3, borderSkipped: false }] },
     options: { responsive: true, maintainAspectRatio: false,
       plugins: { legend: { display: false } },
@@ -396,7 +403,7 @@ function _openTrendShotDetail(point: TrendPoint, anchor: HTMLElement | DetailAnc
     html`<div class="bests-row"><span class="bests-lbl">${esc(lbl)}</span><span class="bests-val">${val}</span></div>`;
   const scHtml = html`<span class="${esc(scoreClass(point.score))}">${esc(point.score)}</span>`;
   const recipeVal = dose !== null && yieldG !== null
-    ? html`${esc(dose.toFixed(1))} g → ${esc(yieldG.toFixed(1))} g${point.ratio !== null ? html` · 1:${esc(point.ratio.toFixed(1))}` : esc('')}`
+    ? html`${esc(formatDecimal(dose, 1))} g → ${esc(formatDecimal(yieldG, 1))} g${point.ratio !== null ? html` · 1:${esc(formatDecimal(point.ratio, 1))}` : esc('')}`
     : esc('');
   const durSecs = point.durationS !== null ? Math.round(point.durationS) : null;
   // Screenshot review (#1467): only show rows that carry a value — a missing
@@ -530,7 +537,7 @@ export function buildTrendChart() {
     data: {
       labels,
       datasets: [
-        { label: t('sort_score'), data: scoreData, borderColor: themeColor('--gray-600', '#52525b'),
+        { label: t('sort_score'), data: scoreData, clip: false, borderColor: themeColor('--gray-600', '#52525b'),
           pointBackgroundColor: pointColors,
           pointBorderColor: scoreData.map(sc => sc >= 100 ? '#f3e1c0' : _scoreChartColor(sc)),
           pointBorderWidth: scoreData.map(sc => sc >= 100 ? 2 : 1),
@@ -557,7 +564,8 @@ export function buildTrendChart() {
         }
       },
       plugins: {
-        legend: { labels: { color: C.tick, font: { size: 11 }, usePointStyle: true } },
+        // A line sample: a point would take the first shot's score colour.
+        legend: { labels: { color: C.tick, font: { size: 11 }, boxWidth: 16, boxHeight: 0 } },
       },
       scales: {
         x: { ticks: { color: _mutedTickColor(), font: { size: 10 }, autoSkip: false, maxRotation: 0,
@@ -584,15 +592,21 @@ export function buildRecipeSummary() {
 
   const rows: Html[] = [];
   if (r.dose !== null && r.yield !== null) {
-    // #2414: the ratio comes from the shots with both dose and yield; say how many.
-    const ratioPart = r.ratio !== null ? ` · 1:${r.ratio.toFixed(1)} (${r.ratioShots} ${t('analytics_unit_shots', r.ratioShots)})` : '';
-    rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('analytics_recipe_recipe')}</span><span class="bests-val">${esc(r.dose.toFixed(1))} g → ${esc(r.yield.toFixed(1))} g${esc(ratioPart)}</span></div>`);
+    // #2414, #2651: dose, yield and ratio (and its shot count) come from the same shots.
+    const ratioPart = r.ratio !== null ? ` · 1:${formatDecimal(r.ratio, 1)} (${r.ratioShots} ${t('analytics_unit_shots', r.ratioShots)})` : '';
+    rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('analytics_recipe_recipe')}</span><span class="bests-val">${esc(formatDecimal(r.dose, 1))} g → ${esc(formatDecimal(r.yield, 1))} g${esc(ratioPart)}</span></div>`);
+  } else if (r.dose !== null) {
+    // #2651: no shot has both dose and yield, so the dose stands alone.
+    rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('compare_row_dose')}</span><span class="bests-val">${esc(formatDecimal(r.dose, 1))} g</span></div>`);
+  } else if (r.yield !== null) {
+    // #2651: no shot has both dose and yield, so the yield stands alone.
+    rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('compare_row_yield')}</span><span class="bests-val">${esc(formatDecimal(r.yield, 1))} g</span></div>`);
   }
   if (r.time !== null) {
     rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('analytics_recipe_time')}</span><span class="bests-val">${esc(r.time)} s</span></div>`);
   }
   if (r.grindMin !== null) {
-    const label = r.grindMin === r.grindMax ? String(r.grindMin) : `${r.grindMin}–${r.grindMax}`;
+    const label = localDecimal(r.grindMin) + (r.grindMin === r.grindMax ? '' : `–${localDecimal(r.grindMax!)}`);
     rows.push(html`<div class="bests-row"><span class="bests-lbl">${tHtml('analytics_recipe_grind')}</span><span class="bests-val">${esc(label)}</span></div>`);
   }
 

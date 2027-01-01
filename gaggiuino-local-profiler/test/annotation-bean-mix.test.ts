@@ -630,7 +630,7 @@ describe('default grinder prefill (#1954)', () => {
     expect(el('annGrindSetting').value).toBe('');
   });
 
-  it('keeps the grind field value on a bean change without a default', async () => {
+  it('clears the previous bean\'s grind setting on a bean change without a default', async () => {
     el('annGrindSetting').value = '18';
     el('annCoffee').value = 'Bean A';
 
@@ -638,7 +638,34 @@ describe('default grinder prefill (#1954)', () => {
     fire(el('annCoffee'), 'change');
     await settle();
 
-    expect(el('annGrindSetting').value).toBe('18');
+    expect(el('annGrindSetting').value).toBe('');
+  });
+
+  it('keeps what the user types while the suggestion is on its way', async () => {
+    serve({ grinder: 'Grinder X', grindSetting: '9', dose: '15' });
+    el('annCoffee').value = 'Bean A';
+
+    wireAnnotationPanel();
+    fire(el('annCoffee'), 'change');
+    el('annGrindSetting').value = '21';
+    el('annDose').value = '19';
+    await settle();
+
+    expect(el('annGrindSetting').value).toBe('21');
+    expect(el('annDose').value).toBe('19');
+  });
+
+  it('leaves another shot alone that was opened before the suggestion arrived', async () => {
+    serve({ grinder: 'Grinder X', grindSetting: '9', dose: '15' });
+    S.primaryShotId = 1;
+    el('annCoffee').value = 'Bean A';
+
+    wireAnnotationPanel();
+    fire(el('annCoffee'), 'change');
+    S.primaryShotId = 2;
+    await settle();
+
+    expect(el('annGrindSetting').value).toBe('');
   });
 
   it('leaves the grind setting empty on a clone when the previous shot used another grinder', async () => {

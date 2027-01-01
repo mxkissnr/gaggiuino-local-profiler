@@ -16,11 +16,11 @@ func TestUpdateAnnotation_OrderedBySurvivesPatch(t *testing.T) {
 	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, nil)
 	svc := NewService(repo)
 
-	if _, err := repo.UpdateAnnotation(1, func(ann map[string]any) error {
+	if _, err := repo.UpdateAnnotationWithStock(1, func(ann map[string]any) error {
 		ann["orderedBy"] = map[string]any{"customer": "Ada", "orderId": "o1"}
 		return nil
 	}); err != nil {
-		t.Fatalf("UpdateAnnotation: %v", err)
+		t.Fatalf("UpdateAnnotationWithStock: %v", err)
 	}
 	if _, err := svc.PatchAnnotation(1, map[string]any{"rating": float64(4)}); err != nil {
 		t.Fatalf("PatchAnnotation: %v", err)
@@ -329,30 +329,6 @@ func TestPatchAnnotation_StockHookNotCalledOnInvalidPatch(t *testing.T) {
 	var verr *AnnotationValidationError
 	if !isValidationError(err, &verr) {
 		t.Fatalf("err = %T %v, want *AnnotationValidationError", err, err)
-	}
-	if calls != 0 {
-		t.Fatalf("hook calls = %d, want 0", calls)
-	}
-}
-
-// TestUpdateAnnotation_DoesNotRunStockHook: the hook is PatchAnnotation-only;
-// orders' orderedBy writes through UpdateAnnotation must not trigger it.
-func TestUpdateAnnotation_DoesNotRunStockHook(t *testing.T) {
-	_, repo, sqlDB := newTestHandlers(t)
-	insertShot(t, sqlDB, 1, 1000, nil, "V60", nil, nil)
-
-	var calls int
-	SetAnnotationStockHook(func(prev, next map[string]any) error {
-		calls++
-		return nil
-	})
-	t.Cleanup(func() { SetAnnotationStockHook(nil) })
-
-	if _, err := repo.UpdateAnnotation(1, func(ann map[string]any) error {
-		ann["orderedBy"] = map[string]any{"customer": "Ada"}
-		return nil
-	}); err != nil {
-		t.Fatalf("UpdateAnnotation: %v", err)
 	}
 	if calls != 0 {
 		t.Fatalf("hook calls = %d, want 0", calls)

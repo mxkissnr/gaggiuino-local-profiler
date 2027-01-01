@@ -3,6 +3,8 @@ package shots
 import (
 	"fmt"
 	"math"
+	"strconv"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -91,15 +93,72 @@ func checkNumber(issues *[]ValidationIssue, body map[string]any, key string, nul
 	}
 }
 
+// annotationAmounts are the annotation's numbers with a fixed range, which
+// match the min/max of their input fields.
+var annotationAmounts = []struct {
+	key string
+	max float64
+}{{"dose", 100}, {"tds", 30}}
+
+// amountInRange reports whether v is a number (or a string holding just one,
+// as older clients sent it) from 0 to limit. Null and blank clear the field.
+func amountInRange(v any, limit float64) bool {
+	f, ok := v.(float64)
+	if s, isString := v.(string); isString {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return true
+		}
+		parsed, err := strconv.ParseFloat(s, 64)
+		f, ok = parsed, err == nil
+	}
+	return v == nil || (ok && f >= 0 && f <= limit)
+}
+
+// DropUnusableFields removes a dose or TDS outside its range and a grinder name
+// or roast date that is no text or too long from an annotation of a backup, so
+// the restore keeps the rest of it. Installs could store such values before
+// they were validated.
+func DropUnusableFields(ann map[string]any) {
+	for key, maxLen := range map[string]int{"grinder": 200, "roastDate": 10} {
+		var issues []ValidationIssue
+		if checkString(&issues, ann, key, maxLen, true); len(issues) > 0 {
+			delete(ann, key)
+		}
+	}
+	for _, a := range annotationAmounts {
+		if !amountInRange(ann[a.key], a.max) {
+			delete(ann, a.key)
+		}
+	}
+	storeAmountsAsNumbers(ann)
+}
+
+// storeAmountsAsNumbers turns an amount sent as text ("18.3") into the number
+// it is, so clients that read the stored annotation see one type.
+func storeAmountsAsNumbers(ann map[string]any) {
+	for _, a := range annotationAmounts {
+		if _, isText := ann[a.key].(string); !isText {
+			continue
+		}
+		if f := annotationAmount(ann[a.key]); f > 0 {
+			ann[a.key] = f
+		} else {
+			delete(ann, a.key)
+		}
+	}
+}
+
 // ValidateAnnotation validates an annotation body against the annotation
 // schema. Unknown keys are passed through — every key besides the ones checked
-// here (including the scorer's own ann.dose/ann.tds reads, which this schema
-// never declares at all) is left untouched in body, valid or not; this
+// here is left untouched in body, valid or not; this
 // function only ever appends issues, never mutates or strips body.
 func ValidateAnnotation(body map[string]any) []ValidationIssue {
 	var issues []ValidationIssue
 	checkString(&issues, body, "coffee", 200, false)
+	checkString(&issues, body, "grinder", 200, true)
 	checkString(&issues, body, "grindSetting", 50, false)
+	checkString(&issues, body, "roastDate", 10, true)
 	checkString(&issues, body, "notes", 2000, false)
 	checkString(&issues, body, "drinkType", 50, true)
 	checkInt(&issues, body, "milkType", true)
@@ -117,6 +176,11 @@ func ValidateAnnotation(body map[string]any) []ValidationIssue {
 	checkInt(&issues, body, "frozenPortionId", true)
 	checkInt(&issues, body, "basketId", true)
 	checkInt(&issues, body, "puckScreenId", true)
+	for _, a := range annotationAmounts {
+		if !amountInRange(body[a.key], a.max) {
+			issues = append(issues, ValidationIssue{a.key, fmt.Sprintf("Number must be between 0 and %g", a.max)})
+		}
+	}
 	checkBeanMix(&issues, body)
 	return issues
 }
@@ -242,6 +306,8 @@ func ValidateShotDefaults(body map[string]any) []ValidationIssue {
 			issues = append(issues, ValidationIssue{"dose", "expected number"})
 		} else if f <= 0 {
 			issues = append(issues, ValidationIssue{"dose", "Number must be greater than 0"})
+		} else if f > 100 {
+			issues = append(issues, ValidationIssue{"dose", "Number must be less than or equal to 100"})
 		}
 	}
 	return issues

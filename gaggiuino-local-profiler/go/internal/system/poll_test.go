@@ -222,6 +222,37 @@ func TestBuildLiveDataResponse_NoDataRaceWithConcurrentPollTick(t *testing.T) {
 	wg.Wait()
 }
 
+// #2689: the live curve of a shot carries the water temperature, like the
+// saved shot, and falls back to the boiler sensor when none is reported.
+func TestLiveData_BrewShowsWaterTemperature(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		snap *proto.SensorStateSnapshotDto
+		want int
+	}{
+		{"water reported", &proto.SensorStateSnapshotDto{Temperature: 106.2, WaterTemperature: 93, BrewActive: true}, 930},
+		{"water not reported", &proto.SensorStateSnapshotDto{Temperature: 106.2, BrewActive: true}, 1062},
+		{"no live snapshot", nil, 1062},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeAdapter{}
+			p, _ := newTestPoller(t, fake)
+			fake.setStatus(okStatus(t, `{}`, 106.2, 93, 9, 10, true, "Test Profile", 1), nil)
+			fake.setLive(tc.snap, nil)
+			p.pollViaGaggiuinoStatus(context.Background())
+			p.pollViaGaggiuinoStatus(context.Background())
+
+			ld := p.LiveData()
+			if ld.Datapoints == nil || len(ld.Datapoints.Temperature) == 0 {
+				t.Fatal("no live datapoints during a brew")
+			}
+			if got := ld.Datapoints.Temperature[0]; got != tc.want {
+				t.Fatalf("live temperature = %d tenths, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestLiveData_IdleStatsAlwaysPresent is the #908 regression test: the
 // idle payload exposes current temperature/target, pressure and water
 // level even when nothing is brewing, sourced from the per-tick
@@ -262,6 +293,15 @@ func TestLiveData_IdleStatsAlwaysPresent(t *testing.T) {
 	}
 	if ld.WaterLevel == nil || *ld.WaterLevel != 72 {
 		t.Errorf("WaterLevel = %v, want 72", ld.WaterLevel)
+	}
+	// #2511: no power on a machine that reports none, else its load.
+	if ld.PowerW != nil {
+		t.Errorf("PowerW = %v, want nil", *ld.PowerW)
+	}
+	fake.setStatus(okStatus(t, `{"livePowerWatts":1304.4}`, 93.5, 94, 6.2, 0, false, "Espresso", 1), nil)
+	p.pollViaGaggiuinoStatus(context.Background())
+	if ld = p.LiveData(); ld.PowerW == nil || *ld.PowerW != 1304.4 {
+		t.Errorf("PowerW = %v, want 1304.4", ld.PowerW)
 	}
 }
 
@@ -1536,5 +1576,18 @@ func TestPollMachine_BackoffSkipsTicksAndResets(t *testing.T) {
 	p.pollMachine(ctx, other)
 	if reachable, streak, next := state(); reachable == nil || !*reachable || streak != 0 || next != 0 {
 		t.Fatalf("after a good poll: reachable %v streak %d next %d, want true, 0, 0", reachable, streak, next)
+	}
+}
+
+// stopAllOtherLivePolling stops every non-default machine's loop.
+func (p *Poller) stopAllOtherLivePolling() {
+	p.liveMu.Lock()
+	ids := make([]int64, 0, len(p.otherLoops))
+	for id := range p.otherLoops {
+		ids = append(ids, id)
+	}
+	p.liveMu.Unlock()
+	for _, id := range ids {
+		p.stopOtherLivePolling(liveTarget{id: id})
 	}
 }

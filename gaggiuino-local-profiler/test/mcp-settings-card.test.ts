@@ -6,12 +6,16 @@
 // test/notify-settings-card.test.ts.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
+const toast = vi.hoisted(() => ({ show: vi.fn<(msg: string) => void>() }));
+vi.mock('../public-src/components/toast.js', () => ({ showToast: toast.show }));
+
 const g = globalThis as unknown as Record<string, unknown>;
 g.localStorage ??= { getItem: () => null, setItem: () => {} };
 g.navigator ??= { language: 'en-US' };
 g.window ??= {};
 
 const { S } = await import('../public-src/state/index.js');
+const en = (await import('../public-src/i18n/en.js')).default;
 const apiModule = await import('../public-src/api/transport.js');
 const fetchSpy = vi.spyOn(apiModule, 'apiFetch');
 
@@ -38,19 +42,12 @@ class FakeList {
     return this._boxes.find((b) => b.dataset.mcpKey === key);
   }
 }
-class FakeButton {
-  textContent = '';
-  innerHTML = '';
-}
-
 let list: FakeList | undefined;
 let devRow: FakeRow;
-let btn: FakeButton;
 g.document = {
   getElementById: (id: string) => {
     if (id === 'mcpSettingsList') return list;
     if (id === 'mcpDevRow') return devRow;
-    if (id === 'mcpSettingsSaveBtn') return btn;
     return undefined;
   },
 };
@@ -65,7 +62,6 @@ beforeEach(() => {
   fetchSpy.mockReset();
   list = new FakeList(KEYS);
   devRow = new FakeRow();
-  btn = new FakeButton();
 });
 
 describe('loadMcpSettingsCard', () => {
@@ -146,19 +142,22 @@ describe('saveMcpSettings', () => {
     });
   });
 
-  it('shows the saved confirmation as a drawn icon plus text (#811)', async () => {
+  it('puts the switches back and says so when the save fails (#2632)', async () => {
     fetchSpy
       .mockResolvedValueOnce({
         ok: true,
         json: () => Promise.resolve({ enabled: true, allowWrite: false, allowDeveloperTools: false, developerToolsAvailable: false }),
       } as unknown as Response)
-      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) } as unknown as Response);
+      .mockResolvedValueOnce({ ok: false, status: 500 } as unknown as Response)
+      .mockRejectedValueOnce(new Error('offline'));
 
     await loadMcpSettingsCard();
-    await saveMcpSettings();
-
-    expect(btn.innerHTML).toContain('Saved');
-    expect(btn.innerHTML).toContain('<svg');
-    expect(btn.innerHTML).not.toContain('\u2713');
+    for (const message of ['Error: 500', en.gm_toast_save_error as string]) {
+      box('allowWrite').checked = true;
+      await saveMcpSettings();
+      expect(box('allowWrite').checked).toBe(false);
+      expect(box('enabled').checked).toBe(true);
+      expect(toast.show).toHaveBeenLastCalledWith(expect.stringContaining(message));
+    }
   });
 });

@@ -1,4 +1,5 @@
 import type { ShotAnnotation } from '../api/types.js';
+import { localDecimal } from '../utils.js';
 
 // Bean mix (#1837): a shot whose dose came from several beans. The annotation
 // carries `beanMix`, a 2-4 entry array of per-bean shares, next to the usual
@@ -53,7 +54,7 @@ function _isPartList(v: unknown): v is readonly BeanMixPartInput[] {
 
 /** Grams as the label shows them: "18 g", "10.5 g" — no trailing zeros. */
 function _grams(n: number): string {
-  return `${Number.isInteger(n) ? n : Math.round(n * 10) / 10} g`;
+  return `${localDecimal(Math.round(n * 10) / 10)} g`;
 }
 
 /**

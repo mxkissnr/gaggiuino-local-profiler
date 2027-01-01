@@ -45,6 +45,7 @@ vi.mock('../public-src/machine-icon.js', () => ({
 }));
 
 vi.mock('../public-src/views/shots/annotation.js', () => ({
+  _applyShotDefaults: () => ({}),
   renderGrinderField: () => {},
   getGrinderFieldValue: () => '',
   handleGrinderFieldChange: () => {},

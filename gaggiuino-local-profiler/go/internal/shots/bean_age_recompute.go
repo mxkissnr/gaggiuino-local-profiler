@@ -29,7 +29,7 @@ import (
 // save or patch can interleave with it. The caller loads the library before
 // calling, keeping the documented lock order — annotationMu first, then the
 // library's writeMu.
-func (r *Repository) RecomputeStoredBeanAges(age func(ann map[string]any, shotSec int64) (int, bool)) (int, error) {
+func (r *Repository) RecomputeStoredBeanAges(age func(ann Annotation, shotSec int64) (int, bool)) (int, error) {
 	if age == nil {
 		return 0, nil
 	}
@@ -69,11 +69,12 @@ func (r *Repository) RecomputeStoredBeanAges(age func(ann map[string]any, shotSe
 		if timestamp <= 0 {
 			continue
 		}
-		days, ok := age(ann, timestamp)
+		a := ReadAnnotation(ann)
+		days, ok := age(a, timestamp)
 		if !ok {
 			continue
 		}
-		if stored, ok := ann["beanAgeDays"].(float64); ok && stored == float64(days) {
+		if a.BeanAgeDays != nil && *a.BeanAgeDays == days {
 			continue
 		}
 		pending = append(pending, update{shotID: shotID, days: days})

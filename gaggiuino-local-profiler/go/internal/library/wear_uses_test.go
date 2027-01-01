@@ -18,7 +18,7 @@ func ComputeGrinderWearFrom(allShots []shots.Shot, grinder Entity) (shotsSinceBu
 		u.Timestamp, _ = shot["timestamp"].(int64)
 		if ann != nil {
 			u.Grinder, _ = ann["grinder"].(string)
-			u.GrinderID = shots.AnnotationGrinderID(ann)
+			u.GrinderID = shots.ReadAnnotation(ann).GrinderID
 			u.Dose = ann["dose"]
 		}
 		uses[i] = u

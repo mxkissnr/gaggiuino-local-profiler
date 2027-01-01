@@ -156,7 +156,9 @@ jobs:
         run: npm run demo:smoke
 
   go-test:
-    name: Go backend test/vet/build/vuln gate
+    # A ppops/** push runs without the race detector, so it must not report under the
+    # name of the required check: only the pull request's run may satisfy that.
+    name: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ppops/') && 'Go backend (pipeline push, no race detector)' || 'Go backend test/vet/build/vuln gate' }}
     # #977 cutover: this used to be go-build.yaml's own `test` job, scoped
     # to push:[go-migration]/pull_request — now that the Go backend (go/,
     # #901) is the shipping production image (repo-root Dockerfile), it
@@ -234,10 +236,15 @@ jobs:
         run: go build ./...
 
       # Coverage is reported in the summary, then gated against GO_COVERAGE_MIN (#1560).
-      - name: go test -race
+      # The race detector is skipped only on ppops/** pushes, the pipeline's quick
+      # feedback loop; the pull request's required run always has it.
+      - name: go test
         # bash = -eo pipefail, so a failing test fails the step despite tee (#1595).
         shell: bash
-        run: go test ./... -race -coverprofile=coverage.out | tee test.out
+        env:
+          RACE: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ppops/')) && '-race' || '' }}
+        # $RACE is unquoted on purpose: empty must not become an argument.
+        run: go test ./... $RACE -coverprofile=coverage.out | tee test.out
 
       - name: Coverage summary
         run: |
@@ -302,11 +309,8 @@ jobs:
     # the Dockerfile's builder stage is pinned `--platform=$BUILDPLATFORM`
     # and cross-compiles via GOOS/GOARCH/GOARM, so the actual `go build`
     # always runs natively on the runner's own amd64 for every arch in this
-    # matrix, no emulation. `needs: go-test` (added in this same review
-    # round) means a red gofmt/vet/build/test/govulncheck result skips this
-    # considerably more expensive multi-stage (the esbuild frontend + Go compile x3
-    # archs) build entirely instead of running it anyway.
-    needs: go-test
+    # matrix, no emulation. No `needs: go-test` (#2612): both are required checks, and
+    # waiting for the Go job only made every pull request run minutes longer.
     # #2156: skipped on ppops/** pushes (intermediate agent slices). The pull_request run and
     # every dev, main, feature/** and release/** push still build and smoke-test all three arches.
     if: github.server_url == 'https://github.com' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ppops/'))

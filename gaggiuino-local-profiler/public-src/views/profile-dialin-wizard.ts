@@ -26,6 +26,8 @@ import { markFieldInvalid } from '../components/field-error.js';
 import { getProfileDialinNext } from '../api/shots.js';
 import type { ProfileDialinAnswer, ProfileDialinRequest, ProfileDialinSuggestion } from '../api/shots.js';
 import { bestRound, checkForCandidate, createWizardSession, renderChips, scoreBadgeClass, startAwaitingShot } from './wizard-session.js';
+import { getShotCurve, getRawCurve } from '../shot-curves.js';
+import { showToast } from '../components/toast.js';
 
 // state/index.ts types the session as Record<string, unknown> and shot rows
 // as metadata-only ShotMeta; these aliases name the fields this wizard
@@ -83,6 +85,7 @@ const wizard = createWizardSession<ProfileDialinSession, ProfileDialinShotRow>({
   stateKey: 'profileDialinSession',
   storageKey: 'glp_profile_dialin_session',
   overrideInputId: 'pdwOverrideInput',
+  machineId: () => (S.profileDialinSession as ProfileDialinSession | null)?.machineId ?? null,
   onTick: renderProfileDialinWizard,
 });
 
@@ -239,7 +242,7 @@ async function _sendUpdatedProfile(s: ProfileDialinSession, nextProfile: DialinP
   const r = await machinesApi.saveMachineProfile(s.profileId, requestBody);
   if (!r.ok) {
     const body = await r.json().catch(() => ({})) as { error?: string };
-    window.showToast?.(t('profile_send_error') + (body.error ? `: ${body.error}` : ''));
+    showToast(t('profile_send_error') + (body.error ? `: ${body.error}` : ''));
     return false;
   }
   if (token !== s._profileReqToken) return false;
@@ -281,7 +284,7 @@ async function _commitRound(s: ProfileDialinSession, rr: ProfileDialinReviewRoun
   if (_commitStale(s, rr, token)) return;
   if (!answer) {
     if (status === 400 && override !== null) markFieldInvalid(input);
-    else window.showToast?.(t('mbk_err_generic'));
+    else showToast(t('mbk_err_generic'));
     return;
   }
   if (answer.appliedAdjustment) {
@@ -357,9 +360,9 @@ export function renderProfileDialinWizard(): void {
 
   if (!s.candidateShotId && !s.reviewRound) checkForCandidate(s, wizard.shots());
   // #957: the candidate mini-chart needs its curve — fetch then re-render.
-  if (s.candidateShotId && window.getRawCurve && !window.getRawCurve(s.candidateShotId)) {
+  if (s.candidateShotId && !getRawCurve(s.candidateShotId)) {
     const pendingId = s.candidateShotId;
-    void window.getShotCurve?.(pendingId).then(() => {
+    void getShotCurve(pendingId).then(() => {
       if (S.profileDialinSession?.candidateShotId === pendingId) renderProfileDialinWizard();
     });
   }
@@ -433,8 +436,10 @@ function _renderRound(s: ProfileDialinSession): Html {
 
 function _renderSummary(s: ProfileDialinSession): Html {
   const best = bestRound(s.rounds);
-  const title = s.status === 'converged' ? t('dialin_wizard_converged_title') : t('dialin_wizard_summary_title');
   const reasonKey = s.status === 'converged' ? _knownKey(s.convergenceReason) : null;
+  // The round limit ends the session too, but without a result.
+  const dialedIn = s.status === 'converged' && reasonKey !== 'profile_dialin_safety_valve';
+  const title = dialedIn ? t('dialin_wizard_converged_title') : t('dialin_wizard_summary_title');
   const reasonText = reasonKey ? t(reasonKey) : '';
   return html`<div class="dw-summary">
     <div class="card-title">${esc(title)}</div>
@@ -445,7 +450,7 @@ function _renderSummary(s: ProfileDialinSession): Html {
     </div>` : html``}
     <div class="dw-actions">
       ${best ? html`<button type="button" class="btn btn--quiet" data-action="goto-shot" data-id="${esc(best.shotId)}">${tHtml('dialin_wizard_goto_shot')}</button>` : html``}
-      <button type="button" class="btn btn--quiet" data-action="profile-dialin-close">${tHtml('dialin_wizard_continue')}</button>
+      <button type="button" class="btn btn--quiet" data-action="profile-dialin-close">${tHtml('lib_sheet_close')}</button>
     </div>
     ${renderChips(s.rounds, r => tHtml('profile_dialin_symptom_' + String(r.symptom)))}
   </div>`;

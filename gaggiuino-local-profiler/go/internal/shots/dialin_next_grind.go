@@ -13,8 +13,9 @@ import (
 // answer.
 //
 // The extraction-time band is 25-32 s (mid 28.5 s) unless the session carries
-// the profile's own window (#1504). A ±1 s dead zone around the mid counts as
-// "hold". The step starts proportional to how far off the first round is,
+// the profile's own window (#1504). A time the shot page calls fitting
+// (grindEdgesFor) counts as "hold", so both give one answer (#2630). The step
+// starts proportional to how far off the first round is,
 // then behaves like a binary search: a direction flip halves it, the same
 // direction keeps it. Below the 0.3 floor further halving is pointless, so
 // that counts as converged too. With a grinder scale (#1961) the steps are
@@ -32,7 +33,6 @@ type DialinBand struct {
 var defaultDialinBand = DialinBand{Low: 25, High: 32}
 
 const (
-	dialinDeadZone           = 1.0
 	dialinStepFloor          = 0.3
 	dialinMaxRounds          = 6
 	dialinHighScore          = 80
@@ -81,18 +81,18 @@ func dialinFactor(scale *grindscale.Scale) float64 {
 	return (scale.Max - scale.Min) / dialinReferenceSpan
 }
 
-func classifyDialinRound(r DialinRound, mid float64) dialinClassified {
+func classifyDialinRound(r DialinRound, mid float64, edges grindEdges) dialinClassified {
 	if r.NoExtraction || r.Channeling {
 		return dialinClassified{dir: dialinNone}
 	}
 	e := r.Seconds - mid
 	switch {
-	case math.Abs(e) <= dialinDeadZone:
-		return dialinClassified{dir: dialinHold, error: e}
-	case e < 0:
+	case r.Seconds < edges.short:
 		return dialinClassified{dir: dialinFiner, error: e}
-	default:
+	case r.Seconds > edges.long:
 		return dialinClassified{dir: dialinCoarser, error: e}
+	default:
+		return dialinClassified{dir: dialinHold, error: e}
 	}
 }
 
@@ -147,24 +147,24 @@ func dialinStepSize(c []dialinClassified) float64 {
 // scale is the session grinder's scale (nil without one), band the session's
 // window (nil for the default 25-32 s).
 func NextDialinGrind(rounds []DialinRound, scale *grindscale.Scale, band *DialinBand) DialinSuggestion {
-	b := defaultDialinBand
+	b, edges := defaultDialinBand, grindEdgesFor(nil)
 	if band != nil && band.Low < band.High {
-		b = *band
+		b, edges = *band, windowGrindEdges(band.Low, band.High)
 	}
-	s := nextDialinGrind(rounds, scale, b)
+	s := nextDialinGrind(rounds, scale, b, edges)
 	s.Band = b
 	s.Converged = s.Type == "converged" || len(rounds) >= dialinMaxRounds
 	return s
 }
 
-func nextDialinGrind(rounds []DialinRound, scale *grindscale.Scale, b DialinBand) DialinSuggestion {
+func nextDialinGrind(rounds []DialinRound, scale *grindscale.Scale, b DialinBand, edges grindEdges) DialinSuggestion {
 	if len(rounds) == 0 {
 		return DialinSuggestion{Type: "insufficient-data", Reason: "dialin_no_rounds"}
 	}
 	mid := (b.Low + b.High) / 2
 	c := make([]dialinClassified, len(rounds))
 	for i, r := range rounds {
-		c[i] = classifyDialinRound(r, mid)
+		c[i] = classifyDialinRound(r, mid, edges)
 	}
 	last := c[len(c)-1]
 	lastGrind := rounds[len(rounds)-1].Grind
@@ -250,7 +250,7 @@ func (s *Service) DialinNextGrind(grinder string, band *DialinBand, in []DialinR
 func (s *Service) dialinRound(shot Shot, grind float64) DialinRound {
 	duration, _ := toFloat(shot["duration"])
 	r := DialinRound{Grind: grind, Seconds: duration / 10}
-	if dp, ok := shot["datapoints"]; !ok || noExtraction(extractScoreSeries(dp)) {
+	if dp, ok := shot["datapoints"]; !ok || nothingExtracted(extractScoreSeries(dp)) {
 		r.NoExtraction = true
 		return r
 	}

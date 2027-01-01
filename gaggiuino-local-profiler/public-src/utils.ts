@@ -323,28 +323,32 @@ export function syncInstallId(installId?: string | null): void {
 }
 
 // ── Math helpers ──────────────────────────────────────────────────────────
-export function avg(arr: number[] | null | undefined): number | null {
-  if (!arr?.length) return null;
-  return arr.reduce((a, b) => a + b, 0) / arr.length;
-}
-
 export function max(arr: number[] | null | undefined): number | null {
   if (!arr?.length) return null;
   return arr.reduce((m, v) => v > m ? v : m);
 }
 
-export function safeLast(arr: (number | null | undefined)[] | null | undefined): number | null {
-  if (!arr?.length) return null;
-  for (let i = arr.length - 1; i >= 0; i--) {
-    const v = arr[i];
-    if (v != null && !isNaN(v)) return v;
-  }
-  return null;
+// ── Formatting ────────────────────────────────────────────────────────────
+// The decimal sign of the app language. applyTranslations() sets it, so this
+// module needs no import of the app state.
+let _decimalSign = '.';
+
+export function setDecimalLocale(locale: string): void {
+  _decimalSign = new Intl.NumberFormat(locale).formatToParts(1.5).find(p => p.type === 'decimal')?.value ?? '.';
 }
 
-// ── Formatting ────────────────────────────────────────────────────────────
+// #2675: a number for display, with the decimal sign of the app language.
+// Inputs, exports and SVG or CSS values keep the point: use toFixed() there.
+export function localDecimal(v: number | string): string {
+  return String(v).replace('.', _decimalSign);
+}
+
+export function formatDecimal(v: number, decimals: number): string {
+  return localDecimal(v.toFixed(decimals));
+}
+
 export function fmt(v: number | null | undefined, unit: string = ''): string {
-  return v == null ? '-' : `${v.toFixed(1)}${unit}`;
+  return v == null ? '-' : `${formatDecimal(v, 1)}${unit}`;
 }
 
 // mm:ss of a duration in seconds, rounded to the whole second (half up) like
@@ -433,14 +437,6 @@ export function mapShotDatapoints(datapoints: ShotDatapoints | null | undefined)
 }
 
 // ── Date helpers ──────────────────────────────────────────────────────────
-export function isoToGerman(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return iso;
-  const [, yy = '', mm = '', dd = ''] = m;
-  return `${dd}.${mm}.${yy}`;
-}
-
 export type DateForm = 'short' | 'long';
 
 const DATE_FORMS: Record<DateForm, Intl.DateTimeFormatOptions> = {
@@ -598,7 +594,7 @@ export function formatDelta(value: number | null | undefined, decimals: number =
   if (value == null) return null;
   const rounded = Number(value.toFixed(decimals));
   const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : '±';
-  return `${sign}${Math.abs(rounded).toFixed(decimals)}${unit}`;
+  return `${sign}${formatDecimal(Math.abs(rounded), decimals)}${unit}`;
 }
 
 // #2457: the change between two values as they are shown: both are rounded to

@@ -109,7 +109,7 @@ func buildDataRoutes() map[string]sse.Route {
 
 	// orders — every write under /api/orders/... is an order change. Completing
 	// one also annotates the shot it links to (orders.Service.CompleteOrder
-	// calls shotsRepo.UpdateAnnotation) and deducts milk stock, so both the shot
+	// calls shotsRepo.UpdateAnnotationWithStock) and deducts milk stock, so both the shot
 	// list and the library change too.
 	add("POST /api/orders", routeOrders)
 	add("POST /api/orders/menu", routeOrders)
@@ -189,6 +189,8 @@ func buildDataIgnored() map[string]string {
 	add("POST /api/dialin/profile-next", "computes the Profile Dial-In wizard's next profile change; nothing is stored")
 	add("POST /api/sync", "a manual shot pull: new shots arrive through the status poll's revision")
 	add("POST /api/machines/{id}/new-shot-epoch", "starts a new shot numbering for a stalled sync: new shots arrive through the next sync and the status poll's revision")
+	add("POST /api/ingest/v0/shots", "publishes shots and library itself, only when a new shot was stored")
+	add("POST /api/machines/{id}/ingest-token", "creates a machine's own credential; no client-visible data changes")
 	add("POST /api/preheat/ready-by", "preheat-update already carries the resulting status")
 	add("POST /api/events/ticket", "issues a short-lived stream ticket; no stored data changes")
 	add("POST /api/orders/kiosk-key/rotate", "rotates the kiosk's own credential file; no database row or client-visible data changes")
@@ -209,6 +211,8 @@ func buildDataIgnored() map[string]string {
 	add("POST /api/machine/opmode", "machine-side only: sets the controller's operation mode")
 	add("POST /api/machine/tare", "machine-side only: tares the controller's scale")
 	add("POST /api/machine/service-test", "machine-side only: runs a controller service test")
+	add("PUT /api/machine/firmware/channel", "machine-side only: sets the release channel on the controller")
+	add("POST /api/machine/settings", "machine-side only: changes settings on the controller")
 	add("POST /api/machine/settings/save", "machine-side only: saves settings on the controller")
 	add("POST /api/machine/settings/{category}", "machine-side only: updates a settings category on the controller")
 	add("POST /api/machines/{id}/test", "machine-side only: tests connectivity to the controller")

@@ -1,0 +1,62 @@
+# Copies docs/wiki/ and the screenshots of the latest release into the GitHub wiki (#2646).
+# It always takes the release GitHub marks as latest, so a prerelease or a patch of an
+# older version never replaces the wiki with other content. Run it by hand to repeat it.
+name: Publish wiki
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: wiki-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish wiki
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push to the wiki repository
+    steps:
+      - name: Find the latest release
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ steps.latest.outputs.tag }}
+          persist-credentials: false
+
+      - name: Copy the pages into the wiki
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.latest.outputs.tag }}
+        run: |
+          set -euo pipefail
+          test -f docs/wiki/Home.md
+          gh auth setup-git
+          wiki="$RUNNER_TEMP/wiki"
+          git clone --depth 1 "https://github.com/$GITHUB_REPOSITORY.wiki.git" "$wiki"
+          git -C "$wiki" rm -rq .
+          mkdir -p "$wiki/images"
+          cp docs/wiki/*.md "$wiki/"
+          rm "$wiki/README.md"
+          cp gaggiuino-local-profiler/docs/screenshots/*.png "$wiki/images/"
+          cd "$wiki"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The wiki already matches $TAG."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm "Update to $TAG"
+          git push

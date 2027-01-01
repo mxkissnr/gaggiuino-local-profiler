@@ -364,3 +364,20 @@ func TestFactsNeedThree(t *testing.T) {
 		t.Errorf("facts = %v, want an empty list for fewer than three facts", facts)
 	}
 }
+
+// Shots around midnight: the usual time is midnight, not noon.
+func TestFactOddHour_UsualTimeAroundMidnight(t *testing.T) {
+	pinLocal(t, time.UTC)
+	shots := []Sample{}
+	for d := 1; d <= 4; d++ {
+		shots = append(shots, sampleAt(localTS(time.UTC, 2026, time.January, d, 23, 30), 80), sampleAt(localTS(time.UTC, 2026, time.January, d, 0, 30), 80))
+	}
+	if f, ok := factOddHour(shots); ok {
+		t.Fatalf("a usual shot is called odd: %+v", f)
+	}
+	noon := localTS(time.UTC, 2026, time.January, 9, 12, 0)
+	f, ok := factOddHour(append(shots, sampleAt(noon, 70)))
+	if !ok || f.At == nil || *f.At != noon {
+		t.Fatalf("fact = %+v, %v; want the noon shot", f, ok)
+	}
+}

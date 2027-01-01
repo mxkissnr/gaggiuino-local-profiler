@@ -18,7 +18,7 @@
     <meta name="theme-color" content="#18181b">
 </head>
 
-<body>
+<body class="booting">
 
 <!-- ── Sidebar drawer backdrop (#425, mobile only): dims the rest of the app
      while #sidebar is slid in as an overlay drawer from a non-Shots view;
@@ -213,7 +213,8 @@
              recipe figures, the chart, Notes, Coffee and Process as grouped rows,
              and the similar shots fold. One column on a phone; from 880 px of width
              the chart on the left and the rows on the right. -->
-        <div id="chart-area">
+        <div id="chart-area" class="await-data" aria-busy="true">
+            <p class="loading-state await-data-note" data-i18n="loading">Lade …</p>
             <div class="shot-bar">
                 <div class="shot-bar-text">
                     <h1 id="topTitle" class="settings-bar-title"></h1>
@@ -353,7 +354,7 @@
             </div>
 
             <!-- Fullscreen chart overlay -->
-            <div id="chartFullscreen">
+            <div id="chartFullscreen" role="dialog" aria-modal="true" data-i18n-aria-label="btn_fullscreen_tooltip" aria-label="Vollbild">
                 <div class="fs-header">
                     <div class="fs-tabs tabs-scroll">
                         <button type="button" class="chip" aria-pressed="true" id="fsTabZeit" data-i18n-html="tab_time"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg> Zeit</button>
@@ -436,7 +437,7 @@
                     </div>
                     <div class="annotation-field">
                         <label for="annTds">TDS % <span id="annTdsOptional" style="color:var(--gray-600);font-weight:normal" data-i18n="ann_tds_optional">(optional)</span></label>
-                        <input type="number" id="annTds" data-i18n-placeholder="ann_tds_ph" placeholder="z.B. 9.2" step="0.1" min="0" max="25">
+                        <input type="number" id="annTds" data-i18n-placeholder="ann_tds_ph" placeholder="z.B. 9.2" step="0.1" min="0" max="30">
                     </div>
                     <div class="annotation-field full-width">
                         <label for="annNotes" data-i18n="ann_notes">Notizen</label>
@@ -499,7 +500,7 @@
             <h1 class="settings-bar-title" data-i18n="nav_orders">Bestellungen</h1>
             <label class="orders-accept-label" for="ordersEnabledToggle" data-i18n="orders_accept_toggle">Bestellungen annehmen</label>
             <label class="toggle-switch">
-                <input type="checkbox" id="ordersEnabledToggle">
+                <input type="checkbox" id="ordersEnabledToggle" disabled>
                 <span class="toggle-track"></span>
             </label>
         </div>
@@ -579,11 +580,11 @@
                         <div class="lib-form-grid">
                             <div class="lib-form-field">
                                 <label for="beanFormName" data-i18n="lib_bean_name">Name *</label>
-                                <input type="text" id="beanFormName" data-i18n-placeholder="lib_bean_name_ph" placeholder="Ethiopia Yirgacheffe">
+                                <input type="text" id="beanFormName" maxlength="200" data-i18n-placeholder="lib_bean_name_ph" placeholder="Ethiopia Yirgacheffe">
                             </div>
                             <div class="lib-form-field">
                                 <label for="beanFormRoaster" data-i18n="lib_bean_roaster">Rösterei</label>
-                                <input type="text" id="beanFormRoaster" data-i18n-placeholder="lib_bean_roaster_ph" placeholder="Quijote Kaffee">
+                                <input type="text" id="beanFormRoaster" maxlength="200" data-i18n-placeholder="lib_bean_roaster_ph" placeholder="Quijote Kaffee">
                             </div>
                             <div class="lib-form-field">
                                 <label for="beanFormRoastDate" data-i18n="lib_bean_roast_date">Röstdatum</label>
@@ -1094,6 +1095,7 @@
                                     </div>
                                     <h2 class="analytics-verdict-title" id="live-meta">–</h2>
                                     <p class="analytics-verdict-sub" id="livePhaseText" hidden></p>
+                                    <p class="analytics-verdict-sub" id="livePower" hidden></p>
                                 </div>
                                 <div class="analytics-verdict-score" role="group" aria-label="Zeit" data-i18n-aria-label="live_time_label">
                                     <span class="analytics-verdict-score-num" id="liveTime">–</span>
@@ -1125,7 +1127,7 @@
                             <div class="analytics-verdict-text">
                                 <h2 class="analytics-verdict-title" id="liveIdleTitle" data-i18n="machine_ready">Maschine bereit</h2>
                                 <!-- #902: pressure and water level, kept current on every tick -->
-                                <p class="analytics-verdict-sub"><span id="liveIdlePressure">–</span><span id="liveIdleWaterStat" style="display:none"> · <span data-i18n="live_idle_water_label">Wasserstand</span> <span id="liveIdleWaterLevel">–</span></span></p>
+                                <p class="analytics-verdict-sub"><span id="liveIdlePressure">–</span><span id="liveIdlePower"></span><span id="liveIdleWaterStat" style="display:none"> · <span data-i18n="live_idle_water_label">Wasserstand</span> <span id="liveIdleWaterLevel">–</span></span></p>
                                 <p class="analytics-verdict-sub" id="liveIdleText" data-i18n="live_idle_text">Sobald ein Bezug startet, erscheinen hier die Echtzeit-Daten.</p>
                             </div>
                             <div class="analytics-verdict-score" role="group" aria-label="Temperatur" data-i18n-aria-label="live_temp_label">
@@ -1176,32 +1178,32 @@
                 <section class="live-next" id="live-shot-setup">
                     <h2 class="section-title"><span data-i18n="live_setup_toggle">Bezug einstellen</span><span class="section-title__count" data-i18n="live_setup_hint">füllt die Notizen des nächsten Shots vor</span></h2>
                     <div class="settings-group">
-                        <button type="button" class="settings-row" data-action="live-setup-open" aria-haspopup="dialog">
+                        <button type="button" class="settings-row" data-action="live-setup-open" data-field="lsBean" aria-haspopup="dialog">
                             <span class="settings-row-text"><span class="settings-row-title" data-i18n="ann_coffee">Kaffee / Bohne</span></span>
                             <span class="settings-row-value" id="liveSetupBean">–</span>
                             <span class="settings-chev" aria-hidden="true"></span>
                         </button>
-                        <button type="button" class="settings-row" data-action="live-setup-open" aria-haspopup="dialog">
+                        <button type="button" class="settings-row" data-action="live-setup-open" data-field="lsGrinder" aria-haspopup="dialog">
                             <span class="settings-row-text"><span class="settings-row-title" data-i18n="ann_grinder">Mühle</span></span>
                             <span class="settings-row-value" id="liveSetupGrinder">–</span>
                             <span class="settings-chev" aria-hidden="true"></span>
                         </button>
-                        <button type="button" class="settings-row" data-action="live-setup-open" aria-haspopup="dialog">
+                        <button type="button" class="settings-row" data-action="live-setup-open" data-field="lsDose" aria-haspopup="dialog">
                             <span class="settings-row-text"><span class="settings-row-title" data-i18n="ann_dose">Dosis (g)</span></span>
                             <span class="settings-row-value" id="liveSetupDose">–</span>
                             <span class="settings-chev" aria-hidden="true"></span>
                         </button>
-                        <button type="button" class="settings-row" data-action="live-setup-open" aria-haspopup="dialog">
+                        <button type="button" class="settings-row" data-action="live-setup-open" data-field="lsBasket" aria-haspopup="dialog">
                             <span class="settings-row-text"><span class="settings-row-title" data-i18n="ann_basket">Sieb</span></span>
                             <span class="settings-row-value" id="liveSetupBasket">–</span>
                             <span class="settings-chev" aria-hidden="true"></span>
                         </button>
-                        <button type="button" class="settings-row" data-action="live-setup-open" aria-haspopup="dialog">
+                        <button type="button" class="settings-row" data-action="live-setup-open" data-field="lsPuckScreen" aria-haspopup="dialog">
                             <span class="settings-row-text"><span class="settings-row-title" data-i18n="ann_puckscreen">Puck Screen</span></span>
                             <span class="settings-row-value" id="liveSetupPuckScreen">–</span>
                             <span class="settings-chev" aria-hidden="true"></span>
                         </button>
-                        <button type="button" class="settings-row" id="liveSetupRecipeRow" data-action="live-setup-open" aria-haspopup="dialog" hidden>
+                        <button type="button" class="settings-row" id="liveSetupRecipeRow" data-action="live-setup-open" data-field="lsRecipe" aria-haspopup="dialog" hidden>
                             <span class="settings-row-text"><span class="settings-row-title" data-i18n="ann_recipe">Rezept</span></span>
                             <span class="settings-row-value" id="liveSetupRecipe">–</span>
                             <span class="settings-chev" aria-hidden="true"></span>
@@ -1267,8 +1269,10 @@
                 <button type="button" class="chip" data-action="analytics-range" data-days="0" aria-pressed="false" data-i18n="analytics_range_all">Alles</button>
             </div>
             <p id="analyticsFilterEmpty" class="empty-note analytics-filter-empty" data-i18n="analytics_filter_empty" style="display:none">Keine Shots für diesen Filter.</p>
+            <button type="button" id="analyticsShowAll" class="btn btn--quiet" data-i18n="analytics_show_all" hidden>Alle Shots anzeigen</button>
         </div>
-        <div class="analytics-container">
+        <div class="analytics-container await-data" id="analyticsContainer" aria-busy="true">
+            <p class="loading-state await-data-note" data-i18n="loading">Lade …</p>
 
             <!-- Verdict header (#1467): the page's one emphasised block. -->
             <section class="analytics-sec analytics-verdict-card" data-analytics-period>
@@ -1367,6 +1371,18 @@
                 </div>
             </section>
 
+            <div class="analytics-tail">
+            <!-- Energy per day or week (#2511), shown once a machine reported some -->
+            <section class="analytics-sec" id="analyticsEnergyCard" style="display:none">
+                <div class="analytics-card-head">
+                    <h3 class="section-title" data-i18n="process_energy">Energie</h3>
+                    <span id="analyticsEnergyCount" class="analytics-shelf-count"></span>
+                </div>
+                <p id="analyticsEnergySum" class="settings-row-title"></p>
+                <p class="settings-card-desc" data-i18n="analytics_energy_desc">Was die Maschine laut eigenem Zähler verbraucht hat, mit Aufheizen und Leerlauf.</p>
+                <div style="height:180px;position:relative"><canvas id="energyChart"></canvas></div>
+            </section>
+
             <!-- Rarely used charts, folded away (#1467). Closed by default and
                  remembered per viewer; its charts are only built once opened. -->
             <details class="analytics-more" id="analyticsMore">
@@ -1439,6 +1455,7 @@
 
                 </div>
             </details>
+            </div>
 
         </div>
     </div><!-- #analytics-view -->
@@ -1466,7 +1483,7 @@
         </div>
         <button type="button" class="page-fab" id="startDialinWizardBtn" data-action="start-dialin">
             <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
-            <span data-i18n="dialin_wizard_start_btn">Geführtes Einwählen starten</span>
+            <span id="startDialinWizardLabel" data-i18n="dialin_wizard_start_btn">Geführtes Einwählen starten</span>
         </button>
     </div>
 
@@ -1599,7 +1616,7 @@
         <!-- #2532: stored per device, wired by the holiday decoration module; shown all year so it can be found before December -->
         <div class="settings-card">
             <h3 class="card-title" data-i18n="settings_holiday_title">Weihnachtsdeko</h3>
-            <p class="settings-card-desc" id="holidayDecorationDesc" data-i18n="settings_holiday_desc">Schnee, Baum, Schneemann und ein Schlitten voller Kaffeesäcke, jedes Jahr vom 1. Dezember bis 6. Januar. Während eines Shots pausiert der Schnee. Gilt nur für dieses Gerät.</p>
+            <p class="settings-card-desc" id="holidayDecorationDesc" data-i18n="settings_holiday_desc">Schnee, Baum, Schneemann und ein Schlitten voller Kaffeesäcke, jedes Jahr vom 1. Dezember bis 31. Dezember. Während eines Shots pausiert der Schnee. Gilt nur für dieses Gerät.</p>
             <div class="orders-broadcast-list">
                 <div class="orders-broadcast-row">
                     <label class="toggle-switch">
@@ -1616,33 +1633,34 @@
         <div class="settings-card" id="popupSettingsCard" style="display:none"></div>
         <!-- Machine/library notification toggles (#614) — moved out of the
              Orders admin panel (which only exists when enable_orders: true)
-             since notify_preheat_ready/notify_low_stock fire regardless of
+             since they (and notify_maintenance_due, #2587) fire regardless of
              Orders being enabled (internal/system's preheat notifier,
              internal/library's low-stock scan). Always visible; reads/writes
              them through GET/PUT /api/notify/settings, which Go serves whether
              or not orders are on (#2359), and shows the device they go to
              (components/notify-settings.ts fills it). -->
         <div class="settings-card">
-            <h3 class="card-title" data-i18n="settings_notify_title">Benachrichtigungen</h3>
+            <h3 class="card-title" data-i18n="settings_push_title">Benachrichtigungen von Maschine und Bibliothek</h3>
             <p class="settings-card-desc" data-i18n="settings_notify_desc">Welche automatischen Benachrichtigungen der Maschine und der Kaffee-Bibliothek sollen gesendet werden?</p>
             <div class="orders-broadcast-list" id="notifySettingsList">
                 <div class="orders-broadcast-row">
-                    <input type="checkbox" id="ntSettingsPreheatReady" data-notify-key="notify_preheat_ready">
+                    <label class="toggle-switch"><input type="checkbox" id="ntSettingsPreheatReady" data-notify-key="notify_preheat_ready"><span class="toggle-track"></span></label>
                     <label for="ntSettingsPreheatReady" data-i18n="orders_type_preheat_ready">Maschine betriebsbereit</label>
                 </div>
                 <div class="orders-broadcast-row">
-                    <input type="checkbox" id="ntSettingsLowStock" data-notify-key="notify_low_stock">
+                    <label class="toggle-switch"><input type="checkbox" id="ntSettingsLowStock" data-notify-key="notify_low_stock"><span class="toggle-track"></span></label>
                     <label for="ntSettingsLowStock" data-i18n="orders_type_low_stock">Bohnen-Bestand niedrig</label>
                 </div>
+                <div class="orders-broadcast-row">
+                    <label class="toggle-switch"><input type="checkbox" id="ntSettingsMaintenanceDue" data-notify-key="notify_maintenance_due"><span class="toggle-track"></span></label>
+                    <label for="ntSettingsMaintenanceDue" data-i18n="nav_maintenance">Wartung</label>
+                </div>
             </div>
-            <!-- #2359: the device both notifications go to. The script shows
+            <!-- #2359: the device these notifications go to. The script shows
                  the row with the service name, or the no-device line. -->
             <p class="settings-card-desc" id="notifySettingsTargetRow" hidden><span data-i18n="settings_notify_target">Gesendet an</span> <span id="notifySettingsTarget"></span></p>
             <p class="settings-card-desc" id="notifySettingsNoTarget" data-i18n="settings_notify_target_none" hidden>Kein Gerät festgelegt, daher wird nichts gesendet.</p>
             <p class="settings-card-desc" data-i18n="settings_notify_target_hint">Das Gerät wählst du unter Bestellungen → Kiosk-Link und Benachrichtigungen → Barista-Benachrichtigung.</p>
-            <div class="orders-notify-actions">
-                <button type="button" class="btn btn--tonal" id="notifySettingsSaveBtn" data-i18n="orders_types_save">Speichern</button>
-            </div>
         </div>
         </section>
         <section class="settings-page" data-settings-page="coffee" hidden>
@@ -1725,7 +1743,7 @@
                 <button type="button" class="chip" data-mqtt-transport="websocket" aria-pressed="false" data-i18n="settings_mqtt_transport_ws">WebSocket (Standard)</button>
                 <button type="button" class="chip" data-mqtt-transport="mqtt" aria-pressed="false" data-i18n="settings_mqtt_transport_mqtt">MQTT</button>
             </div>
-            <div id="mqttConnFields" style="display:none">
+            <div id="mqttConnFields" class="machine-form-row" style="display:none">
                 <p class="settings-card-desc" id="mqttDiscoveryHint"></p>
                 <label for="mqttHost" class="machine-form-label" data-i18n="settings_mqtt_host">Broker-Host</label>
                 <input type="text" id="mqttHost" class="machine-form-input" placeholder="core-mosquitto">
@@ -1741,6 +1759,10 @@
                         <span data-i18n="settings_mqtt_password_remove">Passwort entfernen</span>
                     </label>
                 </div>
+                <label class="machine-theme-gradient-toggle">
+                    <input type="checkbox" id="mqttTls">
+                    <span data-i18n="settings_mqtt_tls">Verschlüsselte Verbindung (TLS)</span>
+                </label>
                 <label for="mqttPrefix" class="machine-form-label" data-i18n="settings_mqtt_prefix">Topic-Präfix</label>
                 <input type="text" id="mqttPrefix" class="machine-form-input" placeholder="gaggiuino">
                 <div class="machine-form-actions">
@@ -1767,9 +1789,25 @@
             <select id="machineFormType" class="machine-form-input" data-pills>
                 <option value="gaggiuino">Gaggiuino</option>
                 <option value="gaggimate" data-i18n="settings_machine_type_gaggimate">GaggiMate</option>
+                <option value="other" data-i18n="settings_machine_type_other">Andere Maschine</option>
             </select>
-            <label for="machineFormHost" class="machine-form-label" data-i18n="settings_machine_host">Host</label>
-            <input type="text" id="machineFormHost" class="machine-form-input" placeholder="gaggiuino.local">
+            <div id="machineHostRow" class="machine-form-row">
+                <label for="machineFormHost" class="machine-form-label" data-i18n="settings_machine_host">Host</label>
+                <input type="text" id="machineFormHost" class="machine-form-input" placeholder="gaggiuino.local">
+            </div>
+            <!-- #2602: only for a machine whose firmware sends its shots to GLP -->
+            <div id="machineIngestRow" class="machine-form-row" style="display:none">
+                <p class="settings-card-desc" data-i18n="settings_machine_ingest_desc">Für Maschinen, deren Firmware fertige Shots selbst an GLP schickt. Erstelle einen Token und trage ihn mit der Adresse von GLP in der Firmware ein.</p>
+                <a class="lib-url-paste-link" href="https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/docs/open-interface/README.md" target="_blank" rel="noopener noreferrer" data-i18n="settings_machine_ingest_docs">Anleitung für Entwickler</a>
+                <button id="machineIngestTokenBtn" type="button" class="btn btn--tonal" data-i18n="settings_machine_ingest_create">Token erstellen</button>
+                <div id="machineIngestTokenResult" class="machine-form-row" style="display:none">
+                    <label for="machineIngestToken" class="machine-form-label" data-i18n="settings_machine_ingest_once">Token (wird nur jetzt angezeigt)</label>
+                    <div class="orders-menu-add-row">
+                        <input type="text" id="machineIngestToken" class="machine-form-input" readonly>
+                        <button id="machineIngestCopyBtn" type="button" class="btn btn--quiet" data-i18n="orders_kiosk_link_copy">Kopieren</button>
+                    </div>
+                </div>
+            </div>
             <label for="machineFormSwitch" class="machine-form-label" data-i18n="settings_machine_switch">HA Switch-Entität (optional)</label>
             <input type="text" id="machineFormSwitch" class="machine-form-input" placeholder="switch.espresso">
             <div id="machineWaterSensorRow" style="display:none">
@@ -1784,6 +1822,13 @@
                     <option value="0" data-i18n="settings_machine_release_channel_stable">Stable</option>
                     <option value="1" data-i18n="settings_machine_release_channel_test">Test</option>
                     <option value="2" data-i18n="settings_machine_release_channel_debug">Debug</option>
+                </select>
+            </div>
+            <div id="machineOtaChannelRow" style="display:none">
+                <label for="machineFormOtaChannel" class="machine-form-label" data-i18n="settings_machine_release_channel">Release-Kanal</label>
+                <select id="machineFormOtaChannel" class="machine-form-input" data-pills>
+                    <option value="latest" data-i18n="settings_machine_release_channel_stable">Stable</option>
+                    <option value="nightly">Nightly</option>
                 </select>
             </div>
             <label id="machineThemeLabel" class="machine-form-label" data-i18n="settings_machine_theme">Farbe</label>
@@ -1804,6 +1849,12 @@
                 <button id="machineFormSaveBtn" type="button" class="btn btn--primary" data-i18n="settings_machine_save">Speichern</button>
             </div>
             <div id="machineFormTestResult" class="machine-form-test-result"></div>
+        </div>
+        <!-- #2511: read by Go for the energy cost of a shot (boot/energy-price.ts) -->
+        <div class="settings-card">
+            <label for="settingsEnergyPrice" class="card-title" data-i18n="settings_energy_price">Strompreis (€/kWh)</label>
+            <p class="settings-card-desc" data-i18n="settings_energy_price_desc">Für die Energiekosten pro Shot, bei Gaggiuino-Maschinen mit Energiemessung. Leer = Preis aus der Maschine.</p>
+            <input type="number" id="settingsEnergyPrice" class="machine-form-input" step="0.001" min="0.01" max="5" inputmode="decimal">
         </div>
         <!-- GaggiMate machine control (#1324) — opt-in, off by default, and
              deliberately not part of backup/restore. GaggiMate firmware v1.9.0+
@@ -1948,20 +1999,17 @@
             <p class="settings-card-desc" data-i18n="settings_mcp_desc">Erlaube KI-Assistenten wie Claude, über den eingebauten MCP-Server deine Shots, Bohnen und Analysen zu lesen.</p>
             <div class="orders-broadcast-list" id="mcpSettingsList">
                 <div class="orders-broadcast-row">
-                    <input type="checkbox" id="mcpEnabled" data-mcp-key="enabled">
+                    <label class="toggle-switch"><input type="checkbox" id="mcpEnabled" data-mcp-key="enabled"><span class="toggle-track"></span></label>
                     <label for="mcpEnabled" data-i18n="settings_mcp_enabled">MCP-Server aktivieren</label>
                 </div>
                 <div class="orders-broadcast-row">
-                    <input type="checkbox" id="mcpAllowWrite" data-mcp-key="allowWrite">
+                    <label class="toggle-switch"><input type="checkbox" id="mcpAllowWrite" data-mcp-key="allowWrite"><span class="toggle-track"></span></label>
                     <label for="mcpAllowWrite" data-i18n="settings_mcp_write">Schreib-Tools erlauben — diese verändern deine Daten</label>
                 </div>
                 <div class="orders-broadcast-row" id="mcpDevRow" style="display:none">
-                    <input type="checkbox" id="mcpAllowDeveloperTools" data-mcp-key="allowDeveloperTools">
+                    <label class="toggle-switch"><input type="checkbox" id="mcpAllowDeveloperTools" data-mcp-key="allowDeveloperTools"><span class="toggle-track"></span></label>
                     <label for="mcpAllowDeveloperTools" data-i18n="settings_mcp_dev">Entwickler-Tools erlauben — große, rohe Diagnose-Ausgaben</label>
                 </div>
-            </div>
-            <div class="orders-notify-actions">
-                <button type="button" class="btn btn--tonal" id="mcpSettingsSaveBtn" data-i18n="orders_types_save">Speichern</button>
             </div>
         </div>
         </section>
@@ -2003,11 +2051,11 @@
      selected phase's fields and the recipe rows; the layout is shared with the
      GaggiMate editor below. A sibling of #main for the same reason as that
      editor: on a phone it is a full-height sheet above the bottom navigation. -->
-<div id="profileEditorModal" class="guided-maint-overlay" style="display:none">
+<div id="profileEditorModal" class="guided-maint-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="profileEditorTitle">
     <div class="guided-maint-modal profile-editor-modal">
         <div class="lib-sheet-bar">
             <button type="button" class="lib-sheet-close" id="closeProfileFormBtn" data-i18n-aria-label="lib_sheet_close" aria-label="Close"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-            <h3 class="lib-sheet-bar-title" data-i18n="profile_editor_title">Profil-Editor</h3>
+            <h3 class="lib-sheet-bar-title" id="profileEditorTitle" data-i18n="profile_editor_title">Profil-Editor</h3>
             <div class="lib-sheet-bar-actions">
                 <button type="button" class="btn btn--primary" id="sendProfileToMachineBtn" data-i18n="profile_send_to_machine">An Maschine senden</button>
             </div>
@@ -2031,7 +2079,7 @@
                         </div>
                         <div class="settings-row settings-row-static">
                             <label class="settings-row-title" for="profileFormWaterTemp" data-i18n="profile_form_water_temp">Wassertemperatur (°C)</label>
-                            <input type="number" class="lib-input pe-row-input" id="profileFormWaterTemp" step="0.5" min="80" max="100" placeholder="93">
+                            <input type="number" class="lib-input pe-row-input" id="profileFormWaterTemp" step="0.5" min="0" max="150" placeholder="93">
                         </div>
                         <div class="settings-row settings-row-static">
                             <label class="settings-row-title" for="profileFormCoffeeIn" data-i18n="profile_form_coffee_in">Dosis (g)</label>
@@ -2062,7 +2110,7 @@
      below #bottom-nav's 150), so a modal nested inside it can never outrank
      the bottom nav no matter its own z-index. See #scanModal/#backupModal
      below for the same working pattern. -->
-<div id="gmProfileEditorModal" class="guided-maint-overlay" style="display:none">
+<div id="gmProfileEditorModal" class="guided-maint-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="gmEditorTitle">
     <div class="guided-maint-modal profile-editor-modal">
         <div class="lib-sheet-bar">
             <button type="button" class="lib-sheet-close" data-action="gm-editor-close" data-i18n-aria-label="lib_sheet_close" aria-label="Close"><svg class="rail-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>

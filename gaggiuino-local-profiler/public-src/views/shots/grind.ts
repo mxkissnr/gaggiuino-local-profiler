@@ -2,7 +2,6 @@ import { esc, html, joinHtml }             from '../../utils.js';
 import type { Html }                       from '../../utils.js';
 import type { ShotLike }                   from './utils.js';
 import { getRawCurve, getScoreHints }      from '../../shot-curves.js';
-import { grindPosition } from '../../grind-scale.js';
 import type { BeanMixPartInput } from '../../shared/bean-mix.js';
 
 interface GrindAnnotation {
@@ -70,13 +69,6 @@ export function _miniShotChart(shot: GrindShot): Html {
     return html`<polyline points="${esc(pts)}" fill="none" stroke="${esc(color)}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/>`;
   };
   return html`<svg viewBox="0 0 ${esc(W)} ${esc(H)}" preserveAspectRatio="none" style="width:100%;height:${esc(H)}px;display:block">${joinHtml(series.map(polyline))}</svg>`;
-}
-
-// ── Grind setting parser ───────────────────────────────────────────────────
-
-// The first number of a free-text setting; grind-scale.ts holds the one parser.
-export function _parseGrindNum(s: string | number | null | undefined): number | null {
-  return grindPosition(null, s);
 }
 
 // ── Taste tags (#1957) ─────────────────────────────────────────────────────

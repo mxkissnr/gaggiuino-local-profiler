@@ -16,6 +16,30 @@ import "context"
 // function's own existence check, inside Registry.UpdateMachine, is enough
 // for a caller that has no such ordering requirement).
 func UpdateMachineChecked(ctx context.Context, registry *Registry, id int64, in MachineInput, onHostChanged func(oldHost string)) (*Machine, bool, error) {
+	existing, err := registry.GetMachine(id)
+	if err != nil {
+		return nil, false, err
+	}
+	if existing == nil {
+		return nil, false, nil
+	}
+	if in.Type == nil {
+		in.Type = &existing.Type
+	}
+	if *in.Type == TypeOther {
+		in.Host = new(string)
+	}
+	// #2602: a pulled machine's shot numbers are its own counter, an "other"
+	// machine's are given out by GLP. Mixing both would skip or overwrite shots.
+	if (*in.Type == TypeOther) != (existing.Type == TypeOther) {
+		has, err := registry.hasShots(id)
+		if err != nil {
+			return nil, false, err
+		}
+		if has {
+			return nil, false, &ValidationError{Message: "a machine with shots cannot change to or from type \"other\"; add a new machine instead", Code: "type_has_shots"}
+		}
+	}
 	if err := requireNameAndHost(in); err != nil {
 		return nil, false, err
 	}

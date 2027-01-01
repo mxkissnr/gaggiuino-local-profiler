@@ -19,7 +19,7 @@ function stub(name: string, value: unknown): void {
 }
 stub('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 stub('navigator', { language: 'en' });
-stub('window', { calcShotScore: () => null, getShotData: () => ({}) });
+stub('window', {});
 
 const { S } = await import('../public-src/state/index.js');
 const { t } = await import('../public-src/i18n.js');

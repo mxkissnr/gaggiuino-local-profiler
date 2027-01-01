@@ -1,3 +1,4 @@
+import { inQueueOrder } from '../kiosk-helpers.js';
 import { S } from '../state/index.js';
 import * as timerRegistry from '../state/timers.js';
 import { t, tHtml } from '../i18n.js';
@@ -12,11 +13,12 @@ import type {
   MenuItem, MilkStock, NotifyMappingView, NotifyService, Order, OrderStats,
   OrdersSettings, QueueEta,
 } from '../api/types.js';
-import { esc, formatDate, html, joinHtml } from '../utils.js';
+import { esc, formatDate, html, joinHtml, localDecimal } from '../utils.js';
 import type { Html } from '../utils.js';
 import { localeFor } from '../constants.js';
 import { confirmDialog } from '../components/confirm-dialog.js';
 import { closeDetailSheet, openDetailSheet, requestCloseDetailSheet } from '../components/detail-sheet.js';
+import { markFieldInvalid } from '../components/field-error.js';
 import { showToast } from '../components/toast.js';
 import { textEntryFocused } from '../live-sync.js';
 // #416: stroke-SVG replacements for the 🫘/🥛 decorative glyphs (same
@@ -147,7 +149,13 @@ export function startOrdersPolling(): void {
   }
   SO._knownPendingIds = null; // reset so first load doesn't trigger notify
   void loadOrdersView();
+  // #2632: a changed order arrives as a live event (live-sync-handlers.ts).
+  // While that stream runs, one refresh a minute is enough for the "5 min ago"
+  // texts and the machine switch; without it this is the only source.
+  let ticks = 0;
   timerRegistry.set('_ordersPollTimer', setInterval(() => {
+    ticks++;
+    if (S.sseActive && ticks % 6 !== 0) return;
     if (_ordersDraftOpen()) return;
     void loadOrdersView();
   }, 10000));
@@ -174,7 +182,7 @@ export async function setOrdersEnabled(enabled: boolean): Promise<void> {
 
 export function _updateOrdersToggleUI(enabled: boolean): void {
   const toggle = document.getElementById('ordersEnabledToggle') as HTMLInputElement | null;
-  if (toggle) toggle.checked = enabled;
+  if (toggle) { toggle.checked = enabled; toggle.disabled = false; }
 }
 
 export async function loadOrdersView(): Promise<void> {
@@ -188,9 +196,11 @@ export async function loadOrdersView(): Promise<void> {
   }
   const [sw, settings] = await Promise.all([
     _getSwitchState(),
-    _getSettingsOr({ enabled: true }),
+    getOrdersSettings().catch(() => null),
   ]);
-  _updateOrdersToggleUI(!!settings.enabled);
+  // #2616: without an answer the switch keeps its last known state, and stays
+  // locked while none is known.
+  if (settings) _updateOrdersToggleUI(!!settings.enabled);
 
   let ordersFailed = false;
   const [orders, menu, queueEta, milkStock] = await Promise.all([
@@ -211,6 +221,10 @@ export async function loadOrdersView(): Promise<void> {
   } else {
     renderOrdersList(orders);
     renderOrdersVerdict(ordersVerdictText(orders, queueEta, sw, milkStock));
+  }
+  if (ordersFailed || !settings) {
+    const sub = document.getElementById('ordersVerdictSub');
+    if (sub) { sub.textContent = t('error_load'); sub.hidden = false; }
   }
   renderOrdersMenuAdmin(menu);
   renderMilkStock(milkStock);
@@ -259,10 +273,10 @@ export function renderMilkStock(milks: MilkStock[]): void {
     milks.map(m => {
       const empty = (m.stockMl as number) <= 0;
       const cls = empty ? 'badge badge--err' : m.remaining < 300 ? 'badge badge--warn' : 'badge badge--ok';
-      const label = empty ? tHtml('lib_milk_empty') : html`${esc(m.remaining)} ml`;
+      const label = empty ? tHtml('lib_milk_empty') : html`${esc(localDecimal(m.remaining))} ml`;
       return html`<div class="settings-row settings-row-static">
         <span class="settings-row-icon" aria-hidden="true">${m.emoji ? esc(m.emoji) : MILK_ICON_SVG}</span>
-        <span class="settings-row-text"><span class="settings-row-title">${esc(m.name)}</span>${m.demand > 0 ? html`<span class="settings-row-sub">${tHtml('lib_milk_demand', m.demand)}</span>` : html``}</span>
+        <span class="settings-row-text"><span class="settings-row-title">${esc(m.name)}</span>${m.demand > 0 ? html`<span class="settings-row-sub">${tHtml('lib_milk_demand', esc(localDecimal(m.demand)))}</span>` : html``}</span>
         <span class="${esc(cls)}">${label}</span>
       </div>`;
     }))}</div>`;
@@ -277,9 +291,14 @@ export function _orderEta(id: string): number {
   return S._ordersEtaSelected[_idKey(id)] ?? SO._ordersQueueEta?.positions?.[id]?.suggestedEta ?? 5;
 }
 
+const _etaText = (id: string): string => `${_orderEta(id)} min`;
+const _etaName = (id: string): string => `${t('orders_eta_label')}: ${_etaText(id)}`;
+
 function _syncEtaLabel(id: string): void {
   document.getElementById('orders-pending-list')?.querySelectorAll<HTMLElement>('[data-order-eta-open]').forEach(btn => {
-    if (btn.dataset.orderEtaOpen === id) btn.textContent = `${_orderEta(id)} min`;
+    if (btn.dataset.orderEtaOpen !== id) return;
+    btn.textContent = _etaText(id);
+    btn.setAttribute('aria-label', _etaName(id));
   });
 }
 
@@ -289,8 +308,9 @@ function _emptyRow(key: string): Html {
 
 export function renderOrdersList(orders: Order[]): void {
   _lastOrders = orders;
-  const pending  = orders.filter(o => o.status === 'pending');
-  const accepted = orders.filter(o => o.status === 'accepted');
+  const queue    = inQueueOrder(orders);
+  const pending  = queue.filter(o => o.status === 'pending');
+  const accepted = queue.filter(o => o.status === 'accepted');
   const allHistory = orders.filter(o => ['done', 'declined'].includes(o.status));
   const history  = allHistory.slice(0, 20);
 
@@ -376,7 +396,7 @@ export function renderOrderCard(o: Order, ctx: string, primary = false): Html {
       <span class="order-row-actions">
         <span class="order-accept" role="group">
           <button type="button" class="btn btn--tonal" data-order-accept="${esc(o.id)}">${tHtml('orders_accept')}</button>
-          <button type="button" class="btn btn--tonal" data-order-eta-open="${esc(o.id)}" aria-haspopup="dialog" aria-label="${esc(t('orders_eta_label'))}">${esc(_orderEta(String(o.id)))} min</button>
+          <button type="button" class="btn btn--tonal" data-order-eta-open="${esc(o.id)}" aria-haspopup="dialog" aria-label="${esc(_etaName(String(o.id)))}">${esc(_etaText(String(o.id)))}</button>
         </span>
         ${_declineToggle(o)}
       </span>
@@ -448,7 +468,7 @@ export function openOrderEta(id: string, anchor: HTMLElement | null): void {
 
 export async function acceptOrder(id: string): Promise<void> {
   const r = await postOrderAccept(id, _orderEta(id));
-  if (!r.ok) window.showToast?.(t('error_generic', r.status));
+  if (!r.ok) showToast(t('error_generic', r.status));
   void loadOrdersView();
 }
 
@@ -461,14 +481,14 @@ export async function submitDecline(id: string): Promise<void> {
   const input  = document.getElementById(`declineReason_${id}`) as HTMLInputElement | null;
   const reason = input ? input.value.trim() : '';
   const r = await postOrderDecline(id, reason);
-  if (!r.ok) window.showToast?.(t('error_generic', r.status));
+  if (!r.ok) showToast(t('error_generic', r.status));
   delete S._ordersDeclineOpen[_idKey(id)];
   void loadOrdersView();
 }
 
 export async function completeOrder(id: string): Promise<void> {
   const r = await postOrderComplete(id);
-  if (!r.ok) window.showToast?.(t('error_generic', r.status));
+  if (!r.ok) showToast(t('error_generic', r.status));
   void loadOrdersView();
 }
 
@@ -595,14 +615,14 @@ export function renderOrdersStats(stats: OrderStats | null | undefined): void {
 
 export async function deleteOrder(id: string): Promise<void> {
   const r = await deleteOrderById(id);
-  if (!r.ok) window.showToast?.(t('error_generic', r.status));
+  if (!r.ok) showToast(t('error_generic', r.status));
   void loadOrdersView();
 }
 
 export async function clearOrderHistory(): Promise<void> {
   if (!await confirmDialog(t('orders_confirm_clear_history'), { confirmLabel: t('lib_btn_delete'), destructive: true })) return;
   const r = await deleteOrderHistory();
-  if (!r.ok) window.showToast?.(t('error_generic', r.status));
+  if (!r.ok) showToast(t('error_generic', r.status));
   void loadOrdersView();
 }
 
@@ -716,7 +736,7 @@ export async function saveBroadcastRecipients(): Promise<void> {
   const recipients = [...list.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked')]
     .map(cb => cb.dataset.svc).filter(Boolean) as string[];
   const r = await postOrdersSettings({ broadcastRecipients: recipients });
-  if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+  if (!r.ok) { showToast(t('error_generic', r.status)); return; }
   const btn = document.getElementById('ordersBroadcastSaveBtn');
   if (btn) {
     btn.innerHTML = html`${CHECK_ICON_SVG} ${tHtml('orders_broadcast_saved')}`;
@@ -732,7 +752,7 @@ export async function saveNotifyToggles(): Promise<void> {
     body[cb.dataset.notifyKey as string] = cb.checked;
   });
   const r = await postOrdersSettings(body);
-  if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+  if (!r.ok) { showToast(t('error_generic', r.status)); return; }
   const btn = document.getElementById('ordersTypesSaveBtn');
   if (btn) {
     btn.innerHTML = html`${CHECK_ICON_SVG} ${tHtml('orders_types_saved')}`;
@@ -744,7 +764,7 @@ export async function saveBaristaNotify(): Promise<void> {
   const sel = document.getElementById('ordersBaristaSelect') as HTMLSelectElement | null;
   if (!sel) return;
   const r = await postOrdersSettings({ baristaNotifyService: sel.value || null });
-  if (!r.ok) { window.showToast?.(t('error_generic', r.status)); return; }
+  if (!r.ok) { showToast(t('error_generic', r.status)); return; }
   const btn = document.getElementById('ordersBaristaSaveBtn');
   if (btn) {
     btn.innerHTML = html`${CHECK_ICON_SVG} ${tHtml('orders_barista_saved')}`;
@@ -806,7 +826,7 @@ export function ordersVerdictText(orders: Order[], queueEta: QueueEta | null, sw
     : sw.state === false ? t('orders_machine_off')
     : sw.state === true ? t('orders_machine_on')
     : '';
-  const milk = milks.map(m => `${m.name} ${(m.stockMl ?? 0) <= 0 ? t('lib_milk_empty') : `${m.remaining} ml`}`);
+  const milk = milks.map(m => `${m.name} ${(m.stockMl ?? 0) <= 0 ? t('lib_milk_empty') : `${localDecimal(m.remaining)} ml`}`);
   const sub = [machine, ...milk].filter(Boolean).join(' · ');
   return { count: waiting, title, sub };
 }
@@ -925,7 +945,7 @@ function renderKioskLink(section: HTMLElement, key: string): void {
     const value = input?.value ?? '';
     if (!value) return;
     navigator.clipboard?.writeText(value)
-      .then(() => window.showToast?.(t('orders_kiosk_link_copied')))
+      .then(() => showToast(t('orders_kiosk_link_copied')))
       .catch(() => {});
   });
   document.getElementById('ordersKioskRotateBtn')?.addEventListener('click', () => {
@@ -940,7 +960,7 @@ async function rotateKioskLinkAndRender(section: HTMLElement): Promise<void> {
   try {
     renderKioskLink(section, (await rotateKioskKey()).kioskKey);
   } catch (err) {
-    window.showToast?.(t('error_generic', err instanceof Error ? err.message : String(err)));
+    showToast(t('error_generic', err instanceof Error ? err.message : String(err)));
   }
 }
 
@@ -962,7 +982,12 @@ export async function addOrderMenuItem(): Promise<void> {
   const name    = nameEl?.value.trim();
   const emoji   = emojiEl?.value.trim() || '☕';
   if (!name) return;
-  await postOrdersMenu({ name, emoji });
+  const r = await postOrdersMenu({ name, emoji });
+  if (!r.ok) {
+    if (r.status === 409 && nameEl) markFieldInvalid(nameEl, t('orders_menu_duplicate'));
+    else showToast(t('error_generic', r.status));
+    return;
+  }
   if (nameEl)  nameEl.value  = '';
   if (emojiEl) emojiEl.value = '';
   void loadOrdersView();

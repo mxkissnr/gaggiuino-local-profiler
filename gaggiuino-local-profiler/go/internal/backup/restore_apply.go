@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/img"
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/importer"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/machinebackups"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/orders"
@@ -31,6 +32,7 @@ func (h *Handlers) applyRestore(p restorePlan, shotIter func(yield func(shots.Sh
 			Trash:       p.validTrash,
 			Blocklist:   p.blocklist,
 			LibraryJSON: p.libraryJSON,
+			IngestIDs:   p.ingestIDs,
 		}); err != nil {
 			return err
 		}
@@ -213,15 +215,15 @@ func (h *Handlers) applyKVSettings(kv map[string]any) error {
 		}
 	}
 	if s, ok := kv["import_settings"].(map[string]any); ok {
-		if err := saveImportSettings(d.DB, s); err != nil {
+		if err := importer.NewRepository(d.DB).RestoreSettings(s); err != nil {
 			return err
 		}
 	}
 	// #1878: per-machine backup schedule; machines are applied before kv, so
-	// only entries of Gaggiuino machines in the restored registry are kept.
+	// only entries of supported machines in the restored registry are kept.
 	keep := func(id int64) bool {
 		m, err := d.Registry.GetMachine(id)
-		return err == nil && m != nil && m.Type == "gaggiuino"
+		return err == nil && m != nil && machinebackups.Supported(m.Type)
 	}
 	if err := machinebackups.RestoreSettings(d.DB, kv["machine_backup_settings"], keep); err != nil {
 		return err

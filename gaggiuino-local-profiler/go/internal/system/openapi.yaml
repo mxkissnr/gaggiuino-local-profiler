@@ -3,7 +3,7 @@ info:
   title: GLP REST API
   version: 2.0.0
   description: >
-    REST API for the **Gaggiuino Local Profiler** Home Assistant app.
+    REST API for the **Golden Layer Project** Home Assistant app.
     Provides shot storage, coffee library, maintenance tracking, a barista
     orders system, and live machine data. Every request also counts against
     an app-wide per-IP limit (600 requests/minute by default,
@@ -36,6 +36,13 @@ components:
         `/data/api_token.txt`. Retrieve from `GET /api/token`.
         Requests via HA Ingress bypass this check (HA session is sufficient).
         `GET /api/status` and `GET /api/token` need no token.
+    machineTokenAuth:
+      type: http
+      scheme: bearer
+      description: >
+        The write-only token of one machine of type `other` (#2602), created with
+        `POST /api/machines/{id}/ingest-token`. Honored on
+        `POST /api/ingest/v0/shots` only.
     ticketQueryAuth:
       type: apiKey
       in: query
@@ -46,6 +53,56 @@ components:
         EventSource connection can't set custom headers — every other route
         requires the header. Valid for 30 seconds and for one connection.
   schemas:
+
+    IngestShot:
+      type: object
+      description: "A finished shot sent by a machine's own firmware (#2602). An optional field that was not measured is left out or null, never 0. Fields not listed here are ignored and named in the answer."
+      required: [shotId, durationS, samples]
+      properties:
+        shotId:      { type: string, minLength: 1, maxLength: 64, description: "The firmware's own id of the shot, unique for this machine for ever" }
+        startedAt:   { type: string, format: date-time, nullable: true, description: "Start of the shot with time zone; without it GLP uses the time of arrival minus the duration" }
+        durationS:   { type: number, exclusiveMinimum: true, minimum: 0, maximum: 600 }
+        profileName: { type: string, nullable: true, maxLength: 200 }
+        firmware:
+          type: object
+          nullable: true
+          properties:
+            name:    { type: string, nullable: true, maxLength: 64 }
+            version: { type: string, nullable: true, maxLength: 64 }
+        samples:
+          type: object
+          required: [timeS]
+          description: "timeS and at least one more series, each with as many values as timeS; null is a missing reading"
+          properties:
+            timeS:        { type: array, minItems: 2, maxItems: 5000, items: { type: number, minimum: 0, maximum: 600 }, description: "Seconds since the start of the shot, never decreasing" }
+            pressureBar:  { type: array, nullable: true, maxItems: 5000, items: { type: number, nullable: true, minimum: -1, maximum: 25 } }
+            flowMlS:      { type: array, nullable: true, maxItems: 5000, items: { type: number, nullable: true, minimum: -5, maximum: 50 }, description: "Water flow of the pump" }
+            temperatureC: { type: array, nullable: true, maxItems: 5000, items: { type: number, nullable: true, minimum: -10, maximum: 200 } }
+            weightG:      { type: array, nullable: true, maxItems: 5000, items: { type: number, nullable: true, minimum: -500, maximum: 2000 }, description: "Weight of the drink on the scale" }
+        energyWh: { type: number, nullable: true, minimum: 0, maximum: 1000, description: "Electrical energy the machine used during the shot" }
+
+    IngestResult:
+      type: object
+      required: [status, ignored]
+      properties:
+        status:  { type: string, enum: [stored, duplicate, valid] }
+        id:      { type: integer, description: "GLP's id of the shot; absent for a dry run" }
+        ignored: { type: array, items: { type: string }, description: "Sent fields the format does not know, for example a misspelled one" }
+
+    IngestProblems:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        problems:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:   { type: string, example: "samples.pressureBar[3]" }
+              message: { type: string }
+        ignored: { type: array, items: { type: string } }
 
     Ok:
       type: object
@@ -121,7 +178,7 @@ components:
       properties:
         beanId: { type: integer, nullable: true, description: Library bean this part used; null when the bean is not in the library }
         coffee: { type: string, maxLength: 200, description: Bean name for this part }
-        grams:  { type: number, minimum: 0, maximum: 100, description: "Grams this part contributed — must be greater than 0" }
+        grams:  { type: number, minimum: 0, exclusiveMinimum: true, maximum: 100, description: Grams this part contributed }
 
     Annotation:
       type: object
@@ -130,10 +187,10 @@ components:
         rating:       { type: integer, minimum: 1, maximum: 5, nullable: true }
         coffee:       { type: string, maxLength: 200 }
         grinder:      { type: string, maxLength: 200 }
-        grindSetting: { type: string, maxLength: 100 }
-        dose:         { type: number, minimum: 0.1, maximum: 100, nullable: true }
+        grindSetting: { type: string, maxLength: 50 }
+        dose:         { type: number, minimum: 0, maximum: 100, nullable: true }
         roastDate:    { type: string, format: date, maxLength: 10 }
-        tds:          { type: number, minimum: 0.1, maximum: 30, nullable: true }
+        tds:          { type: number, minimum: 0, maximum: 30, nullable: true }
         notes:        { type: string, maxLength: 2000 }
         tasteTag:     { type: string, enum: [sour, bitter, balanced, thin, null], nullable: true, description: "How the shot tasted. Feeds the grind advice, never the score. Send null or an empty string to clear" }
         analysis:
@@ -155,6 +212,8 @@ components:
             customer:  { type: string }
             haUserId:  { type: string }
             orderId:   { type: string }
+        milkBookedMl:        { type: number, description: "Milk in ml really taken from the stock for this shot; set by the server, a sent value is ignored" }
+        frozenPortionBooked: { type: boolean, description: "false when the chosen frozen portion was already empty, so nothing was taken; set by the server, a sent value is ignored" }
         beanId:          { type: integer, nullable: true, description: Library bean the shot used (#450) — drives bean-stock/age math }
         basketId:        { type: integer, nullable: true, description: Library basket the shot used (#635) }
         puckScreenId:    { type: integer, nullable: true, description: Library puck screen the shot used (#635) }
@@ -267,7 +326,7 @@ components:
     ShotMetrics:
       type: object
       description: "A shot's derived figures (#2312). Each number is null when the shot has no data for it. Yield is the annotated total weight, else the annotated yield, else the highest scale weight; the score still rates the ratio off the highest scale weight."
-      required: [doseG, yieldG, ratio, eyPct, eyBand, preinfusionS, extractionS, channeling, avgPressureBar, avgFlowMlS, avgTempC, sdTempC, targetPressureBar, targetFlowMlS, targetTempC]
+      required: [doseG, yieldG, ratio, eyPct, eyBand, preinfusionS, extractionS, channeling, avgPressureBar, avgFlowMlS, avgTempC, sdTempC, targetPressureBar, targetFlowMlS, targetTempC, energyWh, energyCostEur]
       properties:
         doseG:             { type: number, nullable: true, description: Annotated dose in grams }
         yieldG:            { type: number, nullable: true, description: Yield in grams }
@@ -284,11 +343,13 @@ components:
         targetPressureBar: { type: number, nullable: true, description: Highest target pressure }
         targetFlowMlS:     { type: number, nullable: true, description: Mean target flow of the values above 0.2 ml/s }
         targetTempC:       { type: number, nullable: true, description: Mean target temperature }
+        energyWh:          { type: number, nullable: true, description: "Energy in Wh the machine's own meter counted during the brew; null when the machine reports none or GLP did not watch the brew live" }
+        energyCostEur:     { type: number, nullable: true, description: "Cost of energyWh in EUR at the user's electricity price, else at the machine's price when the shot was imported; null without a price" }
 
     AnalyticsReport:
       type: object
       description: "Everything the Statistics page shows, computed in Go (#2320): GET /api/analytics."
-      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines, doseBins, ratioBins, hours, heatmap, calendar, facts, worldMap]
+      required: [summary, trend, recipe, beans, dialin, profiles, grinders, baskets, puckScreens, machines, doseBins, ratioBins, hours, heatmap, calendar, facts, worldMap, energy]
       properties:
         summary:
           $ref: '#/components/schemas/AnalyticsSummary'
@@ -362,6 +423,25 @@ components:
             $ref: '#/components/schemas/AnalyticsFact'
         worldMap:
           $ref: '#/components/schemas/AnalyticsWorldMap'
+        energy:
+          type: object
+          nullable: true
+          description: "Energy the machines' own meters counted in the period (#2511), heating up and idling included; ignores the search text. Null when none was recorded"
+          required: [wh, costEur, bucket, bars]
+          properties:
+            wh:      { type: number, description: Energy of the period in Wh }
+            costEur: { type: number, nullable: true, description: "Its cost in EUR; null when a day has no price" }
+            bucket:  { type: string, enum: [day, week], description: "What one bar covers: a day up to 30 days, else a week" }
+            bars:
+              type: array
+              description: "From the first recorded day to today without gaps, oldest first"
+              items:
+                type: object
+                required: [start, wh, costEur]
+                properties:
+                  start:   { type: string, description: "Local day YYYY-MM-DD; of a week its Monday" }
+                  wh:      { type: number }
+                  costEur: { type: number, nullable: true }
 
     AnalyticsDialinPage:
       type: object
@@ -781,10 +861,10 @@ components:
       description: "The Your recipe on average card (#1467, #2320): averages over the window's scored shots. Every field is null when no shot carries it."
       required: [dose, yield, ratio, ratioShots, time, grindMin, grindMax]
       properties:
-        dose:     { type: number, nullable: true, description: "Mean dose in grams of the shots with a dose, rounded to 0.1" }
-        yield:    { type: number, nullable: true, description: "Mean yield in grams of the shots with a yield, rounded to 0.1" }
-        ratio:    { type: number, nullable: true, description: "Mean of the per-shot yield/dose ratios of the shots with both, rounded to 0.1; null when no shot has both (#2414)" }
-        ratioShots: { type: integer, description: "How many shots the ratio averages over (#2414)" }
+        dose:     { type: number, nullable: true, description: "Mean dose in grams of the shots that carry both dose and yield, rounded to 0.1; without such a shot, the mean over the shots with a dose only (#2651)" }
+        yield:    { type: number, nullable: true, description: "Mean yield in grams of the shots that carry both dose and yield, rounded to 0.1; without such a shot, null when a shot has a dose, else the mean over the shots with a yield (#2651)" }
+        ratio:    { type: number, nullable: true, description: "Mean of the per-shot yield/dose ratios of the shots that carry both, rounded to 0.1; null when no shot has both (#2414, #2651)" }
+        ratioShots: { type: integer, description: "How many shots dose, yield and ratio average over (#2414, #2651)" }
         time:     { type: integer, nullable: true, description: "Mean shot duration in whole seconds" }
         grindMin: { type: number, nullable: true, description: "Lowest grind position; null without a readable setting" }
         grindMax: { type: number, nullable: true, description: "Highest grind position; null without a readable setting" }
@@ -1132,7 +1212,7 @@ components:
                     portionWeight_g: { type: number }
                     remainingCount:  { type: integer }
                     thawedAt:        { type: integer, nullable: true, description: Unix ms, set once remainingCount reaches 0 }
-                    ageDays:         { type: integer, description: "The portion's own age in days (frozen time counts at a twentieth), computed on read for the current bag's portions (#2388); absent without a roast date" }
+                    ageDays:         { type: integer, description: "The portion's own age in days (frozen time counts at a twentieth), computed on read (#2388); absent without a roast date" }
                     freshness:       { type: string, enum: [degassing, almost, peak, fading, old], description: "The portion age's freshness band under the bean's windows, computed on read with ageDays (#2388)" }
               consumedG:  { type: integer, description: "Grams drawn from this bag, computed on read (#1122); absent for an untracked bag" }
               remainingG: { type: integer, description: "Grams left in this bag, computed on read (#1122); absent for an untracked bag" }
@@ -1159,6 +1239,7 @@ components:
         remainingG: { type: integer, description: "Total grams left across the bean's tracked bags, computed on read (#1122); absent for an untracked (unlimited-stock) bean" }
         consumedG:  { type: integer, description: "Total grams drawn from the bean, computed on read (#1122); absent for an untracked (unlimited-stock) bean" }
         frozenG:    { type: number, description: "Grams still in the freezer: every portion not thawed, its remaining count times its weight, summed over all bags and rounded to 0.1 g. Computed on read (#2293); absent when nothing is frozen" }
+        looseG:     { type: number, description: "Grams left outside the freezer: per tracked bag its remainingG minus what is frozen from it, never below 0, summed and rounded to 0.1 g. Computed on read (#2610); absent when nothing of a tracked bag is frozen" }
         freshness:  { allOf: [{ $ref: '#/components/schemas/BeanFreshness' }], description: "The roast age of the current bag (else the bean's roast date) and its freshness band, computed on read (#2388); absent without a usable roast date" }
 
     BeanFreshness:
@@ -1198,7 +1279,7 @@ components:
       description: "A new Gaggiuino profile drafted from a library bean (#2494): the fixed four-phase skeleton, gentler for a decaf or natural-process bean, and the recipe from the bean's 1:N brew ratio (18 g in; 36 g out and ratio 2 without one). The profile editor fills its form with it as served."
       required: [name, waterTemperature, recipe, phases, globalStopConditions]
       properties:
-        name:             { type: string, description: "The bean's name plus (Vorschlag), else Neues Profil" }
+        name:             { type: string, description: "The bean's name marked as a suggestion, else New profile, in the requested language" }
         waterTemperature: { type: number }
         recipe:
           type: object
@@ -1454,7 +1535,7 @@ components:
       properties:
         id:        { type: string, example: "m_1716000000000" }
         name:      { type: string, maxLength: 200 }
-        emoji:     { type: string, maxLength: 10 }
+        emoji:     { type: string, maxLength: 8 }
         trending:  { type: boolean }
         createdAt: { type: integer, description: Unix ms }
         variants:
@@ -1504,6 +1585,7 @@ components:
         baristaNotifyService: { type: string, nullable: true, description: "notify.* service that receives new-order notifications" }
         notify_preheat_ready: { type: boolean, description: "Default true (absent = on)" }
         notify_low_stock:     { type: boolean, description: "Default true (absent = on)" }
+        notify_maintenance_due: { type: boolean, description: "Default true (absent = on)" }
         notify_shop_state:    { type: boolean, description: "Default true (absent = on)" }
         notify_new_order:     { type: boolean, description: "Default true (absent = on)" }
         notify_order_status:  { type: boolean, description: "Default true (absent = on)" }
@@ -1511,19 +1593,21 @@ components:
     NotifySettings:
       type: object
       description: "#2359: the Settings -> Notifications card's values, stored in the same blob as OrdersSettings and served whether or not the orders feature is on"
-      required: [notify_preheat_ready, notify_low_stock, baristaNotifyService]
+      required: [notify_preheat_ready, notify_low_stock, notify_maintenance_due, baristaNotifyService]
       properties:
         notify_preheat_ready: { type: boolean, description: "Notify when the machine has finished preheating (absent in storage = on)" }
         notify_low_stock:     { type: boolean, description: "Notify when a bean's stock runs low (absent in storage = on)" }
-        baristaNotifyService: { type: string, nullable: true, description: "notify.<service> that receives both, the same device as the barista's new-order notification; null = no device, nothing is sent" }
+        notify_maintenance_due: { type: boolean, description: "Notify when a maintenance task becomes due (absent in storage = on)" }
+        baristaNotifyService: { type: string, nullable: true, description: "notify.<service> that receives all three, the same device as the barista's new-order notification; null = no device, nothing is sent" }
 
     NotifySettingsUpdate:
       type: object
-      description: Partial update of the two toggles; the device is read-only here (chosen in the Orders panel)
+      description: Partial update of the three toggles; the device is read-only here (chosen in the Orders panel)
       additionalProperties: false
       properties:
         notify_preheat_ready: { type: boolean }
         notify_low_stock:     { type: boolean }
+        notify_maintenance_due: { type: boolean }
 
     NotifyMapping:
       type: object
@@ -1577,7 +1661,7 @@ components:
             properties:
               id:        { type: integer }
               name:      { type: string }
-              type:      { type: string, enum: [gaggiuino, gaggimate] }
+              type:      { type: string, enum: [gaggiuino, gaggimate, other] }
               isDefault: { type: boolean }
               enabled:   { type: boolean }
               reachable: { type: boolean, nullable: true, description: "Per-machine reachability (#1201)" }
@@ -1608,7 +1692,7 @@ components:
       properties:
         id:           { type: integer }
         name:         { type: string }
-        type:         { type: string, enum: [gaggiuino, gaggimate] }
+        type:         { type: string, enum: [gaggiuino, gaggimate, other] }
         host:         { type: string }
         switchEntity: { type: string, nullable: true }
         theme:
@@ -1626,15 +1710,16 @@ components:
 
     MachineBackup:
       type: object
-      description: "A stored Gaggiuino settings backup (#1878), metadata only; GLP never stores the machine's Wi-Fi block or its MQTT/visualizer credentials"
-      required: [id, machineId, createdAt, kind, firmwareCore, firmwareFrontend, profileCount, sizeBytes, contentHash, note]
+      description: "A stored settings backup of a Gaggiuino (#1878) or a GaggiMate (#2600), metadata only; GLP never stores the machine's Wi-Fi settings or its MQTT/visualizer credentials"
+      required: [id, machineId, machineType, createdAt, kind, firmwareCore, firmwareFrontend, profileCount, sizeBytes, contentHash, note]
       properties:
         id:               { type: integer }
         machineId:        { type: integer, description: "may name a deleted machine; its backups are kept" }
+        machineType:      { type: string, enum: [gaggiuino, gaggimate], description: "The machine type the document is for; it can only be restored onto that type" }
         createdAt:        { type: integer, description: Unix ms }
         kind:             { type: string, enum: [manual, scheduled, pre_update, uploaded] }
-        firmwareCore:     { type: string }
-        firmwareFrontend: { type: string }
+        firmwareCore:     { type: string, description: "The display firmware on a GaggiMate" }
+        firmwareFrontend: { type: string, description: "The controller firmware on a GaggiMate" }
         profileCount:     { type: integer }
         sizeBytes:        { type: integer }
         contentHash:      { type: string }
@@ -1650,18 +1735,18 @@ components:
             document:
               type: object
               additionalProperties: true
-              description: "The stored gaggiuino-settings document, without secrets"
+              description: "The stored document (format gaggiuino-settings or gaggimate-settings), without secrets"
 
     MachineBackupError:
       type: object
       required: [error, code]
       properties:
         error: { type: string }
-        code:  { type: string, enum: [unsupported_machine, unsupported_firmware, machine_unreachable, invalid_backup, machine_busy, operation_running, pre_update_backup_failed, pre_restore_backup_failed, pending_profile_changes, restore_rejected, no_confirmation] }
+        code:  { type: string, enum: [unsupported_machine, unsupported_firmware, machine_unreachable, invalid_backup, machine_busy, operation_running, pre_update_backup_failed, pre_restore_backup_failed, pending_profile_changes, restore_rejected, no_confirmation, restore_incomplete, machine_control_disabled] }
         reason:
           type: string
           enum: [brew, steam, descale, firmware_update]
-          description: "Only with code machine_busy from the restore route: what the machine is doing"
+          description: "Only with code machine_busy from the restore route, when GLP can name what the machine is doing"
         machineError:
           type: string
           maxLength: 200
@@ -1669,7 +1754,7 @@ components:
 
     MachineBackupSettings:
       type: object
-      description: "Automatic backup schedule and retention of one Gaggiuino machine (#1878); defaults daily and 10. keepAutomatic limits only scheduled backups: manual, pre-update and uploaded backups are never removed automatically"
+      description: "Automatic backup schedule and retention of one Gaggiuino or GaggiMate machine (#1878, #2600); defaults daily and 10. keepAutomatic limits only scheduled backups: manual, pre-update and uploaded backups are never removed automatically"
       required: [machineId, schedule, keepAutomatic]
       properties:
         machineId:     { type: integer, minimum: 1 }
@@ -1681,7 +1766,7 @@ components:
       required: [name, type, host]
       properties:
         name:         { type: string }
-        type:         { type: string, enum: [gaggiuino, gaggimate] }
+        type:         { type: string, enum: [gaggiuino, gaggimate, other] }
         host:         { type: string, description: "Hostname or host:port, e.g. gaggiuino.local or 192.168.1.50" }
         switchEntity: { type: string, nullable: true, description: "HA switch entity id for this machine's power outlet" }
         enabled:      { type: boolean, default: true }
@@ -1707,7 +1792,7 @@ components:
       description: >
         GET /api/live/data and the SSE live-snapshot payload (one shared Go
         builder, so every key below is always present — null where noted).
-      required: [isLive, profileName, datapoints, seq, machineReachable, isSteaming, steamSeq, steamDatapoints, isFlushing, flushSeq, flushDatapoints, isDescaling, descaleSeq, descaleDatapoints, temperature, targetTemperature, pressure, waterLevel, machineWarnings, machineUpdateAvailable, machineSystemState, machineSystemErrorCode, machineControl, machineId]
+      required: [isLive, profileName, datapoints, seq, machineReachable, isSteaming, steamSeq, steamDatapoints, isFlushing, flushSeq, flushDatapoints, isDescaling, descaleSeq, descaleDatapoints, temperature, targetTemperature, pressure, waterLevel, powerW, machineWarnings, machineUpdateAvailable, machineSystemState, machineSystemErrorCode, machineControl, machineId]
       properties:
         machineId: { type: integer, description: "#2247: the machine this payload describes; a payload without it is the default machine's" }
         isLive:      { type: boolean }
@@ -1764,6 +1849,7 @@ components:
         targetTemperature: { type: number, nullable: true, description: "#902 idle stats: current target temperature" }
         pressure: { type: number, nullable: true, description: "#902 idle stats: current pressure" }
         waterLevel: { type: integer, nullable: true, description: "#902 idle stats: current water level" }
+        powerW: { type: number, nullable: true, description: "#2511: the machine's current electrical load in W, while idle and in every session; null when it reports none" }
         machineWarnings: { type: array, items: { type: string }, description: "#1409: active GaggiMate machine warning keys (water, flush, switch, scaleConnected, scaleBattery, temperature, backflush, descaling); empty for Gaggiuino" }
         machineUpdateAvailable: { type: boolean, description: "#1409: GaggiMate reports a firmware update; always false for Gaggiuino" }
         machineSystemState: { type: string, enum: ["", starting, waiting, updating, autotuning, mismatch, error, reheating, cooling], description: "#2139: the GaggiMate display's system state (sys.s, firmware v1.9.0+) when it is not ready; empty when ready and without a sys object. #2513: reheating or cooling for a Gaggiuino that reports readinessState, while its warmed-up boiler is below or far above the brew temperature" }
@@ -1834,6 +1920,17 @@ components:
         annotations:     { type: object }
         coffee_library:  { $ref: '#/components/schemas/Library' }
         blocklist:       { type: array, items: { type: integer } }
+        ingest_shots:
+          description: "Ids of the shots machines sent through the open interface (#2652), so a shot sent again after a restore is recognised"
+          type: array
+          items:
+            type: object
+            required: [machineId, externalId, contentHash, shotId]
+            properties:
+              machineId: { type: integer }
+              externalId: { type: string, maxLength: 64 }
+              contentHash: { type: string }
+              shotId: { type: integer }
         trash:
           description: "{ [shotId]: deletedAtEpochMs }"
           type: object
@@ -1922,6 +2019,7 @@ components:
         frozenAt:        { type: integer, description: "Epoch ms, default now" }
         portionCount:    { type: integer }
         portionWeight_g: { type: number }
+        bagId:           { type: integer, description: "The bag the portions come from (#2607), default the current one; 404 when the bean has no such bag" }
 
     ThawPortionInput:
       type: object
@@ -1938,6 +2036,7 @@ components:
         portionWeight_g: { type: number, minimum: 0.1, maximum: 2000 }
         frozenAt:        { type: integer, description: Epoch ms }
         remainingCount:  { type: integer, minimum: 0, description: "Set absolutely, re-clamped to [0, portionCount]" }
+        bagId:           { type: integer, description: "Moves the portion to this bag of the same bean (#2607); 404 when there is none" }
 
 
     # ── Shots (defaults) ───────────────────────────────────────────────────
@@ -2177,24 +2276,26 @@ components:
       required: [installed, latest, updateAvailable, releaseUrl]
       description: GET /api/machine/firmware/version — installed vs latest release; latest/releaseUrl are null when no matching release was found.
       properties:
-        installed: { type: string, nullable: true, description: "Controller firmware hash (the machine's coreVersion)." }
+        installed: { type: string, nullable: true, description: "Controller firmware hash (the machine's coreVersion); on a GaggiMate the version it reports over the live connection, null without a connection." }
         installedFrontend: { type: string, nullable: true, description: "Frontend firmware hash (the machine's frontVersion); null when the firmware does not report it." }
         latest: { type: string, nullable: true }
         updateAvailable: { type: boolean, description: "True when the controller or the frontend hash differs from the latest release." }
         partial: { type: boolean, description: "True when the controller and the frontend report different hashes: the last update did not finish." }
         releaseUrl: { type: string, nullable: true }
+        channel: { type: string, nullable: true, description: "GaggiMate only: the release channel set on the machine, latest or nightly." }
 
     FirmwareProgress:
       type: object
       description: >
         GET /api/machine/firmware/progress — the machine's own OTA progress
-        payload, passed through verbatim. Firmware main-8aaf6f0 and later add
+        payload, passed through verbatim; for a GaggiMate translated into the
+        same format. Firmware main-8aaf6f0 and later add
         an optional migration object for the partition migration that runs
         after an update; older firmware omits it.
       properties:
         status: { type: string, description: "IDLE | IN_PROGRESS | SUCCESS | ERROR" }
         progress: { type: number }
-        type: { type: string, description: "C_FW | F_FW | F_FS" }
+        type: { type: string, description: "C_FW | F_FW | F_FS, on a GaggiMate C_FW | D_FW (display firmware)" }
         migration: { $ref: '#/components/schemas/FirmwareMigration' }
       additionalProperties: true
 
@@ -2229,8 +2330,8 @@ components:
       description: POST/PUT /api/machines body — the Settings machine form's fields (go/internal/machines' MachineInput).
       properties:
         name: { type: string }
-        type: { type: string, enum: [gaggiuino, gaggimate] }
-        host: { type: string, description: "Hostname or host:port, e.g. gaggiuino.local or 192.168.1.50" }
+        type: { type: string, enum: [gaggiuino, gaggimate, other] }
+        host: { type: string, description: "Hostname or host:port, e.g. gaggiuino.local or 192.168.1.50. Ignored and stored empty for type other (#2602), whose firmware sends its shots to GLP" }
         switchEntity: { type: string, nullable: true, description: "HA switch entity id for this machine's power outlet" }
         theme:
           type: object
@@ -2271,7 +2372,7 @@ components:
 
     MqttSettings:
       type: object
-      required: [transport, host, port, username, hasPassword, prefix]
+      required: [transport, host, port, username, hasPassword, prefix, tls]
       description: >
         GET/POST /api/mqtt/settings response (go/internal/mqtt's SettingsView):
         the redacted view, which reports hasPassword instead of the stored
@@ -2285,6 +2386,8 @@ components:
         username: { type: string }
         hasPassword: { type: boolean, description: "Whether a password is stored (never the password itself, #1050)" }
         prefix: { type: string }
+        tls: { type: boolean, description: "Whether GLP connects to the broker over TLS" }
+        connection: { type: string, enum: [off, waiting, connecting, connected, refused, unreachable], description: "State of the live MQTT connection: off when MQTT is not active or no broker is set; waiting when the machine was not reachable yet, so GLP has not started a connection." }
 
     MqttSettingsInput:
       type: object
@@ -2292,9 +2395,10 @@ components:
       description: >
         POST /api/mqtt/settings request body (go/internal/mqtt's
         parseSettings). Only transport is required; every other field is
-        optional and keeps its current value (or schema default) when omitted.
-        password is write-only (absent keeps the stored password unchanged,
-        #1050) and clearPassword wipes it regardless (#1062).
+        optional and an omitted one is reset to its default. password is
+        write-only: an omitted password keeps the stored one as long as the
+        broker stays the same (MergeCredentials), and clearPassword wipes it
+        regardless (#1062).
       properties:
         transport: { type: string, enum: [websocket, mqtt] }
         host: { type: string }
@@ -2304,6 +2408,7 @@ components:
         clearPassword: { type: boolean, description: "Write-only: wipe the stored password regardless of the password field (#1062)." }
         useDiscoveredPassword: { type: boolean, description: "Write-only: with an empty or absent password, use the password of the broker found through Supervisor discovery." }
         prefix: { type: string }
+        tls: { type: boolean, description: "Connect over TLS and verify the broker's certificate; defaults to false. Turning it off drops the stored password." }
 
     # ── MCP ────────────────────────────────────────────────────────────────
 
@@ -2473,13 +2578,11 @@ paths:
           schema: { type: string }
       responses:
         "200":
-          description: Shot object or null
+          description: The shot
           content:
             application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/HydratedShot'
-                  - type: "null"
+              schema: { $ref: '#/components/schemas/HydratedShot' }
+        "404": { description: Shot not found }
 
   /api/shots/{id}/card:
     get:
@@ -2673,6 +2776,7 @@ paths:
       responses:
         "200": { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/AnnotateResult' } } } }
         "400": { description: Invalid shot ID, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        "404": { description: Shot not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   /api/shots/{id}/trash:
     post:
@@ -2830,7 +2934,7 @@ paths:
   /api/library/bean/{id}/freeze-portions:
     post:
       tags: [Library]
-      summary: Freeze a portion of the active bag (#472) — pauses that portion's freshness clock
+      summary: Freeze a portion of a bag (#472) — pauses that portion's freshness clock
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
       requestBody:
@@ -2842,7 +2946,7 @@ paths:
       responses:
         "200": { description: Updated bean, content: { application/json: { schema: { $ref: '#/components/schemas/Bean' } } } }
         "400": { description: No active bag, or portionCount/portionWeight_g missing/invalid }
-        "404": { description: Not found }
+        "404": { description: Bean or bag not found }
 
   /api/library/bean/{id}/thaw-portion:
     post:
@@ -2863,7 +2967,7 @@ paths:
   /api/library/bean/{id}/adjust-frozen-portion:
     post:
       tags: [Library]
-      summary: Correct a frozen-portion entry's weight/date/remaining count after the fact (#472)
+      summary: Correct a frozen-portion entry's weight/date/remaining count/bag after the fact (#472)
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
       requestBody:
@@ -2875,7 +2979,7 @@ paths:
       responses:
         "200": { description: Updated bean, content: { application/json: { schema: { $ref: '#/components/schemas/Bean' } } } }
         "400": { description: Invalid portionWeight_g/frozenAt/remainingCount }
-        "404": { description: Bean or frozen portion not found }
+        "404": { description: "Bean, frozen portion or bag not found" }
 
   /api/library/bean/{id}/bag/{bagId}:
     put:
@@ -3066,6 +3170,7 @@ paths:
         bean suggestion button fill the form with this draft. Nothing is stored.
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: lang, in: query, schema: { type: string }, description: "Language of the draft's name; English for an unknown one" }
       responses:
         "200": { description: The draft, content: { application/json: { schema: { $ref: '#/components/schemas/ProfileDraft' } } } }
         "404": { description: Not found }
@@ -3608,7 +3713,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [ml], properties: { ml: { type: number, exclusiveMinimum: 0 } } }
+            schema: { type: object, required: [ml], properties: { ml: { type: number, minimum: 0, exclusiveMinimum: true } } }
       responses:
         "200": { description: Updated milk, content: { application/json: { schema: { $ref: '#/components/schemas/Milk' } } } }
         "400": { description: ml must be positive }
@@ -3686,8 +3791,8 @@ paths:
         Dynamic grinder tasks use the key `grinder_{id}`. `?machineId=all`
         (#392) returns the distinct MaintenanceAllMachinesStats shape instead
         (per-machine-scoped tasks grouped under `machines[]`, shared-equipment
-        tasks computed once under `global`). Omitted machineId defaults to 1
-        (the default machine) for backward compatibility with older clients.
+        tasks computed once under `global`). Without machineId the default
+        machine is read.
       parameters:
         - { name: machineId, in: query, schema: { oneOf: [{ type: integer }, { type: string, enum: [all] }] } }
       responses:
@@ -3710,7 +3815,7 @@ paths:
           required: true
           schema: { type: string }
           description: Task name (e.g. "descaling", "grinder_1716000000000")
-        - { name: machineId, in: query, schema: { type: integer }, description: "Defaults to 1 (the default machine); 'all' is not accepted here, unlike GET /api/maintenance" }
+        - { name: machineId, in: query, schema: { type: integer }, description: "Without it the default machine; 'all' is not accepted here, unlike GET /api/maintenance" }
       requestBody:
         content:
           application/json:
@@ -3737,7 +3842,7 @@ paths:
               type: object
               properties:
                 threshold_shots: { type: integer, minimum: 1, maximum: 10000, nullable: true }
-                threshold_days:  { type: integer, minimum: 1, maximum: 3650, nullable: true, description: "Static/grinder_* tasks are additionally capped at 365 server-side; custom_* tasks accept the full range." }
+                threshold_days:  { type: integer, minimum: 1, maximum: 3650, nullable: true }
                 label: { type: string, maxLength: 100, description: "custom_* tasks only — renames the task's display label." }
                 paused: { type: boolean, description: "true starts a pause, false ends it; repeating the current state changes nothing." }
       responses:
@@ -3749,7 +3854,7 @@ paths:
       tags: [Maintenance]
       summary: Create a user-defined maintenance task
       parameters:
-        - { name: machineId, in: query, schema: { type: integer }, description: "Defaults to 1" }
+        - { name: machineId, in: query, schema: { type: integer }, description: "Without it the default machine" }
       requestBody:
         required: true
         content:
@@ -3772,7 +3877,7 @@ paths:
       summary: Delete a user-defined maintenance task
       parameters:
         - { name: key, in: path, required: true, schema: { type: string } }
-        - { name: machineId, in: query, schema: { type: integer }, description: "Defaults to 1" }
+        - { name: machineId, in: query, schema: { type: integer }, description: "Without it the default machine" }
       responses:
         "200": { description: Updated stats, content: { application/json: { schema: { $ref: '#/components/schemas/MaintenanceStats' } } } }
         "400": { description: key is not a valid custom_* task key, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -3789,7 +3894,7 @@ paths:
       tags: [Maintenance]
       summary: Add a maintenance log entry (without necessarily marking the task done)
       parameters:
-        - { name: machineId, in: query, schema: { type: integer }, description: "Defaults to 1" }
+        - { name: machineId, in: query, schema: { type: integer }, description: "Without it the default machine" }
       requestBody:
         required: true
         content:
@@ -3832,6 +3937,10 @@ paths:
           in: query
           schema: { type: integer }
           description: "Scope to one machine's orders by its registry id (#326). Omitted = all machines."
+        - name: history
+          in: query
+          schema: { type: string, enum: ["1"] }
+          description: "1 adds the newest 20 finished orders however old they are; without it finished orders leave the list after 7 days. Ignored for the guest kiosk key."
       responses:
         "200":
           description: Array of orders
@@ -4069,7 +4178,7 @@ paths:
               required: [name]
               properties:
                 name:     { type: string, maxLength: 200 }
-                emoji:    { type: string, maxLength: 10, default: "☕" }
+                emoji:    { type: string, maxLength: 8, default: "☕" }
                 variants:
                   type: array
                   items: { type: string, maxLength: 50 }
@@ -4078,6 +4187,7 @@ paths:
       responses:
         "200": { description: Created item, content: { application/json: { schema: { $ref: '#/components/schemas/MenuItem' } } } }
         "400": { description: name required }
+        "409": { description: "A drink with this name is already on the menu (#2632)" }
 
   /api/orders/menu/{id}:
     put:
@@ -4096,7 +4206,7 @@ paths:
               type: object
               properties:
                 name:     { type: string, maxLength: 200 }
-                emoji:    { type: string, maxLength: 10 }
+                emoji:    { type: string, maxLength: 8 }
                 trending: { type: boolean }
                 variants:
                   type: array
@@ -4107,6 +4217,7 @@ paths:
       responses:
         "200": { description: Updated item, content: { application/json: { schema: { $ref: '#/components/schemas/MenuItem' } } } }
         "404": { description: Not found }
+        "409": { description: "Another drink already has this name (#2632)" }
     delete:
       tags: [Orders]
       summary: Delete a menu item
@@ -4123,6 +4234,7 @@ paths:
     get:
       tags: [Orders]
       summary: Get orders feature settings
+      description: A request with the kiosk key gets `enabled` only.
       responses:
         "200":
           description: Settings
@@ -4399,6 +4511,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineProfile' }
+        "404": { description: "The machine answers and has no profile with this id (#2632)" }
         "502": { description: Machine unreachable or returned an error }
         "503": { description: "The machine is offline or did not answer, and GLP has no full local copy of this profile yet (#2162)" }
     put:
@@ -4453,19 +4566,43 @@ paths:
   /api/machine/settings:
     get:
       tags: [MachineControl]
-      summary: Read the machine's settings (all categories, or one via ?category=)
+      summary: Read the machine's settings (all categories, or one via ?category=; a GaggiMate has no categories)
       parameters:
         - { name: machineId, in: query, schema: { type: integer } }
         - { name: category, in: query, schema: { type: string, enum: [boiler, system, display, scales, led, theme, versions] } }
       responses:
         "200":
-          description: Settings object (shape mirrors the machine's own GET /api/settings/* response). The system category redacts mqttPassword to mqttPasswordSet (#1431).
+          description: Settings object (shape mirrors the machine's own GET /api/settings/* response). The system category redacts mqttPassword to mqttPasswordSet (#1431). A GaggiMate answers all its settings without credentials (#2599).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineSystemSettings' }
         "400": { description: unknown category }
-        "501": { description: machine type does not support the settings proxy }
+        "501": { description: A category was requested from a GaggiMate }
         "502": { description: Machine unreachable or returned an error }
+    post:
+      tags: [MachineControl]
+      summary: Change single settings of a GaggiMate; a Gaggiuino is written per category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [settings]
+              properties:
+                machineId: { type: integer }
+                settings: { type: object, additionalProperties: true, description: "The settings to change, by the machine's own names; only an allowed list is accepted, see DOCS.md" }
+      responses:
+        "200":
+          description: All settings after the change, without credentials
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MachineSystemSettings' }
+        "400": { description: "Unknown or read-only setting, or a value out of range" }
+        "403": { description: Machine control is switched off }
+        "409": { description: "The machine is busy, not connected or on firmware older than v1.9.0" }
+        "501": { description: The machine is not a GaggiMate }
+        "502": { description: Machine unreachable or it did not take the change over }
 
   /api/machine/settings/save:
     post:
@@ -4508,12 +4645,13 @@ paths:
               type: object
               required: [mode]
               properties:
-                mode: { description: "OperationModeDto enum name or numeric value — BREW_MANUAL is rejected (live-verified no-op while idle)", oneOf: [{ type: string, enum: [BREW_AUTO, FLUSH, DESCALE, STEAM, FLUSH_AUTO, HOT_WATER, HOME] }, { type: integer }] }
+                mode: { description: "OperationModeDto enum name or numeric value — BREW_MANUAL is rejected (live-verified no-op while idle). A GaggiMate accepts the names STANDBY, BREW_AUTO, STEAM, HOT_WATER and GRIND", oneOf: [{ type: string, enum: [BREW_AUTO, FLUSH, DESCALE, STEAM, FLUSH_AUTO, HOT_WATER, HOME, STANDBY, GRIND] }, { type: integer }] }
                 machineId: { type: integer }
       responses:
         "200": { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
         "400": { description: invalid or unsupported mode }
-        "501": { description: machine type does not support the settings proxy }
+        "403": { description: "GaggiMate: machine control is switched off" }
+        "409": { description: "GaggiMate: busy, not ready, not connected or on firmware older than v1.9.0" }
         "502": { description: Machine unreachable, timed out, or rejected the command }
 
   /api/machine/tare:
@@ -4526,7 +4664,8 @@ paths:
             schema: { type: object, properties: { machineId: { type: integer } } }
       responses:
         "200": { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
-        "501": { description: machine type does not support the settings proxy }
+        "403": { description: "GaggiMate: machine control is switched off" }
+        "409": { description: "GaggiMate: busy, not ready, not connected or on firmware older than v1.9.0" }
         "502": { description: Machine unreachable, timed out, or rejected the command }
 
   /api/machine/service-test:
@@ -4574,7 +4713,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FirmwareProgress' }
-        "501": { description: machine type does not support the settings proxy }
         "502": { description: Machine unreachable or returned an error }
 
   /api/machine/firmware/update:
@@ -4582,7 +4720,7 @@ paths:
       tags: [MachineControl]
       summary: Trigger a firmware OTA update from GitHub releases (ESP32 + STM32) — only starts the process, poll firmware/progress for status
       description: >
-        On a Gaggiuino machine GLP first stores a settings backup (#1878,
+        GLP first stores a settings backup (#1878,
         kind pre_update). If that backup fails the update is not started;
         the client may resend with skipBackup after the user confirmed
         updating without a backup. Firmware without the settings backup
@@ -4601,11 +4739,10 @@ paths:
       responses:
         "200": { description: "{ message, success }" }
         "409":
-          description: "operation_running: another settings backup or restore of this machine is running; the update was not started"
+          description: "operation_running: another settings backup or restore of this machine is running; the update was not started. On a GaggiMate without a code: it is busy, already updating, has no available update or runs firmware older than v1.9.0"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
-        "501": { description: machine type does not support the settings proxy }
         "502":
           description: "The update was not started or failed. code pre_update_backup_failed: the settings backup before the update failed (resend with skipBackup to update anyway); code machine_unreachable: the machine did not answer; no code: the machine returned an error"
 
@@ -4621,8 +4758,26 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FirmwareVersion' }
-        "501": { description: machine type does not support the settings proxy }
         "502": { description: Machine unreachable, or the GitHub releases lookup failed }
+
+  /api/machine/firmware/channel:
+    put:
+      tags: [MachineControl]
+      summary: Set the release channel of a GaggiMate; a Gaggiuino keeps it in its system settings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel]
+              properties:
+                machineId: { type: integer }
+                channel: { type: string, enum: [latest, nightly] }
+      responses:
+        "200": { description: "{ ok: true }" }
+        "400": { description: Unknown channel }
+        "501": { description: The machine is not a GaggiMate }
+        "502": { description: The machine is not connected }
 
   /api/machine/live:
     get:
@@ -4631,8 +4786,7 @@ paths:
       parameters:
         - { name: machineId, in: query, schema: { type: integer } }
       responses:
-        "200": { description: "{ sensorSnap: SensorStateSnapshotDto|null, sysState: SystemStateDto|null } — null until the machine's first push arrives" }
-        "501": { description: machine type does not support the settings proxy }
+        "200": { description: "{ sensorSnap: SensorStateSnapshotDto|null, sysState: SystemStateDto|null } — null until the machine's first push arrives. A GaggiMate reports only sysState.operationMode, by name, and operationModes, the modes it accepts" }
         "502": { description: Machine unreachable or returned an error }
 
   # A response description that contains a comma must be quoted inside a flow
@@ -4759,7 +4913,7 @@ paths:
       summary: Current live-data transport settings (Settings-page WebSocket/MQTT toggle + broker connection)
       responses:
         "200":
-          description: "{ transport: 'websocket'|'mqtt', host, port, username, hasPassword, prefix } — hasPassword replaces the stored password, which is never echoed back (#1050)"
+          description: "{ transport: 'websocket'|'mqtt', host, port, username, hasPassword, prefix, tls } — hasPassword replaces the stored password, which is never echoed back (#1050)"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MqttSettings' }
@@ -4781,7 +4935,8 @@ paths:
       summary: One-click apply — points the default machine's own MQTT client (system.mqtt* settings, proxied by #597) at the already-saved broker, so the connection details don't need to be entered twice
       responses:
         "200": { description: Updated machine settings }
-        "400": { description: No MQTT broker configured yet }
+        "400": { description: "No MQTT broker configured yet, or the saved connection uses TLS, which the machine does not support" }
+        "403": { description: "Under the Supervisor, only available through Home Assistant Ingress" }
         "501": { description: machine type does not support the settings proxy }
         "502": { description: Machine unreachable or returned an error }
 
@@ -4827,7 +4982,7 @@ paths:
         "413": { description: Request body over 4 KiB }
         "429": { description: "Rate limit exceeded — per-IP back-up-now limit, 10/min" }
         "501":
-          description: "unsupported_machine when it is not a Gaggiuino machine; unsupported_firmware when its firmware has no settings backup"
+          description: "unsupported_machine when its type has no settings backups; unsupported_firmware when its firmware has no settings backup"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
@@ -4852,7 +5007,7 @@ paths:
         "400": { description: Invalid machineId, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         "404": { description: Unknown machine, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         "501":
-          description: "unsupported_machine when it is not a Gaggiuino machine"
+          description: "unsupported_machine when its type has no settings backups"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
@@ -4874,7 +5029,7 @@ paths:
         "404": { description: Unknown machine, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         "413": { description: Request body over 4 KiB }
         "501":
-          description: "unsupported_machine when it is not a Gaggiuino machine"
+          description: "unsupported_machine when its type has no settings backups"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
@@ -4896,7 +5051,7 @@ paths:
                 document:
                   type: object
                   additionalProperties: true
-                  description: "The file's JSON object (format gaggiuino-settings, a known version, at most 256 KiB), not a string"
+                  description: "The file's JSON object (format gaggiuino-settings or gaggimate-settings, matching the machine type, a known version, at most 256 KiB), not a string"
       responses:
         "201":
           description: The stored backup
@@ -4915,7 +5070,7 @@ paths:
         "413": { description: Request body over 260 KiB }
         "429": { description: "Rate limit exceeded — per-IP upload limit, 10/min" }
         "501":
-          description: "unsupported_machine when it is not a Gaggiuino machine"
+          description: "unsupported_machine when its type has no settings backups"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
@@ -4952,11 +5107,13 @@ paths:
       summary: Download a stored backup in the machine's native format, with the machine's current secrets merged in
       description: >
         GLP reads the secrets from the backup's own machine right before answering and
-        never stores them. If that machine cannot be read the stored document without
-        secrets is returned instead. A client must warn the user according to
+        never stores them. If the request did not come through Home Assistant Ingress, or
+        that machine cannot be read, the stored document without secrets is returned
+        instead. A client must warn the user according to
         X-GLP-Secrets: merged means the file holds the Wi-Fi password, MQTT credentials
         and tokens in plain text; missing means it holds none and a restore from it does
-        not carry them.
+        not carry them. never means the file is a GaggiMate backup, which holds
+        no secrets in any case; GLP does not contact the machine for it.
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
       responses:
@@ -4964,10 +5121,10 @@ paths:
           description: The settings backup file
           headers:
             X-GLP-Secrets:
-              description: "merged or missing, see above"
-              schema: { type: string, enum: [merged, missing] }
+              description: "merged, missing or never, see above"
+              schema: { type: string, enum: [merged, missing, never] }
             Content-Disposition:
-              description: "attachment; filename=gaggiuino-backup-m<machineId>-<YYYY-MM-DD_HHMM>.json"
+              description: "attachment; filename=<machineType>-backup-m<machineId>-<YYYY-MM-DD_HHMM>.json"
               schema: { type: string }
             Cache-Control:
               description: "no-store"
@@ -4994,7 +5151,7 @@ paths:
         posting, GLP stores the machine's current state as a manual backup (note
         'Before restoring backup <id>'); if that fails, nothing is restored. Manual
         backups are never removed automatically. A backup of a deleted machine can
-        be restored onto another registered Gaggiuino machine the user chose; the
+        be restored onto another registered machine of the same type the user chose; the
         secrets then come from that machine. A backup of a machine that still exists
         only goes to that machine. Refused while the machine brews, steams, descales
         or updates its firmware, while GLP has profile changes for it that were not
@@ -5004,6 +5161,11 @@ paths:
         GLP drops its cached copy of the machine's profiles; the next profile list
         rebuilds it. The machine restarts, so a client should expect it to be
         unreachable for a while.
+        A GaggiMate (#2600) needs machine control switched on. GLP writes the
+        settings, then each profile, then restarts the machine. Profiles that are
+        not in the backup stay, the Wi-Fi settings, the MQTT login and the
+        maintenance counters are not written, and it is also refused while the
+        machine flushes, grinds or is in hot water mode.
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
       requestBody:
@@ -5014,7 +5176,7 @@ paths:
               type: object
               required: [machineId]
               properties:
-                machineId: { type: integer, minimum: 1, description: "The backup's own machine; for a backup of a deleted machine, a registered Gaggiuino machine the user chose" }
+                machineId: { type: integer, minimum: 1, description: "The backup's own machine; for a backup of a deleted machine, a registered machine of the same type the user chose" }
       responses:
         "200":
           description: The machine accepted the backup and restarts
@@ -5027,9 +5189,14 @@ paths:
                   ok:         { type: boolean }
                   restarting: { type: boolean }
         "400": { description: "Invalid JSON body, or machineId missing or below 1", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        "403":
+          description: "machine_control_disabled: a GaggiMate restore needs machine control switched on; nothing was sent"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MachineBackupError' }
         "404": { description: "Backup not found (also when it belongs to another registered machine), or unknown machine", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         "409":
-          description: "Nothing was sent to the machine. operation_running: another backup or restore of this machine, or a profile push to it, is running; machine_busy (with reason): brewing, steaming, descaling or a firmware update; pending_profile_changes: GLP has profile changes for this machine that were not sent yet; invalid_backup: this backup with the machine's current secrets is larger than the machine accepts"
+          description: "Nothing was sent to the machine. operation_running: another backup or restore of this machine, or a profile push to it, is running; machine_busy (with reason): brewing, steaming, descaling or a firmware update; pending_profile_changes: GLP has profile changes for this machine that were not sent yet; invalid_backup: this backup is for the other machine type, cannot be written, or is larger than the machine accepts with its current secrets"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
@@ -5037,12 +5204,12 @@ paths:
         "429": { description: "Rate limit exceeded — per-IP restore limit, 3/min" }
         "500": { description: "pre_restore_backup_failed: the machine's current state could not be stored first; nothing was sent", content: { application/json: { schema: { $ref: '#/components/schemas/MachineBackupError' } } } }
         "501":
-          description: "unsupported_machine when it is not a Gaggiuino machine; unsupported_firmware when its firmware has no settings backup"
+          description: "unsupported_machine when its type has no settings backups; unsupported_firmware when its firmware has no settings backup"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
         "502":
-          description: "machine_unreachable: the machine's state or current backup could not be read, nothing was sent; invalid_backup: the machine's current backup cannot be read, so its secrets cannot be kept, nothing was sent, also when the machine's current backup cannot be stored as the pre-restore backup; restore_rejected: the machine refused the backup (machineError holds its text), nothing changed; no_confirmation: the machine did not answer after the backup was sent, it may already be restarting"
+          description: "machine_unreachable: the machine's state or current backup could not be read, nothing was sent; invalid_backup: the machine's current backup cannot be read, so its secrets cannot be kept, nothing was sent, also when the machine's current backup cannot be stored as the pre-restore backup; restore_rejected: the machine refused the backup (machineError holds its text), nothing changed; no_confirmation: the machine did not answer after the backup was sent, it may already be restarting; restore_incomplete: a GaggiMate took the settings but not every profile, it was not restarted"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MachineBackupError' }
@@ -5085,7 +5252,7 @@ paths:
             schema: { $ref: '#/components/schemas/MachineSaveInput' }
       responses:
         "200": { description: Updated machine }
-        "400": { description: Invalid payload, or host resolves to a private/blocked address }
+        "400": { description: "Invalid payload, or host resolves to a private/blocked address. Code type_has_shots: a machine with shots cannot change to or from type other (#2602)" }
         "404": { description: Machine not found }
     delete:
       tags: [Machines]
@@ -5135,6 +5302,70 @@ paths:
         "200": { description: "{ ok: true, reachable: boolean, status? , error?, code? }" }
         "404": { description: Machine not found }
 
+  /api/machines/{id}/ingest-token:
+    get:
+      tags: [Machines]
+      summary: Whether a machine of type other has a token for the open interface (#2602)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: When the token was created; never the token itself
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [createdAt]
+                properties:
+                  createdAt: { type: integer, nullable: true, description: "Unix milliseconds; null without a token" }
+        "400": { description: The machine is not of type other }
+        "404": { description: Machine not found }
+    post:
+      tags: [Machines]
+      summary: Create the machine's token for the open interface (#2602) and end its old one
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: The new token. GLP stores only its hash, so this is the one time it can be read
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token: { type: string }
+        "400": { description: The machine is not of type other }
+        "404": { description: Machine not found }
+
+  /api/ingest/v0/shots:
+    post:
+      tags: [Machines]
+      summary: Send a finished shot to GLP from a machine's own firmware (open interface, #2602)
+      description: >
+        Version 0, may still change. Safe to repeat: the same shot sent again
+        is stored once, and a deleted shot does not come back. With `dryRun=1`
+        nothing is stored and the answer names every problem. Limited to 60
+        requests per minute and machine and to 1 MiB per request.
+      security:
+        - machineTokenAuth: []
+      parameters:
+        - { name: dryRun, in: query, schema: { type: string, enum: ["1"] }, description: Only check the shot }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IngestShot' }
+      responses:
+        "200": { description: "The shot was sent before (duplicate), or a dry run found no problem (valid)", content: { application/json: { schema: { $ref: '#/components/schemas/IngestResult' } } } }
+        "201": { description: The shot was stored, content: { application/json: { schema: { $ref: '#/components/schemas/IngestResult' } } } }
+        "400": { description: The shot does not match the format; do not send it again unchanged, content: { application/json: { schema: { $ref: '#/components/schemas/IngestProblems' } } } }
+        "401": { description: No or unknown machine token }
+        "403": { description: The machine is disabled in GLP }
+        "409": { description: "{ error, code: shot_id_reused, id }: shotId already names a shot with other content; do not send it again" }
+        "413": { description: The request is larger than 1 MiB }
+        "429": { description: Too many requests }
+
   /api/machines/{id}/new-shot-epoch:
     post:
       tags: [Machines]
@@ -5142,7 +5373,7 @@ paths:
       description: >
         Answers the Settings → Machines notice for a machine whose GET /api/status
         machines[].syncStalled is true. Starts the machine's next counter epoch
-        through the same code as an automatic counter reset; the next sync imports
+        through the same code as an automatic counter reset and starts a sync, which imports
         the machine's shots under new GLP numbers and leaves stored shots alone.
         Acts only while the sync is stalled, so a repeated request starts nothing.
       parameters:
@@ -5616,6 +5847,7 @@ paths:
               description: Exact size of the database file in bytes (set after the WAL checkpoint) — the frontend uses it for a determinate download progress bar.
               schema: { type: integer }
           content: { application/octet-stream: { schema: { type: string, format: binary } } }
+        "403": { description: "Under the Home Assistant Supervisor, the request did not arrive through Ingress (#2648)" }
         "404": { description: "Not a dev-channel build — route does not exist" }
         "429": { description: "Rate limit exceeded — dedicated per-IP export-db limit, 5/min (#999)" }
         "500": { description: Export failed }
@@ -5639,6 +5871,7 @@ paths:
       responses:
         "200": { description: "{ ok: true, restartRequired: true, backupPath }" }
         "400": { description: "No file uploaded, not a SQLite database (magic-byte check), or the uploaded database failed validation (integrity_check / schema probe)" }
+        "403": { description: "Under the Home Assistant Supervisor, the request did not arrive through Ingress (#2648)" }
         "404": { description: "Not a dev-channel build — route does not exist" }
         "413": { description: "Uploaded file exceeds the 500 MB limit" }
         "500": { description: Import failed }
@@ -5695,7 +5928,8 @@ paths:
                     If given and non-empty, an encrypted `secrets` field
                     (API token + MQTT credentials) is added to the bundle —
                     only if 'secrets' is also in `sections` (or `sections`
-                    is omitted).
+                    is omitted). Under the Supervisor the MQTT credentials are
+                    only included for a request through Home Assistant Ingress.
                   type: string
       responses:
         "200":
@@ -5712,6 +5946,9 @@ paths:
                 indeterminate. Stat-only on the server (no image or shot
                 row is opened to compute it).
               schema: { type: integer }
+            X-GLP-Mqtt-Login:
+              description: "omitted when a passphrase was given but the MQTT credentials were left out because the request did not come through Home Assistant Ingress; absent otherwise"
+              schema: { type: string, enum: [omitted] }
           content:
             application/zip:
               schema: { type: string, format: binary }
@@ -5824,6 +6061,7 @@ paths:
                   maintenanceLogTotal: { type: integer }
                   orders:              { type: integer }
                   ordersTotal:         { type: integer }
+                  annotationsSkipped:  { type: integer, description: "Shot annotations in the file that fail validation and are left out" }
                   machines:            { type: integer }
                   settings:            { type: boolean }
                   images:       { type: integer, description: Number of backup images actually written to disk }
@@ -5845,6 +6083,7 @@ paths:
                       maintenanceLogTotal: { type: integer }
                       orders:              { type: integer }
                       ordersTotal:         { type: integer }
+                      annotationsSkipped:  { type: integer, description: "Shot annotations in the file that fail validation and are left out" }
                       machines:            { type: integer }
                       pendingProfileChanges: { type: integer, description: Machine profile changes not yet sent to a machine that restoring the machines section would discard }
                       settings:            { type: boolean }
@@ -5892,6 +6131,7 @@ paths:
                   - type: object
                     properties:
                       importMethod: { type: string, description: "e.g. builtin:<id>, custom-shopify, generic-shopify, jsonld, opengraph" }
+                      priceCurrency: { type: string, description: "The shop's currency when it is not EUR; price_eur is null then." }
                       extraBrewRecipes:
                         type: array
                         items: { type: object }
@@ -5975,6 +6215,7 @@ paths:
                   - type: object
                     properties:
                       importMethod: { type: string, description: "e.g. builtin:<id>, custom-shopify, generic-shopify" }
+                      priceCurrency: { type: string, description: "The shop's currency when it is not EUR; price_eur is null then." }
                       extraBrewRecipes:
                         type: array
                         items: { type: object }
@@ -6062,6 +6303,6 @@ tags:
   - name: Import
     description: Bean metadata import from external URLs
   - name: MachineControl
-    description: "Gaggiuino settings/control/firmware proxy (#597) — Gaggiuino-only, 501s for machines without adapter.capabilities().settingsProxy"
+    description: "Settings, control and firmware of the machine (#597). A GaggiMate supports a part of it (#2598, #2599), the rest answers 501"
   - name: Mqtt
     description: "MQTT live-data transport (#598) — Supervisor broker auto-discovery, the WebSocket/MQTT Settings-page toggle, and a one-click apply of the broker connection onto the machine's own MQTT client settings"

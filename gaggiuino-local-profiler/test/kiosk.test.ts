@@ -24,7 +24,7 @@ const g = globalThis as unknown as Record<string, unknown>;
 g.window ??= globalThis;
 g.document ??= { documentElement: {}, getElementById: () => undefined };
 
-const { etaText, isEinkMode, toggleVariantSelection, variantOrderField } = await import('../public-src/kiosk-helpers.js');
+const { etaText, inQueueOrder, isEinkMode, toggleVariantSelection, variantOrderField } = await import('../public-src/kiosk-helpers.js');
 const { t } = await import('../public-src/i18n.js');
 const { resolveAccentInk } = await import('../public-src/components/machines-settings.js');
 
@@ -139,5 +139,18 @@ describe('kiosk single variant selection (#1542)', () => {
     const body = variantOrderField([]);
     expect(body).toEqual({});
     expect(body).not.toHaveProperty('variant');
+  });
+});
+
+describe('inQueueOrder (#2626)', () => {
+  it('puts orders in progress first, then the longest waiting, and leaves out the rest', () => {
+    const orders = [
+      { id: 'new', status: 'pending', createdAt: 40 },
+      { id: 'old', status: 'pending', createdAt: 20 },
+      { id: 'busy', status: 'accepted', createdAt: 30 },
+      { id: 'done', status: 'done', createdAt: 10 },
+    ] as unknown as Order[];
+    expect(inQueueOrder(orders).map(o => o.id)).toEqual(['busy', 'old', 'new']);
+    expect(orders[0]?.id).toBe('new');
   });
 });

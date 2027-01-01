@@ -36,6 +36,10 @@ type fakeControlGaggiMate struct {
 	// cleaningReply selects the answer to req:cleaning:<task>:complete: ""
 	// answers success true, "reject" success false, "silent" nothing.
 	cleaningReply string
+	// profiles answers req:profiles:list; refuse is a request type the
+	// controller answers with an error.
+	profiles []map[string]any
+	refuse   string
 	// wsConn is the most recently accepted connection, so a test can push
 	// arbitrary frames (e.g. evt:brew:confirm) or drop it to force a reconnect.
 	wsConn *websocket.Conn
@@ -179,6 +183,18 @@ func (f *fakeControlGaggiMate) handleWS(w http.ResponseWriter, r *http.Request) 
 				continue
 			}
 			b, _ := json.Marshal(map[string]any{"tp": "res:ota-settings", "displayVersion": version})
+			_ = conn.Write(ctx, websocket.MessageText, b)
+		case "req:profiles:list", "req:profiles:save", "req:profiles:favorite", "req:profiles:unfavorite", "req:profiles:reorder":
+			f.mu.Lock()
+			res := map[string]any{"tp": "res:" + tp[len("req:"):], "rid": msg["rid"]}
+			if tp == "req:profiles:list" {
+				res["profiles"] = f.profiles
+			}
+			if tp == f.refuse {
+				res["error"] = "Save failed"
+			}
+			b, _ := json.Marshal(res)
+			f.mu.Unlock()
 			_ = conn.Write(ctx, websocket.MessageText, b)
 		case "req:flush:start", "req:flush:stop":
 			// Echo the rid as the received number, exactly like the firmware.

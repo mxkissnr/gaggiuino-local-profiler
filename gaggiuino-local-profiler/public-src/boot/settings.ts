@@ -7,15 +7,16 @@ import { t } from '../i18n.js';
 import { openBackupExportModal, openBackupRestoreModal } from '../components/backup-modal.js';
 import { openShotDonation } from '../components/shot-donation.js';
 import { exportDevDb, importDevDb } from '../components/status.js';
-import { openMachineForm, saveMachineForm, testMachineForm, onThemeCustomColorAChange,
+import { openMachineForm, saveMachineForm, testMachineForm, createMachineIngestToken, copyMachineIngestToken, onThemeCustomColorAChange,
          onThemeCustomColorBChange, onThemeGradientToggleChange, onMachineTypeChange } from '../components/machines-settings.js';
 import { openSetupWizard, closeSetupWizard } from '../views/setup-wizard.js';
 import { setMqttTransport, saveMqttSettings, applyMqttToMachine } from '../components/mqtt-settings.js';
-import { saveNotifySettings } from '../components/notify-settings.js';
-import { renderMcpSettingsCard, saveMcpSettings } from '../components/mcp-settings.js';
+import { saveNotifySwitch } from '../components/notify-settings.js';
+import { saveMcpSettings } from '../components/mcp-settings.js';
 import { saveMachineControlSetting } from '../components/machine-control.js';
 import { saveShotDefaultsSettings } from '../components/shot-defaults-settings.js';
 import { saveBeanFreshnessSettings, resetBeanFreshnessSettings, refreshBeanFreshnessScope } from '../components/bean-freshness-settings.js';
+import { showToast } from '../components/toast.js';
 
 // ── API token (Settings view) ──────────────────────────────────────────────
 // Shows the token once the session holds one. #803: when expose_api_port is
@@ -50,7 +51,7 @@ export function renderApiTokenCard() {
 function copyApiToken() {
   if (!S.glpToken) return;
   navigator.clipboard?.writeText(S.glpToken)
-    .then(() => window.showToast?.(t('settings_api_token_copied')))
+    .then(() => showToast(t('settings_api_token_copied')))
     .catch(() => {});
 }
 
@@ -79,6 +80,8 @@ export function wireSettings(): void {
     if ((e.target as HTMLElement).id === 'setupWizardModal') closeSetupWizard();
   });
   document.getElementById('machineFormType')?.addEventListener('change', onMachineTypeChange);
+  document.getElementById('machineIngestTokenBtn')?.addEventListener('click', () => { void createMachineIngestToken(); });
+  document.getElementById('machineIngestCopyBtn')?.addEventListener('click', copyMachineIngestToken);
   document.getElementById('machineThemeCustomA')?.addEventListener('input', onThemeCustomColorAChange);
   document.getElementById('machineThemeCustomB')?.addEventListener('input', onThemeCustomColorBChange);
   document.getElementById('machineThemeGradientToggle')?.addEventListener('change', onThemeGradientToggleChange);
@@ -87,10 +90,8 @@ export function wireSettings(): void {
   });
   document.getElementById('mqttSaveBtn')?.addEventListener('click', () => { void saveMqttSettings(); });
   document.getElementById('mqttApplyToMachineBtn')?.addEventListener('click', () => { void applyMqttToMachine(); });
-  document.getElementById('notifySettingsSaveBtn')?.addEventListener('click', () => { void saveNotifySettings(); });
-  document.getElementById('mcpSettingsSaveBtn')?.addEventListener('click', () => { void saveMcpSettings(); });
-  // #1288: write/developer tools only apply while the server is on, so their disabled state follows the master toggle.
-  document.getElementById('mcpEnabled')?.addEventListener('change', () => renderMcpSettingsCard());
+  document.getElementById('notifySettingsList')?.addEventListener('change', ev => { void saveNotifySwitch(ev.target as HTMLInputElement); });
+  document.getElementById('mcpSettingsList')?.addEventListener('change', () => { void saveMcpSettings(); });
   // #1324: opt-in machine control saves immediately on toggle (there is no Save button).
   document.getElementById('machineControlEnabled')?.addEventListener('change', () => { void saveMachineControlSetting(); });
   document.getElementById('shotDefaultsSaveBtn')?.addEventListener('click', () => { void saveShotDefaultsSettings(); });
