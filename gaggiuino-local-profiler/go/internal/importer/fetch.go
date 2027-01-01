@@ -23,7 +23,7 @@ import (
 const (
 	importFetchMaxBytes = 5 * 1024 * 1024
 	fetchTimeout        = 8 * time.Second
-	fetchUserAgent      = "GLP/1.0 (Gaggiuino Local Profiler; private use)"
+	fetchUserAgent      = "GLP/1.0 (Golden Layer Project; private use)"
 	maxRedirectHops     = 3
 )
 

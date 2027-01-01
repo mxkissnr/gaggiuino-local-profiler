@@ -1,7 +1,7 @@
 {
-  "name": "Gaggiuino Local Profiler",
+  "name": "Golden Layer Project",
   "short_name": "GLP",
-  "description": "Espresso shot tracking and analysis for the Gaggiuino machine",
+  "description": "Shot tracking and analysis for espresso machines",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

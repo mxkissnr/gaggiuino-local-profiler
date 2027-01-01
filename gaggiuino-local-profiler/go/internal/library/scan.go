@@ -84,7 +84,7 @@ func (h *Handlers) scanBarcode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "lookup_failed")
 		return
 	}
-	req.Header.Set("User-Agent", "GLP/1.0 (Gaggiuino Local Profiler; private use)")
+	req.Header.Set("User-Agent", "GLP/1.0 (Golden Layer Project; private use)")
 	resp, err := scanHTTPClient.Do(req)
 	if err != nil {
 		log.Printf("Barcode scan lookup failed for %s: %v", barcode, err)

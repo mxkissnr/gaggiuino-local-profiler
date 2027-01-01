@@ -211,7 +211,7 @@ describe('setup wizard dialog (#2301, #2282, #2281)', () => {
     openSetupWizard();
     expect(body.innerHTML).toContain('data-action="setup-wizard-get-started"');
     expect(body.innerHTML).not.toContain('card-title');
-    expect(body.innerHTML).not.toContain('Welcome to Gaggiuino Local Profiler');
+    expect(body.innerHTML).not.toContain('Welcome to Golden Layer Project');
   });
 
   it('sizes the dialog to its content (#2301)', () => {

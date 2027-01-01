@@ -168,7 +168,7 @@ func TestDownloadBeanImage_SendsGLPUserAgent(t *testing.T) {
 	if data == nil || contentType != "image/jpeg" {
 		t.Fatalf("download failed: %d bytes, contentType %q", len(data), contentType)
 	}
-	const want = "GLP/1.0 (Gaggiuino Local Profiler; private use)"
+	const want = "GLP/1.0 (Golden Layer Project; private use)"
 	if len(agents) != 1 || agents[0] != want {
 		t.Fatalf("User-Agent = %v, want exactly [%q]", agents, want)
 	}

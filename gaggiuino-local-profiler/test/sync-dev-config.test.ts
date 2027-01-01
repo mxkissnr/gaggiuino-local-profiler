@@ -18,7 +18,7 @@ function read(rel: string): string {
 
 function source(optionsBody: string, schemaBody: string) {
     return [
-        'name: "GLP — Gaggiuino Local Profiler"',
+        'name: "GLP — Golden Layer Project"',
         'slug: "gaggiuino_local_profiler"',
         'options:',
         optionsBody,
@@ -29,7 +29,7 @@ function source(optionsBody: string, schemaBody: string) {
 
 function target(optionsBody: string, schemaBody: string) {
     return [
-        'name: "GLP DEV — Gaggiuino Local Profiler (unstable)"',
+        'name: "GLP DEV — Golden Layer Project (unstable)"',
         'slug: "gaggiuino_local_profiler_dev"',
         'boot: manual',
         'options:',
@@ -57,7 +57,7 @@ describe('syncDevConfig (#805)', () => {
         expect(text).toContain('  expose_api_port: true');
         expect(text).toContain('  expose_api_port: bool?');
         // fields outside options/schema are byte-for-byte untouched.
-        expect(text).toContain('name: "GLP DEV — Gaggiuino Local Profiler (unstable)"');
+        expect(text).toContain('name: "GLP DEV — Golden Layer Project (unstable)"');
         expect(text).toContain('slug: "gaggiuino_local_profiler_dev"');
         expect(text).toContain('boot: manual');
     });
@@ -120,7 +120,7 @@ describe('syncDevConfig (#805)', () => {
         // #1920: the source's schema block is followed by a blank line and a
         // column-0 comment documenting `backup:`; neither is part of schema.
         const sourceText = [
-            'name: "GLP — Gaggiuino Local Profiler"',
+            'name: "GLP — Golden Layer Project"',
             'options:',
             '  debug_logging: false',
             'schema:',
@@ -141,7 +141,7 @@ describe('syncDevConfig (#805)', () => {
     it('leaves the target lines after its schema block untouched', () => {
         const sourceText = source('  debug_logging: false', '  debug_logging: bool?');
         const targetText = [
-            'name: "GLP DEV — Gaggiuino Local Profiler (unstable)"',
+            'name: "GLP DEV — Golden Layer Project (unstable)"',
             'boot: manual',
             'options:',
             '  debug_logging: true',

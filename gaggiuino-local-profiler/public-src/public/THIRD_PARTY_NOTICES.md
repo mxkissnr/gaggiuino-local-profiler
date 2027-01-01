@@ -906,9 +906,9 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
-### GNU General Public License v3.0 — Gaggiuino Local Profiler (this app), resvg-go
+### GNU General Public License v3.0 — Golden Layer Project (this app), resvg-go
 
-Copyright (C) 2024-2026 mxkissnr (Gaggiuino Local Profiler)
+Copyright (C) 2024-2026 mxkissnr (Golden Layer Project)
 Copyright (c) the resvg-go authors (resvg-go)
 
                     GNU GENERAL PUBLIC LICENSE

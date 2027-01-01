@@ -96,7 +96,7 @@ jobs:
             ghcr.io/mxkissnr/gaggiuino-local-profiler/${{ matrix.arch }}:${{ steps.version.outputs.version }}
             ghcr.io/mxkissnr/gaggiuino-local-profiler/${{ matrix.arch }}:latest
           labels: |
-            org.opencontainers.image.title=GLP — Gaggiuino Local Profiler
+            org.opencontainers.image.title=GLP — Golden Layer Project
             org.opencontainers.image.description=Local shot profiler for Gaggiuino espresso machine
             org.opencontainers.image.source=https://github.com/mxkissnr/gaggiuino-local-profiler
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
@@ -104,7 +104,7 @@ jobs:
             io.hass.version=${{ steps.version.outputs.version }}
             io.hass.type=addon
             io.hass.arch=${{ matrix.arch }}
-            io.hass.name=GLP — Gaggiuino Local Profiler
+            io.hass.name=GLP — Golden Layer Project
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

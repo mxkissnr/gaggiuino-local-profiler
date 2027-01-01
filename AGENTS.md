@@ -1,4 +1,4 @@
-# AGENTS.md — Gaggiuino Local Profiler
+# AGENTS.md — Golden Layer Project
 
 Checklist for AI coding agents (Codex, OpenCode, Cursor, Copilot, Gemini, Claude Code and others) and the people who run them. Every pull request has to meet it. The details are in [CONTRIBUTING.md](CONTRIBUTING.md), the design rules in [docs/DESIGN.md](docs/DESIGN.md), and branch and release maintenance in [docs/MAINTAINING.md](docs/MAINTAINING.md).
 

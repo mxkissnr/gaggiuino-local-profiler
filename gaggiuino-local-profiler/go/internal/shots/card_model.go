@@ -613,7 +613,7 @@ func (c *cardModel) svg() string {
 	// ── FOOTER ── app name and install code left, the badge in the accent right.
 	s.line(0, footLine, c.w, footLine, p.border, 1, "")
 	footBase := footLine + 38
-	footerLeft := strings.Join(nonEmpty("Gaggiuino Local Profiler", installCode), "  ·  ")
+	footerLeft := strings.Join(nonEmpty("Golden Layer Project", installCode), "  ·  ")
 	s.text(cardPX, footBase, 20, false, p.textMute, "", footerLeft)
 	pillText := "Made with GLP"
 	pillW := textWidth(pillText, 16, true) + 24

@@ -16,7 +16,7 @@ curl http://<maschinen-ip>/api/system/status
 
 1. Öffne in Home Assistant **Einstellungen → Apps → App Store**.
 2. Klicke auf **⋮ → Repositories** und füge `https://github.com/mxkissnr/gaggiuino-local-profiler` hinzu.
-3. Installiere **Gaggiuino Local Profiler**, starte die App und klicke auf **Web-Oberfläche öffnen**.
+3. Installiere **Golden Layer Project**, starte die App und klicke auf **Web-Oberfläche öffnen**.
 4. Der Einrichtungsassistent fragt nach der Adresse deiner Maschine.
 
 ## Maschinen

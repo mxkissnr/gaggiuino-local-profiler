@@ -1,4 +1,4 @@
-# CLAUDE.md — Gaggiuino Local Profiler
+# CLAUDE.md — Golden Layer Project
 
 Working rules for this repo. Follow these in every session. The checklist every contribution has to meet, whoever or whatever writes it, is in AGENTS.md and imported here:
 

@@ -34,7 +34,7 @@ function _link(url: string, inner: Html): Html {
 
 function _appCard(): Html {
     return html`<div class="settings-group">
-                    ${_link(APP_LICENSE_URL, html`<span class="settings-row-text"><span class="settings-row-title">Gaggiuino Local Profiler</span><span class="settings-row-sub">${tHtml('licenses_app_desc')}</span></span>`)}
+                    ${_link(APP_LICENSE_URL, html`<span class="settings-row-text"><span class="settings-row-title">Golden Layer Project</span><span class="settings-row-sub">${tHtml('licenses_app_desc')}</span></span>`)}
                     ${_link(APP_SOURCE_URL, html`<span class="settings-row-text"><span class="settings-row-title">${tHtml('licenses_app_source')}</span><span class="settings-row-sub">github.com/mxkissnr/gaggiuino-local-profiler</span></span>`)}
                 </div>`;
 }

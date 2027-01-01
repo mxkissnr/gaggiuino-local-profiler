@@ -53,7 +53,7 @@ function brokenLink(page: string, target: string): boolean {
 
 // Bold text that names something outside GLP's own texts.
 const OTHER_NAMES = new Set([
-    'English', 'Deutsch', 'Gaggiuino Local Profiler', 'Gaggiuino', 'GaggiMate',
+    'English', 'Deutsch', 'Golden Layer Project', 'Gaggiuino', 'GaggiMate',
     // Home Assistant
     'Apps', 'App Store', '⋮', 'Repositories', 'Open Web UI', 'Web-Oberfläche öffnen', 'Log', 'Protokoll',
 ]);

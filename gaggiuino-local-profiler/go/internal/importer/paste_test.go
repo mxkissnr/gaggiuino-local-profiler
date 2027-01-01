@@ -14,7 +14,7 @@ import (
 
 // The literal, not the constant: a change to the header GLP sends must fail
 // this test, not pass along with it.
-const glpUserAgentLiteral = "GLP/1.0 (Gaggiuino Local Profiler; private use)"
+const glpUserAgentLiteral = "GLP/1.0 (Golden Layer Project; private use)"
 
 // uaRecorder records the User-Agent of every hop and forwards to the queued
 // canned responses.
