@@ -254,7 +254,7 @@ func (c *cardModel) svg() string {
 		yieldG = &r
 	}
 
-	avgPres, hasAvgPres := avgFiltered(pressure, func(v float64) bool { return v > 1.5 })
+	avgPres, hasAvgPres := extractionPressure(pressure)
 	avgTemp, hasAvgTemp := avgFiltered(temp, func(v float64) bool { return v > 50 })
 
 	rating := ann.Rating

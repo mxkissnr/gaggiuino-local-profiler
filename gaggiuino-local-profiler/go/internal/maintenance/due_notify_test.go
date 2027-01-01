@@ -152,6 +152,34 @@ func TestCheckDue_SharedTaskOnceAndMachineNames(t *testing.T) {
 	}
 }
 
+// #2692: a disabled machine announces nothing until it is enabled again.
+func TestCheckDue_SkipsDisabledMachine(t *testing.T) {
+	h, repo, _, _ := newTestHandlers(t)
+	if _, err := h.registry.GetDefaultMachine(); err != nil {
+		t.Fatal(err)
+	}
+	off, on := false, true
+	m2, err := h.registry.CreateMachine(machines.MachineInput{
+		Name: strPtr("Second"), Type: strPtr("gaggiuino"), Host: strPtr("http://secondmachine.local"), Enabled: &off,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveDueTask(t, repo, m2.ID, "descaling", Task{"lastDate": daysAgo(100)})
+	rec := &dueRecorder{deliver: true}
+	checkDue(t, h, rec.notify)
+	if len(rec.pushes) != 0 {
+		t.Fatalf("pushes = %+v; want none for a disabled machine", rec.pushes)
+	}
+	if _, err := h.registry.UpdateMachine(m2.ID, machines.MachineInput{Enabled: &on}, nil); err != nil {
+		t.Fatal(err)
+	}
+	checkDue(t, h, rec.notify)
+	if len(rec.pushes) != 1 || dueKeys(rec.pushes[0]) != "descaling" {
+		t.Fatalf("pushes = %+v; want one with descaling after enabling", rec.pushes)
+	}
+}
+
 // A task deleted while the push is on its way must not come back as a row that
 // holds only the stamp.
 func TestCheckDue_DeletedTaskIsNotRecreated(t *testing.T) {

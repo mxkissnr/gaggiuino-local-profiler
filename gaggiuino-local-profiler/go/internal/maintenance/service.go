@@ -435,6 +435,8 @@ type MachineMaintenance struct {
 	MachineID   int64           `json:"machineId"`
 	MachineName string          `json:"machineName"`
 	Tasks       map[string]Stat `json:"tasks"`
+
+	enabled bool // for CheckDue, not served
 }
 
 // ComputeAllMachinesMaintenance (#392) groups per-machine-scoped tasks
@@ -464,7 +466,7 @@ func ComputeAllMachinesMaintenance(repo *Repository, shotsRepo *shots.Repository
 				tasks[key] = val
 			}
 		}
-		perMachine = append(perMachine, MachineMaintenance{MachineID: m.ID, MachineName: m.Name, Tasks: tasks})
+		perMachine = append(perMachine, MachineMaintenance{MachineID: m.ID, MachineName: m.Name, Tasks: tasks, enabled: m.Enabled})
 	}
 
 	referenceMachineID := int64(1)
