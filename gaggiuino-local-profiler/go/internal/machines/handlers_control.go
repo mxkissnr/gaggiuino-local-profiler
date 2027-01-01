@@ -511,7 +511,7 @@ func (h *Handlers) firmwareVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if mate, ok := adapter.(*GaggiMateAdapter); ok {
-		writeJSON(w, http.StatusOK, mate.FirmwareInfo(r.Context(), machine, h.machineKnownOffline(machine.ID)))
+		writeJSON(w, http.StatusOK, h.withLastKnownFirmware(machine, mate.FirmwareInfo(r.Context(), machine, h.machineKnownOffline(machine.ID))))
 		return
 	}
 	if !requireSettingsProxySupport(w, adapter, machine) {
@@ -572,10 +572,10 @@ func (h *Handlers) firmwareVersion(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Warn("firmware version: versions settings fetch failed, reporting unknown", "err", versionsErr)
-		writeJSON(w, http.StatusOK, map[string]any{
+		writeJSON(w, http.StatusOK, h.withLastKnownFirmware(machine, map[string]any{
 			"installed": nil, "installedFrontend": nil, "latest": nil,
 			"updateAvailable": false, "partial": false, "releaseUrl": nil,
-		})
+		}))
 		return
 	}
 	installed, front := installedVersions(versionsRaw)
@@ -612,7 +612,7 @@ func (h *Handlers) firmwareVersion(w http.ResponseWriter, r *http.Request) {
 		resp["latest"] = latest.Hash
 		resp["releaseUrl"] = latest.ReleaseURL
 	}
-	writeJSON(w, http.StatusOK, resp)
+	writeJSON(w, http.StatusOK, h.withLastKnownFirmware(machine, resp))
 }
 
 func nullOr(s *string) any {

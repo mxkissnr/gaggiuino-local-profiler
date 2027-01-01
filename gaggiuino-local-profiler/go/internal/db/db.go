@@ -472,6 +472,19 @@ func MigrateMachineColumns(sqlDB *sql.DB, dbPath string) error {
 		return fmt.Errorf("db: creating idx_machine_profiles_remote: %w", err)
 	}
 
+	// machine_firmware (#2700): the firmware each machine reported the last
+	// time it was read, shown while the machine is off.
+	if _, err := sqlDB.Exec(`CREATE TABLE IF NOT EXISTS machine_firmware (
+		machine_id         INTEGER PRIMARY KEY,
+		type               TEXT NOT NULL,
+		host               TEXT NOT NULL,
+		installed          TEXT NOT NULL,
+		installed_frontend TEXT,
+		read_at            INTEGER NOT NULL
+	)`); err != nil {
+		return fmt.Errorf("db: creating machine_firmware: %w", err)
+	}
+
 	// machine_backups (#1878): the versioned list of machine settings backups,
 	// Go-only and additive like machine_profiles above. created_at is unix
 	// seconds; data is the canonical JSON document with the machine's secrets

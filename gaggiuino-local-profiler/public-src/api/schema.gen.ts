@@ -11868,6 +11868,15 @@ export interface components {
             /** @description True when the controller and the frontend report different hashes: the last update did not finish. */
             partial?: boolean;
             releaseUrl: string | null;
+            /** @description The firmware the machine reported the last time it was read (#2700); set only while installed is null and a version was read from this machine at its current type and host. */
+            lastKnown?: {
+                installed: string;
+                installedFrontend?: string | null;
+                /** @description As partial above, for the stored versions. */
+                partial: boolean;
+                /** @description Unix ms of that reading. */
+                readAt: number;
+            } | null;
             /** @description GaggiMate only: the release channel set on the machine, latest or nightly. */
             channel?: string | null;
         };

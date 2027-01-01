@@ -604,6 +604,25 @@ describe('half-finished update (#2229)', () => {
     expect(els['.machine-row-firmware-update']?.style.display).toBe('none');
   });
 
+  it('shows the last known version in grey without a button while the machine is off (#2700)', () => {
+    const { row, els } = fakeRow();
+    const off = { installed: null, latest: null, updateAvailable: false, releaseUrl: null };
+    const readAt = new Date(2027, 0, 1, 14, 7).getTime();
+    renderFirmwareRow(1, row, { ...off, lastKnown: { installed: '7cb0a86', installedFrontend: '7cb0a86', partial: false, readAt } });
+    const status = els['.machine-row-firmware-status'];
+    expect(status?.className).toBe('badge machine-row-firmware-status');
+    expect(status?.textContent).toBe('FW 7cb0a86');
+    expect(status?.title).toContain('2027');
+    expect(els['.machine-row-firmware-update']?.style.display).toBe('none');
+
+    renderFirmwareRow(1, row, { ...off, lastKnown: { installed: '7cb0a86', installedFrontend: 'c929939', partial: true, readAt } });
+    expect(status?.textContent).toBe('Update incomplete');
+    expect(els['.machine-row-firmware-update']?.style.display).toBe('none');
+
+    renderFirmwareRow(1, row, { ...off, lastKnown: null });
+    expect(status?.textContent).toBe('Firmware version unknown');
+  });
+
   it('shows the split warning without a button when the latest release is unknown', () => {
     const { row, els } = fakeRow();
     const panel = els['.machine-row-firmware-panel'] ??= new FakeEl();

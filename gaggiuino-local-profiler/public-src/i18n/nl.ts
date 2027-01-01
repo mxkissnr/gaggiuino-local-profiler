@@ -475,6 +475,7 @@ const nl: Partial<Translations> = {
     settings_machine_name_required:'Vul een naam voor de machine in.', settings_machine_host_required:'Vul de hostnaam of het IP-adres van de machine in.',
     settings_machine_release_channel:'Releasekanaal', settings_machine_release_channel_stable:'Stable', settings_machine_release_channel_test:'Test', settings_machine_release_channel_debug:'Debug',
     settings_machine_firmware_checking:'Firmwareversie wordt gecontroleerd…', settings_machine_firmware_check_failed:'Firmwareversie kon niet worden gecontroleerd.',
+    settings_machine_firmware_last_known:(d)=>`Laatst gelezen op ${d}, de machine is nu niet bereikbaar.`,
     settings_machine_firmware_installed:(v)=>`Geïnstalleerd: ${v}`, settings_machine_firmware_unknown:'Firmwareversie onbekend',
     settings_machine_firmware_badge_current:(v)=>`FW ${v}`, settings_machine_firmware_badge_update:(v)=>`Update: ${v}`,
     settings_machine_firmware_update_available:(latest)=>`Firmware-update beschikbaar: ${latest}`, settings_machine_firmware_update_btn:'Update starten',

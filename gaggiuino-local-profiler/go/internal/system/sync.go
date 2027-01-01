@@ -637,6 +637,7 @@ func (p *Poller) syncDefaultMachineShotsOnce(ctx context.Context) error {
 		return err
 	}
 	p.recordMachineReachable(machine.ID)
+	p.maybeStoreFirmware(ctx, machine)
 	if latestMachineID == nil {
 		log.Printf("system: sync: machine /latest returned no lastShotId — skipped")
 		return nil
@@ -788,6 +789,7 @@ func (p *Poller) syncGaggiuinoMachineShots(ctx context.Context, machine *machine
 	// The machine answered /latest on its own (#1201) — record only this
 	// machine's state, never the default-only lastSyncTime/lastSyncError.
 	p.recordMachineReachable(machine.ID)
+	p.maybeStoreFirmware(ctx, machine)
 
 	recordErr, err := p.backfillShots(ctx, machine.ID, *latestNativeID,
 		func(ctx context.Context, native int64) (map[string]any, int, error) {
@@ -842,6 +844,7 @@ func (p *Poller) syncGaggiMateShots(ctx context.Context, machine *machines.Machi
 	if err == nil {
 		if _, serr := adapter.GetStatus(ctx, machine); serr == nil {
 			p.recordMachineReachable(machine.ID)
+			p.maybeStoreFirmware(ctx, machine)
 		}
 	}
 

@@ -68,7 +68,7 @@ Guests order drinks from the [GLP Order Card](https://github.com/mxkissnr/glp-in
 ## Machines
 
 - **Several machines:** Gaggiuino and GaggiMate side by side, each with its own shots, maintenance and color. Beans and grinders are shared. See [Compatibility](Compatibility).
-- **Firmware updates:** see the installed version and start an update.
+- **Firmware updates:** see the installed version and start an update. While a machine is off, GLP shows the version it last reported.
 - **Machine backups:** settings and profiles are saved daily and before every firmware update. You can compare and restore them. [Details](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.md#machine-settings-backups)
 - **Energy (Gaggiuino):** power use and cost per shot, day and week, if the machine has an energy meter. [Details](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.md#energy-and-cost-per-shot-gaggiuino)
 - **Other machines:** any firmware can send its finished shots to GLP. See [Compatibility](Compatibility#other-machines).

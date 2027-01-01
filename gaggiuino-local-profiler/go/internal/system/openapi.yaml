@@ -2282,6 +2282,16 @@ components:
         updateAvailable: { type: boolean, description: "True when the controller or the frontend hash differs from the latest release." }
         partial: { type: boolean, description: "True when the controller and the frontend report different hashes: the last update did not finish." }
         releaseUrl: { type: string, nullable: true }
+        lastKnown:
+          type: object
+          nullable: true
+          description: "The firmware the machine reported the last time it was read (#2700); set only while installed is null and a version was read from this machine at its current type and host."
+          required: [installed, partial, readAt]
+          properties:
+            installed: { type: string }
+            installedFrontend: { type: string, nullable: true }
+            partial: { type: boolean, description: "As partial above, for the stored versions." }
+            readAt: { type: integer, description: "Unix ms of that reading." }
         channel: { type: string, nullable: true, description: "GaggiMate only: the release channel set on the machine, latest or nightly." }
 
     FirmwareProgress:
