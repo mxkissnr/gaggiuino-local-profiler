@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 462" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">AI commits per month by model</title>
-<desc id="d">Line chart of AI commits per month from 2026-05 to 2027-01 (current month still in progress), one line per model: DeepSeek V4.1 Flash (945 commits), Claude Sonnet 5 (829 commits), Claude Sonnet 4.6 (355 commits), Claude Opus 5.5 (165 commits), Claude Opus 5.6 (72 commits), Claude Opus 5 (55 commits), Claude Sonnet 5.5 (53 commits), Claude Opus 4.8 (47 commits), Claude Fable 5 (41 commits), Claude (version not recorded) (12 commits), DeepSeek V4 Flash (9 commits), Big Pickle (4 commits), Claude Haiku 4.5 (4 commits), Claude Fable 5.2 (2 commits), Claude Haiku 5.5 (2 commits).</desc>
+<desc id="d">Line chart of AI commits per month from 2026-05 to 2027-01 (current month still in progress), one line per model: DeepSeek V4.1 Flash (945 commits), Claude Sonnet 5 (829 commits), Claude Sonnet 4.6 (355 commits), Claude Opus 5.5 (165 commits), Claude Opus 5.6 (79 commits), Claude Opus 5 (55 commits), Claude Sonnet 5.5 (53 commits), Claude Opus 4.8 (47 commits), Claude Fable 5 (41 commits), Claude (version not recorded) (12 commits), DeepSeek V4 Flash (9 commits), Big Pickle (4 commits), Claude Haiku 4.5 (4 commits), Claude Fable 5.2 (2 commits), Claude Haiku 5.5 (2 commits).</desc>
 <rect x="12" y="12" width="868" height="450" fill="#ff7a3d"/>
 <rect x="5.5" y="5.5" width="868" height="450" fill="#16181d" stroke="#f5f1e6" stroke-width="3"/>
 <text x="26" y="40" fill="#f5f1e6" font-weight="800" font-size="19" letter-spacing="0.5">AI COMMITS PER MONTH BY MODEL</text>
@@ -96,9 +96,9 @@
 <rect x="539.0" y="369.4" width="10" height="10" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
 <rect x="635.0" y="381.2" width="10" height="10" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
 <rect x="731.0" y="383.2" width="10" height="10" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
-<polyline points="64.0,398.0 160.0,398.0 256.0,398.0 352.0,398.0 448.0,398.0 544.0,398.0 640.0,398.0 736.0,381.9 832.0,393.4" fill="none" stroke="#2ed3ec" stroke-width="4" stroke-linejoin="miter"/>
+<polyline points="64.0,398.0 160.0,398.0 256.0,398.0 352.0,398.0 448.0,398.0 544.0,398.0 640.0,398.0 736.0,381.9 832.0,391.4" fill="none" stroke="#2ed3ec" stroke-width="4" stroke-linejoin="miter"/>
 <circle cx="736.0" cy="381.9" r="6" fill="#2ed3ec" stroke="#f5f1e6" stroke-width="2"/>
-<circle cx="832.0" cy="393.4" r="6" fill="#2ed3ec" stroke="#f5f1e6" stroke-width="2"/>
+<circle cx="832.0" cy="391.4" r="6" fill="#2ed3ec" stroke="#f5f1e6" stroke-width="2"/>
 <polyline points="64.0,398.0 160.0,398.0 256.0,396.0 352.0,384.8 448.0,397.4 544.0,398.0 640.0,398.0 736.0,398.0 832.0,398.0" fill="none" stroke="#a07bff" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 5"/>
 <polygon points="256.0,388.0 264.0,396.0 256.0,404.0 248.0,396.0" fill="#a07bff" stroke="#f5f1e6" stroke-width="2"/>
 <polygon points="352.0,376.8 360.0,384.8 352.0,392.8 344.0,384.8" fill="#a07bff" stroke="#f5f1e6" stroke-width="2"/>

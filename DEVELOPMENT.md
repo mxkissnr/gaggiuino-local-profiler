@@ -13,18 +13,18 @@ The GLP ecosystem (this app + 3 companion repos) has been in development since *
 
 | Repo | First commit | Last commit | Commits | AI co-authored |
 |---|---|---|---|---|
-| gaggiuino-local-profiler | 2026-05-20 | 2027-01-01 | 2569 | 2096 (82%) |
-| glp-integration | 2026-05-22 | 2027-01-01 | 367 | 253 (69%) |
+| gaggiuino-local-profiler | 2026-05-20 | 2027-01-01 | 2575 | 2102 (82%) |
+| glp-integration | 2026-05-22 | 2027-01-01 | 368 | 254 (69%) |
 | glp-lovelace-card | 2026-05-24 | 2026-10-20 | 179 | 130 (73%) |
 | glp-order-card | 2026-05-25 | 2026-10-20 | 164 | 116 (71%) |
-| **Combined** | **2026-05-20** | **2027-01-01** | **3279** | **2595 (79%)** |
+| **Combined** | **2026-05-20** | **2027-01-01** | **3286** | **2602 (79%)** |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dev-stats/commits-per-repo-dark.svg">
   <img src="docs/dev-stats/commits-per-repo-light.svg" alt="Commits per repo" width="100%">
 </picture>
 
-Combined line changes (insertions + deletions across all commits): **988.553**, of which **912.624** landed in AI-co-authored commits.
+Combined line changes (insertions + deletions across all commits): **989.566**, of which **913.637** landed in AI-co-authored commits.
 
 Commits without an AI co-author line are presumed human-only (manual fixes, merges, config tweaks) — not independently verified.
 
@@ -35,15 +35,15 @@ Commits without an AI co-author line are presumed human-only (manual fixes, merg
 
 ## Hours of development (lower-bound estimate)
 
-Clustering each repo's commit timestamps into working sessions — commits within 2h of each other join the same session, and each session gets a 30-minute lead-in credited ahead of its first commit — gives a combined **1004.8 hours** across all four repos.
+Clustering each repo's commit timestamps into working sessions — commits within 2h of each other join the same session, and each session gets a 30-minute lead-in credited ahead of its first commit — gives a combined **1006.4 hours** across all four repos.
 
 | Repo | Hours (session-clustered) |
 |---|---|
-| gaggiuino-local-profiler | 727.2 |
-| glp-integration | 140.1 |
+| gaggiuino-local-profiler | 727.8 |
+| glp-integration | 141.1 |
 | glp-lovelace-card | 71.0 |
 | glp-order-card | 66.6 |
-| **Combined** | **1004.8** |
+| **Combined** | **1006.4** |
 
 This is a **lower-bound estimate derived from git commit timestamps only**, not measured time — it undercounts real work because a long AI-agentic session (orchestration, agent dispatch, review between infrequent commits) can run for hours between commits.
 
@@ -60,7 +60,7 @@ This is a **lower-bound estimate derived from git commit timestamps only**, not 
 | Claude Sonnet 5 | 829 |
 | Claude Sonnet 4.6 | 355 |
 | Claude Opus 5.5 | 165 |
-| Claude Opus 5.6 | 72 |
+| Claude Opus 5.6 | 79 |
 | Claude Opus 5 | 55 |
 | Claude Sonnet 5.5 | 53 |
 | Claude Opus 4.8 | 47 |
