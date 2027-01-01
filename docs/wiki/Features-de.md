@@ -17,7 +17,7 @@ Eine kurze Übersicht. Die Einzelheiten stehen auf den verlinkten Seiten.
 
 ## Live
 
-- **Live-Ansicht:** Druck, Fluss, Gewicht und Temperatur während des Bezugs, mit einem früheren Shot als Referenzkurve.
+- **Live-Ansicht:** Druck, Fluss, Gewicht und Temperatur während des Bezugs, mit einem früheren Shot als Referenzkurve. Bei einer Gaggiuino ist das die Wassertemperatur; der Kessel selbst kann heißer sein.
 - **Nächster Shot:** Bohne, Dosis, Mühle und Rezept vor dem Bezug wählen. GLP trägt sie am fertigen Shot ein.
 - **Schnellbewertung:** Sterne und Geschmack direkt nach dem Shot, mit zwei Klicks.
 - **Aufheizen:** ein Countdown, bis die Maschine bereit ist, auf Wunsch mit Benachrichtigung. Eine Gaggiuino mit Firmware main-12fe499 oder neuer liefert ihre eigene Aufheizzeit.

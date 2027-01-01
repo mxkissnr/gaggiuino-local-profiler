@@ -222,6 +222,37 @@ func TestBuildLiveDataResponse_NoDataRaceWithConcurrentPollTick(t *testing.T) {
 	wg.Wait()
 }
 
+// #2689: the live curve of a shot carries the water temperature, like the
+// saved shot, and falls back to the boiler sensor when none is reported.
+func TestLiveData_BrewShowsWaterTemperature(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		snap *proto.SensorStateSnapshotDto
+		want int
+	}{
+		{"water reported", &proto.SensorStateSnapshotDto{Temperature: 106.2, WaterTemperature: 93, BrewActive: true}, 930},
+		{"water not reported", &proto.SensorStateSnapshotDto{Temperature: 106.2, BrewActive: true}, 1062},
+		{"no live snapshot", nil, 1062},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeAdapter{}
+			p, _ := newTestPoller(t, fake)
+			fake.setStatus(okStatus(t, `{}`, 106.2, 93, 9, 10, true, "Test Profile", 1), nil)
+			fake.setLive(tc.snap, nil)
+			p.pollViaGaggiuinoStatus(context.Background())
+			p.pollViaGaggiuinoStatus(context.Background())
+
+			ld := p.LiveData()
+			if ld.Datapoints == nil || len(ld.Datapoints.Temperature) == 0 {
+				t.Fatal("no live datapoints during a brew")
+			}
+			if got := ld.Datapoints.Temperature[0]; got != tc.want {
+				t.Fatalf("live temperature = %d tenths, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestLiveData_IdleStatsAlwaysPresent is the #908 regression test: the
 // idle payload exposes current temperature/target, pressure and water
 // level even when nothing is brewing, sourced from the per-tick
