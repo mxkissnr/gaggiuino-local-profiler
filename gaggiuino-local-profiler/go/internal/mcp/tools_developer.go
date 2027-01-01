@@ -33,9 +33,9 @@ type getShotRawInput struct {
 }
 
 type rawSeries struct {
-	Key    string    `json:"key" jsonschema:"the Gaggiuino datapoints key, verbatim"`
-	Unit   string    `json:"unit" jsonschema:"the value's unit: bar, ml/s, g/s, g, C, ml, or empty when unknown"`
-	Values []float64 `json:"values" jsonschema:"full-resolution samples, aligned with time_s and in whole units"`
+	Key    string     `json:"key" jsonschema:"the Gaggiuino datapoints key, verbatim"`
+	Unit   string     `json:"unit" jsonschema:"the value's unit: bar, ml/s, g/s, g, C, ml, or empty when unknown"`
+	Values []*float64 `json:"values" jsonschema:"full-resolution samples, aligned with time_s and in whole units; null where the machine delivered no reading"`
 }
 
 type rawEnergy struct {
@@ -498,11 +498,11 @@ func getShotRaw(svc *shots.Service, in getShotRawInput) (getShotRawOutput, error
 	sort.Strings(keys)
 	series := make([]rawSeries, 0, len(keys))
 	for _, k := range keys {
-		values := toFloats(d[k])
-		if k != "phaseIndex" { // a whole phase number, the only series not stored in tenths
-			values = scaleTenths(values)
+		div := 10.0
+		if k == "phaseIndex" { // a whole phase number, the only series not stored in tenths
+			div = 1
 		}
-		series = append(series, rawSeries{Key: k, Unit: rawUnits[k], Values: values})
+		series = append(series, rawSeries{Key: k, Unit: rawUnits[k], Values: toSamples(d[k], div)})
 	}
 
 	truncated := len(timeS) > maxRawSamples

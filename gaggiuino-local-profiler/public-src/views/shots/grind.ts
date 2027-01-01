@@ -1,4 +1,4 @@
-import { esc, html, joinHtml }             from '../../utils.js';
+import { esc, html, joinHtml, mapToXY }    from '../../utils.js';
 import type { Html }                       from '../../utils.js';
 import type { ShotLike }                   from './utils.js';
 import { getRawCurve, getScoreHints }      from '../../shot-curves.js';
@@ -50,8 +50,8 @@ export function _miniShotChart(shot: GrindShot): Html {
   const d  = getRawCurve(shot.id) || shot.datapoints || {};
   const tm = d.timeInShot || [];
   const series = [
-    { vals: (d.pressure  || []).map((v, i) => ({ x: (tm[i] ?? NaN) / 10, y: v / 10 })).filter(p => p.y > 0), color: '#60a5fa' },
-    { vals: (d.pumpFlow  || []).map((v, i) => ({ x: (tm[i] ?? NaN) / 10, y: v / 10 })).filter(p => p.y >= 0), color: '#fb923c' },
+    { vals: mapToXY(tm, d.pressure).filter(p => p.y > 0), color: '#60a5fa' },
+    { vals: mapToXY(tm, d.pumpFlow).filter(p => p.y >= 0), color: '#fb923c' },
   ].filter(s => s.vals.length >= 3);
   if (!series.length) return html`<div class="comp-thumb-no-data">–</div>`;
 

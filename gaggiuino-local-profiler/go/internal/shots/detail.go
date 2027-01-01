@@ -101,7 +101,7 @@ func extractionPressure(pressures []float64) (float64, bool) {
 	if v := meanAtLeast(pressures, extractionMinBar); v > 0 {
 		return v, true
 	}
-	return avgActive(pressures, 1.5)
+	return avgActive(readings(pressures), 1.5)
 }
 
 const (
@@ -120,7 +120,8 @@ const (
 )
 
 // PhaseSeries are the curve series DetectPhases reads, in seconds, bar and
-// ml/s. Only Times and Pressure are required.
+// ml/s, aligned by index with NaN for a missing reading. Only Times and
+// Pressure are required.
 type PhaseSeries struct {
 	Times, Pressure, PumpFlow, TargetPressure, TargetPumpFlow []float64
 }
@@ -145,7 +146,7 @@ func NewPhaseSeries(series func(key string) []float64) PhaseSeries {
 // (the share card) can place the boundary without re-deriving it.
 func DetectPhases(s PhaseSeries) (preinfusion, extraction float64, endIdx int, ok bool) {
 	times, pressures := s.Times, s.Pressure
-	if len(times) == 0 || len(pressures) < 5 {
+	if len(times) == 0 || len(readings(pressures)) < 5 {
 		return 0, 0, 0, false
 	}
 	n := min(len(times), len(pressures))
@@ -302,7 +303,7 @@ func ComputeShotMetrics(shot Shot) ShotMetrics {
 	}
 	d := DatapointsMap(shot)
 	times := divAll(floatSlice(d["timeInShot"]), 10)
-	pressures := divAll(floatSlice(d["pressure"]), 10)
+	pressures := divAll(alignedFloats(d["pressure"]), 10)
 
 	if avgP, ok := extractionPressure(pressures); ok {
 		m.AvgPressureBar = avgP
@@ -333,7 +334,7 @@ func ComputeShotMetrics(shot Shot) ShotMetrics {
 	}
 
 	if pre, ext, _, ok := DetectPhases(NewPhaseSeries(func(key string) []float64 {
-		return divAll(floatSlice(d[key]), 10)
+		return divAll(alignedFloats(d[key]), 10)
 	})); ok {
 		m.PreinfusionSecs = pre
 		m.ExtractionSecs = ext

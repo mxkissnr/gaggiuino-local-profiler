@@ -3,9 +3,57 @@ package shots
 import (
 	"bytes"
 	stdjson "encoding/json"
+	"math"
 
 	json "github.com/goccy/go-json"
 )
+
+// alignedFloats reads a datapoints series with every sample at its own index: a
+// null (a reading the machine did not deliver, #2693) or a non-number is NaN.
+// Everything that compares a series with the time axis or another series by
+// index reads it this way; averages read floatSlice. nil without any reading.
+func alignedFloats(v any) []float64 {
+	arr, _ := v.([]any)
+	out := make([]float64, len(arr))
+	found := false
+	for i, x := range arr {
+		f, ok := x.(float64)
+		if !ok {
+			f = math.NaN()
+		}
+		out[i], found = f, found || ok
+	}
+	if !found {
+		return nil
+	}
+	return out
+}
+
+// DecodeAlignedFloats is alignedFloats for a raw JSON series.
+func DecodeAlignedFloats(r stdjson.RawMessage) []float64 {
+	if !bytes.Contains(r, []byte("null")) {
+		var vals []float64
+		if len(r) > 0 && json.Unmarshal(r, &vals) == nil && len(vals) > 0 {
+			return vals
+		}
+	}
+	var arr []any
+	if len(r) == 0 || json.Unmarshal(r, &arr) != nil {
+		return nil
+	}
+	return alignedFloats(arr)
+}
+
+// readings drops the missing samples of an aligned series.
+func readings(vals []float64) []float64 {
+	out := make([]float64, 0, len(vals))
+	for _, v := range vals {
+		if !math.IsNaN(v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
 
 func floatSlice(v any) []float64 {
 	arr, ok := v.([]any)
@@ -27,7 +75,7 @@ func floatSlice(v any) []float64 {
 // series — typed, never boxed through []any — instead of decoding the whole
 // (much larger) datapoints object per shot (#951).
 type scoreSeries struct {
-	pressure          []float64
+	pressure          []float64 // aligned with timeInShot, NaN for a missing reading
 	temperature       []float64
 	targetTemperature []float64
 	timeInShot        []float64
@@ -58,7 +106,7 @@ func extractScoreSeries(v any) scoreSeries {
 
 func scoreSeriesFromMap(d map[string]any) scoreSeries {
 	s := scoreSeries{
-		pressure:          floatSlice(d["pressure"]),
+		pressure:          alignedFloats(d["pressure"]),
 		temperature:       floatSlice(d["temperature"]),
 		targetTemperature: floatSlice(d["targetTemperature"]),
 		timeInShot:        floatSlice(d["timeInShot"]),
@@ -82,7 +130,7 @@ func scoreSeriesFromRaw(raw stdjson.RawMessage) scoreSeries {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return s
 	}
-	s.pressure = decodeFloatArray(m["pressure"])
+	s.pressure = DecodeAlignedFloats(m["pressure"])
 	s.temperature = decodeFloatArray(m["temperature"])
 	s.targetTemperature = decodeFloatArray(m["targetTemperature"])
 	s.timeInShot = decodeFloatArray(m["timeInShot"])
@@ -291,13 +339,6 @@ func SplitSeries(raw stdjson.RawMessage) map[string]stdjson.RawMessage {
 		return nil
 	}
 	return m
-}
-
-// DecodeFloatArray is decodeFloatArray for other packages that read a
-// hydrated shot's raw series (internal/achievements, #1616), so they share
-// the exact drop-null/non-number semantics instead of a copy of them.
-func DecodeFloatArray(r stdjson.RawMessage) []float64 {
-	return decodeFloatArray(r)
 }
 
 func divAll(vals []float64, d float64) []float64 {

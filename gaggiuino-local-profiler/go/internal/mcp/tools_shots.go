@@ -96,9 +96,9 @@ type grindAdvice struct {
 }
 
 type curveSeries struct {
-	Name   string    `json:"name" jsonschema:"series name"`
-	Unit   string    `json:"unit" jsonschema:"unit of the values"`
-	Values []float64 `json:"values" jsonschema:"evenly spaced samples, aligned with time_s"`
+	Name   string     `json:"name" jsonschema:"series name"`
+	Unit   string     `json:"unit" jsonschema:"unit of the values"`
+	Values []*float64 `json:"values" jsonschema:"evenly spaced samples, aligned with time_s; null where the machine delivered no reading"`
 }
 
 type shotCurve struct {
@@ -605,23 +605,23 @@ func buildMetrics(shot shots.Shot) *shotMetrics {
 func buildCurve(shot shots.Shot, points int) *shotCurve {
 	d := shots.DatapointsMap(shot)
 	series := []curveSeries{}
-	add := func(name, unit string, raw []float64) {
-		if len(raw) == 0 {
+	add := func(name, unit, key string) {
+		if len(toFloats(d[key])) == 0 {
 			return
 		}
-		series = append(series, curveSeries{Name: name, Unit: unit, Values: downsample(scaleTenths(raw), points)})
+		series = append(series, curveSeries{Name: name, Unit: unit, Values: downsample(toSamples(d[key], 10), points)})
 	}
-	add("pressure", "bar", toFloats(d["pressure"]))
-	add("flow", "ml/s", toFloats(d["pumpFlow"]))
-	weight := toFloats(d["shotWeight"])
-	if len(weight) == 0 {
-		weight = toFloats(d["weight"])
+	add("pressure", "bar", "pressure")
+	add("flow", "ml/s", "pumpFlow")
+	weight := "shotWeight"
+	if len(toFloats(d[weight])) == 0 {
+		weight = "weight"
 	}
 	add("weight", "g", weight)
-	add("temperature", "C", toFloats(d["temperature"]))
-	add("target_pressure", "bar", toFloats(d["targetPressure"]))
-	add("target_flow", "ml/s", toFloats(d["targetPumpFlow"]))
-	add("target_temperature", "C", toFloats(d["targetTemperature"]))
+	add("temperature", "C", "temperature")
+	add("target_pressure", "bar", "targetPressure")
+	add("target_flow", "ml/s", "targetPumpFlow")
+	add("target_temperature", "C", "targetTemperature")
 	times := downsample(scaleTenths(toFloats(d["timeInShot"])), points)
 	return &shotCurve{
 		Points: len(times), // a short shot has fewer samples than asked for
@@ -790,6 +790,20 @@ func toFloats(v any) []float64 {
 	}
 }
 
+// toSamples reads a stored series divided by div with every sample at its own
+// index, nil for a missing reading (#2693).
+func toSamples(v any, div float64) []*float64 {
+	arr, _ := v.([]any)
+	out := make([]*float64, len(arr))
+	for i, x := range arr {
+		if f, ok := x.(float64); ok {
+			f /= div
+			out[i] = &f
+		}
+	}
+	return out
+}
+
 // scaleTenths converts GLP's stored series (tenths of a unit) to whole
 // units — every chart series uses this same /10 convention.
 func scaleTenths(values []float64) []float64 {
@@ -803,20 +817,20 @@ func scaleTenths(values []float64) []float64 {
 // downsample returns exactly `points` evenly spaced samples when the series
 // has at least that many (fewer otherwise), so a curve never balloons the
 // payload.
-func downsample(values []float64, points int) []float64 {
+func downsample[T any](values []T, points int) []T {
 	n := len(values)
 	if n == 0 || points <= 0 {
-		return []float64{}
+		return []T{}
 	}
 	if points >= n {
-		out := make([]float64, n)
+		out := make([]T, n)
 		copy(out, values)
 		return out
 	}
 	if points == 1 {
-		return []float64{values[0]}
+		return []T{values[0]}
 	}
-	out := make([]float64, points)
+	out := make([]T, points)
 	for i := 0; i < points; i++ {
 		idx := int(math.Round(float64(i) * float64(n-1) / float64(points-1)))
 		if idx < 0 {

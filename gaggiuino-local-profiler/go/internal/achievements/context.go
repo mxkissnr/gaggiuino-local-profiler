@@ -264,10 +264,10 @@ func curveOf(shot shots.Shot) *curveStats {
 
 // shotSeries is a shot's "datapoints" value while newCurveStats runs: the
 // curve blob tokenized once into its top-level series, each decoded into the
-// []float64 of its numeric samples on first use and kept for the later
+// []float64 of its samples on first use and kept for the later
 // reads. datapointsScaled reads it; the samples are exactly the ones the
 // DatapointsMap + asFloat64 path yields for a JSON curve (float64 values,
-// nulls dropped — shots.DecodeFloatArray).
+// NaN for a null — shots.DecodeAlignedFloats).
 type shotSeries struct {
 	raw  map[string]stdjson.RawMessage
 	vals map[string][]float64
@@ -277,7 +277,7 @@ func newShotSeries(raw stdjson.RawMessage) *shotSeries {
 	return &shotSeries{raw: shots.SplitSeries(raw), vals: map[string][]float64{}}
 }
 
-// samples returns key's numeric samples (nil when the series is absent or
+// samples returns key's samples (nil when the series is absent or
 // not an array).
 func (ss *shotSeries) samples(key string) []float64 {
 	if v, ok := ss.vals[key]; ok {
@@ -285,7 +285,7 @@ func (ss *shotSeries) samples(key string) []float64 {
 	}
 	var v []float64
 	if r, ok := ss.raw[key]; ok {
-		v = shots.DecodeFloatArray(r)
+		v = shots.DecodeAlignedFloats(r)
 	}
 	ss.vals[key] = v
 	return v
