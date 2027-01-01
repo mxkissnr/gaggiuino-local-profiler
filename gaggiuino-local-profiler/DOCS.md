@@ -159,11 +159,17 @@ The read-only tools come with the main switch. The write tools have their own sw
 
 | Level | Setting | Tools |
 |---|---|---|
-| Read-only (comes with the main switch) | — | `list_shots`, `get_shot`, `compare_shots`, `list_beans`, `get_library`, `get_maintenance_status`, `get_machine_status`, `get_analytics_summary` |
+| Read-only (comes with the main switch) | — | `list_shots`, `get_shot`, `compare_shots`, `list_beans`, `get_library`, `get_maintenance_status`, `get_machine_status`, `get_analytics_summary`, `read_app_data` |
 | Write | Write-tools switch | `annotate_shot`, `set_known_grind`, `mark_maintenance_done` — these change your data |
 | Developer | Developer-tools switch (dev-channel builds only) | `get_shot_raw`, `explain_score`, `export_shots_dataset`, `get_diagnostics`, `get_preheat_history`, `get_perf_stats` — larger outputs, including the app's recent log lines (credentials and machine addresses masked); `get_perf_stats` reports the running install's API response times per route, memory, database size and requests per minute to each machine |
 
 The server also offers two prompts that hand the assistant a ready-made plan: `dial_in_bean` and `analyse_shot`.
+
+### Reading everything else
+
+`read_app_data` reads what the other tools do not cover, as the app's own API returns it: machine profiles and settings, the firmware version (the last known one while the machine is off), the maintenance log, orders, achievements, the statistics pages, backups and the app's settings. It can only read. Long lists come in parts.
+
+Passwords, tokens, user names of connections, machine addresses and the Home Assistant user ids and notification devices on orders read `[hidden]`. The assistant cannot fetch the API token, the kiosk key, whole backups, the database or images. Everything else, such as your notes and the names on orders, goes to the assistant and so to its provider when you use it.
 
 ### Setting a shot's bean and dose
 

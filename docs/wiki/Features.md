@@ -78,7 +78,7 @@ Guests order drinks from the [GLP Order Card](https://github.com/mxkissnr/glp-in
 
 - **[GLP integration](https://github.com/mxkissnr/glp-integration):** sensors, events and automations, plus the Shot Card and the Order Card for your dashboard.
 - **Notifications:** machine ready, beans running low, maintenance due and orders.
-- **AI assistants (MCP):** let Claude and others read your shots. Off by default; writing needs a separate switch. [Setup](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.md#ai-assistants-mcp-server)
+- **AI assistants (MCP):** let Claude and others read your shots, beans and everything else the app shows, except passwords and keys. Off by default; writing needs a separate switch. [Setup](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.md#ai-assistants-mcp-server)
 
 ## App and data
 

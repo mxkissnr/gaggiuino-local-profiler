@@ -78,7 +78,7 @@ Gäste bestellen Getränke über die [GLP Order Card](https://github.com/mxkissn
 
 - **[GLP-Integration](https://github.com/mxkissnr/glp-integration):** Sensoren, Events und Automationen, dazu die Shot Card und die Order Card fürs Dashboard.
 - **Benachrichtigungen:** Maschine bereit, Bohnen werden knapp, Wartung fällig und Bestellungen.
-- **KI-Assistenten (MCP):** Claude und andere können deine Shots lesen. Standardmäßig aus; zum Schreiben gibt es einen eigenen Schalter. [Einrichtung](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.de.md#ki-assistenten-mcp-server)
+- **KI-Assistenten (MCP):** Claude und andere können deine Shots, Bohnen und alles andere lesen, was die App zeigt, außer Passwörtern und Schlüsseln. Standardmäßig aus; zum Schreiben gibt es einen eigenen Schalter. [Einrichtung](https://github.com/mxkissnr/gaggiuino-local-profiler/blob/main/gaggiuino-local-profiler/DOCS.de.md#ki-assistenten-mcp-server)
 
 ## App und Daten
 

@@ -24,6 +24,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/mcp"
 )
 
 // unregisteredAllowed lists documented routes that are deliberately not on the
@@ -195,5 +197,39 @@ func TestMuxRoutesAreDocumented(t *testing.T) {
 	if len(failures) > 0 {
 		t.Errorf("registered /api routes missing from openapi.yaml:\n  %s",
 			strings.Join(failures, "\n  "))
+	}
+}
+
+// Every GET route an assistant could ask for over MCP is either readable or
+// closed with a reason (#2707), so a new route needs that decision.
+func TestMCPCoversEveryGetRoute(t *testing.T) {
+	listed := map[string]int{}
+	for _, route := range mcp.ReadableRoutes {
+		listed[route.Path]++
+	}
+	for path := range mcp.ClosedRoutes {
+		listed[path]++
+	}
+	var spec struct {
+		Paths map[string]map[string]any `yaml:"paths"`
+	}
+	specYAML, err := os.ReadFile("../../internal/system/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal(specYAML, &spec); err != nil {
+		t.Fatalf("parsing openapi.yaml: %v", err)
+	}
+	for path, operations := range spec.Paths {
+		if _, get := operations["get"]; !get || !strings.HasPrefix(path, "/api/") {
+			continue
+		}
+		if listed[path] != 1 {
+			t.Errorf("GET %s: add it to mcp.ReadableRoutes or, with a reason, to mcp.ClosedRoutes (listed %d times)", path, listed[path])
+		}
+		delete(listed, path)
+	}
+	for path := range listed {
+		t.Errorf("%s is listed for MCP but is no GET route of openapi.yaml", path)
 	}
 }
