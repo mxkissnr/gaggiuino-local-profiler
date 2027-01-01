@@ -202,7 +202,8 @@ func matchesRoute(pattern, path string) bool {
 	})
 }
 
-var secretKey = regexp.MustCompile(`(?i)(password|passwd|secret|token|apikey|api_key|username|ssid|host|hostname|baseurl|userid|notifyservice|recipients)$`)
+// `machine` is the address in the maintenance log; machineId names the machine.
+var secretKey = regexp.MustCompile(`(?i)(password|passwd|secret|token|apikey|api_key|username|ssid|host|hostname|baseurl|machineurl|userid|notifyservice|recipients)$|^machine$`)
 
 // hideSecrets masks credentials, local addresses and the Home Assistant ids and
 // devices of the household (on orders) anywhere in an answer. The

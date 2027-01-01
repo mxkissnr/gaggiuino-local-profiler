@@ -43,6 +43,7 @@ func TestReadAppData(t *testing.T) {
 			"nested":[{"apiToken":"abc"}],"lastError":"Get \"http://192.168.1.5/x\": refused",
 			"link":"https://example.com/bean","port":1883}`,
 		"/api/token":           `{"token":"abc"}`,
+		"/api/maintenance/log": `[{"machine":"gaggia.local","machineId":1,"task":"backflush"}]`,
 		"/api/orders/settings": `{"broadcastRecipients":["notify.phone_a"],"baristaNotifyService":"notify.phone_b"}`,
 		"/api/orders/stats":    `[{"id":"ord_1","customer":"Guest","haUserId":"u1d2","notifyService":"notify.phone_c"}]`,
 	})
@@ -78,6 +79,12 @@ func TestReadAppData(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q is missing in %s", want, text)
 		}
+	}
+
+	// The maintenance log stores the machine's host name.
+	out, _ = read(map[string]any{"path": "/api/maintenance/log"})
+	if text := fmt.Sprint(out["data"]); strings.Contains(text, "gaggia") || !strings.Contains(text, "machineId:1") {
+		t.Errorf("maintenance log = %s, want the host hidden", text)
 	}
 
 	// Orders keep the name, but not whose account and phone it is.
