@@ -97,7 +97,7 @@ jobs:
             ghcr.io/mxkissnr/gaggiuino-local-profiler/${{ matrix.arch }}:latest
           labels: |
             org.opencontainers.image.title=GLP — Golden Layer Project
-            org.opencontainers.image.description=Local shot profiler for Gaggiuino espresso machine
+            org.opencontainers.image.description=Shot tracking for espresso machines
             org.opencontainers.image.source=https://github.com/mxkissnr/gaggiuino-local-profiler
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
             org.opencontainers.image.licenses=GPL-3.0-only
