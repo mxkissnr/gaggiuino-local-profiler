@@ -1,5 +1,5 @@
 name: "GLP — Golden Layer Project"
-version: "3.12.0"
+version: "3.13.0"
 slug: "gaggiuino_local_profiler"
 description: "Shot tracking for espresso machines with Gaggiuino, GaggiMate and other firmware — shot archive, coffee library with flavor wheel, analytics and optional order management, all local, no cloud."
 url: "https://github.com/mxkissnr/gaggiuino-local-profiler"

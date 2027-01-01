@@ -6,7 +6,7 @@ Shot tracking for espresso machines: [Gaggiuino](https://gaggiuino.github.io/), 
 
 **Full documentation:** [github.com/mxkissnr/gaggiuino-local-profiler/wiki](https://github.com/mxkissnr/gaggiuino-local-profiler/wiki)
 
-**Tested firmware:** GaggiMate v1.9.0 and current Gaggiuino releases.
+**Tested firmware:** GaggiMate v1.10.0 and current Gaggiuino releases.
 
 ## Architecture — how the components work together
 

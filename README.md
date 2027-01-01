@@ -70,9 +70,10 @@ You love your Gaggiuino or GaggiMate machine, but your shot data disappears into
 - **Machine profile editor** - build and edit Gaggiuino and GaggiMate profiles phase by phase with a live preview chart, then send them straight to the machine.
 - **Energy per shot** - Gaggiuino machines with an energy meter show how much energy each brew used and, with your electricity price or the machine's, what it cost; Analytics adds up the energy per day and week.
 - **Machine settings backups** - Gaggiuino and GaggiMate machines keep a history of their settings and profiles, backed up daily, before firmware updates and on demand; download, upload, compare in plain words and restore any version, without GLP ever storing the Wi-Fi or MQTT passwords.
+- **Firmware updates** - see the installed firmware of a Gaggiuino or GaggiMate, get told about a newer one, start the update and follow its progress.
 - **Encrypted MQTT connection** - when live data comes over MQTT, GLP can connect to the broker with TLS and checks its certificate.
 - **Settings like Home Assistant, and an achievements page** - Settings is a grouped, searchable list with sub-pages, a help card that links the documentation, the Discord community and the issue forms, and a list of the open-source libraries the app is built with; the Achievements page shows your stamp card, and the library saves changes to existing entries by itself.
-- **Maintenance tracking** - descaling, backflush, group-head and gasket tasks tracked per machine, with grinder cleaning and burr-wear tracking alongside.
+- **Maintenance tracking** - descaling, backflush, group-head and gasket tasks tracked per machine, with grinder cleaning and burr-wear tracking alongside and a push notification when a task is due.
 - **Orders & kiosk mode** - take drink orders from a tablet kiosk page with variants and notes, and watch the barista queue update on its own.
 - **Live updates across devices** - an open page picks up a change made on another device within seconds, without a reload.
 - **Exports & sharing** - export shots as `.shot` or CSV, or turn any shot into a shareable card.

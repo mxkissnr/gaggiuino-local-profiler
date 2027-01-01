@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 440" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 462" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">AI commits per month by model</title>
-<desc id="d">Line chart of AI commits per month from 2026-05 to 2026-12 (current month still in progress), one line per model: DeepSeek V4.1 Flash (939 commits), Claude Sonnet 5 (829 commits), Claude Sonnet 4.6 (355 commits), Claude Opus 5.5 (159 commits), Claude Opus 5 (55 commits), Claude Sonnet 5.5 (53 commits), Claude Opus 4.8 (47 commits), Claude Fable 5 (41 commits), Claude (version not recorded) (12 commits), DeepSeek V4 Flash (9 commits), Big Pickle (4 commits), Claude Haiku 4.5 (4 commits), Claude Fable 5.2 (2 commits), Claude Haiku 5.5 (2 commits).</desc>
-<rect x="12" y="12" width="868" height="428" fill="#ff7a3d"/>
-<rect x="5.5" y="5.5" width="868" height="428" fill="#16181d" stroke="#f5f1e6" stroke-width="3"/>
+<desc id="d">Line chart of AI commits per month from 2026-05 to 2027-01 (current month still in progress), one line per model: DeepSeek V4.1 Flash (945 commits), Claude Sonnet 5 (829 commits), Claude Sonnet 4.6 (355 commits), Claude Opus 5.5 (165 commits), Claude Opus 5.6 (79 commits), Claude Opus 5 (55 commits), Claude Sonnet 5.5 (53 commits), Claude Opus 4.8 (47 commits), Claude Fable 5 (41 commits), Claude (version not recorded) (12 commits), DeepSeek V4 Flash (9 commits), Big Pickle (4 commits), Claude Haiku 4.5 (4 commits), Claude Fable 5.2 (2 commits), Claude Haiku 5.5 (2 commits).</desc>
+<rect x="12" y="12" width="868" height="450" fill="#ff7a3d"/>
+<rect x="5.5" y="5.5" width="868" height="450" fill="#16181d" stroke="#f5f1e6" stroke-width="3"/>
 <text x="26" y="40" fill="#f5f1e6" font-weight="800" font-size="19" letter-spacing="0.5">AI COMMITS PER MONTH BY MODEL</text>
 <line x1="26" y1="72" x2="50" y2="72" stroke="#ff7a3d" stroke-width="4"/>
 <rect x="33.0" y="67.0" width="10" height="10" fill="#ff7a3d" stroke="#f5f1e6" stroke-width="2"/>
@@ -18,106 +18,114 @@
 <text x="565" y="77" fill="#f5f1e6" font-weight="800" font-size="12">Claude Opus 5.5</text>
 <line x1="688" y1="72" x2="712" y2="72" stroke="#2ed3ec" stroke-width="4"/>
 <circle cx="700.0" cy="72.0" r="6" fill="#2ed3ec" stroke="#f5f1e6" stroke-width="2"/>
-<text x="720" y="77" fill="#f5f1e6" font-weight="800" font-size="12">Claude Opus 5</text>
+<text x="720" y="77" fill="#f5f1e6" font-weight="800" font-size="12">Claude Opus 5.6</text>
 <line x1="26" y1="94" x2="50" y2="94" stroke="#a07bff" stroke-width="4" stroke-dasharray="10 5"/>
 <polygon points="38.0,86.0 46.0,94.0 38.0,102.0 30.0,94.0" fill="#a07bff" stroke="#f5f1e6" stroke-width="2"/>
-<text x="58" y="99" fill="#f5f1e6" font-weight="800" font-size="12">Claude Sonnet 5.5</text>
-<line x1="195" y1="94" x2="219" y2="94" stroke="#1fa0b8" stroke-width="4" stroke-dasharray="3 5"/>
-<rect x="202.0" y="89.0" width="10" height="10" fill="#1fa0b8" stroke="#f5f1e6" stroke-width="2"/>
-<text x="227" y="99" fill="#f5f1e6" font-weight="800" font-size="12">Claude Opus 4.8</text>
-<line x1="350" y1="94" x2="374" y2="94" stroke="#d3c4ff" stroke-width="4" stroke-dasharray="10 4 3 4"/>
-<circle cx="362.0" cy="94.0" r="6" fill="#d3c4ff" stroke="#f5f1e6" stroke-width="2"/>
-<text x="382" y="99" fill="#f5f1e6" font-weight="800" font-size="12">Claude Fable 5</text>
-<line x1="498" y1="94" x2="522" y2="94" stroke="#6a6ae0" stroke-width="4"/>
-<polygon points="510.0,86.0 518.0,94.0 510.0,102.0 502.0,94.0" fill="#6a6ae0" stroke="#f5f1e6" stroke-width="2"/>
-<text x="530" y="99" fill="#f5f1e6" font-weight="800" font-size="12">Claude (version not recorded)</text>
-<line x1="26" y1="116" x2="50" y2="116" stroke="#ffb347" stroke-width="4" stroke-dasharray="10 5"/>
-<rect x="33.0" y="111.0" width="10" height="10" fill="#ffb347" stroke="#f5f1e6" stroke-width="2"/>
-<text x="58" y="121" fill="#f5f1e6" font-weight="800" font-size="12">DeepSeek V4 Flash</text>
-<line x1="195" y1="116" x2="219" y2="116" stroke="#a8a8a8" stroke-width="4" stroke-dasharray="3 5"/>
-<circle cx="207.0" cy="116.0" r="6" fill="#a8a8a8" stroke="#f5f1e6" stroke-width="2"/>
-<text x="227" y="121" fill="#f5f1e6" font-weight="800" font-size="12">Big Pickle</text>
-<line x1="315" y1="116" x2="339" y2="116" stroke="#4d8dff" stroke-width="4" stroke-dasharray="10 4 3 4"/>
-<polygon points="327.0,108.0 335.0,116.0 327.0,124.0 319.0,116.0" fill="#4d8dff" stroke="#f5f1e6" stroke-width="2"/>
-<text x="347" y="121" fill="#f5f1e6" font-weight="800" font-size="12">Claude Haiku 4.5</text>
-<line x1="477" y1="116" x2="501" y2="116" stroke="#a3c8ff" stroke-width="4"/>
-<rect x="484.0" y="111.0" width="10" height="10" fill="#a3c8ff" stroke="#f5f1e6" stroke-width="2"/>
-<text x="509" y="121" fill="#f5f1e6" font-weight="800" font-size="12">Claude Fable 5.2</text>
-<line x1="639" y1="116" x2="663" y2="116" stroke="#2a55c8" stroke-width="4" stroke-dasharray="10 5"/>
-<circle cx="651.0" cy="116.0" r="6" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
-<text x="671" y="121" fill="#f5f1e6" font-weight="800" font-size="12">Claude Haiku 5.5</text>
-<line x1="64" y1="376" x2="832" y2="376" stroke="#f5f1e6" stroke-width="3"/>
-<text x="54" y="380" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="end">0</text>
-<line x1="64" y1="318.5" x2="832" y2="318.5" stroke="#34363d" stroke-width="2"/>
-<text x="54" y="322.5" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="end">200</text>
-<line x1="64" y1="261" x2="832" y2="261" stroke="#34363d" stroke-width="2"/>
-<text x="54" y="265" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="end">400</text>
-<line x1="64" y1="203.5" x2="832" y2="203.5" stroke="#34363d" stroke-width="2"/>
-<text x="54" y="207.5" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="end">600</text>
-<line x1="64" y1="146" x2="832" y2="146" stroke="#34363d" stroke-width="2"/>
-<text x="54" y="150" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="end">800</text>
-<line x1="64" y1="146" x2="64" y2="376" stroke="#f5f1e6" stroke-width="3"/>
-<line x1="64" y1="376" x2="64" y2="382" stroke="#f5f1e6" stroke-width="3"/>
-<text x="64" y="400" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">May 26</text>
-<line x1="173.71428571428572" y1="376" x2="173.71428571428572" y2="382" stroke="#f5f1e6" stroke-width="3"/>
-<text x="173.71428571428572" y="400" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Jun 26</text>
-<line x1="283.42857142857144" y1="376" x2="283.42857142857144" y2="382" stroke="#f5f1e6" stroke-width="3"/>
-<text x="283.42857142857144" y="400" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Jul 26</text>
-<line x1="393.1428571428571" y1="376" x2="393.1428571428571" y2="382" stroke="#f5f1e6" stroke-width="3"/>
-<text x="393.1428571428571" y="400" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Aug 26</text>
-<line x1="502.85714285714283" y1="376" x2="502.85714285714283" y2="382" stroke="#f5f1e6" stroke-width="3"/>
-<text x="502.85714285714283" y="400" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Sep 26</text>
-<line x1="612.5714285714286" y1="376" x2="612.5714285714286" y2="382" stroke="#f5f1e6" stroke-width="3"/>
-<text x="612.5714285714286" y="400" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Oct 26</text>
-<line x1="722.2857142857142" y1="376" x2="722.2857142857142" y2="382" stroke="#f5f1e6" stroke-width="3"/>
-<text x="722.2857142857142" y="400" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Nov 26</text>
-<line x1="832" y1="376" x2="832" y2="382" stroke="#f5f1e6" stroke-width="3"/>
-<text x="832" y="400" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Dec 26</text>
-<text x="20" y="261" fill="#f5f1e6" font-weight="800" font-size="12" text-anchor="middle" letter-spacing="0.5" transform="rotate(-90 20 261)">COMMITS / MONTH</text>
-<polyline points="64.0,376.0 173.7,376.0 283.4,376.0 393.1,376.0 502.9,322.5 612.6,249.8 722.3,311.9 832.0,349.8" fill="none" stroke="#ff7a3d" stroke-width="4" stroke-linejoin="miter"/>
-<rect x="497.9" y="317.5" width="10" height="10" fill="#ff7a3d" stroke="#f5f1e6" stroke-width="2"/>
-<rect x="607.6" y="244.8" width="10" height="10" fill="#ff7a3d" stroke="#f5f1e6" stroke-width="2"/>
-<rect x="717.3" y="306.9" width="10" height="10" fill="#ff7a3d" stroke="#f5f1e6" stroke-width="2"/>
-<rect x="827.0" y="344.8" width="10" height="10" fill="#ff7a3d" stroke="#f5f1e6" stroke-width="2"/>
-<polyline points="64.0,376.0 173.7,376.0 283.4,282.0 393.1,269.9 502.9,337.8 612.6,376.0 722.3,376.0 832.0,376.0" fill="none" stroke="#4d8dff" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 5"/>
-<circle cx="283.4" cy="282.0" r="6" fill="#4d8dff" stroke="#f5f1e6" stroke-width="2"/>
-<circle cx="393.1" cy="269.9" r="6" fill="#4d8dff" stroke="#f5f1e6" stroke-width="2"/>
-<circle cx="502.9" cy="337.8" r="6" fill="#4d8dff" stroke="#f5f1e6" stroke-width="2"/>
-<polyline points="64.0,296.6 173.7,353.3 283.4,376.0 393.1,376.0 502.9,376.0 612.6,376.0 722.3,376.0 832.0,376.0" fill="none" stroke="#a3c8ff" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="3 5"/>
-<polygon points="64.0,288.6 72.0,296.6 64.0,304.6 56.0,296.6" fill="#a3c8ff" stroke="#f5f1e6" stroke-width="2"/>
-<polygon points="173.7,345.3 181.7,353.3 173.7,361.3 165.7,353.3" fill="#a3c8ff" stroke="#f5f1e6" stroke-width="2"/>
-<polyline points="64.0,376.0 173.7,376.0 283.4,376.0 393.1,376.0 502.9,373.7 612.6,351.9 722.3,364.2 832.0,368.5" fill="none" stroke="#2a55c8" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 4 3 4"/>
-<rect x="497.9" y="368.7" width="10" height="10" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
-<rect x="607.6" y="346.9" width="10" height="10" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
-<rect x="717.3" y="359.2" width="10" height="10" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
-<rect x="827.0" y="363.5" width="10" height="10" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
-<polyline points="64.0,376.0 173.7,376.0 283.4,374.0 393.1,362.8 502.9,375.4 612.6,376.0 722.3,376.0 832.0,376.0" fill="none" stroke="#2ed3ec" stroke-width="4" stroke-linejoin="miter"/>
-<circle cx="283.4" cy="374.0" r="6" fill="#2ed3ec" stroke="#f5f1e6" stroke-width="2"/>
-<circle cx="393.1" cy="362.8" r="6" fill="#2ed3ec" stroke="#f5f1e6" stroke-width="2"/>
-<circle cx="502.9" cy="375.4" r="6" fill="#2ed3ec" stroke="#f5f1e6" stroke-width="2"/>
-<polyline points="64.0,376.0 173.7,376.0 283.4,376.0 393.1,376.0 502.9,374.3 612.6,370.5 722.3,370.0 832.0,374.0" fill="none" stroke="#a07bff" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 5"/>
-<polygon points="502.9,366.3 510.9,374.3 502.9,382.3 494.9,374.3" fill="#a07bff" stroke="#f5f1e6" stroke-width="2"/>
-<polygon points="612.6,362.5 620.6,370.5 612.6,378.5 604.6,370.5" fill="#a07bff" stroke="#f5f1e6" stroke-width="2"/>
-<polygon points="722.3,362.0 730.3,370.0 722.3,378.0 714.3,370.0" fill="#a07bff" stroke="#f5f1e6" stroke-width="2"/>
-<polygon points="832.0,366.0 840.0,374.0 832.0,382.0 824.0,374.0" fill="#a07bff" stroke="#f5f1e6" stroke-width="2"/>
-<polyline points="64.0,376.0 173.7,362.5 283.4,376.0 393.1,376.0 502.9,376.0 612.6,376.0 722.3,376.0 832.0,376.0" fill="none" stroke="#1fa0b8" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="3 5"/>
-<rect x="168.7" y="357.5" width="10" height="10" fill="#1fa0b8" stroke="#f5f1e6" stroke-width="2"/>
-<polyline points="64.0,376.0 173.7,372.6 283.4,367.7 393.1,376.0 502.9,376.0 612.6,376.0 722.3,376.0 832.0,376.0" fill="none" stroke="#d3c4ff" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 4 3 4"/>
-<circle cx="173.7" cy="372.6" r="6" fill="#d3c4ff" stroke="#f5f1e6" stroke-width="2"/>
-<circle cx="283.4" cy="367.7" r="6" fill="#d3c4ff" stroke="#f5f1e6" stroke-width="2"/>
-<polyline points="64.0,376.0 173.7,376.0 283.4,372.8 393.1,376.0 502.9,376.0 612.6,375.7 722.3,376.0 832.0,376.0" fill="none" stroke="#6a6ae0" stroke-width="4" stroke-linejoin="miter"/>
-<polygon points="283.4,364.8 291.4,372.8 283.4,380.8 275.4,372.8" fill="#6a6ae0" stroke="#f5f1e6" stroke-width="2"/>
-<polygon points="612.6,367.7 620.6,375.7 612.6,383.7 604.6,375.7" fill="#6a6ae0" stroke="#f5f1e6" stroke-width="2"/>
-<polyline points="64.0,376.0 173.7,376.0 283.4,376.0 393.1,376.0 502.9,373.4 612.6,376.0 722.3,376.0 832.0,376.0" fill="none" stroke="#ffb347" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 5"/>
-<rect x="497.9" y="368.4" width="10" height="10" fill="#ffb347" stroke="#f5f1e6" stroke-width="2"/>
-<polyline points="64.0,376.0 173.7,376.0 283.4,376.0 393.1,376.0 502.9,376.0 612.6,375.7 722.3,375.1 832.0,376.0" fill="none" stroke="#a8a8a8" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="3 5"/>
-<circle cx="612.6" cy="375.7" r="6" fill="#a8a8a8" stroke="#f5f1e6" stroke-width="2"/>
-<circle cx="722.3" cy="375.1" r="6" fill="#a8a8a8" stroke="#f5f1e6" stroke-width="2"/>
-<polyline points="64.0,376.0 173.7,376.0 283.4,375.7 393.1,375.1 502.9,376.0 612.6,376.0 722.3,376.0 832.0,376.0" fill="none" stroke="#4d8dff" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 4 3 4"/>
-<polygon points="283.4,367.7 291.4,375.7 283.4,383.7 275.4,375.7" fill="#4d8dff" stroke="#f5f1e6" stroke-width="2"/>
-<polygon points="393.1,367.1 401.1,375.1 393.1,383.1 385.1,375.1" fill="#4d8dff" stroke="#f5f1e6" stroke-width="2"/>
-<polyline points="64.0,376.0 173.7,376.0 283.4,376.0 393.1,376.0 502.9,376.0 612.6,376.0 722.3,375.4 832.0,376.0" fill="none" stroke="#a3c8ff" stroke-width="4" stroke-linejoin="miter"/>
-<rect x="717.3" y="370.4" width="10" height="10" fill="#a3c8ff" stroke="#f5f1e6" stroke-width="2"/>
-<polyline points="64.0,376.0 173.7,376.0 283.4,376.0 393.1,376.0 502.9,376.0 612.6,375.4 722.3,376.0 832.0,376.0" fill="none" stroke="#2a55c8" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 5"/>
-<circle cx="612.6" cy="375.4" r="6" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
+<text x="58" y="99" fill="#f5f1e6" font-weight="800" font-size="12">Claude Opus 5</text>
+<line x1="167" y1="94" x2="191" y2="94" stroke="#1fa0b8" stroke-width="4" stroke-dasharray="3 5"/>
+<rect x="174.0" y="89.0" width="10" height="10" fill="#1fa0b8" stroke="#f5f1e6" stroke-width="2"/>
+<text x="199" y="99" fill="#f5f1e6" font-weight="800" font-size="12">Claude Sonnet 5.5</text>
+<line x1="336" y1="94" x2="360" y2="94" stroke="#d3c4ff" stroke-width="4" stroke-dasharray="10 4 3 4"/>
+<circle cx="348.0" cy="94.0" r="6" fill="#d3c4ff" stroke="#f5f1e6" stroke-width="2"/>
+<text x="368" y="99" fill="#f5f1e6" font-weight="800" font-size="12">Claude Opus 4.8</text>
+<line x1="491" y1="94" x2="515" y2="94" stroke="#6a6ae0" stroke-width="4"/>
+<polygon points="503.0,86.0 511.0,94.0 503.0,102.0 495.0,94.0" fill="#6a6ae0" stroke="#f5f1e6" stroke-width="2"/>
+<text x="523" y="99" fill="#f5f1e6" font-weight="800" font-size="12">Claude Fable 5</text>
+<line x1="26" y1="116" x2="50" y2="116" stroke="#4d8dff" stroke-width="4" stroke-dasharray="10 5"/>
+<rect x="33.0" y="111.0" width="10" height="10" fill="#4d8dff" stroke="#f5f1e6" stroke-width="2"/>
+<text x="58" y="121" fill="#f5f1e6" font-weight="800" font-size="12">Claude (version not recorded)</text>
+<line x1="279" y1="116" x2="303" y2="116" stroke="#ffb347" stroke-width="4" stroke-dasharray="3 5"/>
+<circle cx="291.0" cy="116.0" r="6" fill="#ffb347" stroke="#f5f1e6" stroke-width="2"/>
+<text x="311" y="121" fill="#f5f1e6" font-weight="800" font-size="12">DeepSeek V4 Flash</text>
+<line x1="448" y1="116" x2="472" y2="116" stroke="#a8a8a8" stroke-width="4" stroke-dasharray="10 4 3 4"/>
+<polygon points="460.0,108.0 468.0,116.0 460.0,124.0 452.0,116.0" fill="#a8a8a8" stroke="#f5f1e6" stroke-width="2"/>
+<text x="480" y="121" fill="#f5f1e6" font-weight="800" font-size="12">Big Pickle</text>
+<line x1="568" y1="116" x2="592" y2="116" stroke="#a3c8ff" stroke-width="4"/>
+<rect x="575.0" y="111.0" width="10" height="10" fill="#a3c8ff" stroke="#f5f1e6" stroke-width="2"/>
+<text x="600" y="121" fill="#f5f1e6" font-weight="800" font-size="12">Claude Haiku 4.5</text>
+<line x1="26" y1="138" x2="50" y2="138" stroke="#2a55c8" stroke-width="4" stroke-dasharray="10 5"/>
+<circle cx="38.0" cy="138.0" r="6" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
+<text x="58" y="143" fill="#f5f1e6" font-weight="800" font-size="12">Claude Fable 5.2</text>
+<line x1="188" y1="138" x2="212" y2="138" stroke="#2ed3ec" stroke-width="4" stroke-dasharray="3 5"/>
+<polygon points="200.0,130.0 208.0,138.0 200.0,146.0 192.0,138.0" fill="#2ed3ec" stroke="#f5f1e6" stroke-width="2"/>
+<text x="220" y="143" fill="#f5f1e6" font-weight="800" font-size="12">Claude Haiku 5.5</text>
+<line x1="64" y1="398" x2="832" y2="398" stroke="#f5f1e6" stroke-width="3"/>
+<text x="54" y="402" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="end">0</text>
+<line x1="64" y1="340.5" x2="832" y2="340.5" stroke="#34363d" stroke-width="2"/>
+<text x="54" y="344.5" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="end">200</text>
+<line x1="64" y1="283" x2="832" y2="283" stroke="#34363d" stroke-width="2"/>
+<text x="54" y="287" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="end">400</text>
+<line x1="64" y1="225.5" x2="832" y2="225.5" stroke="#34363d" stroke-width="2"/>
+<text x="54" y="229.5" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="end">600</text>
+<line x1="64" y1="168" x2="832" y2="168" stroke="#34363d" stroke-width="2"/>
+<text x="54" y="172" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="end">800</text>
+<line x1="64" y1="168" x2="64" y2="398" stroke="#f5f1e6" stroke-width="3"/>
+<line x1="64" y1="398" x2="64" y2="404" stroke="#f5f1e6" stroke-width="3"/>
+<text x="64" y="422" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">May 26</text>
+<line x1="160" y1="398" x2="160" y2="404" stroke="#f5f1e6" stroke-width="3"/>
+<text x="160" y="422" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Jun 26</text>
+<line x1="256" y1="398" x2="256" y2="404" stroke="#f5f1e6" stroke-width="3"/>
+<text x="256" y="422" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Jul 26</text>
+<line x1="352" y1="398" x2="352" y2="404" stroke="#f5f1e6" stroke-width="3"/>
+<text x="352" y="422" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Aug 26</text>
+<line x1="448" y1="398" x2="448" y2="404" stroke="#f5f1e6" stroke-width="3"/>
+<text x="448" y="422" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Sep 26</text>
+<line x1="544" y1="398" x2="544" y2="404" stroke="#f5f1e6" stroke-width="3"/>
+<text x="544" y="422" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Oct 26</text>
+<line x1="640" y1="398" x2="640" y2="404" stroke="#f5f1e6" stroke-width="3"/>
+<text x="640" y="422" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Nov 26</text>
+<line x1="736" y1="398" x2="736" y2="404" stroke="#f5f1e6" stroke-width="3"/>
+<text x="736" y="422" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Dec 26</text>
+<line x1="832" y1="398" x2="832" y2="404" stroke="#f5f1e6" stroke-width="3"/>
+<text x="832" y="422" fill="#f5f1e6" font-weight="800" font-size="13" text-anchor="middle">Jan 27</text>
+<text x="20" y="283" fill="#f5f1e6" font-weight="800" font-size="12" text-anchor="middle" letter-spacing="0.5" transform="rotate(-90 20 283)">COMMITS / MONTH</text>
+<polyline points="64.0,398.0 160.0,398.0 256.0,398.0 352.0,398.0 448.0,344.5 544.0,272.9 640.0,333.9 736.0,369.0 832.0,398.0" fill="none" stroke="#ff7a3d" stroke-width="4" stroke-linejoin="miter"/>
+<rect x="443.0" y="339.5" width="10" height="10" fill="#ff7a3d" stroke="#f5f1e6" stroke-width="2"/>
+<rect x="539.0" y="267.9" width="10" height="10" fill="#ff7a3d" stroke="#f5f1e6" stroke-width="2"/>
+<rect x="635.0" y="328.9" width="10" height="10" fill="#ff7a3d" stroke="#f5f1e6" stroke-width="2"/>
+<rect x="731.0" y="364.0" width="10" height="10" fill="#ff7a3d" stroke="#f5f1e6" stroke-width="2"/>
+<polyline points="64.0,398.0 160.0,398.0 256.0,304.0 352.0,291.9 448.0,359.8 544.0,398.0 640.0,398.0 736.0,398.0 832.0,398.0" fill="none" stroke="#4d8dff" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 5"/>
+<circle cx="256.0" cy="304.0" r="6" fill="#4d8dff" stroke="#f5f1e6" stroke-width="2"/>
+<circle cx="352.0" cy="291.9" r="6" fill="#4d8dff" stroke="#f5f1e6" stroke-width="2"/>
+<circle cx="448.0" cy="359.8" r="6" fill="#4d8dff" stroke="#f5f1e6" stroke-width="2"/>
+<polyline points="64.0,318.6 160.0,375.3 256.0,398.0 352.0,398.0 448.0,398.0 544.0,398.0 640.0,398.0 736.0,398.0 832.0,398.0" fill="none" stroke="#a3c8ff" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="3 5"/>
+<polygon points="64.0,310.6 72.0,318.6 64.0,326.6 56.0,318.6" fill="#a3c8ff" stroke="#f5f1e6" stroke-width="2"/>
+<polygon points="160.0,367.3 168.0,375.3 160.0,383.3 152.0,375.3" fill="#a3c8ff" stroke="#f5f1e6" stroke-width="2"/>
+<polyline points="64.0,398.0 160.0,398.0 256.0,398.0 352.0,398.0 448.0,395.7 544.0,374.4 640.0,386.2 736.0,388.2 832.0,398.0" fill="none" stroke="#2a55c8" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 4 3 4"/>
+<rect x="443.0" y="390.7" width="10" height="10" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
+<rect x="539.0" y="369.4" width="10" height="10" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
+<rect x="635.0" y="381.2" width="10" height="10" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
+<rect x="731.0" y="383.2" width="10" height="10" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
+<polyline points="64.0,398.0 160.0,398.0 256.0,398.0 352.0,398.0 448.0,398.0 544.0,398.0 640.0,398.0 736.0,381.9 832.0,391.4" fill="none" stroke="#2ed3ec" stroke-width="4" stroke-linejoin="miter"/>
+<circle cx="736.0" cy="381.9" r="6" fill="#2ed3ec" stroke="#f5f1e6" stroke-width="2"/>
+<circle cx="832.0" cy="391.4" r="6" fill="#2ed3ec" stroke="#f5f1e6" stroke-width="2"/>
+<polyline points="64.0,398.0 160.0,398.0 256.0,396.0 352.0,384.8 448.0,397.4 544.0,398.0 640.0,398.0 736.0,398.0 832.0,398.0" fill="none" stroke="#a07bff" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 5"/>
+<polygon points="256.0,388.0 264.0,396.0 256.0,404.0 248.0,396.0" fill="#a07bff" stroke="#f5f1e6" stroke-width="2"/>
+<polygon points="352.0,376.8 360.0,384.8 352.0,392.8 344.0,384.8" fill="#a07bff" stroke="#f5f1e6" stroke-width="2"/>
+<polygon points="448.0,389.4 456.0,397.4 448.0,405.4 440.0,397.4" fill="#a07bff" stroke="#f5f1e6" stroke-width="2"/>
+<polyline points="64.0,398.0 160.0,398.0 256.0,398.0 352.0,398.0 448.0,396.3 544.0,392.5 640.0,392.0 736.0,396.0 832.0,398.0" fill="none" stroke="#1fa0b8" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="3 5"/>
+<rect x="443.0" y="391.3" width="10" height="10" fill="#1fa0b8" stroke="#f5f1e6" stroke-width="2"/>
+<rect x="539.0" y="387.5" width="10" height="10" fill="#1fa0b8" stroke="#f5f1e6" stroke-width="2"/>
+<rect x="635.0" y="387.0" width="10" height="10" fill="#1fa0b8" stroke="#f5f1e6" stroke-width="2"/>
+<rect x="731.0" y="391.0" width="10" height="10" fill="#1fa0b8" stroke="#f5f1e6" stroke-width="2"/>
+<polyline points="64.0,398.0 160.0,384.5 256.0,398.0 352.0,398.0 448.0,398.0 544.0,398.0 640.0,398.0 736.0,398.0 832.0,398.0" fill="none" stroke="#d3c4ff" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 4 3 4"/>
+<circle cx="160.0" cy="384.5" r="6" fill="#d3c4ff" stroke="#f5f1e6" stroke-width="2"/>
+<polyline points="64.0,398.0 160.0,394.6 256.0,389.7 352.0,398.0 448.0,398.0 544.0,398.0 640.0,398.0 736.0,398.0 832.0,398.0" fill="none" stroke="#6a6ae0" stroke-width="4" stroke-linejoin="miter"/>
+<polygon points="160.0,386.6 168.0,394.6 160.0,402.6 152.0,394.6" fill="#6a6ae0" stroke="#f5f1e6" stroke-width="2"/>
+<polygon points="256.0,381.7 264.0,389.7 256.0,397.7 248.0,389.7" fill="#6a6ae0" stroke="#f5f1e6" stroke-width="2"/>
+<polyline points="64.0,398.0 160.0,398.0 256.0,394.8 352.0,398.0 448.0,398.0 544.0,397.7 640.0,398.0 736.0,398.0 832.0,398.0" fill="none" stroke="#4d8dff" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 5"/>
+<rect x="251.0" y="389.8" width="10" height="10" fill="#4d8dff" stroke="#f5f1e6" stroke-width="2"/>
+<rect x="539.0" y="392.7" width="10" height="10" fill="#4d8dff" stroke="#f5f1e6" stroke-width="2"/>
+<polyline points="64.0,398.0 160.0,398.0 256.0,398.0 352.0,398.0 448.0,395.4 544.0,398.0 640.0,398.0 736.0,398.0 832.0,398.0" fill="none" stroke="#ffb347" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="3 5"/>
+<circle cx="448.0" cy="395.4" r="6" fill="#ffb347" stroke="#f5f1e6" stroke-width="2"/>
+<polyline points="64.0,398.0 160.0,398.0 256.0,398.0 352.0,398.0 448.0,398.0 544.0,397.7 640.0,397.1 736.0,398.0 832.0,398.0" fill="none" stroke="#a8a8a8" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 4 3 4"/>
+<polygon points="544.0,389.7 552.0,397.7 544.0,405.7 536.0,397.7" fill="#a8a8a8" stroke="#f5f1e6" stroke-width="2"/>
+<polygon points="640.0,389.1 648.0,397.1 640.0,405.1 632.0,397.1" fill="#a8a8a8" stroke="#f5f1e6" stroke-width="2"/>
+<polyline points="64.0,398.0 160.0,398.0 256.0,397.7 352.0,397.1 448.0,398.0 544.0,398.0 640.0,398.0 736.0,398.0 832.0,398.0" fill="none" stroke="#a3c8ff" stroke-width="4" stroke-linejoin="miter"/>
+<rect x="251.0" y="392.7" width="10" height="10" fill="#a3c8ff" stroke="#f5f1e6" stroke-width="2"/>
+<rect x="347.0" y="392.1" width="10" height="10" fill="#a3c8ff" stroke="#f5f1e6" stroke-width="2"/>
+<polyline points="64.0,398.0 160.0,398.0 256.0,398.0 352.0,398.0 448.0,398.0 544.0,398.0 640.0,397.4 736.0,398.0 832.0,398.0" fill="none" stroke="#2a55c8" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="10 5"/>
+<circle cx="640.0" cy="397.4" r="6" fill="#2a55c8" stroke="#f5f1e6" stroke-width="2"/>
+<polyline points="64.0,398.0 160.0,398.0 256.0,398.0 352.0,398.0 448.0,398.0 544.0,397.4 640.0,398.0 736.0,398.0 832.0,398.0" fill="none" stroke="#2ed3ec" stroke-width="4" stroke-linejoin="miter" stroke-dasharray="3 5"/>
+<polygon points="544.0,389.4 552.0,397.4 544.0,405.4 536.0,397.4" fill="#2ed3ec" stroke="#f5f1e6" stroke-width="2"/>
 </svg>

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/db"
 	"github.com/mxkissnr/gaggiuino-local-profiler/go/internal/library"
@@ -142,7 +143,14 @@ func TestSamplesCacheSeesWrites(t *testing.T) {
 	}
 	t.Cleanup(func() { sqlDB.Close() })
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
+	// The watcher gives its connection back in a goroutine after cancel. Wait
+	// for it: it reads time.Local, which the next test may set (pinLocal).
+	t.Cleanup(func() {
+		cancel()
+		for end := time.Now().Add(5 * time.Second); sqlDB.Stats().InUse > 0 && time.Now().Before(end); {
+			time.Sleep(time.Millisecond)
+		}
+	})
 	counter, err := db.WatchChanges(ctx, sqlDB)
 	if err != nil {
 		t.Fatalf("WatchChanges: %v", err)

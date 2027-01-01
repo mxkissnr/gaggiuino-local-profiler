@@ -6,7 +6,7 @@ Shot-Aufzeichnung für Espressomaschinen: [Gaggiuino](https://gaggiuino.github.i
 
 **Vollständige Dokumentation:** [github.com/mxkissnr/gaggiuino-local-profiler/wiki](https://github.com/mxkissnr/gaggiuino-local-profiler/wiki)
 
-**Getestete Firmware:** GaggiMate v1.9.0 und aktuelle Gaggiuino-Releases.
+**Getestete Firmware:** GaggiMate v1.10.0 und aktuelle Gaggiuino-Releases.
 
 ## Architektur — wie die Komponenten zusammenspielen
 
