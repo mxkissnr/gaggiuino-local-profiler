@@ -152,25 +152,23 @@ func stddev(vals []float64) float64 {
 
 // detectChanneling reports whether the pressure curve shows channeling. times
 // may be shorter than pressures (a missing time is treated as "skip this
-// sample" — see the len(times) guard below).
+// sample" — see the len(times) guard below). A missing reading is NaN (#2693);
+// the readings on both sides of it are compared.
 func detectChanneling(times, pressures []float64) bool {
-	if len(times) == 0 || len(pressures) < 5 {
+	if len(times) == 0 || len(readings(pressures)) < 5 {
 		return false
 	}
-	for i := 1; i < len(pressures); i++ {
-		if pressures[i-1] < 5 {
+	prev := -1
+	for i := 0; i < min(len(times), len(pressures)); i++ {
+		if math.IsNaN(pressures[i]) {
 			continue
 		}
-		if i >= len(times) || i-1 >= len(times) {
-			continue
+		if prev >= 0 && pressures[prev] >= 5 && pressures[prev]-pressures[i] > 1.5 {
+			if dt := times[i] - times[prev]; dt > 0 && dt <= 3 {
+				return true
+			}
 		}
-		dt := times[i] - times[i-1]
-		if dt <= 0 || dt > 3 {
-			continue
-		}
-		if pressures[i-1]-pressures[i] > 1.5 {
-			return true
-		}
+		prev = i
 	}
 	return false
 }

@@ -107,10 +107,10 @@ func (c *cardModel) datapoints() map[string]any {
 	return DatapointsMap(c.shot)
 }
 
-// tenthsSeries reads dp[key] as a number array and divides each by 10 —
-// reuses score.go's floatSlice/divAll.
+// tenthsSeries reads dp[key] divided by 10, each sample at its own index: the
+// charts' x axis is the index, and they skip a missing reading.
 func tenthsSeries(dp map[string]any, key string) []float64 {
-	return divAll(floatSlice(dp[key]), 10)
+	return divAll(alignedFloats(dp[key]), 10)
 }
 
 // cardNum coerces a shot-map value to float64. score.go's toFloat only

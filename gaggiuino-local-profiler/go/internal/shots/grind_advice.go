@@ -91,7 +91,7 @@ func timeGrindAdvice(shot Shot, targets ScoreTargets, lang string) *GrindAdvice 
 	}
 	d := DatapointsMap(shot)
 	times := divAll(floatSlice(d["timeInShot"]), 10)
-	pressures := divAll(floatSlice(d["pressure"]), 10)
+	pressures := divAll(alignedFloats(d["pressure"]), 10)
 	if detectChanneling(times, pressures) {
 		return &GrindAdvice{Type: "warning", Icon: "channeling", Text: cardText(lang, "grind_channeling")}
 	}

@@ -1,10 +1,7 @@
 package shots
 
 import (
-	stdjson "encoding/json"
 	"math"
-
-	json "github.com/goccy/go-json"
 )
 
 // profilePressureScore maps the mean absolute error, in bar, between a shot's
@@ -32,8 +29,9 @@ func profilePressureMAE(shot Shot, pressureBar []float64) (mae float64, samples 
 	if len(phases) == 0 {
 		return 0, 0, false
 	}
-	target, phaseIdx, ok := pressureTargetSeries(shot["datapoints"])
-	if !ok {
+	series := alignedSeries(shot["datapoints"], "targetPressure", "phaseIndex")
+	target, phaseIdx := series["targetPressure"], series["phaseIndex"]
+	if len(target) == 0 || len(phaseIdx) == 0 {
 		return 0, 0, false
 	}
 	n := len(pressureBar)
@@ -45,10 +43,10 @@ func profilePressureMAE(shot Shot, pressureBar []float64) (mae float64, samples 
 	}
 	var sum float64
 	for i := 0; i < n; i++ {
-		if !phases[int(phaseIdx[i])] || target[i] <= 0 {
+		d := pressureBar[i] - target[i]/10
+		if math.IsNaN(d) || math.IsNaN(phaseIdx[i]) || !phases[int(phaseIdx[i])] || target[i] <= 0 {
 			continue
 		}
-		d := pressureBar[i] - target[i]/10
 		if d < 0 {
 			d = -d
 		}
@@ -77,32 +75,4 @@ func pressurePhaseIndexes(profile any) map[int]bool {
 		}
 	}
 	return out
-}
-
-// pressureTargetSeries pulls the targetPressure and phaseIndex arrays out of a
-// shot's "datapoints" value in either shape (hydrateRow's json.RawMessage or a
-// hand-built map[string]any), mirroring extractScoreSeries. ok is false when
-// either series is missing or empty — the sub-5-bar pressure path needs both.
-func pressureTargetSeries(v any) (target, phaseIdx []float64, ok bool) {
-	switch t := v.(type) {
-	case map[string]any:
-		target = floatSlice(t["targetPressure"])
-		phaseIdx = floatSlice(t["phaseIndex"])
-	case stdjson.RawMessage:
-		target, phaseIdx = pressureTargetFromRaw(t)
-	case []byte:
-		target, phaseIdx = pressureTargetFromRaw(t)
-	}
-	return target, phaseIdx, len(target) > 0 && len(phaseIdx) > 0
-}
-
-func pressureTargetFromRaw(raw []byte) (target, phaseIdx []float64) {
-	if isJSONNull(raw) {
-		return nil, nil
-	}
-	var m map[string]stdjson.RawMessage
-	if err := json.Unmarshal(raw, &m); err != nil {
-		return nil, nil
-	}
-	return decodeFloatArray(m["targetPressure"]), decodeFloatArray(m["phaseIndex"])
 }

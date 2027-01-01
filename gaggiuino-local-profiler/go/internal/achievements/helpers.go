@@ -3,6 +3,7 @@ package achievements
 import (
 	"encoding/json"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -73,12 +74,7 @@ func hasPressurePlateau(times, pressures []float64, windowSec, tolerance float64
 		if times[hi]-times[lo] >= windowSec {
 			mn, mx := pressures[lo], pressures[lo]
 			for _, p := range pressures[lo : hi+1] {
-				if p < mn {
-					mn = p
-				}
-				if p > mx {
-					mx = p
-				}
+				mn, mx = min(mn, p), max(mx, p) // NaN stays: a gap is no plateau
 			}
 			if mx-mn <= tolerance {
 				return true
@@ -89,7 +85,8 @@ func hasPressurePlateau(times, pressures []float64, windowSec, tolerance float64
 }
 
 // datapointsScaled reads shot.datapoints[key] as a []float64 with each value
-// divided by div. newCurveStats passes a *shotSeries (the curve decoded once,
+// divided by div, each sample at its own index and NaN for a missing reading
+// (#2693); nil without any reading. newCurveStats passes a *shotSeries (the curve decoded once,
 // #1616); any other shot is decoded here.
 func datapointsScaled(shot shots.Shot, key string, div float64) []float64 {
 	if ss, ok := shot["datapoints"].(*shotSeries); ok {
@@ -102,11 +99,17 @@ func datapointsScaled(shot shots.Shot, key string, div float64) []float64 {
 	}
 	dp := shots.DatapointsMap(shot)
 	arr, _ := dp[key].([]any)
-	out := make([]float64, 0, len(arr))
-	for _, x := range arr {
-		if f, ok := asFloat64(x); ok {
-			out = append(out, f/div)
+	out := make([]float64, len(arr))
+	found := false
+	for i, x := range arr {
+		f, ok := asFloat64(x)
+		if !ok {
+			f = math.NaN()
 		}
+		out[i], found = f/div, found || ok
+	}
+	if !found {
+		return nil
 	}
 	return out
 }
@@ -135,7 +138,7 @@ func isTempStable(shot shots.Shot) bool {
 	if cs := curveOf(shot); cs != nil {
 		return cs.tempStable
 	}
-	t := datapointsScaled(shot, "temperature", 10)
+	t := slices.DeleteFunc(datapointsScaled(shot, "temperature", 10), math.IsNaN)
 	return len(t) > 5 && stddev(t) <= tempStableToleranceC
 }
 

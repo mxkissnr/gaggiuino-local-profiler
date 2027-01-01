@@ -13,8 +13,6 @@ package shots
 import (
 	stdjson "encoding/json"
 	"math"
-
-	json "github.com/goccy/go-json"
 )
 
 // AdherenceScoreModel is the id of the experimental model that adds a
@@ -109,68 +107,22 @@ func at(s []float64, i int) float64 {
 }
 
 // alignedSeries pulls the named series out of a shot's "datapoints" value in
-// either shape, keeping every element at its own index: a null or non-number
-// element becomes NaN instead of being dropped (unlike decodeFloatArray and
-// floatSlice). A missing, null or undecodable series is a nil slice.
+// either shape with every sample at its own index (alignedFloats). A missing,
+// null or undecodable series is a nil slice.
 func alignedSeries(v any, keys ...string) map[string][]float64 {
+	out := make(map[string][]float64, len(keys))
 	switch t := v.(type) {
 	case map[string]any:
-		out := make(map[string][]float64, len(keys))
 		for _, k := range keys {
-			arr, _ := t[k].([]any)
-			if arr == nil {
-				out[k] = nil
-				continue
-			}
-			s := make([]float64, len(arr))
-			for i, x := range arr {
-				if f, ok := x.(float64); ok {
-					s[i] = f
-				} else {
-					s[i] = math.NaN()
-				}
-			}
-			out[k] = s
+			out[k] = alignedFloats(t[k])
 		}
-		return out
 	case stdjson.RawMessage:
-		return alignedSeriesFromRaw(t, keys)
+		m := SplitSeries(t)
+		for _, k := range keys {
+			out[k] = DecodeAlignedFloats(m[k])
+		}
 	case []byte:
-		return alignedSeriesFromRaw(t, keys)
-	default:
-		return map[string][]float64{}
-	}
-}
-
-func alignedSeriesFromRaw(raw []byte, keys []string) map[string][]float64 {
-	out := make(map[string][]float64, len(keys))
-	if isJSONNull(raw) {
-		return out
-	}
-	var m map[string]stdjson.RawMessage
-	if err := json.Unmarshal(raw, &m); err != nil {
-		return out
-	}
-	for _, k := range keys {
-		r := m[k]
-		if isJSONNull(r) {
-			out[k] = nil
-			continue
-		}
-		var ptrs []*float64
-		if err := json.Unmarshal(r, &ptrs); err != nil {
-			out[k] = nil
-			continue
-		}
-		s := make([]float64, len(ptrs))
-		for i, p := range ptrs {
-			if p != nil {
-				s[i] = *p
-			} else {
-				s[i] = math.NaN()
-			}
-		}
-		out[k] = s
+		return alignedSeries(stdjson.RawMessage(t), keys...)
 	}
 	return out
 }
