@@ -17,6 +17,7 @@ import { renderShotDefaultsSettingsCard } from '../components/shot-defaults-sett
 import { renderBeanFreshnessSettings } from '../components/bean-freshness-settings.js';
 import { loadMcpSettingsCard } from '../components/mcp-settings.js';
 import { openDetailSheet } from '../components/detail-sheet.js';
+import { hideApiToken } from '../components/api-token-card.js';
 import { openLicensesSheet } from '../components/licenses-sheet.js';
 
 export interface SettingsGroup {
@@ -231,6 +232,7 @@ export function showSettingsPage(id: string): void {
   if (!view) return;
   const page = _page(view, id);
   if (!page) return;
+  hideApiToken();
   for (const el of Array.from(view.querySelectorAll<HTMLElement>('.settings-page'))) {
     el.hidden = el !== page;
   }
@@ -260,6 +262,7 @@ export function openSettingsPage(id: string): void {
 export function closeSettingsPage(): void {
   const view = _view();
   if (!view) return;
+  hideApiToken();
   const open = view.dataset.page;
   delete view.dataset.page;
   if (!open) return;

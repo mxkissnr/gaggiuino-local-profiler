@@ -1,3 +1,4 @@
+import { hideApiToken } from './api-token-card.js';
 import { S } from '../state/index.js';
 import { setDesktopSidebarCollapsed, updateMobileShotSidebarVisibility, buildShotRow } from './sidebar.js';
 import { applyBottomNavActiveState } from './bottom-nav.js';
@@ -21,6 +22,7 @@ export function goToShot(id: number): void {
 }
 
 export function switchMode(mode: string): void {
+  hideApiToken();
   // #1543: a top-level tab switch must not leave an open bean detail sheet or
   // large flavour wheel from the old view hanging over the new one. Both
   // existing close helpers no-op when nothing is open (reached via window, the

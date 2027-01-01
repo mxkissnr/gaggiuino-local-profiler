@@ -679,6 +679,7 @@ const it: Partial<Translations> = {
     backup_done_no_mqtt_login:'Fatto. Questo backup non contiene il login MQTT: viene incluso solo se apri GLP in Home Assistant.',
     settings_api_token:'Token API',
     settings_api_token_desc:'Le integrazioni come la Order Card in modalità URL diretto (senza HA Ingress) necessitano di questo token come glp_token nella configurazione YAML.',
+    settings_api_token_show:'Mostra il token',
     settings_api_token_copy:'Copia', settings_api_token_copied:'Token copiato',
     settings_api_token_port_closed:'Questa sessione non ha un token perché expose_api_port è disattivato e la richiesta non è arrivata tramite HA Ingress. Apri l\'app tramite il pannello HA Ingress per ottenere un token, oppure riattiva expose_api_port nella configurazione dell\'app.',
     api_port_closed_title:'L\'accesso diretto alla porta è disattivato',

@@ -2,8 +2,6 @@
 // token card, machines, setup wizard, MQTT/notify/MCP/machine-control and
 // shot-default cards. Moved verbatim out of main.ts's DOMContentLoaded
 // handler; run through runStep() so a missing element only skips this step.
-import { S } from '../state/index.js';
-import { t } from '../i18n.js';
 import { openBackupExportModal, openBackupRestoreModal } from '../components/backup-modal.js';
 import { openShotDonation } from '../components/shot-donation.js';
 import { exportDevDb, importDevDb } from '../components/status.js';
@@ -16,44 +14,7 @@ import { saveMcpSettings } from '../components/mcp-settings.js';
 import { saveMachineControlSetting } from '../components/machine-control.js';
 import { saveShotDefaultsSettings } from '../components/shot-defaults-settings.js';
 import { saveBeanFreshnessSettings, resetBeanFreshnessSettings, refreshBeanFreshnessScope } from '../components/bean-freshness-settings.js';
-import { showToast } from '../components/toast.js';
-
-// ── API token (Settings view) ──────────────────────────────────────────────
-// Shows the token once the session holds one. #803: when expose_api_port is
-// off, a direct-port session (no Ingress) never gets a token at all — this
-// card then shows an explanation instead of just disappearing, since a
-// silently-hidden card here is exactly what would leave someone setting up
-// the installable PWA or a direct-URL Order Card with no idea why. A session
-// that reached Settings via Ingress is unaffected either way (Ingress always
-// gets a token, expose_api_port or not) and still shows the token normally.
-export function renderApiTokenCard() {
-  const card = document.getElementById('apiTokenCard');
-  const valueEl = document.getElementById('apiTokenValue');
-  const rowEl = document.getElementById('apiTokenRow');
-  const noticeEl = document.getElementById('apiTokenPortClosedNotice');
-  if (!card || !valueEl) return;
-  if (S.glpToken) {
-    valueEl.textContent = S.glpToken;
-    card.style.display = '';
-    if (rowEl) rowEl.style.display = '';
-    if (noticeEl) noticeEl.style.display = 'none';
-    return;
-  }
-  if (S.apiPortExposed === false) {
-    card.style.display = '';
-    if (rowEl) rowEl.style.display = 'none';
-    if (noticeEl) noticeEl.style.display = '';
-    return;
-  }
-  card.style.display = 'none';
-}
-
-function copyApiToken() {
-  if (!S.glpToken) return;
-  navigator.clipboard?.writeText(S.glpToken)
-    .then(() => showToast(t('settings_api_token_copied')))
-    .catch(() => {});
-}
+import { copyApiToken, toggleApiToken } from '../components/api-token-card.js';
 
 export function wireSettings(): void {
   // Cancel/confirm handlers are wired fresh by openBackupExportModal()/
@@ -72,6 +33,7 @@ export function wireSettings(): void {
     input.value = '';
   });
   document.getElementById('apiTokenCopyBtn')!.addEventListener('click', copyApiToken);
+  document.getElementById('apiTokenShowBtn')?.addEventListener('click', toggleApiToken);
   document.getElementById('addMachineBtn')?.addEventListener('click', () => openMachineForm(null));
   document.getElementById('machineFormSaveBtn')?.addEventListener('click', () => { void saveMachineForm(); });
   document.getElementById('machineFormTestBtn')?.addEventListener('click', () => { void testMachineForm(); });

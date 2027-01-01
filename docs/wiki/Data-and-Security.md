@@ -24,7 +24,7 @@ For a copy, use **Settings → Data → Backup & Restore**. A Home Assistant bac
 ## Who can reach GLP
 
 - **Through Home Assistant:** Home Assistant has already checked who you are.
-- **Directly on port 8099:** every data request needs the API token. GLP hands this token to anyone who can open the port, because the installed app and the Order Card with a direct address need it. So the port is the real boundary, not the token.
+- **Directly on port 8099:** every data request needs the API token. GLP hands this token to anyone who can open the port, because the installed app and the Order Card with a direct address need it. So the port is the real boundary, not the token. Under **Settings → Developer** the token stays hidden until you press the eye button.
 - **Kiosk:** the tablet link carries its own key, which can only read the menu and the queue and place orders.
 
 ### Closing the port
